@@ -231,7 +231,7 @@ export function tireForLostBouts(
   const uids = new Set<string>()
   for (const r of fresh) {
     const side = r.a === me ? 'a' : 'b'
-    if (r.ended !== 'won' || !r.winner || r.winner === side) continue
+    if ((r.ended !== 'won' && r.ended !== 'resigned') || !r.winner || r.winner === side) continue
     const kinds = (side === 'a' ? r.aTeam : r.bTeam ?? []).map((p) => p.id)
     for (const kind of kinds) {
       const pet = team.find((m) => m.id === kind && !uids.has(m.uid)) ?? pen.pets.find((p) => p.kind === kind && !uids.has(p.uid))

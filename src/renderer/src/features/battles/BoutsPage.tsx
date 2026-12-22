@@ -1,21 +1,22 @@
 import { useMemo, useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { activePet, costOf, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { charges, type Bank } from '@core/battles/bank'
-import { boutView, DEFAULT_CLOCK, turnProblem, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
+import { boutView, DEFAULT_CLOCK, isLiveBout, turnProblem, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import { TIRED_RIDE_MIN } from '@core/battles/catching'
 import { moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
 import type { BattleType } from '@core/battles/types'
 import { useCloud } from '../../cloud/runtime'
 import { useCommunity } from '../../community/runtime'
-import { spendCharge, useCharges } from '../../battles/bank'
-import { petBouts, useBouts } from '../../battles/bouts'
+import { useCharges } from '../../battles/bank'
+import { petBouts, takeTurn, useBouts } from '../../battles/bouts'
 import { picksOf, setTeam, useTeam, type Member } from '../../battles/team'
 import { BattleArena } from './arena/BattleArena'
 import { BoardCard } from './BoardCard'
 import { GymsCard } from './GymsCard'
 import { PenCard } from './PenCard'
+import { LiveBout } from './town/LiveBout'
 import { Button } from '../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
@@ -27,10 +28,11 @@ const CLOCK_OPTIONS = [
   { value: 'quick' as const, label: '1 min a turn', hint: 'For when you’re both on' },
   { value: 'sameDay' as const, label: '1 hour' },
   { value: 'relaxed' as const, label: '24 hours' },
+  { value: 'live' as const, label: 'On the bike', hint: 'Both of you ride your moves live' },
 ]
 const teamPicks = (team: readonly Member[]): TeamPick[] => picksOf(team)
 
-/** Pet bouts with friends, turn by turn, off the bike (pet-battles branch). */
+/** Pet bouts with friends, turn by turn off the bike or live on it (pet-battles branch). */
 export function BoutsPage() {
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = useCommunity((s) => s.profile?.userId ?? null)
@@ -38,7 +40,8 @@ export function BoutsPage() {
   const { members, team } = useTeam()
   const bank = useCharges()
   const { rows, error, refresh } = useBouts(signedIn ? me : null)
-  const [open, setOpen] = useState<string | null>(null)
+  const linked = useSearch({ strict: false }).bout ?? null
+  const [open, setOpen] = useState<string | null>(linked)
   const [clock, setClock] = useState<TurnClock>(DEFAULT_CLOCK)
   const [ranked, setRanked] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
@@ -59,7 +62,7 @@ export function BoutsPage() {
   if (!signedIn || !me) {
     return (
       <div className="mx-auto max-w-4xl px-4 md:px-8">
-        <PageHeader title="Pet bouts" subtitle="Fight your friends’ pets, a turn each, off the bike." />
+        <PageHeader title="Pet bouts" subtitle="Fight your friends’ pets, a turn each off the bike or live on it." />
         <Card>
           <CardBody className="py-6 text-ink-dim">Sign in to CrankHog in Settings → Account to fight your friends.</CardBody>
         </Card>
@@ -69,14 +72,16 @@ export function BoutsPage() {
   const openRow = rows?.find((r) => r.id === open) ?? null
   return (
     <div className="mx-auto max-w-5xl space-y-4 px-4 pb-16 md:px-8" data-testid="pet-bouts">
-      <PageHeader title="Pet bouts" subtitle="Fight your friends’ pets, a turn each, off the bike. Every move spends a charge you banked by riding it." />
+      <PageHeader title="Pet bouts" subtitle="Fight your friends’ pets. Off the bike every move spends a charge you banked by riding it; on the bike you ride it there and then." />
       <Link to="/pokehog/town" className="block rounded-xl border border-accent bg-accent/10 px-4 py-3 font-semibold hover:bg-accent/20">
         Walk into town: trainers, the eight gyms and the Pen
       </Link>
       {said && <p className="text-sm text-bad">{said}</p>}
       {error && <p className="text-sm text-bad">{error}</p>}
 
-      {openRow ? (
+      {openRow && isLiveBout(openRow) && openRow.status !== 'asked' ? (
+        <LiveBout row={openRow} me={me} them={nameOf(openRow.a === me ? openRow.b : openRow.a)} onClose={() => setOpen(null)} run={run} />
+      ) : openRow ? (
         <BoutCard row={openRow} me={me} them={nameOf(openRow.a === me ? openRow.b : openRow.a)} bank={bank} team={team} onClose={() => setOpen(null)} run={run} />
       ) : null}
 
@@ -87,7 +92,7 @@ export function BoutsPage() {
       <GymsCard team={team} bank={bank} />
 
       <Card>
-        <CardHeader title="Challenge a friend" subtitle="Whoever asks picks the clock. Miss your turn and whoever went wins." />
+        <CardHeader title="Challenge a friend" subtitle="Whoever asks picks the clock. Miss your turn and whoever went wins. A minute a turn and on the bike stand for 15 minutes, so ask when they’re around." />
         <CardBody className="space-y-3 py-4">
           <Segmented ariaLabel="Clock" size="sm" value={clock} onChange={setClock} options={CLOCK_OPTIONS} />
           <label className="flex items-center gap-2 text-sm">
@@ -122,7 +127,11 @@ export function BoutsPage() {
               {rows.map((r) => (
                 <li key={r.id} className="flex items-center justify-between gap-3 py-2">
                   <span>
-                    {nameOf(r.a === me ? r.b : r.a)} <span className="text-sm text-ink-dim">· {rowWords(r, me)}</span>
+                    {nameOf(r.a === me ? r.b : r.a)}{' '}
+                    <span className="text-sm text-ink-dim">
+                      · {isLiveBout(r) ? 'on the bike, ' : ''}
+                      {rowWords(r, me)}
+                    </span>
                   </span>
                   <Button size="sm" variant={nextOf(r, me) === 'go' || nextOf(r, me) === 'answer' ? 'primary' : 'secondary'} onClick={() => setOpen(r.id)}>
                     Open
@@ -147,12 +156,17 @@ export function rowWords(r: BoutRow, me: string): string {
     case 'declined':
       return 'turned down'
     case 'gone':
-      return 'nobody played it out'
+      return r.bTeam ? 'nobody played it out' : 'nobody answered in time'
+    case 'cancelled':
+      return mine === 'a' ? 'you took it back' : 'they took it back'
     case 'disputed':
-      return 'the two phones disagreed: it counts for nobody'
+      return 'your two CrankHogs disagreed on who won, so it counts for nobody'
     case 'over':
+      if (r.ended === 'resigned') return r.winner === mine ? 'they gave up, so you won' : 'you gave up'
       return r.winner === mine ? `you won${r.ended === 'timeout' ? ' on time' : ''}` : `you lost${r.ended === 'timeout' ? ' on time' : ''}`
     default:
+      if (nextOf(r, me) === 'update') return 'one of you is on a newer CrankHog'
+      if (nextOf(r, me) === 'settling' || nextOf(r, me) === 'report') return 'you won, waiting for theirs to agree'
       return nextOf(r, me) === 'go' ? `round ${r.round}, your turn` : `round ${r.round}, their turn`
   }
 }
@@ -174,24 +188,34 @@ export function BoutCard({ row, me, them, bank, team, onClose, run }: {
   const now = useNow(1000)
   const view = useMemo(() => boutView(row, me), [row, me])
   if (!view) return null
-  const go = (turn: Turn) =>
-    run(async () => {
-      if (turn.kind === 'move' && !(await spendCharge(turn.moveId))) throw new Error('No charge banked. Ride it to bank one.')
-      await petBouts.turn(row.id, row.round, turn)
-    })
+  const go = (turn: Turn) => run(() => takeTurn(row, turn))
   const clockWords = row.turnS === TURN_CLOCKS.live ? 'on the bike' : row.turnS <= TURN_CLOCKS.quick ? '1 min a turn' : row.turnS <= TURN_CLOCKS.sameDay ? '1 hour a turn' : '24 hours a turn'
   return (
     <Card data-testid="pet-bout">
       <CardHeader title={`You vs ${them}`} subtitle={`${clockWords}${row.ranked ? ' · ranked' : ''}`} actions={<Button size="sm" variant="ghost" onClick={onClose}>Close</Button>} />
       <CardBody className="space-y-3 py-4">
-        {view.next === 'answer' ? (
+        {view.next === 'update' ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span>{them} wants a bout. You’ll bring your three.</span>
+            <span>You and {them} are on different versions of CrankHog. Update both to fight it.</span>
+            {row.status === 'asked' && <Button size="sm" onClick={() => void run(() => petBouts.answer(row.id, null))}>Turn it down</Button>}
+          </div>
+        ) : view.next === 'answer' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              {them} wants a bout{isLiveBout(row) ? ' on the bike, both of you riding' : ''}. You’ll bring your three. It stands for {timeLeft(row.dueAt - now)}.
+            </span>
             <Button variant="primary" size="sm" disabled={team.length !== 3} onClick={() => void run(() => petBouts.answer(row.id, teamPicks(team)))}>Take it</Button>
             <Button size="sm" onClick={() => void run(() => petBouts.answer(row.id, null))}>Turn it down</Button>
           </div>
+        ) : row.status === 'asked' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-ink-dim">
+              Waiting for {them} to answer. {timeLeft(row.dueAt - now)} left.
+            </span>
+            <Button size="sm" onClick={() => void run(() => petBouts.cancel(row.id))}>Take it back</Button>
+          </div>
         ) : !view.bout ? (
-          <p className="text-ink-dim">{rowWords(row, me)}</p>
+          <p className="text-ink-dim">{sentence(rowWords(row, me))}</p>
         ) : (
           <Arena bout={view.bout} logs={view.logs} side={view.side} theirs={`${them}’s`} ribbon={`CRANKHOG PEN  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${view.logs.length + 1}  ·  `} />
         )}
@@ -209,10 +233,26 @@ export function BoutCard({ row, me, them, bank, team, onClose, run }: {
             {row.mine ? ` You picked ${turnWords(row.mine, view.bout, view.side)}; they can’t see it yet.` : ''}
           </p>
         )}
-        {row.status === 'over' && <p className="font-semibold">{rowWords(row, me)[0]?.toUpperCase() + rowWords(row, me).slice(1)}.</p>}
+        {(row.status === 'over' || row.status === 'disputed' || view.next === 'settling' || view.next === 'report') && <p className="font-semibold">{sentence(rowWords(row, me))}</p>}
         {view.logs.length > 0 && <Log logs={view.logs} side={view.side} them={them} />}
+        {row.status === 'on' && (view.next === 'go' || view.next === 'wait') && <GiveUp them={them} onGiveUp={() => void run(() => petBouts.resign(row.id))} />}
       </CardBody>
     </Card>
+  )
+}
+
+const sentence = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`
+
+/** Give up a bout, asked twice. */
+export function GiveUp({ them, onGiveUp }: { them: string; onGiveUp: () => void }) {
+  const [asking, setAsking] = useState(false)
+  if (!asking) return <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>Give up</Button>
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span>{them} wins it, and your three are worn out. Give up?</span>
+      <Button size="sm" variant="danger" onClick={onGiveUp}>Give up</Button>
+      <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Fight on</Button>
+    </div>
   )
 }
 
@@ -298,6 +338,11 @@ export function TeamCard({ members, team, banked }: { members: readonly Member[]
     <Card>
       <CardHeader title="Your three" subtitle={`${banked} charge${banked === 1 ? '' : 's'} banked. Your pets fight at the level riding has taken them to. Lose a fight and your three sit out until a ${TIRED_RIDE_MIN}-minute ride.`} />
       <CardBody className="grid grid-cols-2 gap-2 py-4 sm:grid-cols-3 lg:grid-cols-5">
+        {team.some((t) => t.loan) && (
+          <p className="col-span-full text-sm text-ink-dim">
+            On loan from the Pen until you have three of your own: {team.filter((t) => t.loan).map((t) => `${t.name}, level ${t.level}`).join('; ')}.
+          </p>
+        )}
         {members.length === 0 && <p className="col-span-full text-sm text-ink-dim">Pick your starter above, then catch more on your rides.</p>}
         {members.map((k) => {
           const on = team.some((t) => t.uid === k.uid)

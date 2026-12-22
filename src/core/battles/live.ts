@@ -16,18 +16,21 @@ import { askSeconds, type Move } from './moves'
 export const LIVE_EASY_S = 30
 /** Seconds to pick a move. */
 export const LIVE_PICK_S = 15
+/** Seconds between picking a move and riding it, for the legs and the trainer to get there. */
+export const LIVE_LEAD_S = 3
 /** A heart rate this share of max lifts the floor. */
 export const FLOOR_HR_SHARE = 0.95
 
 export type LivePhase =
   | { readonly k: 'easy'; readonly left: number }
   | { readonly k: 'pick'; readonly left: number }
+  | { readonly k: 'ready'; readonly left: number }
   | { readonly k: 'ride'; readonly t: number; readonly left: number }
   | { readonly k: 'done' }
 
 /**
  * Where a rider is in a round, `s` seconds after it opened for them. The first round has no easy spell. Once they've
- * picked (`pickedAt`, seconds into the round), the ride starts at once; with no pick by the end of the pick time
+ * picked (`pickedAt`, seconds into the round), the ride starts LIVE_LEAD_S later; with no pick by the end of the pick time
  * the round is theirs to rest (the app sends a rest).
  */
 export function livePhase(s: number, first: boolean, move: Move | null, pickedAt: number | null): LivePhase {
@@ -37,7 +40,8 @@ export function livePhase(s: number, first: boolean, move: Move | null, pickedAt
     const left = easy + LIVE_PICK_S - s
     return left > 0 ? { k: 'pick', left: Math.ceil(left) } : { k: 'done' }
   }
-  const start = Math.max(easy, pickedAt)
+  const start = Math.max(easy, pickedAt) + LIVE_LEAD_S
+  if (s < start) return { k: 'ready', left: Math.ceil(start - s) }
   const len = askSeconds(move)
   const t = s - start
   return t < len ? { k: 'ride', t: Math.max(0, Math.floor(t)), left: Math.ceil(len - Math.max(0, t)) } : { k: 'done' }
@@ -93,4 +97,49 @@ export function bandAt(move: Move, t: number, ftp: number): { lo: number; hi: nu
     at += p.restS ?? 0
   }
   return null
+}
+
+/** Whether a move picked now can be ridden and sent before the round's clock runs out, `left` seconds from now. */
+export const fitsClock = (move: Move, left: number): boolean => LIVE_LEAD_S + askSeconds(move) + SEND_S <= left
+/** Seconds kept at the end of a round for the turn to go. */
+const SEND_S = 5
+
+/**
+ * How far into the round a rider is as it opens for them, in seconds. A round opened late (the app was closed, or lost
+ * its connection) has less easy or none, never less time to pick.
+ */
+export function openedIn(first: boolean, sinceStart: number): number {
+  return first ? 0 : Math.min(LIVE_EASY_S, Math.max(0, sinceStart))
+}
+
+/** The easy spell's effort, a share of battle FTP: just over the floor. */
+export const EASY_SHARE = 0.55
+/** From here an effort with no top is ridden on a slope: ERG is too slow to a sprint, and caps Clean. */
+const SLOPE_FROM_PCT = 105
+
+/** What the trainer is asked for when it holds the watts for the rider. */
+export type LiveTarget =
+  | { readonly k: 'erg'; readonly watts: number }
+  /** A slope that takes these watts at the rider's speed as the part starts (worked out by the runtime). */
+  | { readonly k: 'slope'; readonly watts: number; /** The part, so it's set once for each. */ readonly part: number }
+
+/**
+ * The trainer's target now: the easy effort between moves, the middle of the band while riding one (already there
+ * for the lead-in), and a slope for a sprint. `slopes` false for a trainer that only takes ERG.
+ */
+export function liveTarget(phase: LivePhase, move: Move | null, ftp: number, slopes = true): LiveTarget {
+  const easy: LiveTarget = { k: 'erg', watts: Math.round(ftp * EASY_SHARE) }
+  if (!move || (phase.k !== 'ride' && phase.k !== 'ready')) return easy
+  const t = phase.k === 'ride' ? phase.t : 0
+  let at = 0
+  for (const [part, p] of move.ask.entries()) {
+    if (t < at + p.s) {
+      const pct = p.hi === null ? p.lo * 1.05 : (p.lo + p.hi) / 2
+      const watts = Math.round((pct * ftp) / 100)
+      return slopes && p.hi === null && p.lo >= SLOPE_FROM_PCT ? { k: 'slope', watts, part } : { k: 'erg', watts }
+    }
+    at += p.s + (p.restS ?? 0)
+    if (t < at) return easy
+  }
+  return easy
 }

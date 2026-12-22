@@ -5,6 +5,7 @@ import type { RideRecord } from '@core/ride/recorder'
 const kv = new Map<string, unknown>()
 vi.mock('../db/db', () => ({
   db: () => ({
+    transaction: async (_mode: string, _table: unknown, f: () => Promise<unknown>) => f(),
     kv: {
       get: async (key: string) => (kv.has(key) ? { key, value: kv.get(key) } : undefined),
       put: async (row: { key: string; value: unknown }) => void kv.set(row.key, row.value),
@@ -12,7 +13,7 @@ vi.mock('../db/db', () => ({
   }),
 }))
 
-const { BANK_KEY, bankFinishedRide, readBank } = await import('./bank')
+const { BANK_KEY, bankFinishedRide, payForTurn, readBank } = await import('./bank')
 
 const rec = (power: number): RideRecord => ({ t: 0, ts: 0, power, cadence: 95, hr: null, speed: null, distance: 0, altitude: null, grade: null, targetW: null, lrBalance: null }) as RideRecord
 const ride = [...Array(60).fill(150), ...Array(8).fill(400), ...Array(60).fill(150)].map(rec)
@@ -26,6 +27,20 @@ describe('the charge bank at runtime', () => {
     const banked = await bankFinishedRide({ rideId: 'r1', simulated: false, athlete, records: ride })
     expect(banked.some((b) => b.moveId === 'snap')).toBe(true)
     expect(await bankFinishedRide({ rideId: 'r1', simulated: false, athlete, records: ride })).toEqual([])
+    expect((await readBank()).charges['snap']).toBe(1)
+  })
+  it('pays for a turn once, however often it’s asked, and never for a free move', async () => {
+    kv.set(BANK_KEY, { charges: { snap: 2 }, rides: {} })
+    await payForTurn('snap', 'bout:1')
+    await payForTurn('snap', 'bout:1')
+    expect((await readBank()).charges['snap']).toBe(1)
+    await payForTurn('snap', 'bout:2')
+    await payForTurn('snap', 'bout:3')
+    expect((await readBank()).charges['snap'] ?? 0).toBe(0)
+    await payForTurn('push-on', 'bout:4')
+    // a ride banking later keeps what's been paid
+    await bankFinishedRide({ rideId: 'r2', simulated: false, athlete, records: ride })
+    await payForTurn('snap', 'bout:2')
     expect((await readBank()).charges['snap']).toBe(1)
   })
 })

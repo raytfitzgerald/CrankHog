@@ -4,15 +4,17 @@
 // no answer is Recent, under it (InboxTab.tsx).
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Check, Flag, Gift as GiftIcon, HandCoins, ListPlus, Swords, Trophy, UserPlus, Users, X } from 'lucide-react'
+import { Check, Flag, Gamepad2, Gift as GiftIcon, HandCoins, ListPlus, Swords, Trophy, UserPlus, Users, X } from 'lucide-react'
 import type { Gift } from '@cloud/community'
 import { giftMinutes, workoutFromGift } from '@core/community/gift'
+import { LIVE_TURN_S } from '@core/battles/match'
 import { METRIC_LABEL } from '@core/community/social'
 import { METRIC_WORDS, waitingOnMe } from '@core/hogbucks/bets'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { bookShown } from '../../community/crew-race'
 import { hogbucksCloud } from '../../hogbucks/client'
 import { refreshBets, useBets } from '../../hogbucks/bets'
+import { useBoutsState, waitingOnMe as petBoutsWaiting } from '../../battles/bouts-store'
 import { dateKey } from '@core/workout/schedule'
 import { community } from '../../community/client'
 import { namesOf } from '../../community/riders'
@@ -107,6 +109,7 @@ export function WaitingForYou() {
   // a friend's Hogbucks challenge, where bets are (never the iPhone)
   const myBets = useBets((s) => s.mine)
   const hogAsks = bookShown() && me ? waitingOnMe(myBets?.bets ?? [], me) : []
+  const petBouts = petBoutsWaiting(useBoutsState((s) => s.rows) ?? [], me ?? '', now)
   const duels = state.duels.filter((d) => d.status === 'pending' && d.opponent === me && d.endsAt > now)
   const gifts = state.gifts.filter((g) => g.status === 'pending' && g.to === me)
   const crews = state.crews.filter((c) => c.myStatus === 'invited')
@@ -114,7 +117,7 @@ export function WaitingForYou() {
   const asks = state.bookieAsks
   const listAsks = state.listAsks
   const requests = state.friends.filter((f) => f.direction === 'incoming')
-  if (requests.length + duels.length + hogAsks.length + gifts.length + crews.length + challenges.length + asks.length + listAsks.length === 0) return null
+  if (requests.length + duels.length + hogAsks.length + petBouts.length + gifts.length + crews.length + challenges.length + asks.length + listAsks.length === 0) return null
   const who = (id: string) => names.get(id) ?? { userId: id, name: 'A friend', photo: null, ftpW: null, weightKg: null }
   const answer = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -176,6 +179,21 @@ export function WaitingForYou() {
             </Button>
           </li>
         ))}
+        {petBouts.map((b) => {
+          const them = who(b.a === me ? b.b : b.a).name
+          return (
+            <li key={b.id} className="flex flex-wrap items-center gap-3 py-3 text-sm" data-testid="pet-bout-waiting">
+              <Gamepad2 className="size-4 shrink-0 text-ink-faint" />
+              <span className="min-w-0 flex-1 basis-48">
+                <span className="font-semibold">{them}</span>
+                {b.status === 'asked' ? ` wants a pet bout${b.turnS === LIVE_TURN_S ? ', on the bike' : ''}.` : ` is waiting on your turn in a pet bout, round ${b.round}.`}
+              </span>
+              <Button size="sm" variant={b.status === 'asked' ? 'primary' : 'secondary'} onClick={() => void navigate({ to: '/pokehog/bouts', search: { bout: b.id } })}>
+                {b.status === 'asked' ? 'Answer' : 'Take it'}
+              </Button>
+            </li>
+          )
+        })}
         {gifts.map((g) => (
           <GiftLine key={g.id} g={g} from={who(g.from)} />
         ))}

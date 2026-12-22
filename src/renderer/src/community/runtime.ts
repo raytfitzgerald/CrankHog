@@ -23,6 +23,8 @@ import { myCard } from './awards-data'
 import { bookShown, publishCrewRaces } from './crew-race'
 import { waitingOnMe, type HogBet } from '@core/hogbucks/bets'
 import { betsStore, useBets } from '../hogbucks/bets'
+import type { BoutRow } from '@core/battles/match'
+import { boutsStore, useBoutsState, waitingOnMe as petBoutsWaiting } from '../battles/bouts-store'
 import { inboxEvents, inboxSeenAt, loadRecent, writeInboxSeen } from './inbox'
 import { publishCommunity } from './publish'
 import { startShoutOuts } from './shoutout'
@@ -66,10 +68,11 @@ const NO_BETS: readonly HogBet[] = []
  * Things waiting on this rider's answer: friend requests, duels, gifts, crew and challenge invitations, the book's and
  * the race lists' asks, and (where bets are) a friend's Hogbucks challenge.
  */
-export function waitingCount(s: CommunityState, bets: readonly HogBet[] = betsStore.getState().mine?.bets ?? NO_BETS): number {
+export function waitingCount(s: CommunityState, bets: readonly HogBet[] = betsStore.getState().mine?.bets ?? NO_BETS, bouts: readonly BoutRow[] | null = boutsStore.getState().rows): number {
   const me = s.profile?.userId
   return (
     (bookShown() && me ? waitingOnMe(bets, me).length : 0) +
+    (me && bouts ? petBoutsWaiting(bouts, me, Date.now()).length : 0) +
     s.friends.filter((f) => f.direction === 'incoming').length +
     s.duels.filter((d) => d.status === 'pending' && d.opponent === me && d.endsAt > Date.now()).length +
     s.gifts.filter((g) => g.status === 'pending' && g.to === me).length +
@@ -81,20 +84,22 @@ export function waitingCount(s: CommunityState, bets: readonly HogBet[] = betsSt
 }
 
 /** The Inbox's count, on its tab and Community in the sidebar: what's waiting, and what's new in Recent since the rider last looked. */
-export function inboxCount(s: CommunityState, bets?: readonly HogBet[]): number {
+export function inboxCount(s: CommunityState, bets?: readonly HogBet[], bouts?: readonly BoutRow[] | null): number {
   const now = Date.now()
-  return waitingCount(s, bets) + unseenCount(inboxEvents(s, now), inboxSeenAt(), now)
+  return waitingCount(s, bets, bouts) + unseenCount(inboxEvents(s, now), inboxSeenAt(), now)
 }
 
 
-/** The counts for a badge: they follow the bets as well as Community, so a friend's challenge coming in moves them. */
+/** The counts for a badge: they follow the bets and pet bouts as well as Community, so a friend's challenge coming in moves them. */
 export function useWaitingCount(): number {
   const bets = useBets((b) => b.mine?.bets ?? NO_BETS)
-  return useCommunity((s) => waitingCount(s, bets))
+  const bouts = useBoutsState((b) => b.rows)
+  return useCommunity((s) => waitingCount(s, bets, bouts))
 }
 export function useInboxCount(): number {
   const bets = useBets((b) => b.mine?.bets ?? NO_BETS)
-  return useCommunity((s) => inboxCount(s, bets))
+  const bouts = useBoutsState((b) => b.rows)
+  return useCommunity((s) => inboxCount(s, bets, bouts))
 }
 
 /** How often the leftover smack board pictures are cleared from this rider's folder. */

@@ -37,6 +37,12 @@ export interface MatchSetup {
 
 export const OFF_BIKE_CLEAN = 1
 /**
+ * The version of the battle rules a bout is replayed with: what a move does, a pet's stats, how a round plays. Both
+ * apps must have the same, or they'd find different winners, so an ask carries it and an app with another can't take the
+ * bout (*_pet_bouts_ready.sql). Bump it with any change that makes the same turns play out differently.
+ */
+export const BATTLE_RULES = 1
+/**
  * A turn on the bike, in the live hall: 30 s easy after the round before, 15 s to pick, up to two minutes to ride the
  * move, and room to spare (live.ts). Every move in a live bout is ridden there and then, so nothing is spent.
  */
@@ -168,18 +174,22 @@ export interface BoutRow {
   readonly ranked: boolean
   /** Seconds a turn. */
   readonly turnS: number
-  readonly status: 'asked' | 'on' | 'over' | 'declined' | 'disputed' | 'gone'
+  readonly status: 'asked' | 'on' | 'over' | 'declined' | 'disputed' | 'gone' | 'cancelled'
   readonly round: number
   readonly dueAt: number
   readonly winner: SideId | null
-  readonly ended: 'won' | 'timeout' | null
+  readonly ended: 'won' | 'timeout' | 'resigned' | null
   readonly rounds: readonly (readonly [Turn | null, Turn | null])[]
   /** My turn for the round under way, once I've gone. */
   readonly mine: Turn | null
   readonly theirsIn: boolean
+  /** The rules it's fought by (BATTLE_RULES); 1 from a database that doesn't say. */
+  readonly rules: number
+  /** The side whose app has said it won, waiting for the other to agree. */
+  readonly claim: SideId | null
 }
 
-const STATUSES = ['asked', 'on', 'over', 'declined', 'disputed', 'gone'] as const
+const STATUSES = ['asked', 'on', 'over', 'declined', 'disputed', 'gone', 'cancelled'] as const
 
 function readTeam(v: unknown): TeamPick[] | null {
   if (!Array.isArray(v)) return null
@@ -190,8 +200,11 @@ function readTeam(v: unknown): TeamPick[] | null {
   return team.length === v.length ? team : null
 }
 
-/** The database's rows read back: a row it can't read is left out. */
-export function readBoutRows(value: unknown): BoutRow[] {
+/**
+ * The database's rows read back: a row it can't read is left out. Clocks are the database's, put on this device's
+ * (`now`), so a device with the wrong time still counts down right.
+ */
+export function readBoutRows(value: unknown, now = Date.now()): BoutRow[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((r: Record<string, unknown>): BoutRow[] => {
     const aTeam = readTeam(r?.a_team)
@@ -208,12 +221,14 @@ export function readBoutRows(value: unknown): BoutRow[] {
       turnS: typeof r.turn_s === 'number' && CLOCK_SECONDS.includes(r.turn_s) ? r.turn_s : TURN_CLOCKS.relaxed,
       status,
       round: typeof r.round === 'number' ? r.round : 1,
-      dueAt: typeof r.due_at === 'string' ? Date.parse(r.due_at) : 0,
+      dueAt: typeof r.due_at === 'string' ? Date.parse(r.due_at) + (typeof r.now_at === 'string' ? now - Date.parse(r.now_at) : 0) : 0,
       winner: r.winner === 'a' || r.winner === 'b' ? r.winner : null,
-      ended: r.ended === 'won' || r.ended === 'timeout' ? r.ended : null,
+      ended: r.ended === 'won' || r.ended === 'timeout' || r.ended === 'resigned' ? r.ended : null,
       rounds,
       mine: readTurn(r.mine),
       theirsIn: r.theirs_in === true,
+      rules: typeof r.rules === 'number' ? r.rules : 1,
+      claim: r.claim === 'a' || r.claim === 'b' ? r.claim : null,
     }]
   })
 }
@@ -223,18 +238,24 @@ export interface BoutView {
   readonly side: SideId
   readonly bout: Bout | null
   readonly logs: BoutEvent[][]
-  /** 'answer': a friend asked me; 'wait': on them; 'go': my turn; 'report': my replay has a winner to tell the database; 'done'. */
-  readonly next: 'answer' | 'wait' | 'go' | 'report' | 'done'
+  /**
+   * 'answer': a friend asked me; 'wait': on them; 'go': my turn; 'report': my replay has a winner to tell the
+   * database; 'settling': I've said I won, and it stands once they agree or the clock runs out; 'update': fought by rules
+   * this build doesn't have; 'done'.
+   */
+  readonly next: 'answer' | 'wait' | 'go' | 'report' | 'settling' | 'update' | 'done'
 }
 
 export function boutView(row: BoutRow, me: string): BoutView | null {
   const side: SideId | null = row.a === me ? 'a' : row.b === me ? 'b' : null
   if (!side) return null
+  const newer = row.rules !== BATTLE_RULES || teamProblem(row.aTeam) !== null || (row.bTeam !== null && teamProblem(row.bTeam) !== null)
+  if (newer) return { side, bout: null, logs: [], next: row.status === 'on' || (row.status === 'asked' && side === 'b') ? 'update' : row.status === 'asked' ? 'wait' : 'done' }
   if (row.status === 'asked') return { side, bout: null, logs: [], next: side === 'b' ? 'answer' : 'wait' }
-  if (!row.bTeam || teamProblem(row.aTeam) || teamProblem(row.bTeam)) return { side, bout: null, logs: [], next: row.status === 'on' ? 'wait' : 'done' }
+  if (!row.bTeam) return { side, bout: null, logs: [], next: row.status === 'on' ? 'wait' : 'done' }
   const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked }, row.rounds)
   if (row.status !== 'on') return { side, bout, logs, next: 'done' }
-  if (bout.winner) return { side, bout, logs, next: 'report' }
+  if (bout.winner) return { side, bout, logs, next: row.claim === side ? 'settling' : 'report' }
   return { side, bout, logs, next: row.mine ? 'wait' : 'go' }
 }
 

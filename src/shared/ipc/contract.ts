@@ -743,6 +743,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('petBoutTurn'), id: Uuid, round: z.number().int().min(1).max(1000), turn: PetTurnSchema }),
   z.object({ op: z.literal('petBoutResult'), id: Uuid, winner: z.enum(['a', 'b']) }),
   z.object({ op: z.literal('petBoutTimeout'), id: Uuid }),
+  z.object({ op: z.literal('petBoutCancel'), id: Uuid }),
+  z.object({ op: z.literal('petBoutResign'), id: Uuid }),
   z.object({ op: z.literal('petBoutsMine') }),
   z.object({ op: z.literal('petBoard') }),
   z.object({ op: z.literal('petHallHere'), on: z.boolean() }),

@@ -194,6 +194,8 @@ const pokehogCampaignRoute = createRoute({
 const petBoutsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pokehog/bouts',
+  // the bout to open there (the Inbox's lines)
+  validateSearch: (s: Record<string, unknown>): { bout?: string } => (typeof s.bout === 'string' ? { bout: s.bout } : {}),
   beforeLoad: () => {
     if (isNative()) throw redirect({ to: '/' })
   },

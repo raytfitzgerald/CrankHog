@@ -4,7 +4,7 @@ import { gymById, gymOpen } from '@core/battles/gyms'
 import { replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import type { HubAction } from '@core/battles/hub/town'
 import { hallGuests, liveRow } from '@core/battles/hub/hall'
-import { boutView } from '@core/battles/match'
+import { boutView, isLiveBout } from '@core/battles/match'
 import { useCloud } from '../../../cloud/runtime'
 import { useCommunity } from '../../../community/runtime'
 import { useCharges } from '../../../battles/bank'
@@ -78,7 +78,7 @@ export function TownPage() {
         <div className="flex items-center justify-between gap-3 rounded-xl border border-accent bg-accent/10 px-4 py-2">
           <span className="font-semibold">
             {asked.length === 1
-              ? `${nameOf(asked[0]!.a === me ? asked[0]!.b : asked[0]!.a)} challenged you to a bout, a minute a turn.`
+              ? `${nameOf(asked[0]!.a === me ? asked[0]!.b : asked[0]!.a)} challenged you to a bout, ${isLiveBout(asked[0]!) ? 'both of you on the bike' : 'a minute a turn'}.`
               : `${asked.length} challenges are waiting at the desk.`}
           </span>
           <Button size="sm" onClick={() => setOpen({ k: 'desk', id: asked.length === 1 ? asked[0]!.id : null })}>

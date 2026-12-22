@@ -204,6 +204,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.petBouts.result(op.id, op.winner)
     case 'petBoutTimeout':
       return api.petBouts.timeout(op.id)
+    case 'petBoutCancel':
+      return api.petBouts.cancel(op.id)
+    case 'petBoutResign':
+      return api.petBouts.resign(op.id)
     case 'petBoutsMine':
       return api.petBouts.mine()
     case 'petBoard':
