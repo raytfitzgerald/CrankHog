@@ -294,8 +294,9 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     high: 1.5,
     lines: [
       // the bridge, two minutes out: Coyle on it, the last of home
-      // taken down as Coyle goes off the back of the picture, so the empty road after it gets the quiet
-      { at: 0.04, who: 'loin', text: '...Bye, Coyle.', until: 0.052 },
+      // taken down as Coyle goes off the back of the picture (the screen takes it down the moment he's gone; this is
+      // the latest, about 18 s after it comes), so the empty road after it gets the quiet
+      { at: 0.04, who: 'loin', text: '...Bye, Coyle.', until: 0.045 },
       { at: 0.1, who: 'loin', text: '...' },
       { at: 0.5, who: 'loin', text: '...' },
     ],

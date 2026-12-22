@@ -19,12 +19,15 @@ export const DIP_DOWN_PCT = -5
 /** The bean rows: up the rows at ROWS_PCT for ROWS_M with the crate, then back down the same way. */
 export const ROWS_M = 260
 export const ROWS_PCT = 5
-/** The market haul's hills, ridden steady: up, a level stretch, down, a longer level stretch. */
+/**
+ * The market haul's hills, ridden steady: up, a level stretch, down, a level stretch. 1,300 m round, a length no
+ * kilometre or mile (or two) divides, so the next kilometre or mile ahead always says something about the hills.
+ */
 export const ROLLING: readonly Leg[] = [
   { m: 400, pct: 3 },
-  { m: 300, pct: 0 },
+  { m: 250, pct: 0 },
   { m: 400, pct: -3 },
-  { m: 500, pct: 0 },
+  { m: 250, pct: 0 },
 ]
 
 const mod = (a: number, n: number): number => ((a % n) + n) % n
@@ -153,4 +156,48 @@ export function speedFor(share: number, gradePct: number): number {
 export function cadenceFor(share: number): number {
   if (!(share > 0)) return 0
   return Math.round(Math.max(60, Math.min(112, 72 + share * 22)))
+}
+
+/** A point on the road ahead: distance from here, height above here (m) and grade (%). */
+export interface AheadPoint {
+  d: number
+  ele: number
+  g: number
+}
+
+/**
+ * The road ahead from `fromM`, every `stepM` for `spanM`, as far as the ride goes: past `endM` (where the ride ends at
+ * the pace it's ridden now) the road is level, so the card never promises climbing the ride won't have.
+ */
+export function roadAheadOf(grade: StoryRide['grade'], fromM: number, spanM: number, stepM: number, endM = Infinity): AheadPoint[] {
+  const out: AheadPoint[] = []
+  const e0 = elevationAt(grade, fromM)
+  const to = (m: number) => Math.min(m, Math.max(fromM, endM))
+  for (let d = 0; d <= spanM + 1e-6; d += stepM) {
+    const mid = fromM + d + stepM / 2
+    out.push({ d, ele: elevationAt(grade, to(fromM + d)) - e0, g: mid > endM ? 0 : gradeAt(grade, mid) })
+  }
+  return out
+}
+
+/**
+ * The words under the road ahead: what it climbs (or drops) over the span, or to the ride's end when that's nearer.
+ * Never a sign on nothing: a rise that rounds to 0 is level.
+ */
+export function riseWords(riseM: number, imperial: boolean, toEnd: 'top' | 'finish' | null): string {
+  const n = Math.round(Math.abs(imperial ? riseM * 3.28084 : riseM))
+  const where = toEnd ? `to the ${toEnd}` : `in 2 ${imperial ? 'mi' : 'km'}`
+  if (n === 0) return toEnd ? `Level to the ${toEnd}` : `Level for 2 ${imperial ? 'mi' : 'km'}`
+  return `${riseM > 0 ? '+' : '\u2212'}${n} ${imperial ? 'ft' : 'm'} ${where}`
+}
+
+/**
+ * Where riders set on your wheel (or further back) are, from how the last half minute was ridden against the band:
+ * `ahead` 0 on your wheel to 1 gone up the road past you (ridden too easy), `back` 0 to 1 dropped a little further
+ * back (ridden too hard).
+ */
+export function wheelDrift(mean: number, low: number, high: number): { ahead: number; back: number } {
+  const under = Math.max(0, Math.min(1, (low - mean) / 0.25)), over = Math.max(0, Math.min(1, (mean - high) / 0.25))
+  const k = Math.min(1, under * 3)
+  return { ahead: k * k * (3 - 2 * k), back: Math.min(1, over * 3) }
 }

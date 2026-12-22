@@ -67,7 +67,10 @@ function glow(g: G, cx: number, cy: number, rx: number, ry: number, col: string,
       // measured from the middle of the pixel's cell, so a cell is all in or all out
       const mx = (Math.floor(i / CELL) + 0.5) * CELL, my = (Math.floor(j / CELL) + 0.5) * CELL
       const d = Math.hypot((mx - cx) / rx, (my - cy) / ry)
-      if (d < 1 && cellBayer(i, j) < lvl * (1 - d)) g.fillRect(i, j, 1, 1)
+      if (d >= 1) continue
+      const v = lvl * (1 - d)
+      // on a close panel, flat: solid in the middle, nothing at the edge, dithered only in the band between
+      if (CELL > 1 ? v > 0.42 || (v > 0.28 && cellBayer(i, j) < (v - 0.28) / 0.14) : cellBayer(i, j) < v) g.fillRect(i, j, 1, 1)
     }
 }
 
@@ -97,8 +100,11 @@ function light(g: G, lamps: readonly Lamp[], amb: Tint, keep?: (x: number, y: nu
       for (const l of lamps) {
         const mx = (Math.floor(x / CELL) + 0.5) * CELL, my = (Math.floor(y / CELL) + 0.5) * CELL
         const f = Math.max(0, 1 - Math.hypot(mx - l.x, my - l.y) / l.r) * (l.power ?? 1)
-        const t = f * 5, k = Math.floor(t)
-        const q = (k + (t - k > cellBayer(x, y) ? 1 : 0)) / 5
+        const t = f * 5, k = Math.floor(t), fr = t - k
+        // on a close panel, flat tones in fifths, dithered only in the last quarter of each step into the next; on the
+        // stage, dithered all the way between
+        const up = CELL > 1 ? fr > 0.75 && (fr - 0.75) / 0.25 > cellBayer(x, y) : fr > cellBayer(x, y)
+        const q = (k + (up ? 1 : 0)) / 5
         r += l.tint[0] * q; gg += l.tint[1] * q; b += l.tint[2] * q
       }
       const i = (y * w + x) * 4
@@ -344,15 +350,21 @@ function hanging(who: CastDef, o: Hang): HTMLCanvasElement {
     rect(g, cx - lw * 1.3, u * (2.4 + k * 1.1) + Math.max(2, Math.round(u * 0.7)), lw * 2.6, 1, '#8a7040')
   }
   g.drawImage(body, ox, legs)
-  // the arms hanging down off the shoulders, past the head, the hands open at the bottom
+  // the arms hanging down off the shoulders (at the body's foot now, upside down), out a little past the head, the
+  // hands open just below it: one piece with the body, the sleeve out of the shoulder, so the shape says "hung"
   for (const side of [-1, 1]) {
-    const sx = cx + side * w * 0.43, sy = legs + h * 0.46, ex = cx + side * w * 0.45, ey = legs + h * 0.98
+    const sx = cx + side * w * 0.36, sy = legs + h * 0.4, ex = cx + side * w * 0.5, ey = legs + h * 0.9
     line(g, sx, sy, ex, ey, '#111d36', lw + 2)
-    line(g, sx, sy, ex, ey - u * 2, sleeve, lw - 1)
-    line(g, ex, ey - u * 2, ex, ey, hide, lw - 1)
-    rect(g, ex - lw / 2, ey, lw, 1, hideD)
+    line(g, sx, sy, ex, ey, sleeve, lw)
+    line(g, sx + side, sy, ex + side, ey, '#111d36', 1)
+    // the shoulder: the sleeve's top over the body's edge, so the arm comes out of it rather than standing beside it
+    oval(g, sx, sy + u, lw * 0.9, lw * 1.1, sleeve)
+    // the hand, open, hanging
+    oval(g, ex, ey + lw * 0.5, lw * 0.75, lw * 0.95, '#111d36')
+    oval(g, ex, ey + lw * 0.45, lw * 0.6, lw * 0.8, hide)
+    for (const k of [-1, 0, 1]) rect(g, ex + k * lw * 0.35, ey + lw * 1.1, 1, lw * 0.55, hideD)
     // what ran down the arm off the throat
-    rect(g, ex - 0.5, ey - u * 5, 1, u * 5, BLOOD.mid)
+    line(g, sx + (ex - sx) * 0.4, sy + (ey - sy) * 0.4, ex, ey, BLOOD.mid, 1)
   }
   // and the blood still dripping off the head
   const R = rnd(seed + 7)
@@ -423,6 +435,8 @@ function arm(g: G, x0: number, y0: number, x1: number, y1: number, w = 6): void 
   let px = -dy / len, py = dx / len
   if (py < 0) { px = -px; py = -py }
   const ex = x0 + dx * 0.48 + px * len * 0.16, ey = y0 + dy * 0.48 + py * len * 0.16
+  // the shoulder, round, on the body's side: the arm comes out of it
+  oval(g, x0, y0, w * 0.85, w * 0.85, GLOVE.black)
   line(g, x0, y0, ex, ey, GLOVE.black, w)
   line(g, ex, ey, x1, y1, GLOVE.black, Math.max(3, w - 1))
   line(g, x0, y0 - w / 3, ex, ey - w / 3, GLOVE.blackL, 1)
@@ -698,14 +712,20 @@ function tusker(g: G): void {
   })
   stand(g, him, 240, 188)
   // their hands on him: the right one's fist at the back of his neck, the left one's good hand on his arm
-  arm(g, 300, 128, 274, 132, 7)
-  arm(g, 286, 150, 268, 156, 7)
-  arm(g, 178, 140, 208, 152, 7)
+  // (each from a shoulder on the body's side, well under the mask, never out of its jaw)
+  arm(g, 306, 146, 274, 132, 7)
+  arm(g, 300, 156, 268, 156, 7)
+  arm(g, 174, 148, 208, 152, 7)
   // the broken arm: the upper arm down to the elbow, the forearm snapped halfway and hanging back the wrong way,
   // the bone out of the sleeve at the break, white edged in dark, and the blood off it
-  line(g, 176, 150, 186, 168, GLOVE.black, 7)
+  oval(g, 172, 154, 6, 6, GLOVE.black)
+  line(g, 172, 154, 186, 168, GLOVE.black, 7)
   line(g, 186, 168, 194, 180, GLOVE.black, 6)
   line(g, 194, 180, 178, 196, GLOVE.black, 6)
+  // a lit edge along the broken arm, so it stands off the floor at the stage's size and reads as an arm, not a knife
+  line(g, 172, 151, 185, 165, GLOVE.blackL, 1)
+  line(g, 186, 165, 192, 176, GLOVE.blackL, 1)
+  line(g, 191, 178, 177, 192, GLOVE.blackL, 1)
   oval(g, 176, 198, 4, 3.5, MITT.dark)
   oval(g, 176, 197, 3, 2.5, MITT.base)
   tri(g, [[192, 176], [206, 170], [195, 181]], '#111d36')
@@ -744,11 +764,10 @@ function hook(g: G): void {
   splat(g, hx, 186, 70, 60, 23)
   // the one holding him steady by his leg
   stand(g, stained(figure('rider', 'right', 3.8), (p, w, h) => splat(p, w * 0.7, h * 0.6, w * 0.3, 40, 25)), 128, 190)
-  arm(g, 150, 114, 222, 62, 6)
+  arm(g, 146, 146, 222, 62, 6)
   // the one with the knife, its point in at the breastbone, drawing it down: blood to his elbow
   stand(g, stained(figure('rider', 'left', 3.8), (p, w, h) => { splat(p, w * 0.3, h * 0.55, w * 0.35, 70, 27); dith(p, 0, h * 0.5, w * 0.4, h * 0.3, BLOOD.mid, 0.35) }), 356, 192)
-  arm(g, 334, 136, 274, 118, 6)
-  line(g, 326, 133, 278, 119, BLOOD.mid, 2)
+  arm(g, 340, 150, 274, 118, 6)
   knife(g, 272, 117, 246, 94, 0.7)
   light(g, [{ x: 170, y: 64, r: 280, tint: LANTERN, power: 1.1 }, { x: 240, y: 120, r: 120, tint: [0.3, 0.2, 0.1] }], [0.08, 0.08, 0.14])
 }
@@ -834,73 +853,85 @@ function hand(p: G, x: number, y: number, s: number, col: string, dark: string, 
 function gloves(g: G): void {
   panel(g, (p) => {
     rect(p, 0, 0, 180, 180, '#120c14')
-    glow(p, 110, 50, 110, 80, '#2a1a24', 0.9)
+    glow(p, 118, 50, 110, 80, '#2a1a24', 0.9)
     // what hangs behind him, at his shoulder: his father, opened, the barrel under him (a step back in the dark, so
     // it's there without pulling the eye from the hands)
     const t = tinted(tuskerHung(1.7), [0.62, 0.58, 0.64])
-    rect(p, 150, 0, 2, 12, IRON.dark)
-    p.drawImage(t, Math.round(151 - t.width / 2), 8)
-    basin(p, 151, 92, 28, 14)
-    coat(p, 108, 108, 4)
-    mask(p, 108, 22, 2.8, true)
-    // the gloved hand, up in front of him, palm to us, the size of his face: soaked red from the fingertips down,
-    // the cuff wet through
-    const gx = 26, gy = 130, s = 2.6
-    rect(p, gx - 4, gy + 13 * s, 13 * s, 40, LS.coatD)
-    rect(p, gx - 4, gy + 13 * s, 13 * s, 3, LS.red)
-    const [hc, hg] = canvas(60, 60)
-    hand(hg, 12, 2, s, LS.glove, '#a8a090', '#f4efe4')
-    const glove = stained(hc, (q) => {
-      for (let i = 0; i < 4; i++) {
-        const fx = 12 + i * 2.5 * s
-        rect(q, fx, 0, 2 * s, 8 + i * 2, BLOOD.mid)
-        rect(q, fx + 2 * s - 2, 0, 2, 8 + i * 2, BLOOD.dark)
-      }
-      rect(q, 12, 13, 26, 4, BLOOD.mid)
-      rect(q, 12, 17, 26, 1, BLOOD.dark)
-    })
-    p.drawImage(glove, gx - 12, gy)
-    // the glove's longest finger drawn out of it by the other hand: a stretched, empty finger of glove leather, its
-    // seam down it, pinched thin where it's held
-    const fx = gx + 2.5 * s, tipY = gy - 20
-    for (let y = tipY; y < gy + 4; y++) {
-      const t2 = (y - tipY) / (gy + 4 - tipY), wd = t2 < 0.15 ? 2 : t2 < 0.3 ? 3 : 4
-      const x0 = Math.round(fx + 2 - wd / 2)
-      rect(p, x0 - 1, y, wd + 2, 1, '#111d36')
-      rect(p, x0, y, wd, 1, LS.glove)
-      rect(p, x0 + wd - 1, y, 1, 1, '#a8a090')
+    rect(p, 164, 0, 2, 12, IRON.dark)
+    p.drawImage(t, Math.round(165 - t.width / 2), 8)
+    basin(p, 165, 92, 28, 14)
+    coat(p, 118, 108, 4)
+    mask(p, 118, 22, 2.8, true)
+    // one thing being done: both forearms up out of the coat, in front of him. His left hand up, palm to us, still in
+    // its glove, the glove soaked red from the fingertips down and pulled half off it, the bare wrist showing pale
+    // between the glove's cuff and the sleeve; his right hand, bare and red to the wrist where it soaked through, in
+    // from the other side, finger and thumb closed on the glove's middle fingertip, drawing it off.
+    const sleeve = (x0: number, y0: number, x1: number, y1: number) => {
+      line(p, x0, y0, x1, y1, '#111d36', 18)
+      line(p, x0, y0, x1, y1, LS.coatD, 16)
+      line(p, x0 - 6, y0, x1 - 6, y1, LS.coatL, 2)
     }
-    for (let y = tipY + 3; y < gy + 4; y += 3) rect(p, Math.round(fx + 2), y, 1, 1, '#a8a090')
-    rect(p, fx, gy - 2, 5, 6, BLOOD.mid)
-    // the bare hand, in from his coat sleeve on the right: the back of it lit from the lantern side, thumb and finger
-    // pinching the glove's tip; red to the wrist where it soaked through, in two tones
-    const sk = { l: '#e0c4bc', m: '#c8a8a0', d: '#9a7a74' }
-    const hy = tipY - 6
-    // the sleeve, out of the right of the picture, its lining at the cuff
-    rect(p, fx + 30, hy - 7, 180 - fx - 30, 22, '#111d36')
-    rect(p, fx + 31, hy - 6, 180 - fx - 31, 20, LS.coatD)
-    rect(p, fx + 31, hy - 6, 180 - fx - 31, 2, LS.coatL)
-    rect(p, fx + 31, hy - 6, 3, 20, LS.red)
-    // the back of the hand
-    rect(p, fx + 12, hy - 3, 20, 15, '#111d36')
-    rect(p, fx + 13, hy - 2, 18, 13, sk.m)
-    rect(p, fx + 13, hy - 2, 18, 4, sk.l)
-    rect(p, fx + 13, hy + 8, 18, 3, sk.d)
-    // the finger and the thumb, out to the left to the tip of the glove
-    rect(p, fx + 1, hy + 1, 13, 5, '#111d36')
-    rect(p, fx + 2, hy + 2, 12, 3, sk.m)
-    rect(p, fx + 2, hy + 2, 12, 1, sk.l)
-    rect(p, fx + 3, hy + 7, 11, 5, '#111d36')
-    rect(p, fx + 4, hy + 8, 10, 3, sk.m)
-    rect(p, fx + 4, hy + 10, 10, 1, sk.d)
-    // the red on it, solid: over the finger, the thumb and the knuckles, up to where the cuff was
-    rect(p, fx + 2, hy + 3, 12, 2, BLOOD.mid)
-    rect(p, fx + 4, hy + 8, 10, 2, BLOOD.mid)
-    rect(p, fx + 4, hy + 10, 10, 1, BLOOD.dark)
-    rect(p, fx + 13, hy + 4, 14, 4, BLOOD.mid)
-    rect(p, fx + 13, hy + 8, 14, 3, BLOOD.dark)
-    rect(p, fx + 20, hy - 2, 3, 6, BLOOD.mid)
-    light(p, [{ x: 10, y: 60, r: 200, tint: LANTERN }, { x: 150, y: 40, r: 70, tint: [0.4, 0.28, 0.18] }], [0.2, 0.17, 0.22])
+    // the glove hand: the forearm out of the coat's front at the foot, the wrist at (52, 136)
+    sleeve(70, 182, 54, 140)
+    // the crimson lining at the cuff
+    rect(p, 44, 136, 20, 4, '#111d36')
+    rect(p, 45, 136, 18, 3, LS.red)
+    // the bare wrist: pale where the glove's slid off it
+    const sk = { l: '#e8d0c8', m: '#d0b0a8', d: '#a08078' }
+    rect(p, 44, 126, 20, 11, '#111d36')
+    rect(p, 45, 126, 18, 10, sk.m)
+    rect(p, 45, 126, 18, 2, sk.l)
+    rect(p, 61, 126, 2, 10, sk.d)
+    // the glove, on the hand still from the knuckles up, its cuff loose round the palm
+    const s2 = 2.6, gx = 42, gy = 84
+    const [hc, hg] = canvas(60, 60)
+    hand(hg, 6, 4, s2, LS.glove, '#a8a090', '#f4efe4')
+    const glove = stained(hc, (q) => {
+      // soaked from the fingertips down, flat, in two reds
+      for (let i = 0; i < 4; i++) {
+        const fx = 6 + i * 2.5 * s2
+        rect(q, fx, 0, 2 * s2, 10 + i * 2, BLOOD.mid)
+        rect(q, fx + 2 * s2 - 2, 0, 2, 10 + i * 2, BLOOD.dark)
+      }
+      rect(q, 6, 24, 26, 5, BLOOD.mid)
+      rect(q, 6, 29, 26, 2, BLOOD.dark)
+    })
+    p.drawImage(glove, gx - 6, gy)
+    // the loose cuff of the glove, rolled, over the top of the bare wrist
+    rect(p, 43, 122, 22, 5, '#111d36')
+    rect(p, 44, 122, 20, 4, LS.glove)
+    rect(p, 44, 125, 20, 1, '#a8a090')
+    rect(p, 44, 122, 8, 4, BLOOD.mid)
+    // the middle finger of the glove drawn out long past the finger inside it, empty, pinched thin at its tip
+    const mx = gx + 2.5 * s2 + 2, tipY = 57
+    for (let y = tipY; y < gy + 8; y++) {
+      const t2 = (y - tipY) / (gy + 8 - tipY), wd = t2 < 0.3 ? 3 : t2 < 0.6 ? 4 : 5
+      const x0 = Math.round(mx + 2.5 - wd / 2)
+      rect(p, x0 - 1, y, wd + 2, 1, '#111d36')
+      rect(p, x0, y, wd, 1, t2 > 0.6 ? BLOOD.mid : LS.glove)
+      rect(p, x0 + wd - 1, y, 1, 1, t2 > 0.6 ? BLOOD.dark : '#a8a090')
+    }
+    // the bare hand: its forearm out of the coat on the right, up across his front, the hand turned in over the glove
+    sleeve(122, 182, 86, 64)
+    rect(p, 77, 56, 4, 18, '#111d36')
+    rect(p, 78, 57, 3, 16, LS.red)
+    const hx = 52, hy = 50
+    // the back of the hand, red to the wrist, flat, in two tones
+    rect(p, hx + 6, hy - 1, 22, 21, '#111d36')
+    rect(p, hx + 7, hy, 20, 19, sk.m)
+    rect(p, hx + 7, hy, 20, 4, sk.l)
+    rect(p, hx + 7, hy + 9, 20, 10, BLOOD.mid)
+    rect(p, hx + 7, hy + 16, 20, 3, BLOOD.dark)
+    rect(p, hx + 13, hy + 2, 3, 8, BLOOD.mid)
+    // the forefinger over the glove's tip, the thumb under it: the tip pinched between them
+    rect(p, hx - 6, hy + 4, 14, 6, '#111d36')
+    rect(p, hx - 5, hy + 5, 13, 4, sk.m)
+    rect(p, hx - 5, hy + 5, 13, 1, sk.l)
+    rect(p, hx - 5, hy + 7, 6, 2, BLOOD.mid)
+    rect(p, hx - 4, hy + 13, 12, 6, '#111d36')
+    rect(p, hx - 3, hy + 14, 11, 4, sk.m)
+    rect(p, hx - 3, hy + 16, 11, 2, BLOOD.mid)
+    light(p, [{ x: 10, y: 60, r: 210, tint: LANTERN }, { x: 164, y: 40, r: 70, tint: [0.4, 0.28, 0.18] }], [0.2, 0.17, 0.22])
   })
 }
 
@@ -1113,7 +1144,7 @@ function plough(g: G): void {
   splat(g, 196, 150, 70, 70, 61)
   // one behind him, grabbing for him
   stand(g, figure('rider', 'right', 3.6, 1), 262, 170)
-  arm(g, 280, 118, 304, 112, 6)
+  arm(g, 276, 134, 304, 114, 6)
   // Barnaby, going through them: the rope off his wrists, his fists and his kit red with it, cut over the eye
   const b = stained(figure('barnaby', 'right', 4.6, 1), (p, w, h) => {
     splat(p, w * 0.5, h * 0.66, w * 0.4, 50, 63)
@@ -1125,11 +1156,24 @@ function plough(g: G): void {
   rect(g, 333, 105, 14, 12, '#8f6a4c')
   rect(g, 333, 105, 3, 12, '#b98f6c')
   stand(g, b, 340, 182)
-  line(g, 374, 138, 384, 156, '#c8b07a', 2)
-  line(g, 312, 140, 306, 160, '#c8b07a', 2)
+  // his arms, out of his shoulders behind the shield's rim: the near one up in a fist at the knife, the far one back,
+  // the cut rope hanging off each wrist
+  const sleeveB = '#2e5080', skinB = '#b98f6c', skinBD = '#8f6a4c'
+  for (const [sx, sy, hx, hy] of [[318, 126, 304, 152], [362, 124, 382, 132]] as const) {
+    line(g, sx, sy, hx, hy, '#111d36', 9)
+    line(g, sx, sy, hx, hy, sleeveB, 7)
+    oval(g, hx, hy, 5.5, 5.5, '#111d36')
+    oval(g, hx, hy, 4.5, 4.5, skinB)
+    rect(g, hx - 3, hy + 2, 6, 1, skinBD)
+    rect(g, hx - 2, hy - 3, 3, 1, '#d0a884')
+    splat(g, hx, hy, 4, 5, sx)
+    // the rope round the wrist, its cut end hanging
+    line(g, sx + (hx - sx) * 0.75 - 3, sy + (hy - sy) * 0.75, sx + (hx - sx) * 0.75 + 3, sy + (hy - sy) * 0.75, '#c8b07a', 2)
+    line(g, sx + (hx - sx) * 0.75, sy + (hy - sy) * 0.75 + 1, sx + (hx - sx) * 0.75 + 2, sy + (hy - sy) * 0.75 + 8, '#c8b07a', 1)
+  }
   // the one in front of him, the long knife out, already cut about the mask
   stand(g, stained(figure('rider', 'left', 4.2, 2), (p, w, h) => splat(p, w * 0.4, h * 0.4, w * 0.3, 30, 65)), 432, 184)
-  arm(g, 412, 128, 392, 116, 6)
+  arm(g, 418, 142, 392, 116, 6)
   knife(g, 392, 116, 370, 96, 0.3)
   light(g, [], [0.76, 0.78, 0.9], (_x, y) => y < 80)
 }
@@ -1203,16 +1247,27 @@ function river(g: G, after: boolean): void {
   } else {
     // the water going still, ripples, a red drift going down it, and him face down, going round the bend
     for (const r of [12, 22, 32]) for (let a = 0; a < 70; a++) { const t = (a / 70) * Math.PI * 2; if (a % 3) rect(g, Math.round(bx + Math.cos(t) * r), Math.round(wy + Math.sin(t) * r * 0.25), 1, 1, '#a8b8c8') }
-    for (let k = 0; k < 18; k++) dith(g, bx + 10 + k * 8, wy - 6 + k * 0.6, 14, 6, '#8a4a50', 0.4 - k * 0.015)
-    const fx = 424, fy = Math.round(top(fx)) + 20
+    // the red drift: streaks low in the water, pulled off round the bend after him, never up behind anyone's head
+    const fx = 446, fy = Math.round(top(fx)) + 26
+    for (const [dy, seed] of [[15, 4], [19, 5], [23, 6]] as const) {
+      const R = rnd(seed + 90)
+      for (let x = bx + 8; x < fx - 22; x++) {
+        const k = (x - bx) / (fx - bx)
+        if (R() > 0.55 + k * 0.4) continue
+        rect(g, x, Math.round(wy + dy + Math.sin(x / 14 + seed) * 1.5), 1, 1, k > 0.6 ? BLOOD.mid : '#8a4a50')
+      }
+    }
+    // him, face down in it, going round the bend: lit at the rim by the dawn on the water so he stands off it
+    oval(g, fx, fy, 24, 8, '#c0d0dc')
     oval(g, fx, fy, 22, 6, '#2e5080')
     oval(g, fx - 3, fy - 1, 14, 3, '#3b6ea8')
+    oval(g, fx + 27, fy, 11, 7, '#c0d0dc')
     oval(g, fx + 26, fy, 10, 6, '#8f6a4c')
     rect(g, fx - 24, fy + 2, 10, 3, '#6a4c34')
-    dith(g, fx - 26, fy - 4, 64, 12, '#8a4a50', 0.3)
+    for (let x = fx - 22; x < fx + 30; x += 3) rect(g, x, fy + 6, 2, 1, BLOOD.mid)
     for (const [x, dir, f] of [[226, 'right', 0], [258, 'right', 1], [350, 'left', 2]] as const) stand(g, figure('rider', dir, 3.4, f), x, wy + 36, wy - 2)
     // one already out, on the bank, his kit dark with the water
-    stand(g, figure('rider', 'left', 3.4, 1), 410, wy + 58)
+    stand(g, figure('rider', 'left', 3.4, 1), 384, wy + 58)
   }
   light(g, [], [0.82, 0.84, 0.92])
   // the barn's dark, the door's frame, and at its edge, what hangs in it: his father
@@ -1289,19 +1344,26 @@ function handkerchief(g: G): void {
     glow(p, 150, 40, 90, 90, '#3a3e48', 0.8)
     coat(p, 84, 136, 4)
     mask(p, 84, 48, 3.6, false)
-    // the handkerchief, white once, in a bare hand, coming at us, wiped through the blood on his face
+    // the handkerchief, white once, in a bare hand, coming at us, wiped through the blood on his face: the cloth in two
+    // flat whites, the blood on it in soaked shapes, flat, darker where it's thickest, never a pattern
     tri(p, [[112, 180], [128, 128], [176, 118], [180, 180]], '#e8e4dc')
     tri(p, [[128, 128], [176, 118], [164, 142], [134, 146]], '#f8f6f0')
-    dith(p, 116, 118, 64, 62, BLOOD.mid, 0.35)
-    dith(p, 124, 126, 46, 30, BLOOD.bright, 0.3)
-    for (const [x, y] of [[134, 132], [150, 128], [162, 136], [144, 150]] as const) oval(p, x, y, 6, 3, BLOOD.dark)
+    tri(p, [[124, 150], [140, 128], [170, 124], [176, 150], [150, 170], [128, 168]], BLOOD.mid)
+    tri(p, [[150, 132], [168, 128], [172, 146], [154, 156]], BLOOD.mid)
+    tri(p, [[134, 140], [152, 134], [160, 150], [140, 158]], BLOOD.dark)
+    tri(p, [[140, 130], [160, 127], [150, 133]], BLOOD.bright)
+    oval(p, 166, 160, 5, 3, BLOOD.mid)
+    oval(p, 124, 172, 4, 3, BLOOD.mid)
     line(p, 136, 150, 170, 140, '#c8c4bc')
-    // the bare hand holding it, red to the wrist
+    // the bare hand holding it, red to the wrist, flat
+    rect(p, 115, 149, 24, 18, '#111d36')
     rect(p, 116, 150, 22, 16, '#c8a8a0')
     rect(p, 116, 150, 22, 2, '#d8b8b0')
     for (const y of [155, 160]) rect(p, 118, y, 18, 1, '#9a7a74')
+    rect(p, 116, 157, 22, 9, BLOOD.mid)
     rect(p, 110, 160, 16, 20, '#b8988e')
-    dith(p, 108, 148, 32, 32, BLOOD.mid, 0.5)
+    rect(p, 110, 160, 16, 20, BLOOD.mid)
+    rect(p, 110, 170, 16, 10, BLOOD.dark)
     rect(p, 100, 166, 22, 14, LS.coatD)
     light(p, [{ x: 180, y: 20, r: 220, tint: [0.92, 0.95, 1.05] }], [0.24, 0.24, 0.28])
   })
@@ -1454,12 +1516,17 @@ function lampUp(g: G, t: number): void {
     g.drawImage(later, 0, 0)
     g.globalAlpha = 1
   }
+  // the lamp is his, carried up the lane: it goes in with him, so it's gone from the lane once he stands by the hook
+  const gone = Math.max(0, Math.min(1, (t - HUNG_AT) / 0.6))
+  if (gone >= 1) return
   const d = LAMP_DOOR, p = Math.min(1, t / LAMP_UP)
   const x = d.x + d.w / 2 + Math.sin(t * 1.7) * (1 - p) * 2, y = d.y + (FLOOR - d.y) * (0.42 + p * 0.5)
   const r = 1.5 + p * 3.5
+  g.globalAlpha = 1 - gone
   glow(g, x, y + r * 2, r * 5, r * 2.2, '#3a3424', 0.8)
   glow(g, x, y, r * 3, r * 2.5, '#c8b070', 0.5)
   rect(g, x - r / 2, y - r / 2, Math.max(1, r), Math.max(1, r), '#fff2c0')
+  g.globalAlpha = 1
 }
 
 const STILLS: Readonly<Record<string, Still>> = {

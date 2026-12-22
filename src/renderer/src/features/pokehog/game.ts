@@ -5,7 +5,7 @@
 
 import {
   actOneSummary, advance, apart, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
-  elevationAt, position, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
+  position, riseWords, speedFor, wheelDrift, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
 } from '@core/campaign'
@@ -1701,16 +1701,20 @@ export class Game {
     }
     // lines that judge the riding are picked by how the last half minute went
     r.queue.push(...linesBetween(r.ride, before / total, r.done / total, r.samples, this.flags))
-    // each line stays up long enough to read, however fast ride time runs; the next waits its turn
+    // each line stays up long enough to read, however fast ride time runs; the next waits its turn (with ride time sped
+    // up on the dev panel and lines waiting, a shorter turn each, so they keep up with the ride they're about)
     r.lineFor -= dt
-    // a goodbye that's over comes down when the road has moved on, after a moment to read it at least
-    if (r.line?.until !== undefined && r.done / total >= r.line.until && r.lineFor < LINE_FOR - 1.2) r.lineFor = 0
+    // a goodbye that's over comes down when the road has moved on, after a moment to read it at least: at its `until`,
+    // or on the road out as soon as Coyle and his bridge are off the back of the picture
+    const coyleGone = !!r.ride.open && r.done > BRIDGE_AT && (r.view.bridgeM === null || r.view.gridOf(r.view.bridgeM) + BRIDGE_LEN + 8 < 0)
+    const over = r.line?.until !== undefined && (r.done / total >= r.line.until || coyleGone)
+    if (r.line?.until !== undefined && over && r.lineFor < LINE_FOR - 1.2) r.lineFor = 0
     // and stays up until then, while what it's about is in view, unless another line is waiting (the pig on the bridge)
-    else if (r.line?.until !== undefined && r.done / total < r.line.until && !r.queue.length) r.lineFor = Math.max(r.lineFor, 0.01)
+    else if (r.line?.until !== undefined && !over && !r.queue.length) r.lineFor = Math.max(r.lineFor, 0.01)
     if (r.lineFor <= 0) {
       const nextLine = r.queue.shift()
       r.line = nextLine ?? null
-      r.lineFor = nextLine ? LINE_FOR : 0
+      r.lineFor = !nextLine ? 0 : r.queue.length && this.speed > 1 ? Math.max(0.65, LINE_FOR / Math.sqrt(this.speed)) : LINE_FOR
     }
     // an open ride is stopped when the rider says so (once it's long enough), or at its end
     if (r.ride.open && input.act && r.done >= r.ride.open.stopAfter * 60) return this.finishRide()
@@ -2451,12 +2455,23 @@ export class Game {
       const back = Math.min(1, over * 8)
       const clear = Math.max(145, 236 - (LOIN_RIDER_X - 6 - 3 - this.bikeFor(ride.ghost).width))
       if (at === 'beside') gx += Math.round(under * 40) - Math.round(back * back * (3 - 2 * back) * clear)
+      // riders on your wheel, and the one further back: ridden too easy they come by and go up the road (Barnaby waits
+      // at the top of the hill), out in the far lane as they pass; in the band or harder they stay on it, a little
+      // further back the harder it's ridden
+      const drift = at === 'behind' ? wheelDrift(mean, ride.low, ride.high) : { ahead: 0, back: 0 }
+      const passLane = (from: number, to: number, k: number) => (k < 0.5 ? from + (LANE_FAR - from) * k * 2 : LANE_FAR + (to - LANE_FAR) * (k - 0.5) * 2)
+      let laneG = lane
+      if (at === 'behind') {
+        gx = Math.round(117 + (360 - 117) * drift.ahead - 22 * drift.back * (1 - drift.ahead))
+        laneG = passLane(LANE_NEAR, LANE_AHEAD, drift.ahead)
+      }
       if (ride.also) {
+        const ax = Math.round(60 + (290 - 60) * drift.ahead - 22 * drift.back * (1 - drift.ahead))
         g.globalAlpha = 0.9
-        rideOn(ride.also, 60, onRoad(ride.also, 60, LANE_NEAR + 2), others + 3.1)
+        rideOn(ride.also, ax, onRoad(ride.also, ax, passLane(LANE_NEAR + 2, LANE_AHEAD - 2, drift.ahead)), others + 3.1)
       }
       g.globalAlpha = 0.9
-      rideOn(ride.ghost, gx, onRoad(ride.ghost, gx, lane), others + 1.7)
+      rideOn(ride.ghost, gx, onRoad(ride.ghost, gx, laneG), others + 1.7)
       g.globalAlpha = 1
     }
     const loinY = onRoad('loin', LOIN_RIDER_X, LANE_NEAR)
@@ -2517,16 +2532,17 @@ export class Game {
     if (!scene) return
     const v = this.ride!.view
     if (scene === 'beans' || scene === 'loop') {
-      // rows of beans on poles going uphill behind the road, standing back from the verge
+      // rows of beans on poles going uphill behind the road, standing back from the verge: low enough that the tree
+      // line's crowns stand clear over them, the rows plainly this side of the trees rather than painted over them
       const x0 = -Math.round((cam * 0.9) % 24)
       for (let x = x0 - 24; x < W + 24; x += 24) {
         const foot = v.roadTop(x + 6) - 9
         g.fillStyle = '#5a3a20'
-        g.fillRect(x + 6, foot - 34, 2, 34)
+        g.fillRect(x + 6, foot - 24, 2, 24)
         g.fillStyle = '#3e6a2a'
-        g.fillRect(x + 2, foot - 32, 10, 30)
+        g.fillRect(x + 2, foot - 22, 10, 20)
         g.fillStyle = '#5b8a3c'
-        for (let k = 0; k < 4; k++) g.fillRect(x + 3 + (k % 2) * 4, foot - 30 + k * 7, 4, 4)
+        for (let k = 0; k < 3; k++) g.fillRect(x + 3 + (k % 2) * 4, foot - 20 + k * 6, 4, 4)
       }
       // Tusker in his chair at the end of the rows, counting, now and then as the rows come by (the beans only)
       if (scene === 'beans') this.atIntervals(TUSKER_ROWS_M, 40, (x) => {
@@ -2619,11 +2635,28 @@ export class Game {
       g.fillRect(l, y, 1, 1)
       g.fillRect(l + w - 1, y, 1, 1)
     }
-    // the river, coming from behind the hills and on under the deck toward the road
-    g.fillStyle = '#4a7a9a'
-    g.fillRect(x + 10, top + 6, L - 20, 10)
+    // the river, coming from behind the hills (a ribbon narrowing away up the valley behind the rail), on under the
+    // deck between its banks, and away round a bend through the fields this side: never a box of water in a field
+    const reach = (y: number, cx: number, w: number) => {
+      const l = Math.round(cx - w / 2), r = Math.round(cx + w / 2)
+      g.fillStyle = '#5a7a3a'; g.fillRect(l - 1, y, 1, 1); g.fillRect(r, y, 1, 1)
+      g.fillStyle = (y * 3 + l) % 7 ? '#4a7a9a' : '#3a6a8a'; g.fillRect(l, y, r - l, 1)
+    }
+    for (let y = top - 18; y < top + 6; y++) {
+      const t = (top + 6 - y) / 24
+      reach(y, x + L / 2 + Math.sin(t * 2.4) * 10 * t, (L - 20) * (1 - t) * (1 - t) + 3)
+    }
+    for (let y = top + 6; y < top + 16; y++) reach(y, x + L / 2, L - 20)
+    for (let y = top + 16; y < top + 26; y++) {
+      const t = (y - top - 16) / 10
+      reach(y, x + L / 2 + t * 40, (L - 20) * Math.pow(1 - t, 2) + 3)
+    }
+    // the banks down to the water at either end of the deck, so the river has edges
+    g.fillStyle = '#7a6a44'
+    g.beginPath(); g.moveTo(x, top + 5); g.lineTo(x + 14, top + 16); g.lineTo(x, top + 16); g.closePath(); g.fill()
+    g.beginPath(); g.moveTo(x + L, top + 5); g.lineTo(x + L - 14, top + 16); g.lineTo(x + L, top + 16); g.closePath(); g.fill()
     g.fillStyle = '#3a6a8a'
-    for (let i = 0; i < L - 30; i += 11) g.fillRect(x + 14 + i, top + 9 + ((i / 11) % 2) * 3, 6, 1)
+    for (let i = 0; i < L - 40; i += 11) g.fillRect(x + 20 + i, top + 9 + ((i / 11) % 2) * 3, 6, 1)
     // the piers and the deck, the far rail
     for (const px of [x + 2, x + Math.round(L / 3), x + Math.round((2 * L) / 3), x + L - 8]) {
       g.fillStyle = '#8a8a92'; g.fillRect(px, top + 5, 6, 11)
@@ -2682,11 +2715,17 @@ export class Game {
    */
   private drawBridge(g: CanvasRenderingContext2D, x: number, top: number): void {
     const L = BRIDGE_LEN, near = top + ROAD_H, low = PICTURE_H
-    // the river behind the road, narrowing as it goes off toward the hills
-    for (let y = top - 13; y < top; y++) {
-      const inset = Math.round(((top - y) / 13) * 22)
+    // the river behind the road, going away up the valley: a ribbon winding off and narrowing to a thread toward the
+    // hills, its banks picked out, so it reads as the river and never a pond behind the deck
+    for (let y = top - 22; y < top; y++) {
+      const t = (top - y) / 22, w = (L - 28) * Math.pow(1 - t, 3) + 2
+      const cx = x + L / 2 + Math.sin(t * 4) * 22 * t
+      const l = Math.round(cx - w / 2), r = Math.round(cx + w / 2)
+      g.fillStyle = '#3e6a2a'
+      g.fillRect(l - 1, y, 1, 1)
+      g.fillRect(r, y, 1, 1)
       g.fillStyle = (y + x) % 5 ? '#4a7a9a' : '#3a6a8a'
-      g.fillRect(x + 14 + inset, y, L - 28 - inset * 2, 1)
+      g.fillRect(l, y, r - l, 1)
     }
     // and in front, under the deck, down to the grass at the foot of the picture
     g.fillStyle = '#4a7a9a'
@@ -3196,6 +3235,15 @@ export class Game {
     return `${place} \u00b7 ${l.night ? 'Night' : l.golden ? 'Evening' : 'Clear'}`
   }
 
+  /** Metres of road left from where the riders are drawn to where the ride ends, at the pace it's ridden now (or the band's). */
+  private rideLeftM(r: RideState): number {
+    const v = r.view
+    if (r.ride.open) return Infinity
+    const left = Math.max(0, r.ride.minutes * 60 - r.done)
+    const pace = v.speedMps > 0 ? v.speedMps : speedFor((r.ride.low + r.ride.high) / 2, v.gradeNow())
+    return left * pace + Math.max(0, v.distM - v.shownM)
+  }
+
   private drawRideUi(g: CanvasRenderingContext2D): void {
     const r = this.ride!
     const v = r.view
@@ -3209,10 +3257,11 @@ export class Game {
     const hasGrade = !!ride.grade
     if (hasGrade) {
       const span = imperial ? 1609.344 : 1000
-      const pts = v.ahead(span * 2, span / 20)
+      // as far as the ride goes: level past where it ends at this pace (the hill ends at its top)
+      const left = this.rideLeftM(r)
+      const pts = v.ahead(span * 2, span / 20, left)
       const rise = pts[pts.length - 1]!.ele
-      const riseWords = `${rise >= 0 ? '+' : '\u2212'}${Math.round(imperial ? Math.abs(rise) * 3.28084 : Math.abs(rise))} ${imperial ? 'ft' : 'm'} in 2 ${imperial ? 'mi' : 'km'}`
-      roadAhead(g, W - 7, 6, v.gradeNow(), pts, riseWords)
+      roadAhead(g, W - 7, 6, v.gradeNow(), pts, riseWords(rise, imperial, left < span * 2 ? (ride.grade === 'climb' ? 'top' : 'finish') : null))
     }
     // the mirror has the corner on the road out, on glass like the app's cards
     if (ride.mirror) {
@@ -3262,7 +3311,9 @@ export class Game {
     const hr: Readout = { label: 'Heart rate', value: this.heartRate !== null && this.heartRate > 0 ? String(Math.round(this.heartRate)) : null, unit: 'bpm', accent: tok('hr') }
     const gNow = v.gradeNow()
     const span = imperial ? 1609.344 : 1000
-    const next = (elevationAt(ride.grade, v.distM + span) - elevationAt(ride.grade, v.distM)) / span * 100
+    // the next kilometre or mile from where the riders are drawn, level past the ride's end
+    const ahead = v.ahead(span, span, hasGrade ? this.rideLeftM(r) : Infinity)
+    const next = (ahead[ahead.length - 1]!.ele / span) * 100
     const grade: Readout = {
       label: 'Grade', value: gradeWords(gNow), unit: '%', accent: gradeTok(gNow), tone: hasGrade ? gradeTok(gNow) : undefined,
       lead: gNow > 0.5 ? '\u2197' : gNow < -0.5 ? '\u2198' : '\u2192', sub: `Next ${imperial ? 'mi' : 'km'} ${gradeWords(next)} %`,
