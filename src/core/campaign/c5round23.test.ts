@@ -30,7 +30,8 @@ describe('round 23: a checkpoint at the iron', () => {
     expect(stage?.at).toBe('river.after')
     const acts = bs.filter((b) => b.kind === 'act').map((b) => (b as { id: string }).id)
     // (round 25: the walk in to the forge is an act of its own, before the iron)
-    expect(acts.slice(0, 4)).toEqual(['iron.walk', 'iron', 'branded', 'handkerchief'])
+    // (round 26: and the aftermath of the press, after the line that tells it)
+    expect(acts.slice(0, 5)).toEqual(['iron.walk', 'iron', 'iron.hold', 'branded', 'handkerchief'])
     // and it runs on to the end of the night, which it never skips
     expect(bs.some((b) => b.kind === 'run' && b.script === 'c4.night.end')).toBe(true)
   })

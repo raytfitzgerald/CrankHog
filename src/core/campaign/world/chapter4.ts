@@ -263,7 +263,9 @@ const SHORT_BARNABY: Script = [
   { narrate: 'Four of them hold him under at the bend. It takes a long time. Loin can see it through the barn door, past his father, and the rider holding his head makes sure he does.' },
   { narrate: 'The current takes Barnaby round the bend.' },
   { say: 'leader', text: 'The river can have what\u2019s left.', mood: 0 },
-  { narrate: 'In the grey light the leader comes back into the barn one last time. He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
+  // (round 26: in two, as the full version has it; the box split it at the same sentence anyway)
+  { narrate: 'In the grey light the leader comes back into the barn one last time.' },
+  { narrate: 'He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
   { closeup: 'loin.branded', mood: 2 },
   { narrate: 'The Hogfather\u2019s mark. So that everyone who ever sees it will know who did this.' },
   { narrate: 'Then he crouches in front of the post, and wipes Loin\u2019s face with his own handkerchief, and tells him he\u2019s going to live, because someone has to tell the valley what the Family does.' },
@@ -301,10 +303,13 @@ const NIGHT_IRON: Script = [
   { checkpoint: true },
   { warp: AT_POST },
   { stage: 'c4.barn', at: 'river.after' },
-  // round 25: the walk in and the forge under the line that tells it, the iron into him after it
+  // round 25: the walk in and the forge under the line that tells it, the iron into him after it; round 26: the line
+  // in two, the press and the scream played before the second, the scream going on under it, then the aftermath
   { act: 'iron.walk' },
-  { narrate: 'In the grey light the leader comes back into the barn one last time. He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
+  { narrate: 'In the grey light the leader comes back into the barn one last time.' },
   { act: 'iron' },
+  { narrate: 'He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
+  { act: 'iron.hold' },
   { narrate: 'The Hogfather\u2019s mark. So that everyone who ever sees it will know who did this.' },
   { act: 'branded' },
   { act: 'handkerchief' },
@@ -594,7 +599,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c4.h.1' },
   ],
   'c4.nothing': [{ narrate: 'Iron. No eyes behind it you can see.' }],
-  'c4.riderbike': [{ narrate: 'One of their black bikes, lying in the grass by the fence where it went down. Its rider didn\u2019t ride away with the others. Nobody in Lowfield will touch it.' }],
+  'c4.riderbike': [{ narrate: 'One of their black bikes, lying in the grass by the fence where it went down. Its rider didn\u2019t ride away with the others. They took their dead with them and left the bike. Nobody in Lowfield will touch it.' }],
   'c4.hooks': [{ narrate: 'The hooks.' }],
   'c4.block': [{ narrate: 'The block.' }],
   'c4.coyle.twice': [{ narrate: 'Coyle sits with you a while. Neither of you says anything.' }],

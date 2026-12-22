@@ -17,7 +17,8 @@ describe('round 25: the iron in two acts', () => {
     expect(walk).toBeGreaterThan(0)
     expect(grey).toBe(walk + 1)
     expect(press).toBe(grey + 1)
-    expect(mark).toBe(press + 1)
+    // (round 26: the press's own line and the aftermath come between)
+    expect(mark).toBeGreaterThan(press + 1)
   })
 })
 

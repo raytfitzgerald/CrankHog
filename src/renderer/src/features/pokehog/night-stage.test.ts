@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { call, next, SCRIPTS, start } from '@core/campaign'
 import {
-  ACT_IDS, ACT_ORDER, BRAND, BIKE_OF, CHANNEL_Y, DEAD_BIKE, FORGE, greyGrade, lampLevel, LOIN_BIKE, NightStage, PARKED_BIKES, rmCuts, SHOULDER, TUB_BOX, TUB_LEFT,
+  ACT_IDS, ACT_ORDER, BRAND, BIKE_OF, CHANNEL_Y, DEAD_BIKE, FORGE, greyGrade, GUARD_CLEAR, lampLevel, LOIN_BIKE, NightStage, PARKED_BIKES, rmCuts, RIVER_GUARD, SHOULDER, TUB_BOX, TUB_LEFT,
   viewAt,
 } from './art/night-stage'
 
@@ -505,3 +505,61 @@ describe('the night, round 25', () => {
 })
 
 const POST_X = 288
+
+describe('the night, round 26', () => {
+  it('ends the iron act with the iron in him and Loin still screaming, so the scream goes on under its line', () => {
+    const st = new NightStage('c4.barn', () => '')
+    st.set('iron.walk')
+    st.play('iron')
+    let t = 0
+    for (; st.busy && t < 30; t += 0.05) st.update(0.05)
+    expect(st.fig('loin').marks).toContain('brand')
+    expect(st.fig('leader').hold).toBe('iron.hot')
+    expect(st.scream).toBe(1)
+    expect(st.burning).toBe(1)
+    // the line waits: still screaming a while later
+    for (let n = 0; n < 40; n++) st.update(0.05)
+    expect(st.scream).toBe(1)
+    // and the act after carries it down: the scream gone hoarse, Loin sagging
+    st.play('iron.hold')
+    for (let u = 0; st.busy && u < 30; u += 0.05) st.update(0.05)
+    expect(st.scream).toBe(0)
+    expect(st.burning).toBe(0)
+    expect(st.fig('loin').fight).toBeLessThan(0.2)
+  })
+
+  it('rebuilds the same stage on a reload at the iron as the acts leave it', () => {
+    for (const at of ['iron', 'iron.hold', 'branded']) {
+      const a = new NightStage('c4.barn', () => '')
+      a.set(at)
+      expect(a.scream).toBe(0)
+      const b = new NightStage('c4.barn', () => '')
+      b.set(ACT_ORDER[ACT_ORDER.indexOf(at) - 1]!)
+      b.play(at)
+      for (let t = 0; b.busy && t < 30; t += 0.05) b.update(0.05)
+      for (const p of a.people()) {
+        const q = b.people().find((o) => o.id === p.id)!
+        expect(Math.hypot(p.x - q.x, p.y - q.y), `${at} ${p.id}`).toBeLessThan(1)
+      }
+    }
+  })
+
+  it('brings the riders back from the river round the guard by the gap, never on top of him or of each other', () => {
+    const back = ['r3', 'r5', 'r8', 'r9']
+    const bad: string[] = []
+    let guard: Person | undefined
+    watch('river.after', (st, t) => {
+      const ps = st.people().filter((p) => p.pose === 'stand' && Math.abs(p.rot) < 0.01)
+      guard = ps.find((p) => p.id === 'r7')
+      const them = ps.filter((p) => back.includes(p.id))
+      for (const a of them) {
+        if (guard && Math.hypot(a.x - guard.x, a.y - guard.y) < GUARD_CLEAR) bad.push(`${t.toFixed(2)} ${a.id} by the guard`)
+        for (const b of them) if (a.id < b.id && Math.hypot(a.x - b.x, a.y - b.y) < 24) bad.push(`${t.toFixed(2)} ${a.id}~${b.id}`)
+      }
+    })
+    expect(bad.slice(0, 20)).toEqual([])
+    // he's still there, over the body, at the end
+    expect(guard).toBeDefined()
+    expect(Math.hypot(guard!.x - RIVER_GUARD.x, guard!.y - RIVER_GUARD.y)).toBeLessThan(1)
+  })
+})

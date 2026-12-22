@@ -502,14 +502,30 @@ const RIVER_RING: readonly (readonly [string, number, number, Face])[] = [
 
 /**
  * Out of the river after it: where each of the four comes up the bank, and where he goes in the yard, through the gap
- * in the hedge (clear of the rider on the ground and of the bikes along the hedge), in the order they go.
+ * in the hedge (clear of the rider on the ground and of the bikes along the hedge), in the order they wade out.
  */
 const RIVER_BACK: readonly (readonly [string, P, P])[] = [
   ['r9', { x: 352, y: 470 }, { x: 352, y: 374 }],
-  ['r5', { x: 316, y: 472 }, { x: 322, y: 380 }],
-  ['r3', { x: 384, y: 474 }, { x: 264, y: 378 }],
-  ['r8', { x: 282, y: 476 }, { x: 232, y: 380 }],
+  ['r5', { x: 316, y: 472 }, { x: 264, y: 378 }],
+  ['r3', { x: 384, y: 474 }, { x: 322, y: 380 }],
+  ['r8', { x: 282, y: 476 }, { x: 226, y: 380 }],
 ]
+/** The order they go up through the gap (round 26). */
+export const GAP_ORDER: string[] = ['r8', 'r5', 'r9', 'r3']
+
+/**
+ * Round 26: the one who stands over the dead rider by the gap in the hedge (one coming back went right behind him and
+ * their heads made one two-headed shape) steps out of the gap round the top of the body and stands over it on the far
+ * side, by the plough; they come up through the gap and go to the left of the yard along the front, a good body's
+ * width above him: nobody passes within GUARD_CLEAR of him.
+ */
+export const RIVER_GUARD: P = { x: 196, y: 402 }
+const GAP_IN: readonly P[] = [{ x: GATE.x, y: GATE.y + 16 }, { x: GATE.x, y: GATE.y - 14 }]
+const BACK_LANE_Y = 352
+/** How close anyone coming back from the river comes to the guard (px), and how far apart in time they go through the gap. */
+export const GUARD_CLEAR = 34
+const GAP_GAP = 0.75
+const BACK_WALK = 64
 
 /** The iron's tip in the leader's fist, from where he stands, facing left or right with it held out at `swing`. */
 export function ironTip(x: number, y: number, dir: Face, swing: number): P {
@@ -527,6 +543,8 @@ export const SHOULDER: P = { x: POST.x + 11, y: POST.y - 21 }
 /** Where the leader stands with the iron, and how he holds it to put its tip on Loin's shoulder. */
 const IRON_AT: P = { x: POST.x + 42, y: POST.y - 3 }
 const IRON_PRESS = 0.86
+/** How long the iron's act plays on after the press before its line comes up over the scream (round 26). */
+const IRON_SCREAM = 1.3
 /** Where he crouches for the handkerchief: in front of the post, a little to the side, so Loin's face is clear over him. */
 const CROUCH: P = { x: POST.x + 20, y: POST.y + 24 }
 /** Where the brand goes: the iron's tip as he presses it in, on the shoulder. */
@@ -565,8 +583,10 @@ const endOf = (tr: Track): number => tr.ts.at(-1)!
  */
 const GOING: readonly (readonly [string, number, number, boolean])[] = [
   ['r2', 2, 0.45, false], ['r11', 0, 0.6, false],
-  ['r9', 10, 0.3, false], ['r5', 6, 0.5, false], ['r7', 9, 0.7, false], ['r3', 5, 0.9, false], ['r8', 8, 1.1, false],
-  ['r4', 4, 0.6, true], ['r6', 7, 0.7, true], ['r1', 3, 1.2, true], ['leader', 1, 1.75, true],
+  // (round 26: r3 and r5 swapped bikes, as they swapped places coming back from the river; and the one by the plough
+  // takes the bike by the hedge on the left, nearest him, and r1 his on the right)
+  ['r9', 10, 0.3, false], ['r3', 6, 0.5, false], ['r7', 3, 1.1, false], ['r5', 5, 0.9, false], ['r8', 8, 1.1, false],
+  ['r4', 4, 0.6, true], ['r6', 7, 0.7, true], ['r1', 9, 1.2, true], ['leader', 1, 1.75, true],
 ]
 /** How close (px) anyone comes to anyone else in the yard as they go, and how far apart in time they reach the lane's end. */
 const GO_CLEAR = 34
@@ -1280,9 +1300,11 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     p.set(gone, 'barnaby', { pose: 'gone' })
     // (round 25: once he'd gone they stood in a row for two seconds) they wade out up the bank, shake the river off
     // their arms and heads, and go back up through the gap in the hedge into the yard, one after another
-    RIVER_BACK.forEach(([id, bank, yard], i) => {
+    const outs = new Map<string, number>()
+    RIVER_BACK.forEach(([id, bank], i) => {
       const t0 = 0.3 + i * 0.2
       const out = p.walk(t0, id, [bank], 34)
+      outs.set(id, out)
       p.tween(t0, out - t0, id, 'sink', 0)
       p.set(out, id, { pose: 'stand', sink: 0, rot: 0 })
       p.add(out, 0, (s) => s.splash(bank.x, bank.y + 2, 10, 140 + i))
@@ -1292,8 +1314,24 @@ const ACTS: Readonly<Record<string, ActFn>> = {
       p.tween(out, 0.15, id, 'fight', 0.9)
       p.tween(out + 0.5, 0.2, id, 'fight', 0)
       p.add(out + 0.1, 0, (s) => s.splash(bank.x, bank.y - 18, 8, 150 + i))
-      p.walk(Math.max(out + 0.8, 1.9 + i * 0.45), id, [{ x: GATE.x - 4 + (i % 2) * 8, y: GATE.y + 16 }, { x: GATE.x, y: GATE.y - 14 }, ...(yard.x < 300 ? [{ x: 300, y: 384 }] : []), yard], 64)
     })
+    // the one stood by the gap steps out of it, round the top of the body, and stands over it on the far side
+    p.set(p.walk(0.4, 'r7', [{ x: 250, y: 376 }, RIVER_GUARD], 40), 'r7', { dir: 'right' })
+    // up through the gap one at a time, the nearest it first: the first two go left along the front of the yard, the
+    // furthest first, the other two right (above the bikes by the hedge), the furthest first, so nobody walks past one
+    // already stood where he stopped; everyone ends a body's width off the road the bikes go out along at sunrise
+    const order = GAP_ORDER.map((id) => RIVER_BACK.find((r) => r[0] === id)!)
+    let gapFree = 0
+    for (const [id, bank, yard] of order) {
+      const ready = outs.get(id)! + 0.8
+      const up = { x: bank.x, y: GAP_IN[0]!.y + 10 }
+      const toGap = (bank.y - up.y + Math.hypot(GAP_IN[0]!.x - up.x, GAP_IN[0]!.y - up.y)) / BACK_WALK
+      const start = Math.max(ready, 1.9, gapFree - toGap)
+      gapFree = start + toGap + GAP_GAP
+      const turn = yard.x < GATE.x ? [{ x: GAP_IN[1]!.x, y: BACK_LANE_Y }, { x: yard.x, y: BACK_LANE_Y }] : []
+      const pts = [up, ...GAP_IN, ...turn, yard]
+      p.walk(start, id, pts, BACK_WALK)
+    }
     p.cam(gone - 0.4, GATE.x, GATE.y + 10, 1.6)
   },
   // in the grey light the leader comes back in from the yard (round 25: the whole act played before its line, so the
@@ -1330,13 +1368,25 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     const t = there + 0.4
     p.mark(t, 'loin', 'brand')
     p.flash(t, FIRE.orange, 0.3)
-    p.shake(t, 4, 2.2)
+    p.shake(t, 4, 1.6)
     p.tween(t, 0.2, 'loin', 'fight', 1)
     p.tween(t, 0.12, 'loin', 'bob', -2)
-    p.add(t, 3, (s, k) => { s.burning = k < 0.8 ? 1 : 0; s.scream = k < 1 ? 1 : 0 })
-    p.tween(t + 2.4, 0.6, 'loin', 'fight', 0.1)
-    p.tween(t + 2.4, 0.6, 'loin', 'bob', 1)
-    p.stage(t, 2.8, 'ironHeat', 0.3)
+    // (round 26: the line that tells the press came before it was shown) the act ends with the iron in him and Loin
+    // screaming, and both go on under the line: nothing here turns them off; the next act does
+    p.add(t, 0, (s) => { s.burning = 1; s.scream = 1 })
+    p.add(t, IRON_SCREAM, () => undefined)
+  },
+  // still in him under the line, then off the boil: the scream going hoarse, Loin sagging against the rope, the iron
+  // still on his shoulder and its smoke thinning (round 26: the aftermath, after the line that tells the press)
+  'iron.hold': (p) => {
+    p.cam(0, POST.x + 36, POST.y - 6, 2.2)
+    p.add(0, 0, (s) => { if (!s.instant) { s.burning = 1; s.scream = 1 } })
+    p.shake(0, 2, 0.8)
+    p.add(0, 1.4, (s, k) => { s.burning = k < 1 ? 1 : 0; s.scream = k < 1 ? 1 : 0 })
+    p.tween(1.2, 0.8, 'loin', 'fight', 0.1)
+    p.tween(1.2, 0.8, 'loin', 'bob', 1)
+    p.stage(0, 2, 'ironHeat', 0.3)
+    p.add(1.4, 1, (s, k) => { s.smoking = k < 1 ? 1 - k * 0.5 : 0.5 })
   },
   // the iron off him, the smoke off the mark, and Loin hanging in the rope; at the back two of them kick the tub over
   // (the water across the boards and onto the fire, the steam going up) and start dragging it out on its side
@@ -1417,7 +1467,7 @@ export const ACT_ORDER: readonly string[] = [
   'barn.in', 'loin.punched', 'loin.tied', 'loin.held', 'stool', 'nod', 'tusker.in', 'tusker.block', 'loin.looks', 'tusker.cut',
   'tusker.hook', 'tusker.open', 'hours', 'loin.begs', 'leader.listens', 'marjoram.in', 'marjoram.looks', 'crate.door', 'leader.asks',
   'marjoram.spits', 'marjoram.tub', 'marjoram.hook', 'rider.after', 'lamp.back', 'lamp.hook', 'untidy', 'barnaby.yard', 'barnaby.free',
-  'barnaby.fights', 'barnaby.river', 'river.after', 'iron.walk', 'iron', 'branded', 'handkerchief', 'riders.go', 'crate',
+  'barnaby.fights', 'barnaby.river', 'river.after', 'iron.walk', 'iron', 'iron.hold', 'branded', 'handkerchief', 'riders.go', 'crate',
 ]
 
 /** Every act there is, by id (for the tests' sake: every act the story names is here). */
