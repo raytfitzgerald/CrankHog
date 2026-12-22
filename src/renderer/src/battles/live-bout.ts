@@ -5,9 +5,11 @@
 // ready, ride. The move is judged from the ride's own readings and sent as the
 // round's turn, again until it's in.
 //
-// The rider's ride is an ordinary free ride, recorded and saved as one. The
-// trainer either holds the watts for them (ERG, a slope for a sprint) or stays
-// on a level they shift themselves. A safety line from the coach (distress, a
+// The rider's ride is an ordinary free ride (live-ride.ts), recorded and saved
+// as one. The trainer either holds the watts for them (ERG, a slope for a
+// sprint) or stays on a level they shift themselves. A rider already on a
+// workout or a route keeps their trainer as that ride has it, and the bout
+// judges their power as it comes. A safety line from the coach (distress, a
 // heart rate that looks wrong) makes the round a rest and eases the trainer.
 import type { Desired } from '@core/control/trainer-controller'
 import { gradeForWatts } from '@core/control/trainer-controller'
@@ -23,6 +25,7 @@ import { liveStore } from '../stores/live'
 import { rideStore } from '../stores/ride'
 import { petBouts, refreshBouts } from './bouts'
 import { boutsStore } from './bouts-store'
+import { setBoutTarget } from './live-ride'
 import { liveBoutStore, NOT_ON, type Holds, type LiveBoutState, type LiveRider, type LiveRound } from './live-bout-store'
 
 const TICK_MS = 250
@@ -39,11 +42,10 @@ export async function readRider(): Promise<LiveRider> {
 }
 
 /** What's still missing before a rider can fight on the bike, or null. */
-export function notReady(c: { rider: LiveRider | null; power: number | null; simulated: boolean; dev: boolean; riding: boolean; kind: string | null }): string | null {
+export function notReady(c: { rider: LiveRider | null; power: number | null; simulated: boolean; dev: boolean; riding: boolean }): string | null {
   if (!c.rider) return 'Reading your FTP…'
   if (!c.rider.real || !c.rider.ftp) return 'Set your FTP in Settings → Athlete & FTP first: every move asks for a share of it.'
   if (c.simulated && !c.dev) return 'A live bout needs a real trainer or power meter.'
-  if (c.riding && c.kind !== 'free') return 'Finish the ride you’re on first. A live bout is ridden on a free ride.'
   if (!c.riding) return 'Start riding. It’s recorded and saved like any free ride.'
   if (c.power === null) return 'No power reading yet. Connect your trainer or power meter and start pedaling.'
   return null
@@ -83,14 +85,16 @@ export async function getOn(row: BoutRow, holds: Holds): Promise<void> {
   const rider = await readRider()
   const f = liveStore.getState()
   const rt = getRuntime()
-  const why = notReady({ rider, power: f.power, simulated: f.simulated, dev: import.meta.env.DEV, riding: rideStore.getState().active, kind: rt.rides.session?.kind ?? null })
+  const why = notReady({ rider, power: f.power, simulated: f.simulated, dev: import.meta.env.DEV, riding: rideStore.getState().active })
   if (why) throw new Error(why)
   if (!isLiveBout(row) || row.status !== 'on') throw new Error('That bout isn’t on.')
   stop()
+  // another ride's plan has the trainer: the bout leaves it alone
+  const own = rt.rides.session?.kind === 'free'
   // a free ride on a journey's Road would set the trainer over the bout's
-  dropRoadThisRide()
-  liveBoutStore.setState({ ...NOT_ON, boutId: row.id, holds, rider, now: Date.now() })
-  if (holds === 'me') rt.controller.setDesired({ mode: 'resistance', pct: START_LEVEL_PCT })
+  if (own) dropRoadThisRide()
+  liveBoutStore.setState({ ...NOT_ON, boutId: row.id, holds: own ? holds : 'ride', rider, now: Date.now() })
+  if (own && holds === 'me') rt.controller.setDesired({ mode: 'resistance', pct: START_LEVEL_PCT })
   offSafety = rt.coach.onSafety(ease)
   timer = setInterval(tick, TICK_MS)
   tick()
@@ -103,14 +107,15 @@ function stop(): void {
   offSafety = null
   samples = []
   slopeFor = null
+  setBoutTarget(null)
 }
 
 /** Off the bike: the trainer goes back to an easy level (or is let go with no ride), and `left` says why. */
 export function getOff(left: string | null = null): void {
   const was = liveBoutStore.getState()
   stop()
-  liveBoutStore.setState({ ...NOT_ON, holds: was.holds, left })
-  if (was.boutId === null) return
+  liveBoutStore.setState({ ...NOT_ON, holds: was.holds === 'ride' ? 'trainer' : was.holds, left })
+  if (was.boutId === null || was.holds === 'ride') return
   getRuntime().controller.setDesired(rideStore.getState().active ? { mode: 'resistance', pct: START_LEVEL_PCT } : { mode: 'idle' })
 }
 
@@ -167,6 +172,7 @@ function hold(s: LiveBoutState): void {
     }
     want = slopeFor ? { mode: 'sim', gradePct: slopeFor.gradePct } : { mode: 'erg', watts: t.watts }
   }
+  setBoutTarget(want, phase.k === 'ride' ? (moveOf(s.round)?.name ?? null) : 'Easy')
   const d = c.snapshot.desired
   const same = d.mode === want.mode && (d.mode !== 'erg' || want.mode !== 'erg' || d.watts === want.watts) && (d.mode !== 'sim' || want.mode !== 'sim' || d.gradePct === want.gradePct)
   if (!same) c.setDesired(want)

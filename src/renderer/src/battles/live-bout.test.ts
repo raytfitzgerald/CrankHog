@@ -12,6 +12,7 @@ const row = (over: Partial<typeof raw> = {}) => readBoutRows([{ ...raw, ...over 
 let live = { power: 400 as number | null, cadence: 95, hr: 150, speedKmh: 30 as number | null, simulated: false, trainer: { mode: 'sim', connected: true } }
 let ride = { active: true }
 let desired: { mode: string; watts?: number; pct?: number; gradePct?: number } = { mode: 'idle' }
+let kind = 'free'
 let safety: (() => void) | null = null
 const turn = vi.fn(async (_id: string, _round: number, _t: Turn) => undefined)
 
@@ -23,7 +24,7 @@ vi.mock('../stores/ride', () => ({ rideStore: { getState: () => ride } }))
 vi.mock('../journeys/road', () => ({ dropRoadThisRide: vi.fn() }))
 vi.mock('../runtime/composition', () => ({
   getRuntime: () => ({
-    rides: { session: { kind: 'free' } },
+    rides: { session: { kind } },
     coach: { onSafety: (l: () => void) => ((safety = l), () => (safety = null)) },
     controller: {
       takesSim: true,
@@ -48,6 +49,7 @@ describe('a live bout on the bike', () => {
     live = { ...live, power: 400, simulated: false }
     ride = { active: true }
     desired = { mode: 'idle' }
+    kind = 'free'
     turn.mockClear()
     turn.mockImplementation(async () => undefined)
     see(row())
@@ -116,13 +118,25 @@ describe('a live bout on the bike', () => {
     expect(onTheBike()).toBe(false)
   })
 
-  it('needs a real FTP, real devices, a free ride and a power reading', async () => {
-    const ok = { rider: { ftp: 250, maxHr: 190, real: true }, power: 0, simulated: false, dev: false, riding: true, kind: 'free' }
+  it('leaves the trainer to a workout already being ridden, and still judges the move', async () => {
+    kind = 'workout'
+    desired = { mode: 'erg', watts: 200 }
+    await getOn(row(), 'trainer')
+    expect(liveBoutStore.getState().holds).toBe('ride')
+    pick({ kind: 'move', moveId: 'snap' })
+    await go(20_000)
+    safety!()
+    getOff()
+    expect(desired).toEqual({ mode: 'erg', watts: 200 })
+    expect(turn.mock.calls[0]![2]).toMatchObject({ kind: 'move', moveId: 'snap' })
+  })
+
+  it('needs a real FTP, real devices, a ride and a power reading', async () => {
+    const ok = { rider: { ftp: 250, maxHr: 190, real: true }, power: 0, simulated: false, dev: false, riding: true }
     expect(notReady(ok)).toBeNull()
     expect(notReady({ ...ok, rider: { ...ok.rider, real: false } })).toMatch(/FTP/)
     expect(notReady({ ...ok, simulated: true })).toMatch(/real trainer/)
     expect(notReady({ ...ok, simulated: true, dev: true })).toBeNull()
-    expect(notReady({ ...ok, kind: 'workout' })).toMatch(/Finish/)
     expect(notReady({ ...ok, riding: false })).toMatch(/Start riding/)
     expect(notReady({ ...ok, power: null })).toMatch(/No power/)
     live = { ...live, power: null }

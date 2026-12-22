@@ -3,7 +3,7 @@
 import { createStore, useStore } from 'zustand'
 import type { Turn } from '@core/battles/match'
 
-export type Holds = 'trainer' | 'me'
+export type Holds = 'trainer' | 'me' | 'ride'
 
 export interface LiveRider {
   readonly ftp: number | null

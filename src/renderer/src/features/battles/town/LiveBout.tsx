@@ -3,10 +3,10 @@ import { activePet, costOf, type Bout, type SideId } from '@core/battles/bout'
 import { bandAt, fitsClock } from '@core/battles/live'
 import { boutView, turnProblem, type BoutRow } from '@core/battles/match'
 import { moveById } from '@core/battles/moves'
-import { freeRidePlan } from '@core/ride/plan'
 import { petBouts } from '../../../battles/bouts'
 import { getOff, getOn, moveOf, notReady, nudgeLevel, phaseNow, pick, readRider } from '../../../battles/live-bout'
-import { useLiveBout, type Holds, type LiveRider } from '../../../battles/live-bout-store'
+import { boutRidePlan } from '../../../battles/live-ride'
+import { useLiveBout, type LiveRider } from '../../../battles/live-bout-store'
 import { getRuntime } from '../../../runtime/composition'
 import { useLive } from '../../../stores/live'
 import { useRide } from '../../../stores/ride'
@@ -37,6 +37,7 @@ export function LiveBout({ row, me, them, onClose, run }: {
 }) {
   const on = useLiveBout((s) => s.boutId === row.id)
   const now = useNow(1000)
+  const riding = useRide((s) => s.active)
   const view = boutView(row, me)
   if (!view) return null
   const { bout, side } = view
@@ -56,9 +57,9 @@ export function LiveBout({ row, me, them, onClose, run }: {
         {bout && (
           <Arena bout={bout} logs={view.logs} side={side} theirs={`${them}’s`} ribbon={`LIVE HALL  ·  ON THE BIKE  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${row.round}  ·  `} />
         )}
-        {fighting && !on && <GetOn row={row} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
+        {fighting && !on && <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
         {fighting && on && bout && <Round row={row} bout={bout} side={side} them={them} />}
-        {fighting && on && <RecordingBar />}
+        {!(fighting && !on) && riding && <RecordingBar />}
         {!fighting && <p className="font-semibold">{`${rowWords(row, me).charAt(0).toUpperCase()}${rowWords(row, me).slice(1)}.`}</p>}
         {view.logs.length > 0 && <Log logs={view.logs} side={side} them={them} />}
         {fighting && (
@@ -79,9 +80,9 @@ export function LiveBout({ row, me, them, onClose, run }: {
 const clockWords = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`)
 
 /** Getting on the bike: what's still missing, starting the ride, who holds the watts, and Ready. */
-function GetOn({ row, left }: { row: BoutRow; left: number }) {
+function GetOn({ row, them, left }: { row: BoutRow; them: string; left: number }) {
   const [rider, setRider] = useState<LiveRider | null>(null)
-  const [holds, setHolds] = useState<Holds>('trainer')
+  const [holds, setHolds] = useState<'trainer' | 'me'>('trainer')
   const [said, setSaid] = useState<string | null>(null)
   const why = useLiveBout((s) => s.left)
   const riding = useRide((s) => s.active)
@@ -91,17 +92,19 @@ function GetOn({ row, left }: { row: BoutRow; left: number }) {
   useEffect(() => {
     void readRider().then(setRider)
   }, [])
-  const missing = notReady({ rider, power, simulated, dev: import.meta.env.DEV, riding, kind: riding ? (getRuntime().rides.session?.kind ?? null) : null })
+  const missing = notReady({ rider, power, simulated, dev: import.meta.env.DEV, riding })
+  const other = riding && getRuntime().rides.session?.kind !== 'free'
   return (
     <div className="space-y-3 rounded-xl border border-line-strong bg-panel-2 p-4">
       <p className="font-display text-2xl">
         Get on the bike <span className="text-ink-dim">· {clockWords(left)} left in this round</span>
       </p>
       {why && <p className="text-sm text-warn">{why}</p>}
-      {trainer && <Segmented ariaLabel="Who holds the watts" size="sm" value={holds} onChange={setHolds} options={HOLD_OPTIONS} />}
+      {other && <p className="text-sm text-ink-dim">You’re already riding, so your trainer stays as that ride has it. The bout judges your power as it comes.</p>}
+      {trainer && !other && <Segmented ariaLabel="Who holds the watts" size="sm" value={holds} onChange={setHolds} options={HOLD_OPTIONS} />}
       {missing && <p className="text-sm text-ink-dim">{missing}</p>}
       {said && <p className="text-sm text-bad">{said}</p>}
-      <RecordingBar plan={() => freeRidePlan('Live pet bout')} startLabel="Start riding" />
+      <RecordingBar plan={() => boutRidePlan(`Live bout with ${them}`)} startLabel="Start riding" />
       <Button
         variant="primary"
         disabled={!!missing}
