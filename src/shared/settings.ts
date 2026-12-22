@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { HARDNESS, INPUT_LIMITS, inputOk, NO_INPUTS, type Hardness } from '@core/crew-race/inputs'
 import { RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrobe'
+import { isKickrClimb } from '@core/devices/kickr-climb'
 import { DARE_MODES, DEFAULT_DARE_MODE, type DareMode } from '@core/hogbucks/tray'
 import { HIDE_ROUTE_ENDS_DEFAULT } from '@core/community/garmin-share'
 import { DEFAULT_REMOTE_LAYOUT } from '@core/remote/layout'
@@ -142,8 +143,10 @@ export const JourneyPrefsSchema = z.object({
    * (a free ride's default on a journey, and a workout's ERG-off blocks), flat on flat terrain; never on scenery.
    */
   terrain: z.enum(['real', 'flat']).default('real'),
-  /** Write the track into the FIT file, so Strava draws the map. */
+  /** Write the track into the FIT file, so Strava draws the map: a journey's road, or a Flat ride's flat course. */
   gps: z.boolean().default(true),
+  /** The flat course a Flat ride goes round on Strava's map, with `gps` on (core/journeys/flat-courses.ts), or 'none'. An id this build doesn't know rides the default. */
+  flatCourse: z.string().max(40).default('big-fat-hog'),
   /** The journey "continue" carries on. */
   activeId: z.string().max(80).nullable().default(null),
   /** What the ride screen's panel shows on a journey: the 2D view ('road', the Pixel Road since it replaced the old flat ride-along), the map, or the map in 3D. */
@@ -267,11 +270,11 @@ export const ActivityListPrefsSchema = z.object({
 
 /**
  * Friends who come to watch a ride (core/hogbucks: arrivals, waving, the tray): what they may send, how the rider waves
- * back, and whether the coach says who came. Ray's defaults: Dares After I wave, hands-free waving on, waving by
+ * back, and whether the coach says who came. Ray's defaults: anything may be sent (his shield switch, hogbucks/shield.ts, is per ride), hands-free waving on, waving by
  * coasting off (ERG sags and Road mode coasts by itself), auto-wave off, the coach announcing arrivals.
  */
 export const WatchersPrefsSchema = z.object({
-  /** Off · Pranks and gifts only · After I wave · Anytime (core/hogbucks/tray.ts DareMode). The database is told too. */
+  /** Off · Pranks and gifts only · Anytime; 'wave' (After I wave, the default from before the shield switch) reads as Anytime (core/hogbucks/tray.ts DareMode). The database is told too. */
   dares: z.enum(DARE_MODES as unknown as [DareMode, ...DareMode[]]).default(DEFAULT_DARE_MODE).catch(DEFAULT_DARE_MODE),
   /** Spin up 15 rpm over the last ten seconds, held for two, to wave (core/hogbucks/wave.ts). */
   handsFreeWave: z.boolean().default(true),
@@ -283,7 +286,7 @@ export const WatchersPrefsSchema = z.object({
   announce: z.boolean().default(true),
   /** Forced effort from dares in any ten minutes, s: 0 to 3 minutes (core/hogbucks/dares.ts). The database is told too. */
   dareBudgetS: z.number().int().min(0).max(180).catch(60).default(60),
-  /** How long shields stay up once raised (a tap, or holding W), min. */
+  /** Not used since the shield became a switch (hogbucks/shield.ts); kept, so older versions read what they wrote. */
   shieldMin: z.number().int().min(1).max(30).catch(5).default(5),
 })
 
@@ -598,7 +601,7 @@ export const DEFAULT_SETTINGS: AppSettings = AppSettingsSchema.parse({})
  * before AppSettingsSchema parses it (the schema itself stays a plain object,
  * since AppSettingsPatchSchema is built from its shape).
  *
- * Three jobs:
+ * Four jobs:
  *  - settings saved before speed and weight had their own units get them from
  *    `units`, so an imperial rider keeps mph and lb;
  *  - settings saved before `units` existed at all are pinned to metric, which
@@ -607,7 +610,9 @@ export const DEFAULT_SETTINGS: AppSettings = AppSettingsSchema.parse({})
  *    would come back to a different app;
  *  - a coach saved before `coach.onRoad` existed keeps riding the ride-along at
  *    the target pace, as it did then (a race to win); new installs get the
- *    coach alongside.
+ *    coach alongside;
+ *  - a KICKR CLIMB remembered as the trainer is forgotten: it pairs with the
+ *    KICKR, never with an app, and would be picked again at every launch.
  */
 export function migrateStoredSettings(raw: unknown): unknown {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw
@@ -623,7 +628,7 @@ export function migrateStoredSettings(raw: unknown): unknown {
     weightUnit: r.weightUnit === 'kg' || r.weightUnit === 'lb' ? r.weightUnit : imperial ? 'lb' : 'kg',
     ...(coach && coach.onRoad === undefined ? { coach: { ...coach, onRoad: 'target' } } : {}),
     // a device this build can't read (a role from a newer build) is forgotten alone, never the whole file
-    ...(Array.isArray(r.rememberedDevices) ? { rememberedDevices: r.rememberedDevices.filter((d) => RememberedDeviceSchema.safeParse(d).success) } : {}),
+    ...(Array.isArray(r.rememberedDevices) ? { rememberedDevices: r.rememberedDevices.filter((d) => { const p = RememberedDeviceSchema.safeParse(d); return p.success && !(p.data.role === 'trainer' && isKickrClimb(p.data.name)) }) } : {}),
   }
 }
 

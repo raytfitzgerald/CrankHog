@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bandAt, liveDesired, livePhase, rideMove, secondsUnder, LIVE_EASY_S, LIVE_PICK_S, LIVE_SPRINT_LEVEL } from './live'
+import { bandAt, EASY_SHARE, fitsClock, livePhase, liveTarget, openedIn, rideMove, secondsUnder, LIVE_EASY_S, LIVE_LEAD_S, LIVE_PICK_S } from './live'
 import { LIVE_TURN_S, playTurns, readTurn, replay, startMatch, TURN_CLOCKS } from './match'
-import { askSeconds, MOVES, moveById, type Move } from './moves'
+import { askSeconds, MOVES, moveById } from './moves'
 
 const snap = moveById('snap')!
 const ftp = 250
@@ -11,12 +11,33 @@ describe('a live round', () => {
     expect(livePhase(5, false, null, null)).toEqual({ k: 'easy', left: LIVE_EASY_S - 5 })
     expect(livePhase(LIVE_EASY_S + 2, false, null, null)).toEqual({ k: 'pick', left: LIVE_PICK_S - 2 })
     expect(livePhase(LIVE_EASY_S + LIVE_PICK_S + 1, false, null, null)).toEqual({ k: 'done' })
-    expect(livePhase(3, true, snap, 2)).toMatchObject({ k: 'ride', t: 1 })
-    expect(livePhase(2 + askSeconds(snap), true, snap, 2)).toEqual({ k: 'done' })
+    expect(livePhase(3, true, snap, 2)).toEqual({ k: 'ready', left: LIVE_LEAD_S - 1 })
+    expect(livePhase(3 + LIVE_LEAD_S, true, snap, 2)).toMatchObject({ k: 'ride', t: 1 })
+    expect(livePhase(2 + LIVE_LEAD_S + askSeconds(snap), true, snap, 2)).toEqual({ k: 'done' })
   })
   it('fits every move in a live turn, with the easy spell and the pick', () => {
-    for (const m of MOVES) expect(LIVE_EASY_S + LIVE_PICK_S + askSeconds(m)).toBeLessThan(LIVE_TURN_S - 15)
+    for (const m of MOVES) expect(LIVE_EASY_S + LIVE_PICK_S + LIVE_LEAD_S + askSeconds(m)).toBeLessThan(LIVE_TURN_S - 15)
     expect(TURN_CLOCKS.live).toBe(LIVE_TURN_S)
+  })
+  it('gives a round opened late less easy, never less time to pick, and only moves that still fit', () => {
+    expect(openedIn(true, 100)).toBe(0)
+    expect(openedIn(false, -2)).toBe(0)
+    expect(openedIn(false, 12)).toBe(12)
+    expect(openedIn(false, 150)).toBe(LIVE_EASY_S)
+    expect(fitsClock(snap, 60)).toBe(true)
+    expect(fitsClock(moveById('threshold-blast')!, 60)).toBe(false)
+  })
+  it('has the trainer hold the band, easy between moves, and a slope for a sprint', () => {
+    const easy = { k: 'erg', watts: Math.round(ftp * EASY_SHARE) }
+    expect(liveTarget({ k: 'pick', left: 5 }, null, ftp)).toEqual(easy)
+    const drip = moveById('steady-drip')!
+    expect(liveTarget({ k: 'ready', left: 2 }, drip, ftp)).toEqual({ k: 'erg', watts: Math.round((88.5 * ftp) / 100) })
+    const sprint = liveTarget({ k: 'ride', t: 0, left: 8 }, snap, ftp)
+    expect(sprint).toMatchObject({ k: 'slope', part: 0 })
+    expect(sprint.watts).toBeGreaterThan((snap.ask[0]!.lo * ftp) / 100)
+    expect(liveTarget({ k: 'ride', t: 0, left: 8 }, snap, ftp, false).k).toBe('erg')
+    // a rest inside an ask is ridden easy
+    expect(liveTarget({ k: 'ride', t: 12, left: 30 }, moveById('spin-up')!, ftp)).toEqual(easy)
   })
   it('judges the ride and counts the floor, but not missing readings or a heart rate near max', () => {
     const len = askSeconds(snap)
@@ -65,27 +86,5 @@ describe('turns ridden on the bike', () => {
   it('replays an off-bike bout exactly as before', () => {
     const r = replay(setup, [[{ kind: 'rest' }, { kind: 'rest' }]])
     expect(r.bout.round).toBe(2)
-  })
-})
-
-describe('what the trainer holds in a live bout', () => {
-  const ftp = 250
-  it('is easy outside a move and in its breathers', () => {
-    expect(liveDesired({ k: 'pick', left: 5 }, null, ftp)).toEqual({ mode: 'erg', watts: 138 })
-    expect(liveDesired({ k: 'easy', left: 5 }, null, ftp)).toEqual({ mode: 'erg', watts: 138 })
-  })
-  it('holds the middle of each band, and hands a sprint to a level', () => {
-    const steady = {
-      id: 't',
-      name: 't',
-      type: 'diesel',
-      ask: [
-        { s: 10, lo: 90, hi: 110, restS: 5 },
-        { s: 5, lo: 200, hi: null },
-      ],
-    } as unknown as Move
-    expect(liveDesired({ k: 'ride', t: 2, left: 18 }, steady, ftp)).toEqual({ mode: 'erg', watts: 250 })
-    expect(liveDesired({ k: 'ride', t: 12, left: 8 }, steady, ftp)).toEqual({ mode: 'erg', watts: 138 })
-    expect(liveDesired({ k: 'ride', t: 16, left: 4 }, steady, ftp)).toEqual({ mode: 'resistance', pct: LIVE_SPRINT_LEVEL })
   })
 })

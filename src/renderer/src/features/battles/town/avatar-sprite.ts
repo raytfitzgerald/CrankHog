@@ -8,7 +8,7 @@ import { drawSideFigure, drawsSideOn } from '@core/avatar/side'
 import type { Art } from '@core/avatar/art'
 import type { Pose } from '@core/avatar/animate'
 import type { Look } from '@core/wardrobe/look'
-import type { Dir } from '@core/campaign/world/types'
+import type { Dir } from '@core/world/types'
 
 /** The pose for a facing and a walking frame (the town's: 0 standing, 1 and 3 mid-step, 5 a blink). */
 export function townPose(dir: Dir, frame: number): Pose {

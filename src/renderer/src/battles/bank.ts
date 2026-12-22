@@ -5,7 +5,7 @@
 // bank), with what each of the last rides banked, so a ride banks once
 // whichever device saved it and its card can say what it gave.
 import { useLiveQuery } from 'dexie-react-hooks'
-import { bankSavedRide, readBankRecord, samplesOf, spend, type Bank, type BankRecord, type Banked } from '@core/battles/bank'
+import { bankSavedRide, payFor, readBankRecord, samplesOf, spend, type Bank, type BankRecord, type Banked } from '@core/battles/bank'
 import { battleFtp } from '@core/battles/clean'
 import type { AthleteSnapshot } from '@core/ride/types'
 import type { RideRecord } from '@core/ride/recorder'
@@ -37,10 +37,13 @@ export async function bankFinishedRide(ride: {
     if (ride.simulated || ride.athlete.ftpDefault) return []
     const ftp = battleFtp(ride.athlete.ftpW)
     if (!ftp) return []
-    const { record, banked } = bankSavedRide(await readBank(), ride.rideId, samplesOf(ride.records), ftp)
-    if (banked === null) return []
-    await db().kv.put({ key: BANK_KEY, value: record })
-    return banked
+    const samples = samplesOf(ride.records)
+    return await db().transaction('rw', db().kv, async () => {
+      const { record, banked } = bankSavedRide(await readBank(), ride.rideId, samples, ftp)
+      if (banked === null) return []
+      await db().kv.put({ key: BANK_KEY, value: record })
+      return banked
+    })
   } catch {
     return []
   }
@@ -51,13 +54,25 @@ export function useRideBanked(rideId: string): readonly Banked[] | null {
   return useLiveQuery(async () => (await readBank()).rides[rideId] ?? null, [rideId], null)
 }
 
-/** Spend one charge of a move for a bout off the bike. False when there's none to spend (a free move always goes). */
+/** Spend one charge of a move for a fight against the app (a wild pet, a gym). False when there's none to spend (a free move always goes). */
 export async function spendCharge(moveId: string): Promise<boolean> {
-  const record = await readBank()
-  const left = spend(record.charges, moveId)
-  if (!left) return false
-  if (left !== record.charges) await db().kv.put({ key: BANK_KEY, value: { ...record, charges: left } })
-  return true
+  // read and written in one go, so a ride banking at the same moment never brings a spent charge back
+  return db().transaction('rw', db().kv, async () => {
+    const record = await readBank()
+    const left = spend(record.charges, moveId)
+    if (!left) return false
+    if (left !== record.charges) await db().kv.put({ key: BANK_KEY, value: { ...record, charges: left } })
+    return true
+  })
+}
+
+/** Pay for a turn a friend's bout has taken, once however often it's called for it (core/battles/bank.ts `payFor`). */
+export async function payForTurn(moveId: string, key: string): Promise<void> {
+  await db().transaction('rw', db().kv, async () => {
+    const record = await readBank()
+    const next = payFor(record, moveId, key)
+    if (next !== record) await db().kv.put({ key: BANK_KEY, value: next })
+  })
 }
 
 /** The charges as kv has them, kept up to date. */

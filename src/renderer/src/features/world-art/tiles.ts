@@ -1,9 +1,9 @@
-// pokeHog's tiles, drawn in code at 16 x 16 units (24 x 24 pixels on the game's grid), at the cast's richer level:
+// The walking world's tiles, drawn in code at 16 x 16 units (24 x 24 pixels on the game's grid), at the cast's richer level:
 // textures, a light top-left, dithered shade, and edges that know their neighbours (a roof's eaves, a wall's top, a
 // path's verge). Shapes are placed in units and land on whole pixels; textures and dither are drawn pixel by pixel,
 // so they come out finer than the shapes. One canvas per map, drawn once.
 
-import { TILE, tileAt, mapSize, type GameMap } from '@core/campaign'
+import { TILE, tileAt, mapSize, type GameMap } from '@core/world'
 import { bike, withGrid } from './cast'
 import { S as GRID_S } from './grid'
 

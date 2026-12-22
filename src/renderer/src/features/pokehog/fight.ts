@@ -8,8 +8,8 @@ import {
   CLOSE_AT, cleanAt, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
-import { animalPortrait, ANIMALS, portrait, withGrid } from './art/cast'
-import { H, S, UI, W } from './art/grid'
+import { animalPortrait, ANIMALS, portrait, withGrid } from '../world-art/cast'
+import { H, S, UI, W } from '../world-art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { propPortrait, PROPS } from './art/props'
 import { CHOICE_GUARD, COUNTDOWN, type Game, type Input } from './game'

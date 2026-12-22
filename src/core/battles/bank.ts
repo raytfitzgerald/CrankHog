@@ -81,9 +81,12 @@ export interface BankRecord {
   readonly charges: Bank
   /** By ride id, oldest first, the last KEPT_RIDES rides banked. */
   readonly rides: Readonly<Record<string, readonly Banked[]>>
+  /** Turns against friends already paid for (`<bout>:<round>`), the last KEPT_PAID, so a turn costs one charge however often it's looked at. */
+  readonly paid?: readonly string[]
 }
 
 export const KEPT_RIDES = 60
+export const KEPT_PAID = 200
 export const EMPTY_BANK_RECORD: BankRecord = { charges: {}, rides: {} }
 
 const isBanked = (b: unknown): b is Banked =>
@@ -92,7 +95,7 @@ const isBanked = (b: unknown): b is Banked =>
 /** A kept record read back: anything it can't read is left out, never thrown. */
 export function readBankRecord(value: unknown): BankRecord {
   if (typeof value !== 'object' || value === null) return EMPTY_BANK_RECORD
-  const v = value as { charges?: unknown; rides?: unknown }
+  const v = value as { charges?: unknown; rides?: unknown; paid?: unknown }
   const chargesOut: Record<string, number> = {}
   if (typeof v.charges === 'object' && v.charges !== null) {
     for (const [id, n] of Object.entries(v.charges)) {
@@ -103,7 +106,8 @@ export function readBankRecord(value: unknown): BankRecord {
   if (typeof v.rides === 'object' && v.rides !== null) {
     for (const [id, list] of Object.entries(v.rides)) if (Array.isArray(list)) rides[id] = list.filter(isBanked)
   }
-  return { charges: chargesOut, rides }
+  const paid = Array.isArray(v.paid) ? v.paid.filter((x): x is string => typeof x === 'string').slice(-KEPT_PAID) : []
+  return { charges: chargesOut, rides, ...(paid.length ? { paid } : {}) }
 }
 
 /**
@@ -117,5 +121,14 @@ export function bankSavedRide(record: BankRecord, rideId: string, ride: readonly
   const ids = [...Object.keys(record.rides), rideId].slice(-KEPT_RIDES)
   const rides: Record<string, readonly Banked[]> = {}
   for (const id of ids) rides[id] = id === rideId ? banked : (record.rides[id] ?? [])
-  return { record: { charges: bank, rides }, banked }
+  return { record: { ...record, charges: bank, rides }, banked }
+}
+
+/**
+ * Pay for a turn a bout has taken: one charge of its move, once for each turn (`key`, `<bout>:<round>`). The same
+ * record when it's paid already. A charge gone meanwhile (spent on another device) leaves none to take, and the turn stands.
+ */
+export function payFor(record: BankRecord, moveId: string, key: string): BankRecord {
+  if (moveById(moveId)?.free || record.paid?.includes(key)) return record
+  return { ...record, charges: spend(record.charges, moveId) ?? record.charges, paid: [...(record.paid ?? []), key].slice(-KEPT_PAID) }
 }

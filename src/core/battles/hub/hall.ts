@@ -1,7 +1,7 @@
 // The live hall (pet-battles step 8): friends standing in it right now, from pet_hall_now
 // (supabase/migrations/*_pet_hall.sql), each on a spot of their own on the hall's floor, to walk up to and challenge.
-import { tileAt } from '../../campaign/world/map'
-import type { Dir } from '../../campaign/world/types'
+import { tileAt } from '../../world/map'
+import type { Dir } from '../../world/types'
 import { TURN_CLOCKS, type BoutRow } from '../match'
 import type { HubPerson } from './town'
 import { HUB } from './town'

@@ -84,4 +84,13 @@ describe('bouts as the database lists them', () => {
     expect(boutView(r!, 'stranger')).toBeNull()
     expect(boutView(r!, 'me')?.bout?.round).toBe(2)
   })
+  it('leaves a bout alone when the other app plays by other rules, or has a pet this one doesn’t know', () => {
+    const [r] = readBoutRows([row])
+    expect(boutView({ ...r!, rules: 99 }, 'me')?.next).toBe('update')
+    expect(boutView({ ...r!, aTeam: [{ id: 'pet.unknown', level: 1 }, ...r!.aTeam.slice(1)] }, 'me')?.next).toBe('update')
+  })
+  it('reads the clock against the database’s, so a phone with the wrong time still has the right time left', () => {
+    const [r] = readBoutRows([{ ...row, now_at: '2026-12-18T21:59:30Z' }], 1_000_000)
+    expect(r!.dueAt).toBe(1_030_000)
+  })
 })

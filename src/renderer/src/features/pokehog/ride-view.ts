@@ -9,7 +9,7 @@ import {
   cadenceFor, elevationAt, gradeAt, rideRoad, roadAheadOf, speedFor, valleyWorld, type AheadPoint, type LevelSpan, type StoryRide,
 } from '@core/campaign'
 import { CLEAR, FLAT_ROAD, PX_PER_M, Raster, renderFrame, ROAD_BASE, shapeSlope, SpriteCache, stepCamera, type FrameCaches, type RoadShape, type World } from '@core/pixel-road'
-import { UI } from './art/grid'
+import { UI } from '../world-art/grid'
 
 /** The frame's width in art pixels: the old 320-unit screen, one art pixel to the unit. */
 export const ART_W = 320

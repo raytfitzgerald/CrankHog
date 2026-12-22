@@ -13,15 +13,15 @@
 // to it at once (a reload into the night). Under Reduce Motion nothing shakes, flashes or flickers.
 
 import { MAPS } from '@core/campaign'
-import { animal, bike as drawBike, C, sprite, withGrid, type CastDef, type SpriteDir } from './cast'
-import { H, S, W } from './grid'
+import { animal, bike as drawBike, C, sprite, withGrid, type CastDef, type SpriteDir } from '../../world-art/cast'
+import { H, S, W } from '../../world-art/grid'
 import { oval } from './paint'
 import { prop } from './props'
 import {
   bayer, BLOOD, BURN, canvas, dith, FIRE, gash, GLOVE, glow, hanging, IRON, line, pool, rect, rnd, scald, SCALD, somethingSmall,
   splat, stained, TUSKER, WOOD,
 } from './stills'
-import { drawMap } from './tiles'
+import { drawMap } from '../../world-art/tiles'
 
 type G = CanvasRenderingContext2D
 type Face = 'down' | 'left' | 'up' | 'right'

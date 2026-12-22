@@ -1,5 +1,5 @@
-import { holds, type Flags } from './flags'
-import { type Dir, type Place, type Script, type Step } from './types'
+import { holds, type Flags } from '../../world/flags'
+import { type Dir, type Place, type Script, type Step } from '../../world/types'
 
 /**
  * Running a script: the UI asks for the next thing to show, shows it, and comes back with the player's answer.

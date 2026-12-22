@@ -1,9 +1,9 @@
 // What the player needs between scenes: where to go next (the quiet "Today" line), who walks at Loin's heel, and what
 // the act added up to (its end card). Pure: everything is read from the story flags.
 
-import { holds, type Flags } from './flags'
+import { holds, type Flags } from '../../world/flags'
 import { RIDES } from './rides'
-import { type TalkRule } from './types'
+import { type TalkRule } from '../../world/types'
 
 /**
  * Where to go next, in a line, or null when there's nothing to tell (the opening, the night, the end). `map` is where
