@@ -7,6 +7,9 @@ import { hallGuests, liveRow } from '@core/battles/hub/hall'
 import { boutView, isLiveBout } from '@core/battles/match'
 import { useCloud } from '../../../cloud/runtime'
 import { useCommunity } from '../../../community/runtime'
+import { community } from '../../../community/client'
+import { useWardrobe } from '../../../wardrobe/store'
+import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
 import { petBouts, useBouts, useHall } from '../../../battles/bouts'
 import { useGyms, walkIn } from '../../../battles/gyms'
@@ -57,6 +60,22 @@ export function TownPage() {
     game.current?.setGuests('hub.hall', hallGuests(here, nameOf))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guests])
+  // you walk the town as your own avatar, in your Locker look, and friends in the hall as theirs
+  const myLook = useWardrobe((w) => w.look)
+  useEffect(() => game.current?.setLook('you', myLook), [myLook])
+  const hereIds = here.map((f) => f.userId).join('|')
+  useEffect(() => {
+    let live = true
+    for (const f of here)
+      community
+        .riderAvatar(f.userId)
+        .then((card) => live && card && game.current?.setLook(`friend:${f.userId}`, friendLook(card)))
+        .catch(() => undefined)
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hereIds])
   useEffect(() => {
     game.current?.pause(open !== null)
     if (open && open.k !== 'talk') window.scrollTo?.({ top: 0 })

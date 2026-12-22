@@ -88,6 +88,19 @@ Friends riding at the same time show up beside each other, as their own avatars 
 - Simulated rides go out only in a development build. Nothing is kept beyond the one row.
 - **Free tier:** a riding app makes one small database call every 3 seconds, about 1,200 an hour. That's API requests and a little Postgres time, not Realtime messages, so it doesn't count towards the 2 million.
 
+### Pet battles
+
+Friends' pets fight each other (`/pokehog/bouts`; `src/core/battles/match.ts`, client `src/cloud/pet-bouts.ts`), turn by turn off the bike (a minute, an hour or a day a turn) or live, both riders pedaling at once. Nothing in a bout is random: the database keeps only what each side chose, round by round (`pet_bouts`, `pet_bout_turns`), and each app replays the bout from that with the same rules.
+
+- A round's choice stays hidden from the other side until both are in. Tables have no policies; everything goes through the `pet_bout_*` functions and `my_pet_bouts`, which check that both are friends and neither is kept apart.
+- `rules` is the version of the battle rules (`BATTLE_RULES`). An app on other rules can't take a bout, so anything that makes the same turns end differently bumps it.
+- An ask on a short clock or on the bike goes after 15 minutes, the others after a week. The asker can take it back (`pet_bout_cancel`), and either side can give up a bout (`pet_bout_resign`).
+- Saying you lost settles a bout at once. Saying you won is a claim: the other app agrees, disputes it (nobody's rating moves), or says nothing until its clock runs out, and then it stands. A live bout where one side never rode a round counts for nobody.
+- `pet_ratings` keeps each rider's rating, moved once as a ranked bout ends. `pet_board()` gives a rider and their friends.
+- A live bout uses the same rows, with turns that carry how the move was ridden (Clean, Overcooked, seconds under the floor), never watts, heart rate or FTP. Both apps look every 3 seconds, so it needs no Realtime messages. How a move was ridden is the rider's own app's word, as a workout's zones are.
+- **Migrations.** `20261231200000_pet_bouts.sql` to `20261231233000_pet_live.sql` were run on hosted from the `pet-battles` branch, two of them under earlier version numbers. Tell the CLI the first has been run, or the next push stops on a table that's already there: `npx supabase@3.4.0 migration repair --status applied 20261231200000`. The rest can run again safely. `20270101000000_pet_bouts_ready.sql` is new and has to run before a build with it goes out: its apps call functions the older schema doesn't have.
+- **Live check:** `CRANKHOG_LIVE_SUPABASE=1 npx vitest run src/cloud/pet-bouts.live.test.ts`.
+
 ### Texts when friends ride
 
 A rider can hear when a friend starts riding (December 2026, migration `*_friend_ride_texts.sql`, the `texts` Edge Function, `src/core/community/ride-texts.ts`; Settings → Community → Alerts when friends ride, shown only while signed in): a free notification on each device that turns it on (below, "Notifications"), and a text once Twilio is set up.
