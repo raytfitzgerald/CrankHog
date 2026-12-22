@@ -180,7 +180,11 @@ export function sglow(g: G, cx: number, cy: number, rx: number, ry: number, col:
 
 // ---------------- light ----------------
 
-export interface Lamp { x: number; y: number; r: number; tint: Tint; power?: number }
+export interface Lamp {
+  x: number; y: number; r: number; tint: Tint; power?: number
+  /** A lantern's cone: its light reaches this many times further down than its radius, and less far up. */
+  down?: number
+}
 
 /**
  * The light over the frame: each pixel times the light reaching it, stepped in fifths and dithered between at night
@@ -195,9 +199,11 @@ export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0
   // the people as drawn (their own copy): where one is still in sight, its edge toward the light is lit, as in the stills
   const m = rim && rim.width === w && rim.height === h ? rim.getContext('2d')!.getImageData(0, 0, w, h).data : null
   const isFig = (i: number): boolean => !!m && (m[i + 3] ?? 0) > 128 && m[i] === a[i] && m[i + 1] === a[i + 1] && m[i + 2] === a[i + 2]
-  const ls = lamps.map((l) => ({ x: v.X(l.x), y: v.Y(l.y), r: Math.max(1, l.r * v.cam.z), t: l.tint, p: l.power ?? 1 }))
+  const ls = lamps.map((l) => ({ x: v.X(l.x), y: v.Y(l.y), r: Math.max(1, l.r * v.cam.z), t: l.tint, p: l.power ?? 1, dn: l.down ?? 1 }))
   const ox = Math.round(v.X(0)), oy = Math.round(v.Y(0))
-  const out = new Uint8ClampedArray(a.length)
+  // (one buffer kept from frame to frame: a fresh 500 KB array every frame made the odd frame slow)
+  if (!lightBuf || lightBuf.data.length !== a.length) lightBuf = new ImageData(w, h)
+  const out = lightBuf.data
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4
@@ -207,8 +213,10 @@ export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0
       let best = 0, bdx = 0, bdy = 0, bt: Tint = [1, 1, 1]
       for (const l of ls) {
         const dx = x - l.x, dy = y - l.y
-        if (Math.abs(dx) > l.r || Math.abs(dy) > l.r) continue
-        const f = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / l.r) * l.p
+        // a cone: further down than up (`dn`), so a lantern makes a pool on the floor under it
+        const ey = l.dn === 1 ? dy : dy > 0 ? dy / l.dn : dy * 1.6
+        if (Math.abs(dx) > l.r || Math.abs(ey) > l.r) continue
+        const f = Math.max(0, 1 - Math.sqrt(dx * dx + ey * ey) / l.r) * l.p
         if (f <= 0) continue
         const t5 = f * 5, k = Math.floor(t5)
         const q = lerp((k + (t5 - k > d ? 1 : 0)) / 5, f, smooth)
@@ -228,8 +236,9 @@ export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0
       }
       out[i] = R; out[i + 1] = Gc; out[i + 2] = Bc; out[i + 3] = 255
     }
-  g.putImageData(new ImageData(out, w, h), 0, 0)
+  g.putImageData(lightBuf, 0, 0)
 }
+let lightBuf: ImageData | null = null
 
 // ---------------- the cast as puppets ----------------
 
@@ -277,6 +286,13 @@ export interface Pose {
   dim?: number
   /** Kneeling: the shins flat on the ground behind. */
   kneel?: boolean
+  /**
+   * Sat down (0 standing to 1 sat): the hips at `seat` units over the feet, the coat taken in at the waist, the legs
+   * drawn as thigh and shin (`legs` their angles: the thigh's `a` forward from straight down, the shin `b` back from it).
+   * A stool's seat is about 6 units, a crouch on the heels about 3.
+   */
+  sit?: number
+  seat?: number
   /** Wet through (out of the river or the tub). */
   wet?: number
 }
@@ -329,7 +345,7 @@ export function partsOf(who: string | CastDef, view: View3, u: number, marks: re
   const key = `${typeof who === 'string' ? who : d.name}|${view}|${u.toFixed(2)}|${marks.join(',')}`
   const hit = partsCache.get(key)
   if (hit) return hit
-  if (partsCache.size > 400) partsCache.clear()
+  if (partsCache.size > 1600) partsCache.clear()
   const rig = rigOf(d)
   const dir: SpriteDir = view === 'front' ? 0 : view === 'back' ? 2 : 1
   let base = withGrid(u, () => sprite(d, dir, 0))
@@ -532,6 +548,57 @@ function limbColours(d: CastDef, marks: readonly string[]): { leg: string; boot:
   return { leg: str(d.pants, '#3a3a44'), boot: '#2a2a3a', sleeve, hand: hide, handD: scalded ? SCALD.sh : str(d.sh, '#8a6a5a'), fore: d.jumper ? sleeve : hide }
 }
 
+/** Sat down, in the sprite's units: the hips over the feet, and the row the body is cut off at (the waist, not the hips). */
+export function sitGeom(rig: { h: number; hip: number; leg: number }, lead: boolean, p: Pose): { hipU: number; cutU: number; thigh: number; shin: number } {
+  const k = clamp(p.sit ?? 0)
+  const stand = rig.h - rig.hip - (p.sink ?? 0)
+  const seat = p.seat ?? 6
+  const waist = lead ? 31 : rig.hip - 2
+  return { hipU: lerp(stand, seat, k), cutU: lerp(rig.hip, waist, k), thigh: lerp(rig.leg, lead ? 8 : 5, k), shin: lerp(rig.leg, Math.max(seat, 3.4) + (lead ? 0.6 : 0.4), k) }
+}
+
+/** How far a reaching arm may stretch past its length, as the stills draw a grip or a blow: long arms, never a head in a head. */
+export const REACH = 2.4
+
+/** Where a head is drawn round its neck, in the sprite's units (measured from the heads themselves), by who and view. */
+const HEADS: Readonly<Record<string, Readonly<Record<View3, readonly [number, number, number, number]>>>> = {
+  family: { side: [-8.1, 10.1, -15.6, 1.2], front: [-8.1, 8.1, -15.6, 1.2], back: [-8.1, 8.1, -15.6, 1.2] },
+  rider: { side: [-7.7, 11.5, -15.4, 1.2], front: [-7.7, 7.7, -15.5, 1.2], back: [-8.3, 8.3, -15.5, 1.2] },
+  leader: { side: [-7.5, 12.2, -15.7, 1.2], front: [-11.2, 8.8, -16.4, 1.2], back: [-10.4, 9.6, -16.4, 1.2] },
+}
+
+/**
+ * The box someone's head (or mask) takes in the world, worked out as `puppet` places it (the hips over the feet, the
+ * body turned by the fall and the lean, the head on the neck), `inset` units in from its edge; null once it's under a
+ * waterline. For the tests: no two heads drawn over each other but where a blow or a grip says so.
+ */
+export function headBox(who: string | CastDef, p: Pose, inset = 1.5): { l: number; r: number; t: number; b: number; x: number; y: number } | null {
+  const d = defOf(who)
+  const rig = rigOf(d)
+  const by = d.lead || d.mask ? 0 : (d.tall ? -1 : 0) + (d.hunch ? 1 : 0)
+  const u = U0 * (p.scale ?? 1)
+  const face = p.view === 'side' ? p.face : 1
+  const sg = sitGeom(rig, !!d.lead, p)
+  const hip = { x: p.x, y: p.y - sg.hipU * u }
+  const A = face * ((p.rot ?? 0) + (p.lean ?? 0))
+  const R = (a: number, x: number, y: number) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) })
+  const n = R(A, 0, -(sg.cutU - rig.neck - by) * u)
+  const neck = { x: hip.x + n.x, y: hip.y + n.y }
+  const box = HEADS[d.lead ? 'leader' : d.mask ? 'rider' : 'family']![p.view]
+  const top = box[2] - by
+  const H = A + face * (p.head ?? 0)
+  const cs = [[box[0] + inset, top + inset], [box[1] - inset, top + inset], [box[0] + inset, box[3] - inset], [box[1] - inset, box[3] - inset]].map(([x, y]) => {
+    const q = R(H, x! * face * u, y! * u)
+    return { x: neck.x + q.x, y: neck.y + q.y }
+  })
+  const l = Math.min(...cs.map((c) => c.x)), r = Math.max(...cs.map((c) => c.x)), t = Math.min(...cs.map((c) => c.y))
+  let b = Math.max(...cs.map((c) => c.y))
+  if (p.cut !== undefined) b = Math.min(b, p.cut)
+  if (b <= t || r <= l) return null
+  const mid = R(H, 0, ((top + box[3]) / 2) * u)
+  return { l, r, t, b, x: neck.x + mid.x, y: neck.y + mid.y }
+}
+
 /** The screen box a puppet was drawn in (for the tests and the camera): its head's middle and its feet. */
 export interface Drawn { id: string; x: number; y: number; head: { x: number; y: number }; top: number; u: number }
 
@@ -552,9 +619,11 @@ export function puppet(v: View, who: string | CastDef, p: Pose, u0: number): Pla
   const legs = p.legs ?? [{ a: 0, b: 0 }, { a: 0, b: 0 }]
   const arms = p.arms ?? [{ a: 0.15, b: 0.2 }, { a: -0.1, b: 0.2 }]
   const sink = p.sink ?? 0
+  const sg = sitGeom(rig, !!d.lead, p)
+  const sitting = (p.sit ?? 0) > 0
   const legLen = rig.leg * k
   // the hips over the feet: as high as the legs are long, less the crouch
-  const hipH = (rig.h - rig.hip) * k - sink * k
+  const hipH = sitting ? sg.hipU * k : (rig.h - rig.hip) * k - sink * k
   const fx = Math.round(v.X(p.x)), fy = Math.round(v.Y(p.y))
   const face = p.view === 'side' ? p.face : 1
   g.save()
@@ -573,12 +642,15 @@ export function puppet(v: View, who: string | CastDef, p: Pose, u0: number): Pla
   const front = p.view !== 'side'
   // the limbs: near is in front (side on), or the right of the picture (face on)
   const legAt = (i: number) => (front ? (i === 0 ? 2.4 : -2.4) * k : (i === 0 ? 0.6 : -0.4) * k)
+  const lapAt: { p: { x: number; y: number } | null } = { p: null }
   const drawLeg = (i: number, pass: boolean) => {
     const L = legs[i]!
     const hx = legAt(i)
-    const knee = { x: hx + Math.sin(L.a) * legLen * (front ? 0.4 : 1), y: Math.cos(L.a) * legLen }
+    const tl = sitting ? sg.thigh * k : legLen, sl = sitting ? sg.shin * k : legLen
+    const knee = { x: hx + Math.sin(L.a) * tl * (front ? 0.4 : 1), y: Math.cos(L.a) * tl }
     const sa = p.kneel ? Math.PI / 2 + 0.1 : L.a - L.b
-    const foot = { x: knee.x + Math.sin(sa) * legLen * (front ? 0.4 : 1), y: knee.y + Math.cos(sa) * legLen }
+    const foot = { x: knee.x + Math.sin(sa) * sl * (front ? 0.4 : 1), y: knee.y + Math.cos(sa) * sl }
+    if (i === 0) lapAt.p = knee
     const c = i === 0 || front ? col.leg : shade(col.leg)
     if (pass) {
       sline(g, hx, 0, knee.x, knee.y, NIGHT, lw + 2)
@@ -613,13 +685,17 @@ export function puppet(v: View, who: string | CastDef, p: Pose, u0: number): Pla
   const drawArm = (i: number, pass: boolean) => {
     const A = arms[i]!
     const s = shoulder(i)
-    const L1 = rig.arm * k, L2 = rig.arm * k * 0.95
+    let L1 = rig.arm * k, L2 = rig.arm * k * 0.95
     let el: { x: number; y: number }, hd: { x: number; y: number }, a2: number
     const tgt = reachOf(i)
     if (tgt) {
       // two bones to the point: the elbow on whichever side hangs lower, never stretched past the arm's length
       const dx = tgt.x - s.x, dy = tgt.y - s.y
-      const d = Math.min(Math.hypot(dx, dy) || 1, (L1 + L2) * 0.98)
+      // a reaching arm stretches out to its point, as the stills draw them (long arms to a grip), up to `REACH` its length
+      const want = Math.hypot(dx, dy) || 1
+      const sk = clamp(want / ((L1 + L2) * 0.98), 1, REACH)
+      L1 *= sk; L2 *= sk
+      const d = Math.min(want, (L1 + L2) * 0.98)
       const th = Math.atan2(dx, dy)
       const al = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1))
       const e1 = { x: s.x + Math.sin(th + al) * L1, y: s.y + Math.cos(th + al) * L1 }
@@ -674,13 +750,25 @@ export function puppet(v: View, who: string | CastDef, p: Pose, u0: number): Pla
   if (!front) { drawLeg(1, true); drawLeg(1, false) }
   if (front) { for (const i of [0, 1]) drawLeg(i, true); for (const i of [0, 1]) drawLeg(i, false) }
   if (!front) { drawLeg(0, true); drawLeg(0, false) }
+  // sat: the coat (or the trousers) over the near thigh to the knee, the lap
+  const lap = lapAt.p
+  if (sitting && lap && !front) {
+    const wl = Math.max(lw, Math.round((d.lead ? 6.4 : 3.6) * k * clamp(p.sit ?? 0)))
+    const lc = d.lead ? '#2c3040' : col.leg
+    sline(g, -k * 1.5, -k * 1.2, lap.x, lap.y - k * 0.4, NIGHT, wl + 2)
+    sline(g, -k * 1.5, -k * 1.2, lap.x, lap.y - k * 0.4, lc, wl)
+  }
   // the body, turned with the lean about the hips
   g.save()
   g.rotate(lean)
   const bx = -rig.w * k / 2 - (rig.shx * k)
-  g.drawImage(parts.body, Math.round(bx), Math.round(-parts.body.height))
+  if (sitting) {
+    // taken in at the waist: the coat's skirt is the lap now
+    const crop = Math.max(1, Math.round(parts.body.height - (rig.hip - sg.cutU) * k))
+    g.drawImage(parts.body, 0, 0, parts.body.width, crop, Math.round(bx), -crop, parts.body.width, crop)
+  } else g.drawImage(parts.body, Math.round(bx), Math.round(-parts.body.height))
   // the neck, then the head on it, tipped
-  const neckY = -(rig.hip - rig.neck - parts.by) * k
+  const neckY = -(sg.cutU - rig.neck - parts.by) * k
   g.translate(0, Math.round(neckY))
   const hr = p.head ?? 0
   g.rotate(hr)
@@ -774,10 +862,15 @@ export function item(g: G, it: Item, x: number, y: number, a: number, k: number)
       return
     }
     case 'hanky': {
-      g.fillStyle = '#e8e4dc'
-      g.fillRect(Math.round(x - k * 1.5), Math.round(y - k), Math.round(k * 3), Math.round(k * 2.6))
+      // a big white square of cloth, hanging from the fingers, a fold across it and his blood on it
+      g.fillStyle = '#1a1410'
+      g.fillRect(Math.round(x - k * 2.6), Math.round(y - k * 1.6), Math.round(k * 5.2), Math.round(k * 4.6))
+      g.fillStyle = '#f4f0e8'
+      g.fillRect(Math.round(x - k * 2.2), Math.round(y - k * 1.2), Math.round(k * 4.4), Math.round(k * 3.8))
+      g.fillStyle = '#c8c2b8'
+      g.fillRect(Math.round(x - k * 2.2), Math.round(y + k * 0.6), Math.round(k * 4.4), Math.max(1, Math.round(k * 0.4)))
       g.fillStyle = BLOOD.mid
-      g.fillRect(Math.round(x - k * 0.5), Math.round(y + k * 0.6), Math.round(k * 1.4), Math.round(k))
+      g.fillRect(Math.round(x - k * 0.6), Math.round(y + k * 1.2), Math.round(k * 1.6), Math.round(k))
       return
     }
     case 'gloves': {

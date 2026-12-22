@@ -13,7 +13,7 @@ export type SetId = 'barn' | 'post' | 'yard' | 'river' | 'lane' | 'pov'
 /** The barn, side on: where everything stands along it (world x; the ground at 0, the tie beam above). */
 export const B = {
   w: 1060, beam: -150, forge: 64, bench: 140, hay: 214, ladder: 268, post: 330, stool: 414, block: 496,
-  hooks: [592, 652, 712] as const, hookY: -118, tub: 834, tubW: 84, rack: 904, door: 948, doorW: 66, lamps: [{ x: 196, y: -112 }, { x: 372, y: -116 }, { x: 534, y: -116 }, { x: 690, y: -116 }, { x: 880, y: -112 }],
+  hooks: [592, 652, 712] as const, hookY: -132, tub: 834, tubW: 84, rack: 904, door: 948, doorW: 66, lamps: [{ x: 196, y: -112 }, { x: 372, y: -116 }, { x: 534, y: -116 }, { x: 690, y: -116 }, { x: 880, y: -112 }],
 } as const
 
 /** The yard and out to the river, side on. */

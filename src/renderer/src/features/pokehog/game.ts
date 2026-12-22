@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  FILM_RUNS_ON, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -718,7 +718,7 @@ export class Game {
       if (this.stage && (b.kind === 'say' || b.kind === 'narrate')) {
         this.shown = shown.kind === 'say' || shown.kind === 'narrate' ? shown.text.length : 0
         this.typedAt = this.time
-        this.subBreak = !!this.run && breakAhead(this.run, SCRIPTS)
+        this.subBreak = !!this.run && breakAhead(this.run, SCRIPTS, FILM_RUNS_ON)
       }
       if (b.kind === 'fight') this.startFight(b.fight, b.phase)
       // the people on the map stay put until the scene is over, so nobody leaves before the scene about them is done
@@ -3002,7 +3002,7 @@ export class Game {
     if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W, H) }
     if (this.ride) this.drawRideUi(g)
     else if (this.fight) this.fight.drawUi(g)
-    else if (this.stage) { this.drawBars(g); if (this.beat) this.drawSubtitle(g) }
+    else if (this.stage) { this.drawBars(g); if (this.beat && !this.subOutside) this.drawSubtitle(g) }
     else if (this.beat) this.drawBeat(g)
     else if (this.hint) this.drawHint(g)
     if (this.card) this.drawCard(g)
@@ -3253,6 +3253,19 @@ export class Game {
       if (lines <= 3) return size
     }
     return 10.5
+  }
+
+  /**
+   * The film's subtitles drawn by the page under the picture rather than in it (a phone held upright, where the bar's
+   * type would be too small to read): the page sets this, and reads `subtitle` each frame.
+   */
+  subOutside = false
+  /** The film's subtitle up now, for the page to show (null when there's none). */
+  get subtitle(): { name: string; text: string; italic: boolean; waits: boolean } | null {
+    const b = this.beat
+    if (!this.stage || !b || (b.kind !== 'say' && b.kind !== 'narrate') || this.ride || this.fight) return null
+    const up = this.time - this.beatAt
+    return { name: b.kind === 'say' ? this.subName(b.who) : '', text: b.text, italic: b.kind === 'narrate', waits: this.subBreak && !this.more.length && up >= 0.6 }
   }
 
   /** A line as a subtitle: the speaker's name first, if anyone speaks. */

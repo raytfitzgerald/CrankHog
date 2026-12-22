@@ -41,10 +41,11 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The badger (a pet fight)', save: { v: 1, chapter: 2, map: 'lowfield.lane', x: 9, y: 11, dir: 'down', flags: [...C2_DONE.filter((f) => f !== 'mouse' && f !== 'c2-badger.won')], at: 0 } },
   { label: 'Chapter 3, the Fair', save: { v: 1, chapter: 3, map: 'lowfield.green', x: 8, y: 7, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'away', 'c3.green'], at: 0 } },
   { label: 'Chapter 4, midsummer (18+)', save: { v: 1, chapter: 3, map: 'lowfield.house', x: 2, y: 2, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'dusk'], at: 0 } },
-  ...(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end'] as const).map((resume, i) => ({
-    label: `Chapter 4, the night ${['in the barn', 'Tusker', 'the hours', 'the lamp', 'Barnaby', 'the iron', 'the end'][i]} (18+)`,
+  ...(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end'] as const).map((resume, i) => ({
+    label: `Chapter 4, the night ${['in the barn', 'Tusker', 'the hours', 'Marjoram', 'the lamp', 'Barnaby', 'the iron', 'the end'][i]} (18+)`,
     save: { v: 1 as const, chapter: 4, map: 'lowfield.barn.night', x: 12, y: 6, dir: 'down' as const, flags: C4_NIGHT, at: 0, resume },
   })),
+  { label: 'Chapter 4, the morning in the yard', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 12, y: 9, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.full', 'c4.lights', 'c4.dawn', 'c4.dawn.sheet'], at: 0, resume: 'c4.dawn.yard' } },
   { label: 'Chapter 4, the morning after', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 12, y: 9, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn'], at: 0 } },
   { label: 'Chapter 5, the bridge (Act II)', save: { v: 1, chapter: 5, map: 'bramblecross.bridge', x: 1, y: 5, dir: 'right', flags: [...A1_DONE, 'c5'], at: 0 } },
   { label: 'Brannock (a boss fight)', save: { v: 1, chapter: 5, map: 'bramblecross.bridge', x: 8, y: 5, dir: 'right', flags: [...A1_DONE, 'c5', 'c5-toll-dogs.won', 'c5-toll-dogs.done'], at: 0 } },
@@ -110,6 +111,10 @@ export function PokehogPage() {
   const bringBack = useRef<() => void>(() => {})
   const [shown, setShown] = useState<{ w: number; smooth: boolean }>({ w: W * UI, smooth: false })
   const shownW = shown.w
+  /** The film's subtitle, shown under the picture on a narrow screen (a phone held upright), where the bar's type is too small. */
+  const [sub, setSub] = useState<Game['subtitle']>(null)
+  const subOutside = useRef(false)
+  useEffect(() => { subOutside.current = shownW < W }, [shownW])
 
   useEffect(() => {
     const el = room.current
@@ -202,6 +207,7 @@ export function PokehogPage() {
 
     let last = performance.now()
     let frame = 0
+    let lastSub = ''
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
@@ -220,6 +226,10 @@ export function PokehogPage() {
       if (gm.wantSave || (!gm.busy && (wasBusy || gm.map.id !== lastMap))) autosave()
       wasBusy = gm.busy
       lastMap = gm.map.id
+      gm.subOutside = subOutside.current
+      const st = gm.subOutside ? gm.subtitle : null
+      const subKey = st ? `${st.name}|${st.text}|${st.waits}` : ''
+      if (subKey !== lastSub) { lastSub = subKey; setSub(st) }
       gm.draw(g, world, worldCanvas)
       frame = requestAnimationFrame(loop)
     }
@@ -321,8 +331,16 @@ export function PokehogPage() {
             style={{ width: shownW, height: Math.round((shownW * H) / W) }}
             className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth ? '' : '[image-rendering:pixelated]'}`}
           />
+          {/* the night's film on a narrow screen: its subtitles under the picture, in the page's own type */}
+          {sub && (
+            <p className={`mt-2 min-h-[3.5em] text-base leading-snug text-ink ${sub.italic ? 'italic' : ''}`} aria-live="polite">
+              {sub.name && <span className="font-semibold text-accent">{sub.name}: </span>}
+              {sub.text}
+              {sub.waits && <span className="ml-2 text-ink-dim not-italic">(tap Z)</span>}
+            </p>
+          )}
           {/* a phone held upright shows the ride, or a scene, too small to read: sideways, it fits */}
-          {(view.riding || view.busy) && shownW < W && (
+          {(view.riding || view.busy) && shownW < W && !sub && (
             <p className="mt-2 text-sm text-ink-dim">Turn your phone sideways to read {view.riding ? 'the ride' : 'the story'}.</p>
           )}
         </div>

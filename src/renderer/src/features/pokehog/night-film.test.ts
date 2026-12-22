@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breakAhead, call, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
+import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
 import { BAR } from './art/film-kit'
 import { cam } from './art/film-frame'
 import { ACT_ORDER, ACTS, actSeconds, cueOf, NightFilm, readSeconds, REST, shotAt } from './art/night-film'
@@ -55,14 +55,12 @@ describe('the night\u2019s lines, as subtitles over the film', () => {
     let run = start(SCRIPTS['c4.night'] ?? [], new Set(['c4', 'night', 'c4.lights', 'c4.hester.in', 'c4.full']))
     let last: { text: string; brk: boolean; then: string } | null = null
     for (let guard = 0; guard < 3000; guard++) {
-      const brk = breakAhead(run, SCRIPTS)
       const { run: on, beat } = next(run)
       run = on
       if (beat.kind === 'done') break
       if (last && !last.then) last.then = beat.kind === 'run' && isCheckpoint(SCRIPTS[beat.script] ?? []) ? `checkpoint ${beat.script}` : beat.kind
       if (beat.kind === 'run') { run = call(run, SCRIPTS[beat.script] ?? []); continue }
-      if (beat.kind === 'say' || beat.kind === 'narrate') { last = { text: beat.text, brk: breakAhead(run, SCRIPTS), then: '' }; out.push(last) }
-      void brk
+      if (beat.kind === 'say' || beat.kind === 'narrate') { last = { text: beat.text, brk: breakAhead(run, SCRIPTS, FILM_RUNS_ON), then: '' }; out.push(last) }
     }
     return out
   }
@@ -70,13 +68,16 @@ describe('the night\u2019s lines, as subtitles over the film', () => {
   it('runs on by itself over the moving film, and waits for Z only at a section break', () => {
     const all = lines()
     expect(all.length).toBeGreaterThan(40)
-    const breaks = all.filter((l) => l.brk)
-    // a handful of breaks, one at each new section, never most of the lines
+    // a handful of breaks in the night's film, only at the real sections (film round 2: fewer than eight; the film runs
+    // on through the checkpoints inside the night's three killings); the morning after has its own
+    const film = all.slice(0, all.findIndex((l) => l.then === 'checkpoint c4.dawn') + 1)
+    expect(film.length).toBeGreaterThan(40)
+    const breaks = film.filter((l) => l.brk)
     expect(breaks.length).toBeGreaterThan(3)
-    expect(breaks.length).toBeLessThan(all.length / 3)
-    // every line before a checkpoint is a break, and a line followed by an act or another line never is
+    expect(breaks.length).toBeLessThan(8)
+    // every line before a checkpoint the film stops at is a break, and a line followed by an act or another line never is
     for (const l of all) {
-      if (l.then.startsWith('checkpoint')) expect(l.brk, l.text).toBe(true)
+      if (l.then.startsWith('checkpoint')) expect(l.brk, l.text).toBe(!FILM_RUNS_ON.has(l.then.slice('checkpoint '.length)))
       if (l.then === 'act' || l.then === 'say' || l.then === 'narrate') expect(l.brk, l.text).toBe(false)
     }
   })
@@ -85,9 +86,10 @@ describe('the night\u2019s lines, as subtitles over the film', () => {
     expect(readSeconds('No.')).toBeGreaterThanOrEqual(2.4)
     expect(readSeconds('Everyone in Lowfield knows what the tub is for, and the hooks, and the block.')).toBeGreaterThan(readSeconds('No.'))
     for (const id of ACT_ORDER) {
-      // the line comes in while its act is still going (over what it describes), never before the act has begun
+      // the line comes in while its act is still going (over what it describes), never before the act has begun,
+      // and with time left in the act to read it over the picture
       expect(cueOf(id), id).toBeGreaterThan(0)
-      expect(cueOf(id), id).toBeLessThanOrEqual(actSeconds(id))
+      expect(cueOf(id), id).toBeLessThanOrEqual(actSeconds(id) - 2)
     }
   })
 })
@@ -136,13 +138,50 @@ describe('the night as a film', () => {
     expect(film.last).toBe('no.such.act')
   })
 
-  it('never plays more than ten seconds of acts without a line between', () => {
-    let run = 0, worst = 0, where = ''
-    for (const b of nightBeats()) {
-      if (b.kind === 'act') { run += b.s!; if (run > worst) { worst = run; where = b.id! } }
-      else if (b.kind === 'say' || b.kind === 'narrate' || b.kind === 'still' || b.kind === 'closeup') run = 0
+  it('keeps every act moving under its lines: no picture held still while they are read', () => {
+    // each act's lines come in at its cue and are read over it; the act has to last as long as they take, near enough
+    // (film round 2: never more than a second and a half of a frozen frame under a line)
+    const reads = new Map<string, number>()
+    let cur: string | null = null
+    let run = start(SCRIPTS['c4.night'] ?? [], new Set(['c4', 'night', 'c4.lights', 'c4.hester.in', 'c4.full']))
+    for (let guard = 0; guard < 3000; guard++) {
+      const { run: on, beat } = next(run)
+      run = on
+      if (beat.kind === 'done') break
+      if (beat.kind === 'run') { run = call(run, SCRIPTS[beat.script] ?? []); continue }
+      if (beat.kind === 'act') { cur = beat.id; reads.set(cur, 0) }
+      else if (beat.kind === 'say' || beat.kind === 'narrate') { if (cur) reads.set(cur, reads.get(cur)! + readSeconds(beat.text)) }
+      else cur = null
     }
-    expect(worst, `${worst.toFixed(1)} s ending at ${where}`).toBeLessThanOrEqual(10)
+    const held: string[] = []
+    for (const id of ACT_ORDER) {
+      const need = cueOf(id) + (reads.get(id) ?? 0)
+      if (need - actSeconds(id) > 1.5) held.push(`${id}: ${actSeconds(id).toFixed(1)} s of film for ${need.toFixed(1)} s of cue and lines`)
+    }
+    expect(held).toEqual([])
+  })
+
+  it('never puts one head over another but where the act means them to touch', () => {
+    // every tenth of a second of every act and the rest after it; people lying down, and the river seen from under,
+    // aside; a blow, a grip or a carry is a contact the act declares, for the seconds it lasts
+    const bad: string[] = []
+    for (const [idx, id] of ACT_ORDER.entries()) {
+      const contact = ACTS[id]!.contact ?? []
+      for (let t = 0; t <= actSeconds(id) + 2; t += 0.1) {
+        const c = NightFilm.cast(idx, t)
+        if (!c || c.set === 'pov') continue
+        const half = 240 / c.cam.z
+        const ps = [...c.f.people.entries()].filter(([, p]) => p.head && p.head.b - p.head.t > 3 && Math.abs(p.pose.rot ?? 0) < 1.2 && p.head.r > c.cam.x - half && p.head.l < c.cam.x + half)
+        for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+          const [pa, a] = ps[i]!, [pb, b] = ps[j]!
+          const ox = Math.min(a.head!.r, b.head!.r) - Math.max(a.head!.l, b.head!.l), oy = Math.min(a.head!.b, b.head!.b) - Math.max(a.head!.t, b.head!.t)
+          if (ox <= 0 || oy <= 0) continue
+          const meant = contact.some(([t0, t1, p, q]) => t >= t0 && t <= t1 && (p === '*' || (p === pa && q === pb) || (p === pb && q === pa)))
+          if (!meant) bad.push(`${id} ${t.toFixed(1)}: ${pa} and ${pb}`)
+        }
+      }
+    }
+    expect(bad).toEqual([])
   })
 
   it('times every shot, and plays each act as at least one moving shot', () => {
@@ -150,7 +189,7 @@ describe('the night as a film', () => {
       const shots = ACTS[id]!.shots
       expect(shots.length, id).toBeGreaterThan(0)
       for (const s of shots) expect(s.dur, id).toBeGreaterThan(0.5)
-      expect(actSeconds(id), id).toBeLessThanOrEqual(10)
+      expect(actSeconds(id), id).toBeLessThanOrEqual(24)
       expect(shotAt(id, actSeconds(id) + 30)!.i, id).toBe(shots.length - 1)
     }
   })

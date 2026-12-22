@@ -7,7 +7,7 @@ import { H, W } from './grid'
 import { canvas, FIRE, hanging, IRON, somethingSmall, TUSKER, WOOD } from './stills'
 import { prop } from './props'
 import {
-  BAR, BLOOD, clamp, drawDrops, floorPool, kf, type Lamp, lerp, lightPass, NIGHT, type Placed, type Pose, puppet, RM, run, type Spray, standLimbs, U0, View,
+  BAR, BLOOD, clamp, drawDrops, headBox, floorPool, kf, type Lamp, lerp, lightPass, NIGHT, type Placed, type Pose, puppet, RM, run, type Spray, standLimbs, U0, View,
   wisps, wobble, zStep, type Cam, grade, type G,
 } from './film-kit'
 import { B, bikePic, chain, drawSet, R, rackAt, type SetId, tubAt, Y } from './film-sets'
@@ -37,6 +37,11 @@ export interface Act {
   flashes?: readonly (readonly [number, string, number])[]
   /** Seconds in when the line that follows the act comes up over it (night-film.ts `cueOf`). */
   cue?: number
+  /**
+   * When two heads may meet, [from, to, one, other] (`*` anyone): a blow landing, a head butted. Anywhere else no two
+   * heads overlap on screen (a test checks every act every tenth of a second).
+   */
+  contact?: readonly (readonly [number, number, string, string])[]
 }
 
 /** A camera that holds, or moves from one framing to another over the shot (cut halfway under Reduce Motion). */
@@ -59,9 +64,28 @@ export function hungPic(who: 'tusker' | 'marjoram', z: number, o: { opened?: boo
   if (hit) return hit
   if (hungCache.size > 40) hungCache.clear()
   const def = who === 'tusker' ? TUSKER : (C.marjoram as CastDef)
-  const c = hanging(def, { u, opened: o.opened, scalded: o.scalded, seed: who === 'tusker' ? 3 : 5 })
+  const c = longer(hanging(def, { u, opened: o.opened, scalded: o.scalded, seed: who === 'tusker' ? 3 : 5 }))
   hungCache.set(key, c)
   return c
+}
+
+/** Where the hung picture's head starts (the throat), as a share of its height, before it's drawn out. */
+const NECK_AT = 20.2 / 53
+/** How much longer the legs and the body are drawn on the hook than the cast's own, and the whole a little smaller. */
+const LONG = 1.45, SMALLER = 0.9
+/**
+ * A body on the hook at full length: the hung picture's legs and body drawn out long (the cast's own are a child's
+ * proportions, which hung read as a big head on short legs), the head as it was, the whole a touch smaller so the
+ * head hangs clear over the basin.
+ */
+function longer(c: HTMLCanvasElement): HTMLCanvasElement {
+  const top = Math.round(c.height * NECK_AT)
+  const w = Math.round(c.width * SMALLER), a = Math.round(top * LONG * SMALLER), b = Math.round((c.height - top) * SMALLER)
+  const [o, g] = canvas(w, a + b)
+  g.imageSmoothingEnabled = false
+  g.drawImage(c, 0, 0, c.width, top, 0, 0, w, a)
+  g.drawImage(c, 0, top, c.width, c.height - top, 0, a, w, b)
+  return o
 }
 /** The small bundle in its sacking: small, a child's size and no more, never anything shown of what's in it. */
 export function smallPic(z: number): HTMLCanvasElement {
@@ -74,7 +98,7 @@ export function smallPic(z: number): HTMLCanvasElement {
   return c
 }
 /** Where the head's foot is on a hung picture, as a share of its height (the drips run on below it). */
-export const HEAD_AT = 37 / 53
+export const HEAD_AT = (20.2 * LONG + 16.8) / (20.2 * LONG + 32.8)
 
 /** A picture placed with its point (ax, ay), as shares of its size, on the world point (x, y), turned `rot`. */
 export function placePic(v: View, pic: HTMLCanvasElement, x: number, y: number, rot: number, ax: number, ay: number, clipFrom?: number, clipTo = 1): void {
@@ -111,11 +135,13 @@ const at = (id: string): number => ACT_ORDER.indexOf(id)
 /** Loin at the post, side on, in the barn: in front of it, facing down the barn toward the hooks and the door. */
 export const LOIN = { x: B.post + 14, y: 2 } as const
 /** Where the leader stands to ask Marjoram, and she stands, by the tub. */
-export const LEADER_ASKS = 706
+export const LEADER_ASKS = 690
 export const MARJORAM_AT = 760
 
 /** The rider holding Loin's head up, behind the post. */
-export const HOLDER = { x: B.post - 20, y: -2 } as const
+export const HOLDER = { x: LOIN.x - 68, y: -14 } as const
+/** Where the holder's glove is: a fist in the bristles at the back of Loin's head. */
+export const GRIP = { x: LOIN.x - 12, y: -64 } as const
 
 /** How grey the light is, from the night (0) through the grey (about 0.5) to the sun up (1), at an act's start. */
 const DAWN: Readonly<Record<string, number>> = { 'barnaby.free': 0.12, 'barnaby.fights': 0.22, 'barnaby.river': 0.3, 'river.after': 0.38, 'iron.walk': 0.45, 'iron': 0.48, 'iron.hold': 0.5, 'branded': 0.52, 'handkerchief': 0.55, 'riders.go': 0.62, 'crate': 0.95 }
@@ -136,7 +162,7 @@ export class F {
   /** Where people were drawn on the screen this frame, by id (for the tests: faces, and who is in the shot). */
   readonly placed = new Map<string, Placed & { pose: Pose }>()
   /** Everyone put in the frame, by id, as they were posed (world pixels), who they are, and how near: for the tests. */
-  readonly people = new Map<string, { who: string; pose: Pose; z: number }>()
+  readonly people = new Map<string, { who: string; pose: Pose; z: number; head: ReturnType<typeof headBox> }>()
   /** Seconds for what moves on its own (flicker, breath, water): held still under Reduce Motion. */
   readonly T: number
   /** The people again, on a canvas of their own, for the light's rim on their edges (none for the tests). */
@@ -163,7 +189,7 @@ export class F {
   /** Someone, as a puppet; nearer people (y > 0) come forward and a little bigger. */
   fig(id: string, who: string | CastDef, p: Pose, z = p.y): void {
     const pose = { ...p, scale: (p.scale ?? 1) * (1 + p.y * 0.004) }
-    this.people.set(id, { who: typeof who === 'string' ? who : who.name ?? '', pose: p, z })
+    this.people.set(id, { who: typeof who === 'string' ? who : who.name ?? '', pose: p, z, head: headBox(who === 'loin' ? 'loin' : who, pose) })
     this.q.push({ z, fn: () => {
       const w = who === 'loin' ? this.look('loin') : who
       this.placed.set(id, { ...puppet(this.v, w, pose, U0), pose })
@@ -214,7 +240,7 @@ function loinAtPost(f: F): void {
         for (let x = B.post - 8; x < B.post + 24; x += 5) f.v.rect(x, ry, 2, 1, '#9a8050')
       }
     })
-    if (held && !f.owns('holder')) holder(f)
+    if (held && !f.owns('holder')) holder(f, 0, over.head ?? 0)
   } else if (f.set === 'post') {
     const base: Pose = {
       x: 0, y: 4, view: 'front', face: 1, marks: loinMarks(f), lean: breathe, head: held ? -0.08 : 0.2, legs: [{ a: 0.08, b: 0 }, { a: -0.08, b: 0 }],
@@ -231,21 +257,23 @@ function loinAtPost(f: F): void {
     })
     if (held && !f.owns('holder')) {
       // behind him and the post, over his shoulder, a fist in the bristles at the back of his neck
-      const y = f.v.cam.z
-      void y
-      f.fig('holder', 'rider', { x: 22, y: -6, view: 'front', face: 1, arms: [{ a: 0.2, b: 0.3 }, { a: 0.3, b: 0.4 }], reach: [null, { x: 6, y: -66 + (over.head ?? 0) * 8 }] }, -6)
+      postHolder(f, over.head ?? 0)
     }
   }
 }
 
-/** The rider behind the post, a fist in Loin's neck, side on in the barn. */
-export function holder(f: F, pull = 0): void {
-  const p = f.placed
-  void p
+/** The rider behind the post, side on in the barn, an arm out past it and a fist in the bristles at the back of Loin's
+ * head, holding it up to see (well clear of him: only the glove meets him). */
+export function holder(f: F, pull = 0, head = 0, far: { x: number; y: number } | null = null): void {
+  const sway = Math.sin(f.T * 1.7) * 1.2
   f.fig('holder', 'rider', {
-    x: HOLDER.x, y: HOLDER.y, view: 'side', face: 1, lean: 0.05 - pull * 0.1, arms: [{ a: 0.8, b: 0.4 }, { a: 0.2, b: 0.3 }],
-    reach: [{ x: LOIN.x - 5 - pull * 3, y: -62 + pull * 2 }, null], legs: [{ a: 0.12, b: 0 }, { a: -0.12, b: 0 }],
+    x: HOLDER.x, y: HOLDER.y, view: 'side', face: 1, lean: 0.14 - pull * 0.08 + sway * 0.01, arms: [{ a: 0.8, b: 0.4 }, { a: 0.1, b: 0.3 }],
+    reach: [{ x: GRIP.x - pull * 3 + sway, y: GRIP.y + pull * 2 + head * 8 }, far], legs: [{ a: 0.22, b: 0 }, { a: -0.22, b: 0 }],
   }, HOLDER.y)
+}
+/** The holder over Loin's shoulder in the post's front shot: behind him, a glove in the bristles at the back of his head. */
+export function postHolder(f: F, head = 0): void {
+  f.fig('holder', 'rider', { x: -52, y: -8, view: 'front', face: 1, arms: [{ a: 0.3, b: 0.4 }, { a: 0.2, b: 0.3 }], reach: [{ x: -12, y: -70 + head * 8 }, null] }, -8)
 }
 
 /** The scalding tub as the night leaves it: on its fire, the steam off it; over on its side; gone. */
@@ -294,6 +322,21 @@ export function tubOver(v: View, x: number, lift: number): void {
   v.oval(x + w + 4, -20 - lift, 4, 17, '#2a3438')
 }
 
+/** Where the rope a body was hauled up on is tied off: a cleat on the wall beside its hook. */
+export const cleatOf = (hx: number): { x: number; y: number } => ({ x: hx + 30, y: -46 })
+/** The rope from a hung body's ankles up over the beam and down the wall to its cleat, tied off, and the cleat. */
+export function ropeOff(v: View, hx: number, from: number = B.hookY + 2): void {
+  const c = cleatOf(hx)
+  v.line(hx + 1, from, hx + 1, B.beam + 2, '#c8b07a', 1.2)
+  v.line(hx + 1, B.beam + 2, hx + 6, B.beam - 1, '#c8b07a', 1.2)
+  v.line(hx + 6, B.beam - 1, c.x, c.y, '#c8b07a', 1.2)
+  // the cleat, and the rope's turns round it and its end hanging
+  v.rect(c.x - 4, c.y - 2, 9, 4, NIGHT)
+  v.rect(c.x - 3, c.y - 1, 7, 2, '#7a5030')
+  v.rect(c.x - 1, c.y - 2, 3, 4, '#c8b07a')
+  v.line(c.x + 1, c.y + 2, c.x + 2, c.y + 14, '#c8b07a', 1.2)
+}
+
 /** The hooks as the night leaves them. */
 function hooks(f: F): void {
   const v = f.v
@@ -311,8 +354,8 @@ function hooks(f: F): void {
     }
   })
   const sway = Math.sin(f.T * 0.7) * 0.015
-  if (tz && !f.owns('tusker')) f.draw(-6, () => onHook(v, B.hooks[0], hungPic('tusker', v.cam.z, { opened: tz === 'opened' }), B.hookY, sway))
-  if (mz && !f.owns('marjoram')) f.draw(-6, () => onHook(v, B.hooks[1], hungPic('marjoram', v.cam.z, { opened: true, scalded: true }), B.hookY, -sway))
+  if (tz && !f.owns('tusker')) f.draw(-6, () => { ropeOff(v, B.hooks[0]); onHook(v, B.hooks[0], hungPic('tusker', v.cam.z, { opened: tz === 'opened' }), B.hookY, sway) })
+  if (mz && !f.owns('marjoram')) f.draw(-6, () => { ropeOff(v, B.hooks[1]); onHook(v, B.hooks[1], hungPic('marjoram', v.cam.z, { opened: true, scalded: true }), B.hookY, -sway) })
   if (f.done('lamp.hook') && !f.owns('small')) f.draw(-6, () => onHook(v, B.hooks[2], smallPic(v.cam.z), B.hookY + 6, sway * 0.6))
   // what's dripping off them into the basins
   if (tz && !f.owns('tusker')) f.draw(-5, () => run(v, B.hooks[0], -36, -20, 1, 1.5, f.T))
@@ -324,7 +367,7 @@ function extras(f: F): void {
   if (f.owns('extras') || f.since('barnaby.yard')) return
   const st = standLimbs(f.T * 0.8 + 3, RM)
   f.fig('r9', 'rider', { x: B.door + 50, y: -4, view: 'side', face: -1, legs: st.legs, arms: st.arms, dim: 1 }, -4)
-  if (!f.owns('r10')) f.fig('r10', 'rider', { x: B.rack + 26, y: -6, view: 'side', face: -1, legs: st.legs, arms: [{ a: 0.3, b: 0.4 }, { a: 0.2, b: 0.3 }], hold: [f.done('barn.in') ? 'knife' : null, null] }, -6)
+  if (!f.owns('r10') && !f.since('marjoram.in')) f.fig('r10', 'rider', { x: B.rack + 26, y: -6, view: 'side', face: -1, legs: st.legs, arms: [{ a: 0.3, b: 0.4 }, { a: 0.2, b: 0.3 }], hold: [f.done('barn.in') ? 'knife' : null, null] }, -6)
 }
 
 /** The leader where the night has him, unless the act moves him. */
@@ -348,29 +391,35 @@ function leader(f: F): void {
 
 /** Someone sat on the stool at `x`, facing `face`. */
 export function seated(x: number, face: 1 | -1, t: number, o: Partial<Pose> = {}): Pose {
-  // sat down on the stool, his knees out in front of him and his boots on the floor, the stool's legs showing under him
-  return {
-    x, y: 6, view: 'side', face, sink: SAT, lean: -0.04 + Math.sin(t * 1.3) * 0.01, head: 0.04,
-    legs: [{ a: 1.3, b: 1.3 }, { a: 1.2, b: 1.2 }], arms: [{ a: 0.9, b: 0.5 }, { a: 0.8, b: 0.6 }], ...o,
-  }
+  // sat on the stool: the hips on its seat, the coat over his lap to the knees, the shins down to his boots on the floor
+  return { x, y: 6, view: 'side', face, ...sitting(1), lean: 0.02 + Math.sin(t * 1.3) * 0.015, head: 0.06, arms: [{ a: 0.9, b: 0.5 }, { a: 0.8, b: 0.6 }], ...o }
 }
 /** The leader part way between standing (0) and sat on the stool (1). */
 export function sitting(k: number): Partial<Pose> {
-  return { sink: SAT * k, legs: [{ a: 1.3 * k, b: 1.3 * k }, { a: 1.2 * k, b: 1.2 * k }] }
+  return { sit: k, seat: SEAT, legs: [{ a: 1.5 * k, b: 1.55 * k }, { a: 1.38 * k, b: 1.42 * k }] }
 }
-/** How far the leader's hips go down to sit on the stool. */
+/** The stool's seat, in the cast's units over the floor. */
+export const SEAT = 6
+/** Kept for the acts that crouch: how far the hips go down. */
 export const SAT = 4
+
+/** A three-legged milking stool, its seat at `SEAT` units, under someone sat at `x` facing `face` (its back under him). */
+export function stoolAt(v: View, x: number, y: number, face: 1 | -1 = -1): void {
+  const top = y - SEAT * U0 - 1, cx = x - face * 14
+  // the legs splayed out to the floor, the far one darker
+  v.line(cx + 2, top + 3, cx + 9, y, '#3a2414', 2)
+  v.line(cx - 7, top + 3, cx - 13, y, '#5a3a22', 2)
+  v.line(cx + 6, top + 3, cx + 12, y - 1, '#5a3a22', 2)
+  // the round seat, side on: a thick disc
+  v.rect(cx - 12, top - 1, 25, 6, NIGHT)
+  v.rect(cx - 11, top, 23, 3, '#b08454')
+  v.rect(cx - 11, top + 3, 23, 1, '#5a3a22')
+}
 
 function stool(f: F): void {
   if (f.owns('stool') || !f.done('stool') || f.since('iron.walk')) return
-  f.draw(6.5, () => {
-    const v = f.v, x = B.stool
-    // a milking stool wider than his coat, sticking out behind him, splay-legged, so he reads as sat on it
-    v.rect(x - 8, -14, 34, 4, '#120a06')
-    v.rect(x - 7, -13, 32, 3, '#b08454')
-    v.rect(x - 7, -10, 32, 1, '#5a3a22')
-    for (const [dx, sl] of [[-4, -2], [22, 2]] as const) v.line(x + dx, -10, x + dx + sl, 6, '#5a3a22', 2)
-  })
+  // (under him while he sits; behind him, so his lap and boots are in front)
+  f.draw(6.2, () => stoolAt(f.v, B.stool, 6))
 }
 
 /** The blood the night has left on a set: every pool and spray of the acts before, and the act's own as it goes. */
@@ -416,7 +465,7 @@ export function greyAt(dawn: number): number {
 }
 /** The light in the barn away from the lanterns: a deep night blue, then the grey. */
 function inside(grey: number): [number, number, number] {
-  return [lerp(0.2, 0.62, grey), lerp(0.2, 0.65, grey), lerp(0.34, 0.74, grey)]
+  return [lerp(0.13, 0.62, grey), lerp(0.13, 0.65, grey), lerp(0.25, 0.74, grey)]
 }
 
 /** The barn's light: a lantern over each place things happen (lower in the hours, guttering in the grey), the fire under
@@ -425,7 +474,7 @@ function barnLamps(f: F): Lamp[] {
   const grey = greyAt(f.dawn)
   const low = (f.since('hours') ? 0.88 : 1) * (1 - 0.6 * grey)
   const fl = RM ? 1 : 0.94 + 0.06 * Math.sin(f.T * 7.3) * Math.sin(f.T * 2.9 + 1)
-  const ls: Lamp[] = B.lamps.map((l, i) => ({ x: l.x, y: l.y + 30, r: 158, tint: [1.0, 0.74, 0.46] as const, power: low * (i % 2 ? fl : 2 - fl) }))
+  const ls: Lamp[] = B.lamps.map((l, i) => ({ x: l.x, y: l.y + 14, r: 112, down: 1.55, tint: [1.0, 0.74, 0.46] as const, power: 1.3 * low * (i % 2 ? fl : 2 - fl) }))
   if (!f.done('branded')) ls.push({ x: B.tub, y: -10, r: 150, tint: [0.8, 0.36, 0.12], power: RM ? 1 : 0.9 + 0.1 * Math.sin(f.T * 11) })
   const forge = f.act === 'iron.walk' ? kf(f.t, [[4.2, 0.6], [4.8, 1.7], [6, 1.2]]) : f.act === 'iron' ? 1.1 : 0.55
   ls.push({ x: B.forge, y: -48, r: 130, tint: [0.8, 0.36, 0.12], power: forge })
@@ -508,7 +557,7 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
     const fl = RM ? 1 : 0.94 + 0.06 * Math.sin(t * 7.3)
     const low = (f.since('hours') ? 0.85 : 1) * (1 - 0.55 * grey)
     lightPass(v, [
-      { x: 30, y: -100, r: 170, tint: [1.0, 0.76, 0.48], power: low * fl },
+      { x: 20, y: -110, r: 140, down: 1.5, tint: [1.0, 0.76, 0.48], power: 1.25 * low * fl },
       { x: -170, y: -48, r: 130, tint: [0.9, 0.4, 0.14], power: f.act === 'iron.walk' || f.act === 'iron' || f.act === 'iron.hold' ? 1.2 : 0.6 },
       ...(dawn > 0.3 ? [{ x: 200, y: -60, r: 420, tint: [0.42, 0.45, 0.55] as const, power: clamp((dawn - 0.3) * 3) }] : []),
     ], inside(grey), clamp(dawn * 2.5), undefined, rim)
@@ -559,8 +608,9 @@ function bracken(f: F, x: number, y: number): void {
   })
 }
 
-/** The tub where they dragged it out at sunrise, on its side against the barn wall. */
-export const TUB_OUT = Y.door + Y.doorW + 8
+/** The tub where they dragged it out at sunrise, on its side against the barn wall left of the door (where the yard
+ * map has it in the morning). */
+export const TUB_OUT = 2
 
 /** The yard as the night leaves it: Loin's bike against the barn, the riders' bikes, the plough, the dead rider. */
 function yardScenery(f: F): void {
@@ -592,23 +642,31 @@ function yardScenery(f: F): void {
   // the riders' bikes, parked in the yard till they go
   if (!f.done('riders.go') && !f.owns('bikes')) f.draw(-12, () => {
     const bk = bikePic(v.cam.z, true)
-    for (const x of PARKED) v.g.drawImage(bk, Math.round(v.X(x) - bk.width / 2), Math.round(v.Y(-6) - bk.height))
+    for (const [i, x] of PARKED.entries()) if (i !== DOWN || !f.done('barnaby.free')) v.g.drawImage(bk, Math.round(v.X(x) - bk.width / 2), Math.round(v.Y(-6) - bk.height))
   })
   // the dead rider's bike, on its side by the hedge
-  if (f.done('barnaby.free')) f.draw(-11, () => { const bk = bikePic(v.cam.z, true); placePic(v, bk, DEAD_BIKE.x, DEAD_BIKE.y, -1.45, 0.5, 1) })
+  if (f.done('barnaby.free')) f.draw(-11, () => {
+    // flat in the grass, seen from above as much as from the side: squashed down, its wheels two long ovals
+    const bk = bikePic(v.cam.z, true), h = Math.max(4, Math.round(bk.height * 0.32))
+    v.g.drawImage(bk, Math.round(v.X(DEAD_BIKE.x) - bk.width / 2), Math.round(v.Y(DEAD_BIKE.y) - h), bk.width, h)
+  })
   // the dead rider, where he fell, till they take him
   if (f.done('barnaby.free') && !f.done('riders.go') && !f.owns('dead')) f.draw(2, () => deadRider(f, DEAD.x, DEAD.y))
   if (f.done('barnaby.free')) f.draw(1, () => floorPool(v, DEAD.x + 10, DEAD.y + 3, 34, 1))
 }
 
 /** Where the riders' bikes stand in the yard, and the rider Barnaby kills falls. */
-export const PARKED = [250, 334, 418, 502, 586] as const
+/** (Twelve, a bike's length apart so none overlaps another; the fifth is the one knocked over by the hedge when Barnaby
+ * gets free, its rider dead.) */
+export const PARKED: readonly number[] = Array.from({ length: 12 }, (_, i) => 300 + i * 88)
+/** Which of the parked bikes is the dead rider's, knocked over. */
+export const DOWN = 4
 export const DEAD = { x: 600, y: 12 } as const
 /** Where Barnaby sits tied at the plough all night, and the guard stands over him. */
 export const TIED = { x: Y.plough - 16, y: 6 } as const
 export const GUARD = { x: 640, y: 12 } as const
 /** The dead rider's bike, on its side by the hedge. */
-export const DEAD_BIKE = { x: 652, y: -14 } as const
+export const DEAD_BIKE = { x: 300 + DOWN * 88, y: -14 } as const
 /** How far a body lying on its back or front is put down its depth row, so it lies on the ground, not over it. */
 export const LIE = 7
 

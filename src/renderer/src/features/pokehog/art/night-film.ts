@@ -8,6 +8,8 @@ import { H, W } from './grid'
 import { BAR, clamp, RM, wobble } from './film-kit'
 export { BAR }
 import { type Act, ACT_ORDER, drawFrame, type F, type Shot } from './film-frame'
+import type { Cam } from './film-kit'
+import { spanOf } from './film-sets'
 import { ACTS_1 } from './film-acts-1'
 import { ACTS_2 } from './film-acts-2'
 import { ACTS_3 } from './film-acts-3'
@@ -57,6 +59,20 @@ export function shotAt(id: string, t: number): { shot: Shot; i: number; st: numb
     at += s.dur
   }
   return null
+}
+
+/**
+ * The camera on an act's last shot once the act is over and its line (or a section break) still holds it: never a
+ * frozen frame, it drifts on slowly across the shot and back. Held still under Reduce Motion.
+ */
+function held(id: string, t: number, c: Cam): Cam {
+  const over = t - actSeconds(id)
+  if (over <= 0 || RM) return c
+  const k = Math.min(1, over / 2)
+  const sh = shotAt(id, t)
+  const [a, b] = sh ? spanOf(sh.shot.set) : [-1e9, 1e9]
+  const x = c.x + (Math.sin(over * 0.45) * 10 * k) / c.z
+  return { ...c, x: Math.max(a + 240 / c.z, Math.min(b - 240 / c.z, x)) }
 }
 
 export class NightFilm {
@@ -109,7 +125,7 @@ export class NightFilm {
     const id = ACT_ORDER[idx] ?? ''
     const sa = shotAt(id, t)
     if (!sa) return null
-    const c = sa.shot.cam(sa.k, sa.st)
+    const c = held(id, t, sa.shot.cam(sa.k, sa.st))
     const f = drawFrame(null as unknown as CanvasRenderingContext2D, sa.shot.set, c, idx, t, actSeconds, ACTS, look, { x: 0, y: 0 }, true)
     return { set: sa.shot.set, cam: c, f }
   }
@@ -119,7 +135,7 @@ export class NightFilm {
     const id = ACT_ORDER[idx] ?? ''
     const sa = shotAt(id, t)
     if (!sa) return null
-    const c = sa.shot.cam(sa.k, sa.st)
+    const c = held(id, t, sa.shot.cam(sa.k, sa.st))
     const a = ACTS[id]
     // the camera shaken by a blow, a flash over a wound: never under Reduce Motion
     let sx = 0, sy = 0

@@ -104,6 +104,13 @@ const SHORT_NIGHT: Script = [
 ]
 
 /**
+ * The night's checkpoints the film plays straight on into, without stopping for Z (film round 2): the nod, the leader
+ * sending for Marjoram and "That was untidy" run on, so the film stops only at the end of Tusker's death, of
+ * Marjoram's, of Barnaby's and of the brand and the handkerchief, and at the crate. Each is saved as it starts all the same.
+ */
+export const FILM_RUNS_ON: ReadonlySet<string> = new Set(['c4.night.tusker', 'c4.night.marjoram', 'c4.night.barnaby'])
+
+/**
  * The night, played out on the stage: the barn, Loin dragged in and tied to the post, the leader on his stool, Tusker
  * fighting all the way to the block, the knife, the first hook. A checkpoint, so a reload in it comes back to the barn
  * rather than to the yard. Every line is the shorter version's, in order; the acts go between them, at the player's

@@ -8,7 +8,7 @@ import { H } from './grid'
 import {
   BAR, clamp, ease, kf, type Limb, path, type Pose, RM, standLimbs, U0, type View, walkLimbs, wobble, zStep,
 } from './film-kit'
-import { type Act, cam, type F, HEAD_AT, hungPic, onHook, placePic, type Pool, type Shot, type Splash } from './film-frame'
+import { type Act, cam, cleatOf, type F, HEAD_AT, hungPic, onHook, placePic, ropeOff, type Pool, type Shot, type Splash } from './film-frame'
 import { TUSKER } from './stills'
 
 export type K3 = readonly (readonly [number, number, number])[]
@@ -166,30 +166,35 @@ export function bodyPic(f: F, who: 'tusker' | 'marjoram', o: { opened?: boolean;
 export function hauled(f: F, picOf: () => HTMLCanvasElement, hx: number, up: number, end: { x: number; y: number }, tied: boolean, sway = 0): void {
   const v = f.v
   const top = Math.round(-64 + (B.hookY + 64) * up)
-  const cleat = { x: hx + 52, y: -64 }
   f.draw(-6, () => {
     const pic = picOf()
     const ph = pic.height / v.cam.z
-    if (up >= 1) onHook(v, hx, pic, B.hookY, sway)
-    else {
-      placePic(v, pic, hx + 1, top, 0, 0.5, 0, 0, Math.min(1, (4 - top) / ph))
-      v.line(hx + 1, top + 2, hx + 1, B.beam + 2, '#c8b07a', 1.2)
+    if (tied) {
+      // on the hook, the rope tied off at the cleat on the wall: as it hangs the rest of the night
+      ropeOff(v, hx)
+      onHook(v, hx, pic, B.hookY, sway)
+      return
     }
-    const to = tied ? cleat : end
+    if (up >= 1) onHook(v, hx, pic, B.hookY, sway)
+    else placePic(v, pic, hx + 1, top, 0, 0.5, 0, 0, Math.min(1, (4 - top) / ph))
+    v.line(hx + 1, Math.min(top, B.hookY) + 2, hx + 1, B.beam + 2, '#c8b07a', 1.2)
     v.line(hx + 1, B.beam + 2, hx + 6, B.beam - 1, '#c8b07a', 1.2)
-    v.line(hx + 6, B.beam - 1, to.x, to.y, '#c8b07a', 1.2)
-    v.rect(cleat.x - 3, cleat.y - 1, 7, 3, '#5a3a22')
+    v.line(hx + 6, B.beam - 1, end.x, end.y, '#c8b07a', 1.2)
+    const c = cleatOf(hx)
+    v.rect(c.x - 3, c.y - 1, 7, 2, '#7a5030')
   })
 }
 
-/** Two on a rope's end hauling, arms over arms, leaning back on it, the rope from over the beam at `hx` to `end`. */
+/** Two on a rope's end hauling, a body's width apart, arms over arms, leaning back on it, the rope from over the beam at `hx` to `end`. */
 export function haulers(f: F, ids: readonly string[], hx: number, end: { x: number; y: number }, pulling: boolean): void {
   for (const [i, id] of ids.entries()) {
     const ph = (loopT(f) * 1.6 + i * 0.5) % 1
     const pull = pulling ? Math.sin(ph * Math.PI) : 0
     const along = (k: number) => ({ x: hx + 6 + (end.x - hx - 6) * k, y: B.beam - 1 + (end.y - B.beam + 1) * k })
-    const h1 = along(0.78 + i * 0.12 - pull * 0.08), h2 = along(0.88 + i * 0.12 - pull * 0.04)
-    f.fig(id, 'rider', { x: hx + 50 + i * 20, y: -4 + i * 10, view: 'side', face: -1, lean: -0.28 - pull * 0.1, legs: [{ a: -0.3, b: 0 }, { a: 0.35, b: 0.15 }], reach: [h1, h2] }, -4 + i * 10)
+    const x = hx + 48 + i * 56
+    const k = clamp((x - 10 - hx - 6) / (end.x - hx - 6))
+    const h1 = along(k - 0.06 - pull * 0.05), h2 = along(k + 0.04 - pull * 0.03)
+    f.fig(id, 'rider', { x, y: -4 + i * 10, view: 'side', face: -1, lean: -0.28 - pull * 0.1, legs: [{ a: -0.3, b: 0 }, { a: 0.35, b: 0.15 }], reach: [h1, h2] }, -4 + i * 10)
   }
 }
 
