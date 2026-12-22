@@ -1,4 +1,4 @@
-// How the town's people look, in the cast's drawing (pokehog/art/cast.js): the rider, the trainers, the eight gym
+// How the town's people look, in the cast's drawing (world-art/cast.js): the rider, the trainers, the eight gym
 // leaders, the pen keeper and the hall's clerk. Only looks of the town's own: nobody from the story.
 import type { CastDef } from '../../world-art/cast'
 

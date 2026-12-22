@@ -1,5 +1,6 @@
 // The town, walked: the rider on the grid, the trainers wandering, doors into the gyms, the Pen and the hall. Drawn at
-// pokeHog's 480 x 270 with its tiles and its cast's drawing, but its own little loop: no story, no scripts. Talking
+// pokeHog's tiles and its cast's drawing, closer up and finer than the story's 480 x 270 (TOWN_S), but its own little
+// loop: no story, no scripts. Talking
 // to someone, or looking at something, hands the page what to do (`onAction`); the page puts the bout or the panel up
 // and holds the town still meanwhile.
 import { DIRS, TILE, type Dir } from '@core/world/types'
@@ -7,13 +8,21 @@ import { mapSize } from '@core/world/map'
 import { advance, free, isWalking, position, standing, tryStep, type Walker } from '@core/world/move'
 import { doorAt, facing, HUB, HUB_START, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
 import { drawMap } from '../../world-art/tiles'
-import { S, W, H } from '../../world-art/grid'
 import { sprite, withGrid, type SpriteDir } from '../../world-art/cast'
 import type { Look } from '@core/wardrobe/look'
 import { avatarSprite } from './avatar-sprite'
 import { LOOKS } from './looks'
 
+/**
+ * Art pixels to the world's unit in the town: finer than the story's 1.5, so the riders get the avatar's own pixels
+ * (a rider stands about as tall as the town's people, drawn at this size), and closer, 16 tiles across rather than 20.
+ */
+export const TOWN_S = 2.5
+const S = TOWN_S
 const TP = TILE * S
+/** The town's picture, art px: 16 by 9 tiles. */
+const W = 640
+const H = 360
 const DIR_INDEX: Record<Dir, SpriteDir> = { down: 0, left: 1, up: 2, right: 1 }
 const KEYS: Record<string, Dir | 'act'> = {
   ArrowUp: 'up',
@@ -156,11 +165,14 @@ export class HubGame {
     if (!place) return
     this.place = place
     this.me = standing(x, y, dir)
-    this.actors = place.people.map((p, i) => ({
-      p,
-      w: standing(p.x, p.y, p.dir),
-      next: 2 + i * 0.7,
-    }))
+    // the map's own people, and whoever is a guest there now (friends in the hall)
+    this.actors = [...place.people, ...(this.guests.get(mapId) ?? [])]
+      .filter((p) => p.x !== x || p.y !== y)
+      .map((p, i) => ({
+        p,
+        w: standing(p.x, p.y, p.dir),
+        next: 2 + i * 0.7,
+      }))
     this.fade = 1
     this.onPlace?.(place.map.id, place.map.name)
   }
@@ -263,7 +275,7 @@ export class HubGame {
     const g = this.ctx
     let art = this.maps.get(this.place.map.id)
     if (!art) {
-      art = drawMap(this.place.map)
+      art = drawMap(this.place.map, S)
       this.maps.set(this.place.map.id, art)
     }
     const { w, h } = mapSize(this.place.map)
@@ -286,7 +298,7 @@ export class HubGame {
         draw: () => {
           g.fillStyle = 'rgba(10,20,10,.3)'
           g.beginPath()
-          g.ellipse(x + s.width / 2, y + s.height - 2, 9, 2.7, 0, 0, 7)
+          g.ellipse(x + s.width / 2, y + s.height - 3, 14, 4, 0, 0, 7)
           g.fill()
           g.drawImage(s, x, y)
           if (name) label(g, name, x + s.width / 2, y - 3)
@@ -305,13 +317,13 @@ export class HubGame {
 
 function label(g: CanvasRenderingContext2D, text: string, cx: number, top: number): void {
   // never off the top of the picture
-  const y = Math.max(12, top)
-  g.font = '700 9px Saira, sans-serif'
+  const y = Math.max(16, top)
+  g.font = '700 13px Saira, sans-serif'
   g.textAlign = 'center'
   g.textBaseline = 'bottom'
-  const w = g.measureText(text).width + 6
+  const w = g.measureText(text).width + 8
   g.fillStyle = 'rgba(5,7,15,.6)'
-  g.fillRect(Math.round(cx - w / 2), y - 11, Math.round(w), 11)
+  g.fillRect(Math.round(cx - w / 2), y - 15, Math.round(w), 15)
   g.fillStyle = '#eff4fa'
   g.fillText(text, cx, y - 1)
   g.textAlign = 'left'
