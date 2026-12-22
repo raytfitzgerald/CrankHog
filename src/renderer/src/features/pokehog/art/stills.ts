@@ -53,6 +53,12 @@ function rect(g: G, x: number, y: number, w: number, h: number, col: string): vo
   g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
 }
 
+/** A colour three quarters as bright (a far leg, a side in shadow). */
+function shadeOf(hex: string): string {
+  const v = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.75))
+  return `rgb(${v[0]},${v[1]},${v[2]})`
+}
+
 /** A box of dither: a pixel in when the pattern says so at this level (0 none, 1 all). */
 function dith(g: G, x: number, y: number, w: number, h: number, col: string, lvl: number): void {
   g.fillStyle = col
@@ -86,10 +92,11 @@ function line(g: G, x0: number, y0: number, x1: number, y1: number, col: string,
 
 /**
  * Light in bands, as the game lights a map: each pixel's colour times the light reaching it, the light stepped into
- * fifths and dithered between them. `keep` leaves a pixel as it is (the night outside a door, lit by itself).
+ * fifths and dithered between them. `keep` leaves a pixel as it is (the night outside a door, lit by itself); `smooth`
+ * lights without steps.
  */
 interface Lamp { x: number; y: number; r: number; tint: Tint; power?: number }
-function light(g: G, lamps: readonly Lamp[], amb: Tint, keep?: (x: number, y: number) => boolean): void {
+function light(g: G, lamps: readonly Lamp[], amb: Tint, keep?: (x: number, y: number) => boolean, smooth = false): void {
   const w = g.canvas.width, h = g.canvas.height
   const img = g.getImageData(0, 0, w, h)
   const a = img.data
@@ -104,7 +111,8 @@ function light(g: G, lamps: readonly Lamp[], amb: Tint, keep?: (x: number, y: nu
         // on a close panel, flat tones in fifths, dithered only in the last quarter of each step into the next; on the
         // stage, dithered all the way between
         const up = CELL > 1 ? fr > 0.75 && (fr - 0.75) / 0.25 > cellBayer(x, y) : fr > cellBayer(x, y)
-        const q = (k + (up ? 1 : 0)) / 5
+        // (smooth: a close face, where any band's edge reads as a line drawn across it)
+        const q = smooth ? f : (k + (up ? 1 : 0)) / 5
         r += l.tint[0] * q; gg += l.tint[1] * q; b += l.tint[2] * q
       }
       const i = (y * w + x) * 4
@@ -113,6 +121,13 @@ function light(g: G, lamps: readonly Lamp[], amb: Tint, keep?: (x: number, y: nu
       a[i + 2] = Math.min(255, (a[i + 2] ?? 0) * b)
     }
   g.putImageData(img, 0, 0)
+}
+
+/** A picture blown up `k` times, each pixel a k x k block (a sprite drawn small and shown big, its dither in cells). */
+function blown(c: HTMLCanvasElement, k: number): HTMLCanvasElement {
+  const [o, og] = canvas(c.width * k, c.height * k)
+  og.drawImage(c, 0, 0, c.width * k, c.height * k)
+  return o
 }
 
 /** A copy of a picture in one colour (a silhouette against the lantern). */
@@ -350,13 +365,19 @@ function hanging(who: CastDef, o: Hang): HTMLCanvasElement {
     rect(g, cx - lw * 1.3, u * (2.4 + k * 1.1) + Math.max(2, Math.round(u * 0.7)), lw * 2.6, 1, '#8a7040')
   }
   g.drawImage(body, ox, legs)
-  // the arms hanging down off the shoulders (at the body's foot now, upside down), out a little past the head, the
-  // hands open just below it: one piece with the body, the sleeve out of the shoulder, so the shape says "hung"
+  // the arms hanging down off the shoulders (at the body's foot now, upside down), limp: each about as long as the
+  // body, angled out a little and bent a little at the elbow, the hands open beside the head; one piece with the body,
+  // the sleeve out of the shoulder, so the shape says "hung"
   for (const side of [-1, 1]) {
-    const sx = cx + side * w * 0.36, sy = legs + h * 0.4, ex = cx + side * w * 0.5, ey = legs + h * 0.9
-    line(g, sx, sy, ex, ey, '#111d36', lw + 2)
-    line(g, sx, sy, ex, ey, sleeve, lw)
-    line(g, sx + side, sy, ex + side, ey, '#111d36', 1)
+    const sx = cx + side * w * 0.36, sy = legs + h * 0.4, ex = cx + side * w * 0.5, ey = legs + h * 0.68
+    const mx = (sx + ex) / 2 + side * u * 0.9, my = (sy + ey) / 2
+    for (const [x0, y0, x1, y1] of [[sx, sy, mx, my], [mx, my, ex, ey]] as const) {
+      line(g, x0, y0, x1, y1, '#111d36', lw + 2)
+    }
+    for (const [x0, y0, x1, y1] of [[sx, sy, mx, my], [mx, my, ex, ey]] as const) {
+      line(g, x0, y0, x1, y1, sleeve, lw)
+      line(g, x0 + side, y0, x1 + side, y1, '#111d36', 1)
+    }
     // the shoulder: the sleeve's top over the body's edge, so the arm comes out of it rather than standing beside it
     oval(g, sx, sy + u, lw * 0.9, lw * 1.1, sleeve)
     // the hand, open, hanging
@@ -364,7 +385,7 @@ function hanging(who: CastDef, o: Hang): HTMLCanvasElement {
     oval(g, ex, ey + lw * 0.45, lw * 0.6, lw * 0.8, hide)
     for (const k of [-1, 0, 1]) rect(g, ex + k * lw * 0.35, ey + lw * 1.1, 1, lw * 0.55, hideD)
     // what ran down the arm off the throat
-    line(g, sx + (ex - sx) * 0.4, sy + (ey - sy) * 0.4, ex, ey, BLOOD.mid, 1)
+    line(g, mx, my, ex, ey, BLOOD.mid, 1)
   }
   // and the blood still dripping off the head
   const R = rnd(seed + 7)
@@ -825,29 +846,9 @@ function coat(p: G, cx: number, top: number, s: number): void {
 }
 
 
-/** A hand held up, palm to us, `s` pixels to the unit: four fingers, a thumb, the wrist under it; its top left at (x, y). */
-function hand(p: G, x: number, y: number, s: number, col: string, dark: string, light: string): void {
-  // fingers: 2 wide, 6 tall, a half between
-  for (let i = 0; i < 4; i++) {
-    const fx = x + i * 2.5 * s, len = [5, 6.2, 6, 4.8][i] ?? 5
-    rect(p, fx, y + (6.5 - len) * s, 2 * s, len * s + s, col)
-    rect(p, fx + 2 * s - 1, y + (6.5 - len) * s, 1, len * s + s, dark)
-    rect(p, fx, y + (6.5 - len) * s, 2 * s, 1, light)
-  }
-  rect(p, x, y + 6.5 * s, 9.6 * s, 7 * s, col)
-  rect(p, x, y + 6.5 * s, 9.6 * s, 1, light)
-  rect(p, x + 9.6 * s - 2, y + 6.5 * s, 2, 7 * s, dark)
-  // the thumb, out to the side
-  tri(p, [[x - 3.4 * s, y + 6 * s], [x - 1.4 * s, y + 5 * s], [x + 1 * s, y + 10 * s], [x, y + 12 * s]], col)
-  rect(p, x - 3.4 * s, y + 6 * s, 2 * s, 1, light)
-  // the creases
-  rect(p, x + 1.5 * s, y + 9 * s, 6 * s, 1, dark)
-  rect(p, x + 2 * s, y + 11 * s, 5 * s, 1, dark)
-}
-
 /**
- * The leader on his stool, close, his gloves coming off: one still on, soaked red from the fingers down, the other hand
- * bare and bloody to the wrist where it soaked through, pulling the last of the first glove off a finger at a time.
+ * The leader on his stool, close, his gloves coming off: one still on, dark leather wet with blood, the other hand bare
+ * and bloody to the wrist where it soaked through, drawing the first glove off sideways by its fingertips.
  * Behind his head, the first hook and what's on it.
  */
 function gloves(g: G): void {
@@ -862,76 +863,83 @@ function gloves(g: G): void {
     basin(p, 165, 92, 28, 14)
     coat(p, 118, 108, 4)
     mask(p, 118, 22, 2.8, true)
-    // one thing being done: both forearms up out of the coat, in front of him. His left hand up, palm to us, still in
-    // its glove, the glove soaked red from the fingertips down and pulled half off it, the bare wrist showing pale
-    // between the glove's cuff and the sleeve; his right hand, bare and red to the wrist where it soaked through, in
-    // from the other side, finger and thumb closed on the glove's middle fingertip, drawing it off.
+    // one thing being done, in front of him, low and sideways: his left forearm out of the coat's sleeve, the hand
+    // lying flat, fingers to the right, in a dark leather glove wet with blood; his right hand, bare and red, in from
+    // the other side, has the glove's fingertips bunched in its fist and is drawing it off sideways, the empty leather
+    // fingers stretched out past the fingers inside, a sliver of pale wrist showing where the cuff has come down.
+    // Nothing stands up: every finger lies along the pull.
     const sleeve = (x0: number, y0: number, x1: number, y1: number) => {
-      line(p, x0, y0, x1, y1, '#111d36', 18)
-      line(p, x0, y0, x1, y1, LS.coatD, 16)
-      line(p, x0 - 6, y0, x1 - 6, y1, LS.coatL, 2)
+      line(p, x0, y0, x1, y1, '#111d36', 20)
+      line(p, x0, y0, x1, y1, LS.coatD, 18)
+      line(p, x0 - 1, y0 - 7, x1 - 1, y1 - 7, LS.coatL, 2)
     }
-    // the glove hand: the forearm out of the coat's front at the foot, the wrist at (52, 136)
-    sleeve(70, 182, 54, 140)
-    // the crimson lining at the cuff
-    rect(p, 44, 136, 20, 4, '#111d36')
-    rect(p, 45, 136, 18, 3, LS.red)
-    // the bare wrist: pale where the glove's slid off it
+    const LEATHER = { base: '#3a1c16', dark: '#1e0c0a', light: '#6e3a2a' }
     const sk = { l: '#e8d0c8', m: '#d0b0a8', d: '#a08078' }
-    rect(p, 44, 126, 20, 11, '#111d36')
-    rect(p, 45, 126, 18, 10, sk.m)
-    rect(p, 45, 126, 18, 2, sk.l)
-    rect(p, 61, 126, 2, 10, sk.d)
-    // the glove, on the hand still from the knuckles up, its cuff loose round the palm
-    const s2 = 2.6, gx = 42, gy = 84
-    const [hc, hg] = canvas(60, 60)
-    hand(hg, 6, 4, s2, LS.glove, '#a8a090', '#f4efe4')
-    const glove = stained(hc, (q) => {
-      // soaked from the fingertips down, flat, in two reds
-      for (let i = 0; i < 4; i++) {
-        const fx = 6 + i * 2.5 * s2
-        rect(q, fx, 0, 2 * s2, 10 + i * 2, BLOOD.mid)
-        rect(q, fx + 2 * s2 - 2, 0, 2, 10 + i * 2, BLOOD.dark)
-      }
-      rect(q, 6, 24, 26, 5, BLOOD.mid)
-      rect(q, 6, 29, 26, 2, BLOOD.dark)
-    })
-    p.drawImage(glove, gx - 6, gy)
-    // the loose cuff of the glove, rolled, over the top of the bare wrist
-    rect(p, 43, 122, 22, 5, '#111d36')
-    rect(p, 44, 122, 20, 4, LS.glove)
-    rect(p, 44, 125, 20, 1, '#a8a090')
-    rect(p, 44, 122, 8, 4, BLOOD.mid)
-    // the middle finger of the glove drawn out long past the finger inside it, empty, pinched thin at its tip
-    const mx = gx + 2.5 * s2 + 2, tipY = 57
-    for (let y = tipY; y < gy + 8; y++) {
-      const t2 = (y - tipY) / (gy + 8 - tipY), wd = t2 < 0.3 ? 3 : t2 < 0.6 ? 4 : 5
-      const x0 = Math.round(mx + 2.5 - wd / 2)
-      rect(p, x0 - 1, y, wd + 2, 1, '#111d36')
-      rect(p, x0, y, wd, 1, t2 > 0.6 ? BLOOD.mid : LS.glove)
-      rect(p, x0 + wd - 1, y, 1, 1, t2 > 0.6 ? BLOOD.dark : '#a8a090')
+    // drawn at twice the panel's pixels, close: the hands are what the picture is of
+    const [hc, q] = canvas(84, 34)
+    q.translate(-37, -122)
+    // the crimson lining at the left sleeve's cuff
+    rect(q, 38, 128, 5, 22, '#111d36')
+    rect(q, 39, 129, 3, 20, LS.red)
+    // the pale wrist, a sliver between the sleeve's cuff and the glove's, where it's come down
+    rect(q, 42, 130, 7, 18, '#111d36')
+    rect(q, 43, 131, 5, 16, sk.m)
+    rect(q, 43, 131, 5, 2, sk.l)
+    rect(q, 43, 145, 5, 2, sk.d)
+    // the glove: its loose cuff, the back of the hand, then four fingers lying side by side to the right
+    rect(q, 48, 127, 8, 24, '#111d36')
+    rect(q, 49, 128, 6, 22, LEATHER.dark)
+    rect(q, 49, 128, 6, 1, LEATHER.light)
+    rect(q, 55, 129, 22, 21, '#111d36')
+    rect(q, 56, 130, 20, 19, LEATHER.base)
+    rect(q, 56, 130, 20, 2, LEATHER.light)
+    rect(q, 56, 146, 20, 3, LEATHER.dark)
+    // the knuckles, a row of low bumps along the back of the hand's far edge
+    for (let k = 0; k < 4; k++) rect(q, 72, 131 + k * 4.5, 3, 2, LEATHER.light)
+    // the thumb, tucked along the top edge
+    rect(q, 58, 124, 14, 7, '#111d36')
+    rect(q, 59, 125, 12, 5, LEATHER.base)
+    rect(q, 59, 125, 12, 1, LEATHER.light)
+    // the fingers: from the knuckles, the hand's own fingers to about x 90, then the empty leather pulled on past them,
+    // narrowing into the fist's grip at (104, 139)
+    const grip = { x: 104, y: 139 }
+    for (let k = 0; k < 4; k++) {
+      const y0 = 132 + k * 4.5, x0 = 76
+      // the finger inside, as far as it goes
+      line(q, x0, y0, 90, y0 + (grip.y - y0) * 0.35, '#111d36', 6)
+      line(q, x0, y0, 90, y0 + (grip.y - y0) * 0.35, LEATHER.base, 4)
+      line(q, x0, y0 - 1, 90, y0 - 1 + (grip.y - y0) * 0.35, LEATHER.light, 1)
+      // the empty glove finger, thinner, stretched into the fist
+      line(q, 90, y0 + (grip.y - y0) * 0.35, grip.x, grip.y + (k - 1.5), '#111d36', 4)
+      line(q, 90, y0 + (grip.y - y0) * 0.35, grip.x, grip.y + (k - 1.5), LEATHER.light, 2)
     }
-    // the bare hand: its forearm out of the coat on the right, up across his front, the hand turned in over the glove
-    sleeve(122, 182, 86, 64)
-    rect(p, 77, 56, 4, 18, '#111d36')
-    rect(p, 78, 57, 3, 16, LS.red)
-    const hx = 52, hy = 50
-    // the back of the hand, red to the wrist, flat, in two tones
-    rect(p, hx + 6, hy - 1, 22, 21, '#111d36')
-    rect(p, hx + 7, hy, 20, 19, sk.m)
-    rect(p, hx + 7, hy, 20, 4, sk.l)
-    rect(p, hx + 7, hy + 9, 20, 10, BLOOD.mid)
-    rect(p, hx + 7, hy + 16, 20, 3, BLOOD.dark)
-    rect(p, hx + 13, hy + 2, 3, 8, BLOOD.mid)
-    // the forefinger over the glove's tip, the thumb under it: the tip pinched between them
-    rect(p, hx - 6, hy + 4, 14, 6, '#111d36')
-    rect(p, hx - 5, hy + 5, 13, 4, sk.m)
-    rect(p, hx - 5, hy + 5, 13, 1, sk.l)
-    rect(p, hx - 5, hy + 7, 6, 2, BLOOD.mid)
-    rect(p, hx - 4, hy + 13, 12, 6, '#111d36')
-    rect(p, hx - 3, hy + 14, 11, 4, sk.m)
-    rect(p, hx - 3, hy + 16, 11, 2, BLOOD.mid)
-    light(p, [{ x: 10, y: 60, r: 210, tint: LANTERN }, { x: 164, y: 40, r: 70, tint: [0.4, 0.28, 0.18] }], [0.2, 0.17, 0.22])
+    // wet: the blood on the leather, flat, with a bright run or two where the lantern catches it
+    rect(q, 56, 136, 14, 4, BLOOD.dark)
+    rect(q, 60, 136, 6, 1, BLOOD.bright)
+    rect(q, 77, 140, 10, 2, BLOOD.mid)
+    rect(q, 79, 140, 4, 1, BLOOD.wet)
+    rect(q, 50, 140, 4, 6, BLOOD.mid)
+    // the lining at the right sleeve's cuff
+    rect(q, 116, 134, 5, 22, '#111d36')
+    rect(q, 117, 135, 3, 20, LS.red)
+    // the fist, bare and red to the wrist, closed on the glove's fingertips: its knuckles to the left, the thumb over
+    // the top of the bunched leather
+    rect(q, 101, 130, 17, 22, '#111d36')
+    rect(q, 102, 131, 15, 20, sk.m)
+    rect(q, 102, 131, 15, 2, sk.l)
+    rect(q, 102, 139, 15, 12, BLOOD.mid)
+    rect(q, 102, 148, 15, 3, BLOOD.dark)
+    for (let k = 0; k < 4; k++) rect(q, 101, 133 + k * 4.5, 2, 3, k > 1 ? BLOOD.dark : sk.d)
+    // the thumb, along the top, its tip pressing the leather
+    rect(q, 95, 127, 15, 6, '#111d36')
+    rect(q, 96, 128, 13, 4, sk.m)
+    rect(q, 96, 128, 13, 1, sk.l)
+    rect(q, 96, 130, 5, 2, BLOOD.mid)
+    // the forearms out of the coat's sleeves to the cuffs, then the hands over them, at twice the size
+    sleeve(-16, 192, 10, 136)
+    sleeve(202, 192, 174, 148)
+    p.drawImage(hc, 0, 0, hc.width, hc.height, 8, 100, hc.width * 2, hc.height * 2)
+    light(p, [{ x: 10, y: 60, r: 210, tint: LANTERN }, { x: 90, y: 140, r: 110, tint: LANTERN, power: 0.7 }, { x: 164, y: 40, r: 70, tint: [0.4, 0.28, 0.18] }], [0.2, 0.17, 0.22])
   })
 }
 
@@ -1115,20 +1123,45 @@ function plough(g: G): void {
   rect(g, 360, 96, 120, 3, '#8a9aa8')
   // more of them, further down the yard, coming
   for (const [x, f] of [[430, 1], [456, 2]] as const) stand(g, figure('rider', 'left', 1.8, f), x, 120)
-  // the plough, its beam and handles, the mouldboard and the share: the share's edge red
-  line(g, 4, 172, 96, 150, WOOD.dark, 6)
-  line(g, 4, 172, 96, 150, '#6a4a2a', 2)
-  line(g, 78, 154, 60, 112, WOOD.dark, 5)
-  line(g, 94, 150, 78, 110, WOOD.dark, 5)
-  rect(g, 56, 110, 26, 4, WOOD.dark)
-  tri(g, [[66, 158], [96, 150], [96, 176], [70, 182]], IRON.dark)
-  tri(g, [[66, 158], [80, 155], [80, 180], [70, 182]], IRON.mid)
-  tri(g, [[70, 182], [96, 176], [112, 184], [78, 186]], IRON.light)
-  line(g, 72, 184, 112, 184, BLOOD.bright, 2)
-  dith(g, 70, 160, 40, 26, BLOOD.mid, 0.45)
-  stream(g, 100, 184, 188, 2, 1)
+  // the plough, standing as it was left, side on, pulled from the left: the beam level at knee height from its hitch to
+  // the body, the coulter's knife down from the beam, the share's iron point along the ground and the curved mouldboard
+  // rising behind it, and the two long handles going up and back with a rung between them. The share's edge red.
+  const beam = (x0: number, y0: number, x1: number, y1: number, w: number) => {
+    line(g, x0, y0, x1, y1, '#111d36', w + 2)
+    line(g, x0, y0, x1, y1, WOOD.dark, w)
+    line(g, x0, y0 - Math.floor(w / 2), x1, y1 - Math.floor(w / 2), '#8a5a34', 1)
+  }
+  // the hitch ring at the beam's end
+  oval(g, 12, 146, 4, 4, '#111d36')
+  oval(g, 12, 146, 2.5, 2.5, IRON.mid)
+  oval(g, 12, 146, 1, 1, '#4a5040')
+  // the coulter, an iron knife down from the beam to the ground in front of the share
+  line(g, 56, 150, 52, 178, '#111d36', 5)
+  line(g, 56, 150, 52, 178, IRON.mid, 3)
+  line(g, 55, 150, 51, 178, IRON.light, 1)
+  beam(16, 146, 94, 150, 5)
+  // the handles, behind the mouldboard: from the body up and back, a rung between them, the grips worn pale
+  beam(98, 164, 138, 112, 4)
+  beam(92, 166, 126, 116, 4)
+  line(g, 118, 136, 130, 138, '#111d36', 4)
+  line(g, 118, 136, 130, 138, WOOD.dark, 2)
+  rect(g, 134, 110, 6, 3, '#b08a5a')
+  rect(g, 122, 114, 6, 3, '#b08a5a')
+  // the standard, the beam's foot down to the share
+  beam(92, 150, 88, 176, 4)
+  // the mouldboard, a curved iron plate rising back from the share, lit along its top
+  tri(g, [[78, 180], [92, 160], [108, 156], [110, 166], [100, 184], [82, 186]], '#111d36')
+  tri(g, [[80, 180], [93, 162], [106, 158], [108, 166], [99, 182], [83, 184]], IRON.mid)
+  line(g, 93, 162, 106, 158, IRON.shine, 1)
+  tri(g, [[96, 172], [107, 166], [99, 182]], IRON.dark)
+  // the share, its point forward along the ground, the edge red with what it cut
+  tri(g, [[58, 184], [84, 176], [92, 186], [60, 187]], '#111d36')
+  tri(g, [[60, 184], [84, 178], [90, 185], [62, 186]], IRON.light)
+  line(g, 60, 185, 84, 178, BLOOD.bright, 2)
+  rect(g, 70, 181, 8, 3, BLOOD.mid)
+  stream(g, 66, 186, 190, 2, 1)
   // the rope he cut on it, in pieces
-  line(g, 64, 118, 70, 140, '#c8b07a', 2)
+  line(g, 98, 188, 112, 182, '#c8b07a', 2)
   line(g, 118, 186, 132, 178, '#c8b07a', 2)
   // the rider he killed with it, on his back in the grass with his throat opened under the mask, bleeding out
   const dead = stained(lying(figure('rider', 'down', 3.4)), (p, w, h) => {
@@ -1146,7 +1179,12 @@ function plough(g: G): void {
   stand(g, figure('rider', 'right', 3.6, 1), 262, 170)
   arm(g, 276, 134, 304, 114, 6)
   // Barnaby, going through them: the rope off his wrists, his fists and his kit red with it, cut over the eye
-  const b = stained(figure('barnaby', 'right', 4.6, 1), (p, w, h) => {
+  // (frame 3: mid-stride, both legs apart, so he never reads as one-legged)
+  const b = stained(figure('barnaby', 'right', 4.6, 3), (p, w, h) => {
+    // his legs, drawn again apart, mid-stride: the back one pushing off, the front one reaching, a gap of grass between
+    // (side on, the sprite's two legs stand one behind the other and read as one leg at this size)
+    // (cleared here, drawn on the stage after him: a stained picture only paints where it already has pixels)
+    p.clearRect(w * 0.3, h * 0.8, w * 0.46, h * 0.2)
     splat(p, w * 0.5, h * 0.66, w * 0.4, 50, 63)
     rect(p, w * 0.66, h * 0.18, 3, h * 0.22, BLOOD.mid)
     rect(p, w * 0.64, h * 0.16, w * 0.12, 2, BLOOD.deep)
@@ -1156,6 +1194,16 @@ function plough(g: G): void {
   rect(g, 333, 105, 14, 12, '#8f6a4c')
   rect(g, 333, 105, 3, 12, '#b98f6c')
   stand(g, b, 340, 182)
+  {
+    const pants = typeof (C.barnaby as CastDef).pants === 'string' ? (C.barnaby as CastDef).pants as string : '#2e3550'
+    const bx = Math.round(340 - b.width / 2), by = 182 - b.height, w = b.width, h = b.height
+    for (const [hx, fx, col] of [[0.44, 0.3, shadeOf(pants)], [0.58, 0.72, pants]] as const) {
+      line(g, bx + w * hx, by + h * 0.79, bx + w * fx, by + h * 0.94, '#111d36', 9)
+      line(g, bx + w * hx, by + h * 0.79, bx + w * fx, by + h * 0.94, col, 7)
+      rect(g, bx + w * fx - 6, by + h * 0.93, 13, 6, '#111d36')
+      rect(g, bx + w * fx - 5, by + h * 0.93 + 1, 11, 4, '#2a2a3a')
+    }
+  }
   // his arms, out of his shoulders behind the shield's rim: the near one up in a fist at the knife, the far one back,
   // the cut rope hanging off each wrist
   const sleeveB = '#2e5080', skinB = '#b98f6c', skinBD = '#8f6a4c'
@@ -1296,10 +1344,28 @@ function iron(g: G, look: (who: string) => string): void {
     rect(p, 70, 0, 40, 180, '#3a2414')
     rect(p, 74, 0, 6, 180, '#5a3a20')
     const u = 9, top = -32
-    const loin = stained(figure(look('loin'), 'down', u), (q, w, h) => {
+    // (drawn without the sprite's own bruise and split lip, a pixel each that go to hard blocks this close: the bruise
+    // is drawn again soft, and the mouth is this picture's own; and drawn a third the size and blown up, so its shading's
+    // dither comes in the panel's cells, as the rest does, not as hard 1 px lines across him)
+    const loin = stained(blown(figure({ ...me, hurt: false }, 'down', u / PANEL_CELL), PANEL_CELL), (q, w, h) => {
+      // close, the sprite's own small marks go big: the daylight sheen on his crown (it read as the ghost of a hat)
+      // is taken back to his hide, and the bruise round the right eye, which went to hard blocks, is drawn again soft
+      const [hr, hgc, hb] = [1, 3, 5].map((i) => parseInt(hide.slice(i, i + 2), 16)) as [number, number, number]
+      const crown = q.getImageData(0, 0, w, Math.round(h * 0.2)), cd = crown.data
+      for (let i = 0; i < cd.length; i += 4) {
+        if ((cd[i + 3] ?? 0) < 255) continue
+        const r0 = cd[i] ?? 0, g0 = cd[i + 1] ?? 0, b0 = cd[i + 2] ?? 0
+        if (r0 + g0 + b0 > hr + hgc + hb + 12 && Math.abs(r0 - hr) < 60 && Math.abs(b0 - hb) < 60) { cd[i] = hr; cd[i + 1] = hgc; cd[i + 2] = hb }
+      }
+      q.putImageData(crown, 0, 0)
       // screaming: the eyes screwed shut, the mouth wide open, the blood from before dried on his chin
       for (const [fx, d] of [[0.32, 1], [0.56, -1]] as const) {
-        rect(q, w * fx, h * 0.17, w * 0.13, h * 0.11, hide)
+        rect(q, w * (fx - 0.04), h * 0.15, w * 0.18, h * 0.14, hide)
+        // the bruise from the rider's glove, under the right eye and round its outer side: soft, in two flat tones
+        if (d < 0) {
+          oval(q, w * 0.65, h * 0.285, w * 0.085, h * 0.032, '#c08098')
+          oval(q, w * 0.66, h * 0.29, w * 0.055, h * 0.02, '#9a6a8e')
+        }
         const a = d > 0 ? fx : fx + 0.12, b = d > 0 ? fx + 0.11 : fx + 0.01
         line(q, w * a, h * 0.215, w * b, h * 0.235, '#1a1010', 3)
         rect(q, w * b, h * 0.24, 2, h * 0.05, '#c8d8e8')
@@ -1333,7 +1399,8 @@ function iron(g: G, look: (who: string) => string): void {
     glow(p, cx, cy, 20, 18, FIRE.yellow, 0.45)
     // the fat running out from under it, down his arm
     for (const fx of [-10, 0, 9]) stream(p, cx + fx, cy + 14, cy + 30 + Math.abs(fx), 2, 1)
-    light(p, [{ x: cx, y: cy, r: 150, tint: [1.0, 0.6, 0.3] }, { x: 20, y: 0, r: 200, tint: [0.5, 0.52, 0.6] }], [0.22, 0.2, 0.24])
+    // the iron's own light alone, over an even grey: a second lamp's band edges went across him as hard lines
+    light(p, [{ x: cx, y: cy, r: 150, tint: [1.0, 0.6, 0.3] }], [0.5, 0.48, 0.56], undefined, true)
   })
 }
 
