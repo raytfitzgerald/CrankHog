@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { call, next, SCRIPTS, start } from '@core/campaign'
-import { ACT_IDS, ACT_ORDER, BRAND, NightStage, rmCuts, SHOULDER } from './art/night-stage'
+import { ACT_IDS, ACT_ORDER, BRAND, DEAD_BIKE, FORGE, NightStage, rmCuts, SHOULDER, viewAt } from './art/night-stage'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
 function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
@@ -240,5 +240,112 @@ describe('the night, round 23', () => {
     const cams = [0, 0.5, 1, 1.5, 2].map((at, i) => ({ at, x: 200 + i * 12, y: 150 + i * 6 }))
     expect(rmCuts(cams)).toHaveLength(1)
     expect(rmCuts([...cams, { at: 3, x: 420, y: 300 }])).toHaveLength(2)
+  })
+})
+
+describe('the night, round 24', () => {
+  it('hoists Tusker in one movement, one size, from the floor to the hook', () => {
+    const sizes = new Set<number>()
+    let last: number | null = null, worst = 0
+    watch('tusker.hook', (st) => {
+      const f = st.fig('tusker')
+      if (f.pose !== 'hang') return
+      const { top, h } = st.hangBox(f)
+      sizes.add(h)
+      if (last !== null) worst = Math.max(worst, Math.abs(top - last))
+      last = top
+    })
+    expect(last).not.toBeNull()
+    expect(worst).toBeLessThanOrEqual(4)
+    expect(sizes.size).toBe(1)
+    // the first hung frame starts where the body lay
+    const st = new NightStage('c4.barn', () => '')
+    st.set('tusker.cut')
+    st.play('tusker.hook')
+    let body: { y: number; z: number } | null = null, jump = Infinity
+    for (let t = 0; st.busy && t < 30; t += 0.05) {
+      const f = st.fig('tusker')
+      if (f.pose === 'body') body = { y: f.y, z: f.z }
+      st.update(0.05)
+      if (f.pose === 'hang' && body && jump === Infinity) { const { top, h } = st.hangBox(f); jump = Math.abs(top - (body.y - 7 - body.z - h / 2)) }
+    }
+    expect(jump).toBeLessThanOrEqual(4)
+  })
+
+  it('hangs the bodies the height of the living, not half as tall again', () => {
+    const st = new NightStage('c4.barn', () => '')
+    st.set('marjoram.hook')
+    for (const id of ['tusker', 'marjoram']) {
+      const { h } = st.hangBox(st.fig(id))
+      expect(h).toBeGreaterThan(45 * 0.95)
+      expect(h).toBeLessThan(45 * 1.3)
+    }
+  })
+
+  it('mounts the riders one by one onto bikes of their own, never a clump', () => {
+    let worst = Infinity
+    watch('riders.go', (st) => {
+      const on = st.people().filter((p) => p.pose === 'ride')
+      for (const a of on) for (const b of on) if (a !== b) worst = Math.min(worst, Math.hypot(a.x - b.x, a.y - b.y))
+    })
+    expect(worst).toBeGreaterThanOrEqual(24)
+  })
+
+  it('has Barnaby fight the whole time he\u2019s held under, and the four of them work for it', () => {
+    const xs: number[] = [], sinks: number[] = [], moved = new Map<string, number>()
+    let prev = new Map<string, { x: number; y: number }>()
+    watch('barnaby.river', (st) => {
+      const b = st.fig('barnaby')
+      xs.push(b.x); sinks.push(b.sink)
+      for (const id of ['r3', 'r5', 'r8', 'r9']) {
+        const f = st.fig(id), p = prev.get(id)
+        if (p) moved.set(id, (moved.get(id) ?? 0) + Math.hypot(f.x - p.x, f.y - p.y))
+        prev.set(id, { x: f.x, y: f.y })
+      }
+    })
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(6)
+    expect(Math.max(...sinks) - Math.min(...sinks)).toBeGreaterThan(10)
+    for (const id of ['r3', 'r5', 'r8', 'r9']) expect(moved.get(id) ?? 0).toBeGreaterThan(20)
+    prev = new Map()
+  })
+
+  it('lets the current carry Barnaby off, never fading him out in open water', () => {
+    let lowest = 0, faded = false
+    watch('river.after', (st) => {
+      const b = st.people().find((p) => p.id === 'barnaby')
+      if (!b) return
+      lowest = Math.max(lowest, b.y)
+      if (st.fig('barnaby').alpha < 1) faded = true
+    })
+    expect(faded).toBe(false)
+    expect(lowest).toBeGreaterThan(560)
+  })
+
+  it('greys the barn before the iron, and has Loin hurt and grieving from the first kill', () => {
+    const st = new NightStage('c4.barn', () => '')
+    st.set('tusker.cut')
+    expect(st.grief).toBeGreaterThan(0)
+    st.set('iron')
+    expect(st.dawn).toBeGreaterThanOrEqual(1)
+    let flinched = false
+    watch('tusker.cut', (s) => { if (s.flinch > 0) flinched = true })
+    expect(flinched).toBe(true)
+  })
+
+  it('keeps the camera inside the map, shaken or not, and the forge and the dead bike on it', () => {
+    const W = 576, H = 552
+    for (const [x, y] of [[0, 0], [288, -40], [600, 700], [288, 140]] as const) {
+      const { cx, cy } = viewAt(x, y, W, H, 270)
+      expect(cx).toBeGreaterThanOrEqual(0)
+      expect(cy).toBeGreaterThanOrEqual(0)
+      expect(cy + 270).toBeLessThanOrEqual(H)
+      expect(cx + 480).toBeLessThanOrEqual(W)
+    }
+    for (const p of [FORGE, DEAD_BIKE]) {
+      expect(p.x).toBeGreaterThan(24)
+      expect(p.x).toBeLessThan(W - 24)
+    }
+    // the dead rider's bike lies by the hedge row, out of the riders' way as they go
+    expect(DEAD_BIKE.y).toBeGreaterThan(380)
   })
 })

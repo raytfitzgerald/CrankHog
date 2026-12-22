@@ -260,8 +260,9 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.65, who: 'barnaby', text: 'Breathe out.' },
       { at: 0.67, who: 'loin', text: 'I DO.' },
       { at: 0.9, who: 'hester', text: 'SLOW ONE. I\u2019M STILL HERE.' },
-      // ridden too easy, the time runs out short of the top: Barnaby's up there already, waiting
-      { at: 0.96, who: 'barnaby', text: 'I\u2019m at the top. Crawl the rest. I\u2019ll wait.', when: 'easy' },
+      // ridden too easy, the time runs out short of the top: Barnaby's still a few bikes up the slope, nearly over it
+      // (round 24: he said he was at the top while still climbing on screen, with the top still 169 ft off)
+      { at: 0.96, who: 'barnaby', text: 'Nearly over. Crawl the rest. I\u2019ll wait at the top.', when: 'easy' },
     ],
     goodShare: 0.7,
     goodLine: { at: 1, who: 'barnaby', text: 'Top.' },

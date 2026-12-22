@@ -13,6 +13,8 @@ const SAVE_KEY = profileKey('pokehog.save')
 const CUT_KEY = profileKey('pokehog.rideCut')
 /** The app's top strip, where the piggy bank and the devices chip float over the page (AppShell's h-11), and a little room. */
 const CHIP_STRIP = 48
+/** How long after the player last scrolled the page before a scene's next line or act may bring the picture back. */
+const SCROLL_REST_MS = 1500
 /** A save stamped with the time it's kept, as one the game made itself would be. */
 const stampedNow = (s: SaveGame): SaveGame => ({ ...s, at: Date.now() })
 
@@ -102,6 +104,10 @@ export function PokehogPage() {
   const [saved, setSaved] = useState<SaveGame | null>(readStored)
   const autosaveRef = useRef<(() => void) | null>(null)
   const room = useRef<HTMLDivElement>(null)
+  /** When the player last scrolled the page themselves (performance.now()), and when the page last did it for them. */
+  const scrolledAt = useRef(0)
+  const weScrolled = useRef(0)
+  const bringBack = useRef<() => void>(() => {})
   const [shown, setShown] = useState<{ w: number; smooth: boolean }>({ w: W * UI, smooth: false })
   const shownW = shown.w
 
@@ -183,6 +189,7 @@ export function PokehogPage() {
     }
     autosaveRef.current = autosave
     let wasBusy = gm.busy
+    let lastStep = ''
     let lastMap = gm.map.id
     // on the road out past its stop, closing the page stops there: the scene after it plays on loading
     // closed mid-ride (a ride is never saved halfway), the next load says so, once
@@ -203,6 +210,13 @@ export function PokehogPage() {
       tapped = null
       gm.heartRate = liveStore.getState().hr
       gm.update(dt, input)
+      // a new line, or an act starting, in a scene: the picture comes back into view if it was scrolled away and the
+      // player's let the page be for a moment (round 24: scrolled down more than a third, it never came back)
+      const step = gm.busy ? `${gm.beat?.kind ?? ''}|${gm.beat && 'text' in gm.beat ? gm.beat.text : ''}|${gm.stage?.busy ? gm.stage.last : ''}` : ''
+      if (step !== lastStep) {
+        lastStep = step
+        if (step && now - scrolledAt.current > SCROLL_REST_MS) bringBack.current()
+      }
       if (gm.wantSave || (!gm.busy && (wasBusy || gm.map.id !== lastMap))) autosave()
       wasBusy = gm.busy
       lastMap = gm.map.id
@@ -234,9 +248,14 @@ export function PokehogPage() {
     const top = box.top - port.top, bottom = box.bottom - port.top
     // (only with most of the picture in view: scrolled on down to the panel under it, it's left where it is)
     // (a jump from the panel under it brings it all the way back up)
-    if (top < CHIP_STRIP && (bring || top > -box.height / 3)) scroller.scrollBy({ top: top - CHIP_STRIP })
-    else if (top >= CHIP_STRIP && bottom > scroller.clientHeight) scroller.scrollBy({ top: Math.min(bottom - scroller.clientHeight + 8, top - CHIP_STRIP) })
+    let by = 0
+    if (top < CHIP_STRIP && (bring || top > -box.height / 3)) by = top - CHIP_STRIP
+    else if (top >= CHIP_STRIP && bottom > scroller.clientHeight) by = Math.min(bottom - scroller.clientHeight + 8, top - CHIP_STRIP)
+    if (Math.abs(by) < 1) return
+    weScrolled.current = performance.now()
+    scroller.scrollBy({ top: by })
   })
+  useEffect(() => { bringBack.current = () => clearChip(true) })
   const playing = view.riding || view.busy
   useEffect(() => {
     if (!playing) return
@@ -245,7 +264,12 @@ export function PokehogPage() {
     if (!scroller) return
     // scrolled by hand while it plays: once the page settles, out from under the chip again (never fighting the scroll)
     let settle = 0
-    const onScroll = () => { clearTimeout(settle); settle = window.setTimeout(clearChip, 220) }
+    const onScroll = () => {
+      // (the page's own scrolls aren't the player's)
+      if (performance.now() - weScrolled.current > 400) scrolledAt.current = performance.now()
+      clearTimeout(settle)
+      settle = window.setTimeout(clearChip, 220)
+    }
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => { clearTimeout(settle); scroller.removeEventListener('scroll', onScroll) }
   }, [playing])

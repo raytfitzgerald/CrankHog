@@ -359,6 +359,8 @@ const DAWN: Script = [
     { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
     { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
     { fade: 'in' },
+    // (round 24) the yard comes up on Loin and the sheet, framed clear of the box, before the camera goes to Bracken
+    { narrate: 'He sits beside them in the grass with one hand on the sheet, and doesn\u2019t move.' },
     { camera: 'bracken.after' },
     { narrate: 'Bracken lay across the barn door all night. They stepped over her. She hasn\u2019t let anyone near Barnaby\u2019s bench since.' },
     { camera: null },
