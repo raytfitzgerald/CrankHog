@@ -1,0 +1,75 @@
+import { useEffect, useRef, useState } from 'react'
+import { arenaBeats, arenaPet } from '@core/battles/arena-script'
+import { MAX_GRIT, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
+import { moveById } from '@core/battles/moves'
+import { createArena, type ArenaStage } from './stage'
+import { stagePet } from './pet-sprite'
+
+const SPEEDS = [1, 2, 4] as const
+
+/**
+ * The bout in the arena: both pets on their pads, and each new round played out move by move, its numbers the
+ * round's own. A round already played when the arena opens isn't played again; the arena starts as the bout stands.
+ */
+export function BattleArena({ bout, logs, side, theirs, theme = 'pen', ribbon }: { bout: Bout; logs: readonly BoutEvent[][]; side: SideId; theirs: string; theme?: string; ribbon?: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const stage = useRef<ArenaStage | null>(null)
+  const seen = useRef<{ bout: Bout; rounds: number } | null>(null)
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1)
+  const foe: SideId = side === 'a' ? 'b' : 'a'
+
+  useEffect(() => {
+    const cv = canvas.current
+    if (!cv || !cv.getContext('2d')) return // no canvas (tests): the words below still say it all
+    const s = createArena(cv, { theme, ribbon, petView: stagePet, moveName: (id) => moveById(id)?.name })
+    stage.current = s
+    seen.current = null
+    return () => {
+      s.destroy()
+      stage.current = null
+    }
+  }, [theme]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (ribbon) stage.current?.setRibbon(ribbon)
+  }, [ribbon])
+  useEffect(() => {
+    stage.current?.setSpeed(speed)
+  }, [speed])
+
+  useEffect(() => {
+    const s = stage.current
+    if (!s) return
+    const was = seen.current
+    seen.current = { bout, rounds: logs.length }
+    if (!was) {
+      s.setPets(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
+      return
+    }
+    if (logs.length === was.rounds + 1) {
+      const beats = arenaBeats(was.bout, logs[logs.length - 1] ?? [], bout)
+      void s.play(beats, side).then(() => s.sync(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe))))
+    } else if (logs.length !== was.rounds) {
+      void s.busy().then(() => s.setPets(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe))))
+    }
+  }, [bout, logs, side, foe])
+
+  const mine = arenaPet(bout, side)
+  const them = arenaPet(bout, foe)
+  return (
+    <div className="space-y-1">
+      <div className="relative overflow-hidden rounded-xl bg-[#05070f]">
+        <canvas ref={canvas} className="block aspect-video w-full [image-rendering:pixelated]" aria-hidden="true" />
+        <button type="button" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)} className="absolute right-2 bottom-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70" title="Play faster">
+          {speed}x
+        </button>
+      </div>
+      <p className="font-display text-xs text-ink-dim">
+        <span className="sr-only">
+          Your {mine.name}, Legs {Math.round(mine.pct)} %. {theirs} {them.name}, Legs {Math.round(them.pct)} %.{' '}
+        </span>
+        Your Grit {bout[side].grit} / {MAX_GRIT} · {theirs} Grit {bout[foe].grit} / {MAX_GRIT}
+      </p>
+    </div>
+  )
+}

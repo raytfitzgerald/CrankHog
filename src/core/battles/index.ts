@@ -1,4 +1,6 @@
 // Pet battles (the creatures become Hoggeymon when it all ships). See bout.ts.
+export * from './arena-pet'
+export * from './arena-script'
 export * from './bank'
 export * from './board'
 export * from './bout'

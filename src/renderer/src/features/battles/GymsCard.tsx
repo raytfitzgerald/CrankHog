@@ -44,7 +44,7 @@ export function GymsCard({ team, bank }: { team: readonly Member[]; bank: Bank }
               </Button>
             </div>
             {replay.logs.length === 0 && <p className="text-ink-dim">“{on.says}”</p>}
-            <Arena bout={replay.bout} side="a" theirs={`${on.leader}’s`} />
+            <Arena bout={replay.bout} logs={replay.logs} side="a" theirs={`${on.leader}’s`} theme={on.arena} ribbon={`${on.leader.toUpperCase()}  ·  GYM LEADER  ·  `} />
             <Moves
               bout={replay.bout}
               side="a"

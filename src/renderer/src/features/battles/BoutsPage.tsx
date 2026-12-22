@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { activePet, costOf, MAX_GRIT, type Bout, type BoutEvent, type BoutPet, type SideId } from '@core/battles/bout'
+import { activePet, costOf, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { charges, type Bank } from '@core/battles/bank'
 import { boutView, DEFAULT_CLOCK, turnProblem, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import { TIRED_RIDE_MIN } from '@core/battles/catching'
@@ -11,6 +11,7 @@ import { useCommunity } from '../../community/runtime'
 import { spendCharge, useCharges } from '../../battles/bank'
 import { petBouts, useBouts } from '../../battles/bouts'
 import { picksOf, setTeam, useTeam, type Member } from '../../battles/team'
+import { BattleArena } from './arena/BattleArena'
 import { BoardCard } from './BoardCard'
 import { GymsCard } from './GymsCard'
 import { PenCard } from './PenCard'
@@ -215,7 +216,7 @@ function BoutCard({ row, me, them, bank, team, onClose, run }: {
         ) : !view.bout ? (
           <p className="text-ink-dim">{rowWords(row, me)}</p>
         ) : (
-          <Arena bout={view.bout} side={view.side} theirs={`${them}’s`} />
+          <Arena bout={view.bout} logs={view.logs} side={view.side} theirs={`${them}’s`} ribbon={`CRANKHOG PEN  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${view.logs.length + 1}  ·  `} />
         )}
         {view.bout && view.next === 'go' && (
           <>
@@ -244,32 +245,8 @@ function turnWords(t: Turn, bout: Bout, side: SideId): string {
   return 'a rest'
 }
 
-function Plate({ pet, grit, label }: { pet: BoutPet; grit: number; label: string }) {
-  const pct = Math.round((Math.max(0, pet.legs) / pet.stats.legs) * 100)
-  return (
-    <div className="min-w-0 flex-1 rounded-xl bg-panel-2 px-3 py-2">
-      <div className="text-sm">
-        <span className="font-semibold">{label} {pet.name}</span> <span className="text-ink-dim">· {TYPE_NAME[pet.type]} · Lv {pet.level}</span>
-      </div>
-      <div className="my-1 h-2 overflow-hidden rounded-full bg-panel-3" role="img" aria-label={`Legs ${pct} %`}>
-        <div className={pct < 25 ? 'h-full bg-bad' : pct < 50 ? 'h-full bg-warn' : 'h-full bg-good'} style={{ width: `${pct}%` }} />
-      </div>
-      <div className="font-display text-xs text-ink-dim">
-        Legs {Math.max(0, pet.legs)} / {pet.stats.legs} · Grit {grit} / {MAX_GRIT}
-      </div>
-    </div>
-  )
-}
-
-export function Arena({ bout, side, theirs: label }: { bout: Bout; side: SideId; theirs: string }) {
-  const mine = bout[side]
-  const theirs = bout[side === 'a' ? 'b' : 'a']
-  return (
-    <div className="flex flex-wrap gap-3">
-      <Plate pet={activePet(theirs)} grit={theirs.grit} label={label} />
-      <Plate pet={activePet(mine)} grit={mine.grit} label="Your" />
-    </div>
-  )
+export function Arena({ bout, logs, side, theirs, theme, ribbon }: { bout: Bout; logs: readonly BoutEvent[][]; side: SideId; theirs: string; theme?: string; ribbon?: string }) {
+  return <BattleArena bout={bout} logs={logs} side={side} theirs={theirs} theme={theme} ribbon={ribbon} />
 }
 
 export function Moves({ bout, side, bank, onTurn }: { bout: Bout; side: SideId; bank: Bank; onTurn: (t: Turn) => void }) {
