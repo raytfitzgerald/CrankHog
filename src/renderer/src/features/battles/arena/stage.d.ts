@@ -1,8 +1,9 @@
 // Types for stage.js (the bout arena's drawing and move animations, shared with the draftwork page).
 import type { ArenaBeat, ArenaPet } from '@core/battles/arena-script'
 import type { SideId } from '@core/battles/bout'
+import type { PetDrawing } from './pets'
 
-/** A pet ready to draw: who it is, its picture (cropped, facing right) and whether it flies. */
+/** A pet ready to draw: who it is, and its drawing. */
 export interface StagePet {
   readonly id: string
   readonly name: string
@@ -11,8 +12,7 @@ export interface StagePet {
   readonly type: string
   readonly level: number
   readonly pct: number
-  readonly img: HTMLCanvasElement
-  readonly flies: boolean
+  readonly art: PetDrawing
 }
 
 export interface ArenaStage {

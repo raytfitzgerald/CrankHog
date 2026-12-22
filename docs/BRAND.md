@@ -430,6 +430,20 @@ rows of ASCII each, so a change to one is easy to review.
 - **Whole pixels.** The art is 24 × 28; `Medal` draws it as one crisp-edged
   SVG, 48 px wide (2×) unless asked for another size.
 
+## The battle arena
+
+Pet battles are drawn as clean shapes, not pixels: the arenas, the pets and the
+moves (`src/renderer/src/features/battles/arena/`). It's the one place the pets
+aren't the Locker's pixel art, as they stand large there and small pixel art
+blown up looks blocky.
+
+- Everything is drawn in code at the screen's own resolution. Never a picture
+  stretched up, never speckled texture, and no generated art.
+- A pet keeps the shape and colours it has in the Locker, with a Night outline
+  round the whole of it, a lit edge from above and a shaded one below. A pet
+  with no drawing yet falls back to its Locker art.
+- Under Reduce Motion the pets and the arena's own life hold still.
+
 ## Hogbucks
 
 The currency is a gold coin with a snout (`features/hogbucks/HogCoin.tsx`), in
