@@ -12,8 +12,8 @@
 // over it as it's shown: the lantern's flicker, the fire, the steam, the smoke off the brand, the lamp up the lane.
 // Under Reduce Motion nothing moves.
 
-import { bike, C, sprite, withGrid, type CastDef, type SpriteDir } from './cast'
-import { H, W } from './grid'
+import { bike, C, sprite, withGrid, type CastDef, type SpriteDir } from '../../world-art/cast'
+import { H, W } from '../../world-art/grid'
 import { oval, sky, tri } from './paint'
 
 type G = CanvasRenderingContext2D

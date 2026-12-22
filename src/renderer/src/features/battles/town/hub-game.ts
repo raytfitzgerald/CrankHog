@@ -2,13 +2,13 @@
 // pokeHog's 480 x 270 with its tiles and its cast's drawing, but its own little loop: no story, no scripts. Talking
 // to someone, or looking at something, hands the page what to do (`onAction`); the page puts the bout or the panel up
 // and holds the town still meanwhile.
-import { DIRS, TILE, type Dir } from '@core/campaign/world/types'
-import { mapSize } from '@core/campaign/world/map'
-import { advance, free, isWalking, position, standing, tryStep, type Walker } from '@core/campaign/world/move'
+import { DIRS, TILE, type Dir } from '@core/world/types'
+import { mapSize } from '@core/world/map'
+import { advance, free, isWalking, position, standing, tryStep, type Walker } from '@core/world/move'
 import { doorAt, facing, HUB, HUB_START, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
-import { drawMap } from '../../pokehog/art/tiles'
-import { S, W, H } from '../../pokehog/art/grid'
-import { sprite, withGrid, type SpriteDir } from '../../pokehog/art/cast'
+import { drawMap } from '../../world-art/tiles'
+import { S, W, H } from '../../world-art/grid'
+import { sprite, withGrid, type SpriteDir } from '../../world-art/cast'
 import { LOOKS } from './looks'
 
 const TP = TILE * S

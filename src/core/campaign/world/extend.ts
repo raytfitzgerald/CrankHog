@@ -1,7 +1,7 @@
 // A later chapter adds to an earlier chapter's maps without touching its file: more people and things, talk rules
 // that go before the old ones, triggers that are checked first, and conditions that hide someone from then on.
 
-import { type Decor, type GameMap, type Npc, type TalkRule, type Thing, type Trigger, type Warp } from './types'
+import { type Decor, type GameMap, type Npc, type TalkRule, type Thing, type Trigger, type Warp } from '../../world/types'
 
 export interface MapAdds {
   readonly npcs?: readonly Npc[]

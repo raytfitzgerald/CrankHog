@@ -28,6 +28,7 @@ import { YouPage, type YouTab } from '../features/you/YouPage'
 import { TroughPage } from '../features/wardrobe/WardrobePage'
 import { parseTroughSearch, type TroughPart } from '../features/wardrobe/trough-search'
 import { isNative } from '../platform/native'
+import { CAMPAIGN_OPEN } from '../features/pokehog/campaign-open'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -171,7 +172,7 @@ const adminRoute = createRoute({
 })
 
 // PokéHog (fetched only when opened; not in the iPhone app): first the choice of campaign or multiplayer (Ray, December
-// 2026), then the Hogfather's Debt campaign's title screen, coming soon
+// 2026); the Hogfather's Debt campaign is the game or its title screen, coming soon (campaign-open.ts)
 const pokehogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pokehog',
@@ -187,7 +188,7 @@ const pokehogCampaignRoute = createRoute({
   beforeLoad: () => {
     if (isNative()) throw redirect({ to: '/' })
   },
-  component: lazyRouteComponent(() => import('../features/pokehog/CampaignPage'), 'CampaignPage'),
+  component: CAMPAIGN_OPEN ? lazyRouteComponent(() => import('../features/pokehog/CampaignPage'), 'CampaignPage') : lazyRouteComponent(() => import('../features/pokehog/PokeHogPage'), 'PokeHogPage'),
 })
 
 // pet bouts with friends, turn by turn (pet-battles branch): PokéHog's Multiplayer, never in the iPhone app for now

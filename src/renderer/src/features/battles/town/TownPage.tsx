@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Dir } from '@core/campaign/world/types'
+import type { Dir } from '@core/world/types'
 import { gymById, gymOpen } from '@core/battles/gyms'
 import { replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import type { HubAction } from '@core/battles/hub/town'

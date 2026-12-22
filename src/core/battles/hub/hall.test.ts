@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { tileAt } from '../../campaign/world/map'
-import { STEP } from '../../campaign/world/types'
+import { tileAt } from '../../world/map'
+import { STEP } from '../../world/types'
 import { guestLook, GUEST_LOOKS, HALL_SPOTS, hallGuests, hallSpotsOpen, readHallRows } from './hall'
 import { HUB } from './town'
 

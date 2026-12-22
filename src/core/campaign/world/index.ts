@@ -1,13 +1,13 @@
 // pokeHog's overworld: maps, walking, scripts and saves. The chapters' content lives beside the rules.
-export * from './types'
-export * from './flags'
-export * from './map'
-export * from './move'
+export * from '../../world/types'
+export * from '../../world/flags'
+export * from '../../world/map'
+export * from '../../world/move'
 export * from './script'
 export * from './save'
 export * from './rides'
 export * from './ride-road'
-export * from './paint'
+export * from '../../world/paint'
 export * from './chapter1'
 export * from './chapter2'
 export * from './chapter3'
@@ -23,7 +23,7 @@ import { CHAPTER3_ADDS, CHAPTER3_SCRIPTS, GREEN } from './chapter3'
 import { BARN_NIGHT, CHAPTER4_ADDS, CHAPTER4_SCRIPTS } from './chapter4'
 import { CHAPTER5_ADDS, CHAPTER5_SCRIPTS, COUNTING, DITCH, INN, TOWN } from './chapter5'
 import { extendAll } from './extend'
-import { type GameMap, type Script } from './types'
+import { type GameMap, type Script } from '../../world/types'
 
 /** Every map, with each later chapter's additions to the earlier ones (extend.ts). */
 export const MAPS: Readonly<Record<string, GameMap>> = extendAll(

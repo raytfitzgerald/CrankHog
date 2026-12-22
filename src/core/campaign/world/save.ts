@@ -1,4 +1,4 @@
-import { DIRS, type Dir } from './types'
+import { DIRS, type Dir } from '../../world/types'
 
 /** What a save keeps: where Loin is, the chapter, and every story flag. Versioned so older saves still load. */
 export interface SaveGame {

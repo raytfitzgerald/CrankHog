@@ -4,9 +4,9 @@
 // chapter or a save of the campaign's (Ray, 21 December 2026: a world to walk around to people and gyms). Map ids are
 // save keys: never rename one.
 
-import { ahead, mapSize, tileAt } from '../../campaign/world/map'
-import { Painter } from '../../campaign/world/paint'
-import { DIRS, type Dir, type GameMap, type TileDef } from '../../campaign/world/types'
+import { ahead, mapSize, tileAt } from '../../world/map'
+import { Painter } from '../../world/paint'
+import { DIRS, type Dir, type GameMap, type TileDef } from '../../world/types'
 import { GYMS } from '../gyms'
 import { TRAINERS, trainerById } from '../trainers'
 

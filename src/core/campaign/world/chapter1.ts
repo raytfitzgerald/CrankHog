@@ -2,8 +2,8 @@
 // market haul into Bramblecross with Barnaby, past Brannock and the pig on the chain. Ray's story, r02.md.
 // Flag names and map ids are save keys: never rename one.
 
-import { Painter } from './paint'
-import { type GameMap, type Script, type TileDef } from './types'
+import { Painter } from '../../world/paint'
+import { type GameMap, type Script, type TileDef } from '../../world/types'
 
 const T = (art: string, walk: boolean): TileDef => ({ art, walk })
 
