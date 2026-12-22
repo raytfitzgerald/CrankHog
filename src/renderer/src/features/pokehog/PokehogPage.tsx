@@ -23,6 +23,8 @@ const C2_DONE = [...C1_DONE, 'c2', 'seen:lowfield.lane:9,8', 'c2.lane', 'c2.lane
 const A1_DONE = [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn', 'c4.road', 'act1.done']
 const C5_DITCH = ['c5', 'c5-toll-dogs.won', 'c5-toll-riders.won', 'c5-brannock.won', 'c5.choice', 'c5.brannock.wardens', 'c5.unclipped', 'gristle']
 
+const C4_NIGHT = [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.full', 'night', 'c4.sat', 'c4.hester.in', 'c4.lights']
+
 /** Places in the story the dev panel can jump to, with the flags the story would have set by then. */
 const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'Chapter 1, waking up', save: { v: 1, chapter: 1, map: 'lowfield.house', x: 3, y: 2, dir: 'left', flags: [], at: 0 } },
@@ -35,6 +37,10 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The badger (a pet fight)', save: { v: 1, chapter: 2, map: 'lowfield.lane', x: 9, y: 11, dir: 'down', flags: [...C2_DONE.filter((f) => f !== 'mouse' && f !== 'c2-badger.won')], at: 0 } },
   { label: 'Chapter 3, the Fair', save: { v: 1, chapter: 3, map: 'lowfield.green', x: 8, y: 7, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'away', 'c3.green'], at: 0 } },
   { label: 'Chapter 4, midsummer (18+)', save: { v: 1, chapter: 3, map: 'lowfield.house', x: 2, y: 2, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'dusk'], at: 0 } },
+  ...(['c4.night.barn', 'c4.night.hours', 'c4.night.barnaby', 'c4.night.end'] as const).map((resume, i) => ({
+    label: `Chapter 4, the night ${['in the barn', 'the hours', 'Barnaby', 'the end'][i]} (18+)`,
+    save: { v: 1 as const, chapter: 4, map: 'lowfield.barn.night', x: 12, y: 6, dir: 'down' as const, flags: C4_NIGHT, at: 0, resume },
+  })),
   { label: 'Chapter 4, the morning after', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 12, y: 9, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn'], at: 0 } },
   { label: 'Chapter 5, the bridge (Act II)', save: { v: 1, chapter: 5, map: 'bramblecross.bridge', x: 1, y: 5, dir: 'right', flags: [...A1_DONE, 'c5'], at: 0 } },
   { label: 'Brannock (a boss fight)', save: { v: 1, chapter: 5, map: 'bramblecross.bridge', x: 8, y: 5, dir: 'right', flags: [...A1_DONE, 'c5', 'c5-toll-dogs.won', 'c5-toll-dogs.done'], at: 0 } },

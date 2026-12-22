@@ -13,6 +13,7 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
+import { NightStage } from './art/night-stage'
 import { drawStill } from './art/stills'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
@@ -273,6 +274,8 @@ export class Game {
   /** A picture over the whole screen (the night's, in the full version), by its id in art/stills.ts. */
   still: string | null = null
   private stillAt = 0
+  /** The night in the barn acted out live (Chapter 4's full version), while it's up: art/night-stage.ts. */
+  stage: NightStage | null = null
   /** The end of the act: its card stays up until Z goes back to the title. */
   ended: { act: number; minutes: number; lines: string[]; fury: number } | null = null
   /**
@@ -363,6 +366,7 @@ export class Game {
     this.fight = null
     this.closeup = null
     this.still = null
+    this.stage = null
     this.resume = []
     this.card = null
     this.shakeFor = 0
@@ -637,6 +641,15 @@ export class Game {
       // a closeup puts the face back over any picture; a picture goes over the face, which stays held under it
       if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; this.still = null; continue }
       if (b.kind === 'still') { if (b.id !== this.still) this.stillAt = this.time; this.still = b.id; continue }
+      if (b.kind === 'stage') {
+        if (!b.id) this.stage = null
+        else {
+          if (!this.stage || this.stage.id !== b.id) this.stage = new NightStage(b.id, (who) => this.lookOf(who))
+          if (b.at) this.stage.set(b.at)
+        }
+        continue
+      }
+      if (b.kind === 'act' && !this.stage) continue
       if (b.kind === 'camera') { this.camOn = b.who; continue }
       if (b.kind === 'look') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.as = b.as; continue }
       if (b.kind === 'come') {
@@ -693,6 +706,7 @@ export class Game {
       this.snapDark = false
       if (b.kind === 'chapter') { this.chapter = b.chapter; this.card = { chapter: b.chapter, title: b.title, for: 3 }; this.fade = 0; this.fadeTo = 0 }
       if (b.kind === 'ride') this.startRide(b.ride)
+      if (b.kind === 'act') this.stage?.play(b.id)
       if (b.kind === 'fight') this.startFight(b.fight, b.phase)
       // the people on the map stay put until the scene is over, so nobody leaves before the scene about them is done
       this.onChange()
@@ -1054,6 +1068,7 @@ export class Game {
       return
     }
     this.walkRoutes(dt)
+    this.stage?.update(dt)
     if (this.beat) {
       const b = this.beat
       // (something come down where Gristle stands, a shelf's heap as Loin reads it: he walks off it at once, scene or not)
@@ -1073,11 +1088,13 @@ export class Game {
       if (b.kind === 'wait') { if (this.time - this.beatAt >= b.seconds && !(b.walks && this.actors.some((a) => a.route))) this.step(); return }
       // someone walking in a scene, a tile at a time, through whatever's there (nobody else moves meanwhile)
       if (b.kind === 'walk') { this.walkOn(b, dt); return }
+      // an act in the barn: the script goes on once it's played out
+      if (b.kind === 'act') { if (!this.stage?.busy) this.step(); return }
       if (b.kind === 'say' || b.kind === 'narrate') {
         this.shown += dt * 45
         if (this.shown >= b.text.length && this.typedAt < 0) this.typedAt = this.time
         // the night is held: every line types out and stays a moment before it can be passed
-        if (this.closeup || this.still) { if (input.act && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.nextLine(); return }
+        if (this.closeup || this.still || this.stage) { if (input.act && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.nextLine(); return }
         if (input.act) { if (this.shown < b.text.length) this.shown = b.text.length; else this.nextLine() }
         return
       }
@@ -2934,6 +2951,7 @@ export class Game {
     if (this.title) { this.drawTitle(g, world, worldCanvas); return }
     if (this.ride) this.drawRide(world)
     else if (this.fight) this.fight.drawWorld(world)
+    else if (this.stage) this.stage.draw(world, !!this.beat && (this.beat.kind === 'say' || this.beat.kind === 'narrate' || this.beat.kind === 'choice'))
     else this.drawWorld(world)
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.imageSmoothingEnabled = false
@@ -2953,7 +2971,7 @@ export class Game {
     if (this.card) this.drawCard(g)
     if (this.ended) this.drawEnd(g)
     // the Saved chip keeps off the cards, which fill the screen
-    if (this.savedFor > 0 && !this.card && !this.ended && !this.closeup && !this.still) {
+    if (this.savedFor > 0 && !this.card && !this.ended && !this.closeup && !this.still && !this.stage) {
       g.globalAlpha = Math.min(1, this.savedFor * 2)
       g.font = font(10.5, 600, true)
       g.textBaseline = 'top'

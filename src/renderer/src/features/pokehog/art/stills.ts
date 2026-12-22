@@ -21,7 +21,7 @@ type Face = 'down' | 'left' | 'up' | 'right'
 type Tint = readonly [number, number, number]
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
-const bayer = (x: number, y: number): number => BAYER[(y & 3) * 4 + (x & 3)] ?? 0.5
+export const bayer = (x: number, y: number): number => BAYER[(y & 3) * 4 + (x & 3)] ?? 0.5
 const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 /**
  * The size of a dither cell, in grid pixels: 1 on the stage stills, bigger on a close panel, whose cast is drawn so big
@@ -32,14 +32,14 @@ let CELL = 1
 const cellBayer = (x: number, y: number): number => bayer(Math.floor(x / CELL), Math.floor(y / CELL))
 
 const VOID = '#05070c'
-const WOOD = { base: '#6a4026', seam: '#4a2c18', light: '#8a5a34', dark: '#3a2214', deep: '#2a180c' }
-const IRON = { mid: '#5e6470', dark: '#3a3d44', light: '#9aa2ae', shine: '#c0c6d0' }
-const FIRE = { white: '#fff2c0', yellow: '#ffd070', orange: '#e8a040', red: '#be222a', ember: '#7a1a14' }
+export const WOOD = { base: '#6a4026', seam: '#4a2c18', light: '#8a5a34', dark: '#3a2214', deep: '#2a180c' }
+export const IRON = { mid: '#5e6470', dark: '#3a3d44', light: '#9aa2ae', shine: '#c0c6d0' }
+export const FIRE = { white: '#fff2c0', yellow: '#ffd070', orange: '#e8a040', red: '#be222a', ember: '#7a1a14' }
 /** The leader's steel and gold, as the cast draws him. */
 const LS = { coat: '#2c3040', coatD: '#1e2130', coatL: '#464c60', red: '#9a1a24', redD: '#6a0f16', steel: '#cdd3dd', steelD: '#9aa2b0', steelL: '#f4f8ff', gold: '#d8b84a', glove: '#d8d0c0', hair: '#14141c' }
 const LANTERN: Tint = [1.08, 0.86, 0.6]
 
-function canvas(w: number, h: number): [HTMLCanvasElement, G] {
+export function canvas(w: number, h: number): [HTMLCanvasElement, G] {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
@@ -48,7 +48,7 @@ function canvas(w: number, h: number): [HTMLCanvasElement, G] {
   return [c, g]
 }
 
-function rect(g: G, x: number, y: number, w: number, h: number, col: string): void {
+export function rect(g: G, x: number, y: number, w: number, h: number, col: string): void {
   g.fillStyle = col
   g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
 }
@@ -60,13 +60,13 @@ function shadeOf(hex: string): string {
 }
 
 /** A box of dither: a pixel in when the pattern says so at this level (0 none, 1 all). */
-function dith(g: G, x: number, y: number, w: number, h: number, col: string, lvl: number): void {
+export function dith(g: G, x: number, y: number, w: number, h: number, col: string, lvl: number): void {
   g.fillStyle = col
   for (let j = Math.round(y); j < Math.round(y + h); j++) for (let i = Math.round(x); i < Math.round(x + w); i++) if (cellBayer(i, j) < lvl) g.fillRect(i, j, 1, 1)
 }
 
 /** An oval of dither that fades to nothing at its edge. */
-function glow(g: G, cx: number, cy: number, rx: number, ry: number, col: string, lvl: number): void {
+export function glow(g: G, cx: number, cy: number, rx: number, ry: number, col: string, lvl: number): void {
   g.fillStyle = col
   for (let j = Math.floor(cy - ry); j <= Math.ceil(cy + ry); j++)
     for (let i = Math.floor(cx - rx); i <= Math.ceil(cx + rx); i++) {
@@ -81,7 +81,7 @@ function glow(g: G, cx: number, cy: number, rx: number, ry: number, col: string,
 }
 
 /** A line a pixel or more wide, on whole pixels. */
-function line(g: G, x0: number, y0: number, x1: number, y1: number, col: string, w = 1): void {
+export function line(g: G, x0: number, y0: number, x1: number, y1: number, col: string, w = 1): void {
   g.fillStyle = col
   const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)))
   for (let i = 0; i <= n; i++) {
@@ -131,7 +131,7 @@ function blown(c: HTMLCanvasElement, k: number): HTMLCanvasElement {
 }
 
 /** A copy of a picture in one colour (a silhouette against the lantern). */
-function silhouette(c: HTMLCanvasElement, col: string): HTMLCanvasElement {
+export function silhouette(c: HTMLCanvasElement, col: string): HTMLCanvasElement {
   const [o, g] = canvas(c.width, c.height)
   g.drawImage(c, 0, 0)
   g.globalCompositeOperation = 'source-in'
@@ -141,7 +141,7 @@ function silhouette(c: HTMLCanvasElement, col: string): HTMLCanvasElement {
 }
 
 /** A copy of a picture with its colours times a light (someone lit apart from the room, in a doorway). */
-function tinted(c: HTMLCanvasElement, t: Tint): HTMLCanvasElement {
+export function tinted(c: HTMLCanvasElement, t: Tint): HTMLCanvasElement {
   const [o, g] = canvas(c.width, c.height)
   g.drawImage(c, 0, 0)
   const img = g.getImageData(0, 0, c.width, c.height)
@@ -155,7 +155,7 @@ function tinted(c: HTMLCanvasElement, t: Tint): HTMLCanvasElement {
 }
 
 /** A copy of a picture with one colour swapped for another (Hester's boots for bare feet). */
-function recolour(c: HTMLCanvasElement, from: string, to: string): HTMLCanvasElement {
+export function recolour(c: HTMLCanvasElement, from: string, to: string): HTMLCanvasElement {
   const [o, g] = canvas(c.width, c.height)
   g.drawImage(c, 0, 0)
   const img = g.getImageData(0, 0, c.width, c.height)
@@ -168,7 +168,7 @@ function recolour(c: HTMLCanvasElement, from: string, to: string): HTMLCanvasEle
 }
 
 /** Someone from the cast, by look or by their look's fields, `u` pixels to the unit, turned `dir` (right is left mirrored). */
-function figure(who: string | CastDef, dir: Face, u: number, frame = 0): HTMLCanvasElement {
+export function figure(who: string | CastDef, dir: Face, u: number, frame = 0): HTMLCanvasElement {
   const def = typeof who === 'string' ? ((C[who] ?? C.loin) as CastDef) : who
   const d: SpriteDir = dir === 'down' ? 0 : dir === 'up' ? 2 : 1
   const base = withGrid(u, () => sprite(def, d, frame))
@@ -198,23 +198,23 @@ function lying(c: HTMLCanvasElement): HTMLCanvasElement {
 
 // ---------------- blood ----------------
 
-const BLOOD = { deep: '#2a0406', dark: '#520a0e', mid: '#7e1218', bright: '#a81c22', wet: '#d04440' }
+export const BLOOD = { deep: '#2a0406', dark: '#520a0e', mid: '#7e1218', bright: '#a81c22', wet: '#d04440' }
 /** Opened flesh: the fat at a cut's lip, the ribs inside, the cavity. */
-const FLESH = { fat: '#ecc8b8', rib: '#e0b0a4', ribD: '#b07870', cavity: '#3a080c' }
+export const FLESH = { fat: '#ecc8b8', rib: '#e0b0a4', ribD: '#b07870', cavity: '#3a080c' }
 /** Scalded hide, and where it's come away raw. */
-const SCALD = { hide: '#f2c4b4', sh: '#d89c8c', dk: '#b07068', raw: '#c8484a', blister: '#fae6dc' }
+export const SCALD = { hide: '#f2c4b4', sh: '#d89c8c', dk: '#b07068', raw: '#c8484a', blister: '#fae6dc' }
 /** Burnt flesh at the brand. */
-const BURN = { char: '#1a0c08', crust: '#4a1e12', raw: '#a83428', weep: '#e89070' }
-const GLOVE = { black: '#16181e', blackL: '#2c303a' }
+export const BURN = { char: '#1a0c08', crust: '#4a1e12', raw: '#a83428', weep: '#e89070' }
+export const GLOVE = { black: '#16181e', blackL: '#2c303a' }
 
 /** Numbers that are always the same for the same seed, so a splash never moves between one drawing and the next. */
-function rnd(seed: number): () => number {
+export function rnd(seed: number): () => number {
   let s = (seed * 7919) % 233280
   return () => { s = (s * 9301 + 49297) % 233280; return s / 233280 }
 }
 
 /** A pool of blood on the floor, wet at its middle. */
-function pool(g: G, cx: number, cy: number, rx: number, ry: number): void {
+export function pool(g: G, cx: number, cy: number, rx: number, ry: number): void {
   oval(g, cx, cy, rx, ry, BLOOD.deep)
   oval(g, cx - rx * 0.06, cy - ry * 0.08, rx * 0.84, ry * 0.72, BLOOD.dark)
   oval(g, cx - rx * 0.2, cy - ry * 0.22, rx * 0.42, ry * 0.34, BLOOD.mid)
@@ -222,7 +222,7 @@ function pool(g: G, cx: number, cy: number, rx: number, ry: number): void {
 }
 
 /** Blood running down from (x, y0) to y1, and a drop or two falling on from its end. */
-function stream(g: G, x: number, y0: number, y1: number, w = 2, drops = 2): void {
+export function stream(g: G, x: number, y0: number, y1: number, w = 2, drops = 2): void {
   rect(g, x, y0, w, y1 - y0, BLOOD.mid)
   rect(g, x, y0, 1, y1 - y0, BLOOD.bright)
   rect(g, x - 1, y1 - 2, w + 2, 3, BLOOD.mid)
@@ -230,7 +230,7 @@ function stream(g: G, x: number, y0: number, y1: number, w = 2, drops = 2): void
 }
 
 /** Spatter round a point: drops of two sizes, thrown outward. */
-function splat(g: G, cx: number, cy: number, r: number, n: number, seed: number): void {
+export function splat(g: G, cx: number, cy: number, r: number, n: number, seed: number): void {
   const R = rnd(seed)
   for (let i = 0; i < n; i++) {
     const a = R() * Math.PI * 2, d = Math.sqrt(R()) * r
@@ -240,7 +240,7 @@ function splat(g: G, cx: number, cy: number, r: number, n: number, seed: number)
 }
 
 /** A copy of a picture with something worked into what's drawn there and nowhere else: soaked cloth, wet fur. */
-function stained(c: HTMLCanvasElement, paint: (g: G, w: number, h: number) => void): HTMLCanvasElement {
+export function stained(c: HTMLCanvasElement, paint: (g: G, w: number, h: number) => void): HTMLCanvasElement {
   const [o, g] = canvas(c.width, c.height)
   g.drawImage(c, 0, 0)
   g.globalCompositeOperation = 'source-atop'
@@ -249,13 +249,13 @@ function stained(c: HTMLCanvasElement, paint: (g: G, w: number, h: number) => vo
 }
 
 /** A cut: dark at its middle, its edges bright and wet. */
-function gash(g: G, x0: number, y0: number, x1: number, y1: number, w: number): void {
+export function gash(g: G, x0: number, y0: number, x1: number, y1: number, w: number): void {
   line(g, x0, y0, x1, y1, BLOOD.bright, w + 2)
   line(g, x0, y0, x1, y1, BLOOD.deep, w)
 }
 
 /** Someone's hide swapped for scalded hide, coming away raw in patches and blistered. */
-function scald(c: HTMLCanvasElement, who: CastDef, seed: number): HTMLCanvasElement {
+export function scald(c: HTMLCanvasElement, who: CastDef, seed: number): HTMLCanvasElement {
   let o = c
   for (const [k, to] of [['hide', SCALD.hide], ['sh', SCALD.sh], ['dk', SCALD.dk], ['snout', SCALD.hide]] as const) {
     const from = who[k]
@@ -289,7 +289,7 @@ interface Hang { u: number; opened?: boolean; scalded?: boolean; seed?: number }
  * breastbone, the lips of the cut pulled apart, the ribs and the dark inside showing. The picture runs on below the
  * head for the blood still dripping off it. The hook goes at its top middle.
  */
-function hanging(who: CastDef, o: Hang): HTMLCanvasElement {
+export function hanging(who: CastDef, o: Hang): HTMLCanvasElement {
   const u = o.u, seed = o.seed ?? 1
   let f = figure(who, 'down', u)
   if (o.scalded) f = scald(f, who, seed)
@@ -429,7 +429,7 @@ function basin(g: G, cx: number, top: number, w: number, h: number): void {
 }
 
 /** A long knife in a gloved fist: from the hand at (x0, y0) to the point at (x1, y1), the blade red past `wet` (0 to 1). */
-function knife(g: G, x0: number, y0: number, x1: number, y1: number, wet = 0.6): void {
+export function knife(g: G, x0: number, y0: number, x1: number, y1: number, wet = 0.6): void {
   const dx = x1 - x0, dy = y1 - y0
   const hx = x0 - dx * 0.18, hy = y0 - dy * 0.18
   line(g, hx, hy, x0, y0, WOOD.dark, 3)
@@ -444,7 +444,7 @@ function knife(g: G, x0: number, y0: number, x1: number, y1: number, wet = 0.6):
 }
 
 /** A rider's leather mitten: dark brown, never the sleeve's black, so a hand reads apart from the arm it's on. */
-const MITT = { base: '#4a3428', dark: '#2a1c16', light: '#7a5a44' }
+export const MITT = { base: '#4a3428', dark: '#2a1c16', light: '#7a5a44' }
 
 /**
  * A rider's arm, shoulder to hand: the sleeve in black with its lit edge, bent at the elbow (the elbow dropping, as an
@@ -629,7 +629,7 @@ function barn(g: G): void {
 
 // ---------------- the family ----------------
 
-const TUSKER = { ...C.tusker, cane: false, hat: null } as CastDef
+export const TUSKER = { ...C.tusker, cane: false, hat: null } as CastDef
 
 /** Tusker as they left him on the first hook, Marjoram after the tub on the second. */
 const tuskerHung = (u: number) => hanging(TUSKER, { u, opened: true, seed: 3 })
@@ -640,7 +640,7 @@ const marjoramHung = (u: number) => hanging(C.marjoram as CastDef, { u, opened: 
  * shape under a sacking cloth tied at the top, its outline giving nothing away, the cloth soaked dark from the bottom
  * and the blood dripping off its hem. `u` is the scale the other hooks are drawn at.
  */
-function somethingSmall(u: number): HTMLCanvasElement {
+export function somethingSmall(u: number): HTMLCanvasElement {
   const w = Math.round(u * 13), h = Math.round(u * 22)
   const [c, g] = canvas(w, h + Math.round(u * 12))
   const cx = w / 2

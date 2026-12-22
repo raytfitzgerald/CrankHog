@@ -20,7 +20,7 @@ export * from './companion'
 import { BARN, BRIDGE, CHAPTER1_SCRIPTS, FARMHOUSE, FARMYARD } from './chapter1'
 import { CHAPTER2_ADDS, CHAPTER2_SCRIPTS, LANE } from './chapter2'
 import { CHAPTER3_ADDS, CHAPTER3_SCRIPTS, GREEN } from './chapter3'
-import { CHAPTER4_ADDS, CHAPTER4_SCRIPTS } from './chapter4'
+import { BARN_NIGHT, CHAPTER4_ADDS, CHAPTER4_SCRIPTS } from './chapter4'
 import { CHAPTER5_ADDS, CHAPTER5_SCRIPTS, COUNTING, DITCH, INN, TOWN } from './chapter5'
 import { extendAll } from './extend'
 import { type GameMap, type Script } from './types'
@@ -28,7 +28,7 @@ import { type GameMap, type Script } from './types'
 /** Every map, with each later chapter's additions to the earlier ones (extend.ts). */
 export const MAPS: Readonly<Record<string, GameMap>> = extendAll(
   { [FARMHOUSE.id]: FARMHOUSE, [FARMYARD.id]: FARMYARD, [BARN.id]: BARN, [BRIDGE.id]: BRIDGE, [LANE.id]: LANE, [GREEN.id]: GREEN,
-    [TOWN.id]: TOWN, [COUNTING.id]: COUNTING, [INN.id]: INN, [DITCH.id]: DITCH },
+    [TOWN.id]: TOWN, [COUNTING.id]: COUNTING, [INN.id]: INN, [DITCH.id]: DITCH, [BARN_NIGHT.id]: BARN_NIGHT },
   [CHAPTER2_ADDS, CHAPTER3_ADDS, CHAPTER4_ADDS, CHAPTER5_ADDS],
 )
 export const SCRIPTS: Readonly<Record<string, Script>> = { ...CHAPTER1_SCRIPTS, ...CHAPTER2_SCRIPTS, ...CHAPTER3_SCRIPTS, ...CHAPTER4_SCRIPTS, ...CHAPTER5_SCRIPTS }
