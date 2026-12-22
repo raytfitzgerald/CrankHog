@@ -5,7 +5,7 @@
 
 import {
   actOneSummary, advance, apart, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
-  position, riseWords, speedFor, wheelDrift, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
+  position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
 } from '@core/campaign'
@@ -103,12 +103,19 @@ interface RideState {
   view: RideView
   /** Real seconds since it started (the brief shows for the first few). */
   shownFor: number
+  /** The wheel riders' pass: 0 on Loin's wheel to 1 up the road, and where it's headed (ride-road.ts passTarget). */
+  pass: number
+  passTo: 0 | 1
 }
 
 /** A choice takes an answer only this long after it opens and after the Z before, so a mashed key never picks. */
 export const CHOICE_GUARD = 0.4
 /** Where Loin rides on the ride screen, from the left. */
-const LOIN_RIDER_X = 180
+const LOIN_RIDER_X = RIDE_X.loin
+/** The wheel riders: on Loin's wheel, and up the road when he rides too easy (Barnaby; Hester further back). */
+const { wheel: WHEEL_X, up: UP_X, alsoWheel: ALSO_WHEEL_X, alsoUp: ALSO_UP_X } = RIDE_X
+/** On the haul, the share of the ride from which Barnaby waits on Loin's wheel for the bridge (it comes into view at 0.82). */
+const BRIDGE_WAIT = 0.8
 /** The road out reaches the bridge, with Coyle on it, this many seconds from home (its line from Loin is at 0.04 of the hour). */
 const BRIDGE_AT = 144
 /** Low enough that nobody steps aside for them: graves, and anyone lying down. */
@@ -292,7 +299,14 @@ export class Game {
   /** A scene a trigger started, as the save stood when it began: closing the page mid-scene plays it again, whole. */
   private sceneStart: SaveGame | null = null
   /** The quiet line saying where to go next, shown for a few seconds after a scene or on a new map. */
-  private hint: { text: string; for: number } | null = null
+  private hint: { text: string; for: number; of?: number } | null = null
+  /**
+   * A story ride the page closed on before it finished (the page keeps its id): the next load says, once, that it
+   * starts over when asked again, since a ride is never saved halfway.
+   */
+  rideCut: string | null = null
+  /** Called once the cut ride has been said (or a new game drops it): the page forgets it then. */
+  onRideCutSaid: () => void = () => {}
   private savedFor = 0
   /** When the beat on screen started, and when its words finished typing. */
   private beatAt = 0
@@ -385,6 +399,7 @@ export class Game {
   }
 
   newGame(): void {
+    if (this.rideCut) { this.rideCut = null; this.onRideCutSaid() }
     this.reset()
     this.flags = new Set()
     this.chapter = 1
@@ -405,6 +420,9 @@ export class Game {
     this.clearSpot()
     this.fade = 1
     this.fadeTo = 1
+    const cut = this.rideCut ? RIDES[this.rideCut] : undefined
+    if (this.rideCut) { this.rideCut = null; this.onRideCutSaid() }
+    if (cut) this.hint = { text: `${cut.title} never finished: the page closed mid-ride. It starts over when you go again.`, for: 7, of: 7 }
     if (this.flags.has('act1.done') && !this.flags.has('c5')) { this.ended = { act: 1, ...actOneSummary(this.flags) }; this.beatAt = this.time; return }
     if (s.resume && SCRIPTS[s.resume]) {
       // the scene after a ride plays with the people who were there for it, not those its flags bring on afterwards
@@ -790,7 +808,7 @@ export class Game {
   private startRide(id: string): void {
     const ride = RIDES[id]
     if (!ride) { this.step(); return }
-    this.ride = { ride, done: 0, samples: [], line: null, lineFor: 0, queue: [], fury: 0, view: new RideView(ride), shownFor: 0 }
+    this.ride = { ride, done: 0, samples: [], line: null, lineFor: 0, queue: [], fury: 0, view: new RideView(ride), shownFor: 0, pass: 0, passTo: 0 }
     this.countdown = !ride.open && ride.minutes * 60 < COUNTDOWN_UNDER ? COUNTDOWN : 0
   }
 
@@ -1683,6 +1701,14 @@ export class Game {
       r.samples.push(v)
       if (r.ride.fury && v > r.ride.fury) r.fury++
     }
+    // riders on the wheel go by, or come back to it, as a move of a few seconds, never stopping halfway (ride-road.ts);
+    // on the haul they come back to Loin's wheel as the bridge comes into view, clear of the people on it
+    if (r.ride.ghost && (r.ride.ghostAt ?? 'behind') === 'behind') {
+      const last = r.samples.slice(-30)
+      const mean = last.length ? last.reduce((a, b) => a + b, 0) / last.length : (r.ride.low + r.ride.high) / 2
+      r.passTo = r.ride.arrive === 'bridge' && r.done / total > BRIDGE_WAIT ? 0 : passTarget(r.passTo, mean, r.ride.low)
+      r.pass = stepPass(r.pass, r.passTo, dt, r.view.reduced)
+    }
     // the road rolls on at the speed that power makes, the camera eased after it as the Pixel Road's is
     r.view.tick(dt, r.done - before, this.shareNow(r), this.speed, r.done < total)
     // the road out's bridge is laid on the road ahead, out of sight, so it reaches Loin as Coyle says goodbye: laid
@@ -2458,17 +2484,21 @@ export class Game {
       // riders on your wheel, and the one further back: ridden too easy they come by and go up the road (Barnaby waits
       // at the top of the hill), out in the far lane as they pass; in the band or harder they stay on it, a little
       // further back the harder it's ridden
-      const drift = at === 'behind' ? wheelDrift(mean, ride.low, ride.high) : { ahead: 0, back: 0 }
+      // (the pass itself is a move of a few seconds, out into the far lane before it reaches Loin: r.pass)
+      const fall = at === 'behind' ? wheelDrift(mean, ride.low, ride.high).back * (1 - r.pass) : 0
       const passLane = (from: number, to: number, k: number) => (k < 0.5 ? from + (LANE_FAR - from) * k * 2 : LANE_FAR + (to - LANE_FAR) * (k - 0.5) * 2)
       let laneG = lane
       if (at === 'behind') {
-        gx = Math.round(117 + (360 - 117) * drift.ahead - 22 * drift.back * (1 - drift.ahead))
-        laneG = passLane(LANE_NEAR, LANE_AHEAD, drift.ahead)
+        const p = passPlace(r.pass, WHEEL_X, UP_X)
+        gx = Math.round(p.x - 22 * fall)
+        laneG = passLane(LANE_NEAR, LANE_AHEAD, p.lane)
       }
       if (ride.also) {
-        const ax = Math.round(60 + (290 - 60) * drift.ahead - 22 * drift.back * (1 - drift.ahead))
+        // Hester, further back, goes a moment after Barnaby and comes back a moment before him
+        const p = passPlace(Math.max(0, Math.min(1, r.pass * 1.15 - 0.15)), ALSO_WHEEL_X, ALSO_UP_X)
+        const ax = Math.round(p.x - 22 * fall)
         g.globalAlpha = 0.9
-        rideOn(ride.also, ax, onRoad(ride.also, ax, passLane(LANE_NEAR + 2, LANE_AHEAD - 2, drift.ahead)), others + 3.1)
+        rideOn(ride.also, ax, onRoad(ride.also, ax, passLane(LANE_NEAR + 2, LANE_AHEAD - 2, p.lane)), others + 3.1)
       }
       g.globalAlpha = 0.9
       rideOn(ride.ghost, gx, onRoad(ride.ghost, gx, laneG), others + 1.7)
@@ -2721,11 +2751,14 @@ export class Game {
       const t = (top - y) / 22, w = (L - 28) * Math.pow(1 - t, 3) + 2
       const cx = x + L / 2 + Math.sin(t * 4) * 22 * t
       const l = Math.round(cx - w / 2), r = Math.round(cx + w / 2)
-      g.fillStyle = '#3e6a2a'
-      g.fillRect(l - 1, y, 1, 1)
-      g.fillRect(r, y, 1, 1)
-      g.fillStyle = (y + x) % 5 ? '#4a7a9a' : '#3a6a8a'
-      g.fillRect(l, y, r - l, 1)
+      // only over open ground: a tree standing on the far side of it keeps its foot (the Pixel Road's trees are drawn
+      // before pokeHog's own art)
+      const v = this.ride!.view
+      for (let px = l - 1; px <= r; px++) {
+        if (!v.openGround(px, y)) continue
+        g.fillStyle = px === l - 1 || px === r ? '#3e6a2a' : (y + x) % 5 ? '#4a7a9a' : '#3a6a8a'
+        g.fillRect(px, y, 1, 1)
+      }
     }
     // and in front, under the deck, down to the grass at the foot of the picture
     g.fillStyle = '#4a7a9a'
@@ -2945,7 +2978,7 @@ export class Game {
   /** Where to go next, quietly, in the corner. */
   private drawHint(g: CanvasRenderingContext2D): void {
     const h = this.hint!
-    g.globalAlpha = Math.min(1, h.for * 2, (4.5 - h.for) * 3)
+    g.globalAlpha = Math.max(0, Math.min(1, h.for * 2, ((h.of ?? 4.5) - h.for) * 3))
     g.font = font(12)
     // (no wider than the left part of the top: the app's devices chip sits over the canvas's top right)
     const w = Math.round(Math.min(HINT_MAX_W, g.measureText(h.text).width + 21))
@@ -3257,11 +3290,15 @@ export class Game {
     const hasGrade = !!ride.grade
     if (hasGrade) {
       const span = imperial ? 1609.344 : 1000
-      // as far as the ride goes: level past where it ends at this pace (the hill ends at its top)
-      const left = this.rideLeftM(r)
+      // as far as the ride goes: level past where it ends at this pace; the hill has a top of its own, and ridden too
+      // easy the time runs out short of it, the card still counting what's left of the climb
+      const climb = ride.grade === 'climb'
+      const left = climb ? Infinity : this.rideLeftM(r)
+      const toTop = HILL_TOP_M - v.shownM
       const pts = v.ahead(span * 2, span / 20, left)
       const rise = pts[pts.length - 1]!.ele
-      roadAhead(g, W - 7, 6, v.gradeNow(), pts, riseWords(rise, imperial, left < span * 2 ? (ride.grade === 'climb' ? 'top' : 'finish') : null))
+      const toEnd = climb ? (toTop > 0 && toTop < span * 2 ? 'top' : null) : left < span * 2 ? 'finish' : null
+      roadAhead(g, W - 7, 6, v.gradeNow(), pts, riseWords(rise, imperial, toEnd))
     }
     // the mirror has the corner on the road out, on glass like the app's cards
     if (ride.mirror) {

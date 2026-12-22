@@ -13,9 +13,9 @@ describe('round 20: the story rides', () => {
     const last = pts[pts.length - 1]!
     expect(last.ele).toBeCloseTo((HILL_GRADE / 100) * 1000, 3)
     for (const p of pts) if (p.d > 1000 + MILE / 20) expect(p.g).toBe(0)
-    // and with the ride going on past the span, the whole climb is there
-    const open = roadAheadOf('climb', 0, 2000, 100)
-    expect(open[open.length - 1]!.ele).toBeCloseTo(120, 3)
+    // and with the ride going on past the span, the whole climb is there (to the hill's own top, round 21)
+    const open = roadAheadOf('climb', 0, 1500, 100)
+    expect(open[open.length - 1]!.ele).toBeCloseTo(90, 3)
   })
 
   it('words the rise without a sign on nothing, and to the top when the ride ends first', () => {
@@ -44,10 +44,8 @@ describe('round 20: the story rides', () => {
     const hard = wheelDrift(1.2, hill.low, hill.high)
     expect(hard.ahead).toBe(0)
     expect(hard.back).toBeGreaterThan(0)
-    // a little under, a little way
-    const bit = wheelDrift(0.8, hill.low, hill.high).ahead
-    expect(bit).toBeGreaterThan(0)
-    expect(bit).toBeLessThan(1)
+    // a little under: since round 21 a pass is all or nothing (passTarget keeps it from hovering), never halfway
+    expect([0, 1]).toContain(wheelDrift(0.8, hill.low, hill.high).ahead)
   })
 
   it('takes Coyle\u2019s goodbye down within about 20 s of the hour\u2019s ride', () => {

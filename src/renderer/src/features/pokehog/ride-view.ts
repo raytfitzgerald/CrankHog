@@ -164,6 +164,7 @@ export class RideView {
       road: this.road,
       packs: light.golden ? { sunset: true } : null,
     }, this.caches)
+    this.rowLum.clear()
     const c = this.canvas.getContext('2d')
     if (!c) return
     c.putImageData(this.image, 0, 0)
@@ -174,6 +175,32 @@ export class RideView {
     g.drawImage(this.canvas, 0, ART_CROP, ART_W, ART_ROWS - ART_CROP, 0, 0, ART_W * k, (ART_ROWS - ART_CROP) * k)
     g.restore()
   }
+
+  /**
+   * Whether the Pixel Road's frame (as last drawn) has open ground at a grid point: field or verge, not a tree's crown or
+   * trunk. pokeHog's own scenery laid "behind" the road (a river going off up the valley) goes only there, so it never
+   * runs over the foot of a tree that stands in front of it.
+   */
+  openGround(gx: number, gy: number): boolean {
+    const img = this.image
+    if (!img) return true
+    const ax = Math.floor(gx / ART_K), ay = Math.floor(gy / ART_K) + ART_CROP
+    if (ax < 0 || ay < 0 || ax >= ART_W || ay >= ART_ROWS) return true
+    // the trees' crowns and trunks are darker than the fields round them in any light (golden hour, night): a pixel
+    // well under its row's middle brightness is a tree's
+    const lum = (k: number) => (img.data[k] ?? 0) * 0.3 + (img.data[k + 1] ?? 0) * 0.59 + (img.data[k + 2] ?? 0) * 0.11
+    let mid = this.rowLum.get(ay)
+    if (mid === undefined) {
+      const row: number[] = []
+      for (let x = 0; x < ART_W; x++) row.push(lum((ay * ART_W + x) * 4))
+      row.sort((a, b) => a - b)
+      mid = row[row.length >> 1] ?? 0
+      this.rowLum.set(ay, mid)
+    }
+    return lum((ay * ART_W + ax) * 4) >= mid * 0.85
+  }
+  /** Each art row's middle brightness in the frame last drawn (openGround), cleared as each frame is drawn. */
+  private rowLum = new Map<number, number>()
 
   /** The road ahead, every `stepM` for `spanM`, level past `leftM` metres from here (where the ride ends). */
   ahead(spanM: number, stepM: number, leftM = Infinity): AheadPoint[] {

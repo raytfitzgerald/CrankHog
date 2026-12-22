@@ -9,6 +9,8 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
 
 const SAVE_KEY = profileKey('pokehog.save')
+/** The story ride the page was closed on before it finished, to say so on the next load. */
+const CUT_KEY = profileKey('pokehog.rideCut')
 /** The app's top strip, where the piggy bank and the devices chip float over the page (AppShell's h-11), and a little room. */
 const CHIP_STRIP = 48
 
@@ -128,6 +130,9 @@ export function PokehogPage() {
     gm.onChange = () => setView(viewOf(gm))
     // the title first: Continue, or New game (which asks before it wipes a save)
     gm.showTitle(readStored())
+    // (left in storage until it's been said, so a remount before then still has it)
+    gm.rideCut = localStorage.getItem(CUT_KEY)
+    gm.onRideCutSaid = () => localStorage.removeItem(CUT_KEY)
 
     const held: Dir[] = []
     let fresh = false
@@ -172,7 +177,12 @@ export function PokehogPage() {
     let wasBusy = gm.busy
     let lastMap = gm.map.id
     // on the road out past its stop, closing the page stops there: the scene after it plays on loading
-    const onHide = () => { if (gm.stopOpenRide() || !gm.busy) autosave() }
+    // closed mid-ride (a ride is never saved halfway), the next load says so, once
+    const onHide = () => {
+      const riding = gm.ride?.ride.id
+      if (gm.stopOpenRide() || !gm.busy) autosave()
+      else if (riding && gm.ride) localStorage.setItem(CUT_KEY, riding)
+    }
     window.addEventListener('pagehide', onHide)
 
     let last = performance.now()
@@ -258,6 +268,10 @@ export function PokehogPage() {
             style={{ width: shownW, height: Math.round((shownW * H) / W) }}
             className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth ? '' : '[image-rendering:pixelated]'}`}
           />
+          {/* a phone held upright shows the ride too small to read its numbers: sideways, it fits */}
+          {view.riding && shownW < W && (
+            <p className="mt-2 text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>
+          )}
         </div>
         <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>

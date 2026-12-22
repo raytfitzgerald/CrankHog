@@ -12,6 +12,9 @@ import type { StoryRide } from './rides'
 export const STAND_IN_FTP_W = 230
 /** The long hill at the Fair, %: from its first metre to its last. */
 export const HILL_GRADE = 6
+/** The hill's eight minutes, s, and the bottom of its band: ridden in the band or harder, Loin tops out. */
+const HILL_S = 8 * 60
+const HILL_LOW = 0.85
 /** The lane's descents: every DIP_EVERY_M metres, DIP_DOWN_M at DIP_DOWN_PCT, then level to the next (a recovery). */
 export const DIP_EVERY_M = 400
 export const DIP_DOWN_M = 150
@@ -93,9 +96,26 @@ function profileOf(kind: RideGrade): Profile {
   return p
 }
 
+/**
+ * The top of the Fair's long hill, m from its foot: as far as eight minutes at the bottom of its band take the stand-in,
+ * so a rider in the band (or harder) tops out and rides on level, and one ridden too easy is still climbing when the
+ * time's up (the card says how far there is to go, never "Level" on a 6 % grade).
+ */
+export const HILL_TOP_M = Math.round(Math.min(22, steadySpeedForPower(HILL_LOW * STAND_IN_FTP_W, HILL_GRADE)) * HILL_S)
+const TOP_EASE_M = 24
+
+/** The hill's height at `m`: 6 % up to its top, easing over TOP_EASE_M to level, and level on past it. */
+function hillElevation(m: number): number {
+  const k = HILL_GRADE / 100, a = HILL_TOP_M - TOP_EASE_M / 2
+  if (m <= a) return k * m
+  if (m >= HILL_TOP_M + TOP_EASE_M / 2) return k * HILL_TOP_M
+  return k * m - (k * (m - a) * (m - a)) / (2 * TOP_EASE_M)
+}
+
 /** The road's height above where it started, m, at `m` metres along a ride of this grade (anywhere, before the start too). */
 export function elevationAt(grade: StoryRide['grade'], m: number): number {
   if (!grade) return 0
+  if (grade === 'climb') return hillElevation(m)
   const p = profileOf(grade)
   const n = Math.floor(m / p.period)
   const u = m - n * p.period
@@ -107,6 +127,7 @@ export function elevationAt(grade: StoryRide['grade'], m: number): number {
 /** The real grade underfoot at `m`, % (0 on a flat ride). */
 export function gradeAt(grade: StoryRide['grade'], m: number): number {
   if (!grade) return 0
+  if (grade === 'climb') return HILL_GRADE * Math.max(0, Math.min(1, (HILL_TOP_M + TOP_EASE_M / 2 - m) / TOP_EASE_M))
   const p = profileOf(grade)
   const u = mod(m, p.period)
   const i = Math.floor(u)
@@ -187,17 +208,62 @@ export function roadAheadOf(grade: StoryRide['grade'], fromM: number, spanM: num
 export function riseWords(riseM: number, imperial: boolean, toEnd: 'top' | 'finish' | null): string {
   const n = Math.round(Math.abs(imperial ? riseM * 3.28084 : riseM))
   const where = toEnd ? `to the ${toEnd}` : `in 2 ${imperial ? 'mi' : 'km'}`
-  if (n === 0) return toEnd ? `Level to the ${toEnd}` : `Level for 2 ${imperial ? 'mi' : 'km'}`
+  // (the top of a hill, a few metres off, is simply the top: never "Level" with the grade box still on the climb)
+  if (n === 0) return toEnd === 'top' ? 'The top' : toEnd ? `Level to the ${toEnd}` : `Level for 2 ${imperial ? 'mi' : 'km'}`
   return `${riseM > 0 ? '+' : '\u2212'}${n} ${imperial ? 'ft' : 'm'} ${where}`
 }
 
 /**
- * Where riders set on your wheel (or further back) are, from how the last half minute was ridden against the band:
- * `ahead` 0 on your wheel to 1 gone up the road past you (ridden too easy), `back` 0 to 1 dropped a little further
- * back (ridden too hard).
+ * Where riders set on your wheel (or further back) are headed, from how the last half minute was ridden against the
+ * band: `ahead` 1 to go up the road past you (ridden a clear PASS_UNDER under the band), 0 to stay on your wheel, and
+ * `back` 0 to 1 dropped a little further back (ridden too hard). Never anything between for `ahead`: a pass is a move,
+ * not a place (passTarget and passPlace carry it out).
  */
-export function wheelDrift(mean: number, low: number, high: number): { ahead: number; back: number } {
-  const under = Math.max(0, Math.min(1, (low - mean) / 0.25)), over = Math.max(0, Math.min(1, (mean - high) / 0.25))
-  const k = Math.min(1, under * 3)
-  return { ahead: k * k * (3 - 2 * k), back: Math.min(1, over * 3) }
+export function wheelDrift(mean: number, low: number, high: number): { ahead: 0 | 1; back: number } {
+  const over = Math.max(0, Math.min(1, (mean - high) / 0.25))
+  return { ahead: mean < low - PASS_UNDER ? 1 : 0, back: Math.min(1, over * 3) }
+}
+
+/**
+ * Where the riders are drawn on a story ride, grid x of each sprite's left edge: Loin, a rider on his wheel and up the
+ * road ahead of him (Barnaby), and the one further back and up the road (Hester on the hill).
+ */
+export const RIDE_X = { loin: 180, wheel: 117, up: 360, alsoWheel: 60, alsoUp: 290 } as const
+/** A rider and bike's box on the ride screen, grid px wide, from the sprite's left edge (the widest bike, rounded up). */
+export const RIDER_BOX_W = 60
+
+/** How far under the band, as a share of FTP, the last half minute is ridden before the wheel riders go by. */
+export const PASS_UNDER = 0.03
+/** Real seconds a pass takes, from on the wheel to up the road (or back). */
+export const PASS_S = 3.5
+
+/**
+ * Where the wheel riders are going: up the road once ridden a clear PASS_UNDER under the band, back on the wheel once
+ * ridden in it (or harder) again, and in between, wherever they were going already, so a power at the band's edge
+ * never has them hover halfway.
+ */
+export function passTarget(was: 0 | 1, mean: number, low: number): 0 | 1 {
+  if (mean < low - PASS_UNDER) return 1
+  if (mean >= low) return 0
+  return was
+}
+
+/** A pass's progress, 0 on the wheel to 1 up the road, moved toward `target` over `dt` real seconds (at once under Reduce Motion). */
+export function stepPass(p: number, target: 0 | 1, dt: number, reduced = false): number {
+  if (reduced) return target
+  const step = dt / PASS_S
+  return target > p ? Math.min(target, p + step) : Math.max(target, p - step)
+}
+
+/**
+ * Where a rider is at pass progress `p`: first out into the far lane on the wheel (`lane` 0 near to 0.5 far), then
+ * along the far lane from `fromX` to `toX`, past Loin, then in to the lane up the road (`lane` 0.5 to 1). So a rider in
+ * the near lane is only ever at `fromX` or `toX`, never in Loin's outline.
+ */
+export function passPlace(p: number, fromX: number, toX: number): { x: number; lane: number } {
+  const OUT = 0.25, IN = 0.8
+  if (p <= OUT) return { x: fromX, lane: (p / OUT) * 0.5 }
+  if (p >= IN) return { x: toX, lane: 0.5 + ((p - IN) / (1 - IN)) * 0.5 }
+  const k = (p - OUT) / (IN - OUT)
+  return { x: fromX + (toX - fromX) * k * k * (3 - 2 * k), lane: 0.5 }
 }
