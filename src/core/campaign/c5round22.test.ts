@@ -11,12 +11,11 @@ const FULL = new Set(['c4', 'night', 'c4.lights', 'c4.hester.in', 'c4.full'])
 function opens(id: string): { checkpoint: boolean; at?: string } {
   const sc = SCRIPTS[id] ?? []
   let run = start(sc, FULL)
-  let checkpoint = false
+  const checkpoint = sc.some((s) => 'checkpoint' in s)
   for (let guard = 0; guard < 50; guard++) {
     const { run: on, beat } = next(run)
     run = on
     if (beat.kind === 'done') break
-    if (beat.kind === 'checkpoint') checkpoint = true
     if (beat.kind === 'run') run = call(run, SCRIPTS[beat.script] ?? [])
     if (beat.kind === 'stage') return { checkpoint, at: (beat as { at?: string }).at }
   }
