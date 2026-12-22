@@ -37,6 +37,15 @@ export function readSeconds(text: string): number {
   return Math.max(2.4, 1.2 + text.length * 0.056)
 }
 
+/**
+ * At a section's last line: whether the film goes on to the next section now. Z (or a tap) takes the line off at once,
+ * but the cut (a still, the morning's fade, the next checkpoint) waits for the act under the line to play out, so the
+ * action the line names is always seen (film round 4: the hoist onto the hook was cut off by Hester's still).
+ */
+export function breakGoesOn(film: Pick<NightFilm, 'busy'> | null, passed: boolean): boolean {
+  return passed && !film?.busy
+}
+
 /** The subtitles' type, in grid pixels, and their lines' step: two lines fit the film's bottom bar. */
 export const SUB_SIZE = 11.25
 export const SUB_STEP = 13

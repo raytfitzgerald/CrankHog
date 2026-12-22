@@ -3,9 +3,10 @@
 // the forge and into Loin's shoulder, the tub kicked over, the handkerchief, and the riders going in the sunrise with
 // their dead across a saddle, past the bike nobody looked at.
 
-import { B, R, Y } from './film-sets'
+import { B, bikePic, R, Y } from './film-sets'
+import { IRON } from './stills'
 import { BLOOD, burst, FIRE, kf, type Pose, RM, standLimbs, walkLimbs, wisps, wobble } from './film-kit'
-import { type Act, DEAD, DOWN, type F, flood, GUARD, guard, holder, HOLDER, LIE, LOIN, PARKED, plough, postHolder, tiedBarnaby, TIED, TUB_OUT, tubOver } from './film-frame'
+import { type Act, DEAD, DOWN, type F, flood, GUARD, holder, HOLDER, LIE, LOIN, PARKED, plough, postHolder, tiedBarnaby, TIED, TUB_OUT, tubOver } from './film-frame'
 import { blow, bikeAt, DEF, loopT, pumps, riding, runner, S, struggleArms, swingArm, walker, win } from './film-moves'
 
 const BB = DEF.barnaby!
@@ -45,21 +46,91 @@ function crouched(k: number, o: Partial<Pose> = {}): Pose {
   return { x: LOIN.x + 76, y: 8, view: 'side', face: -1, sit: k, seat: 3, legs: [{ a: 1.95 * k, b: 2.3 * k }, { a: 1.8 * k, b: 2.2 * k }], lean: 0.12 * k, ...o }
 }
 
+/** The riders' bikes, the ones parked in the yard this side of the gate (the fight's shots past it are the field). */
+function yardBikes(f: F): void {
+  f.draw(-12, () => {
+    const v = f.v, bk = bikePic(v.cam.z, true)
+    for (const [i, x] of PARKED.entries()) if (i !== DOWN && x < Y.gate - 40) v.g.drawImage(bk, Math.round(v.X(x) - bk.width / 2), Math.round(v.Y(-6) - bk.height))
+  })
+}
+
+/** The field past the gate: long grass in tussocks, some of it nearer than the runners, and the furrows of last year's
+ * plough going off toward the river. */
+function fieldGrass(f: F): void {
+  const v = f.v
+  f.draw(-8, () => {
+    for (let x = Y.gate + 30; x < Y.bank - 10; x += 7) {
+      const h = 6 + ((x * 13) % 9)
+      v.line(x, -2 - ((x * 3) % 6), x + ((x * 5) % 5) - 2, -2 - ((x * 3) % 6) - h, '#2e3e26', 1)
+    }
+    for (let y = 4; y < 30; y += 7) v.rect(Y.gate + 30, y, Y.bank - Y.gate - 40, 1, '#262c1e')
+  })
+  f.draw(40, () => {
+    for (let x = Y.gate + 40; x < Y.bank; x += 23) {
+      const h = 10 + ((x * 7) % 12), sway = RM ? 0 : Math.sin(f.T * 1.5 + x) * 1.5
+      for (const dx of [-3, 0, 3]) v.line(x + dx, 34, x + dx * 2 + sway, 34 - h, '#1a2418', 1)
+    }
+  })
+}
+
 export const ACTS_3: Record<string, Act> = {
   'barnaby.yard': {
-    // the yard, the barn's door lit at its end and Loin's screams coming out of it; Barnaby tied at the plough,
-    // listening, straining at the rope at every one; the one set to watch him
-    shots: [S('yard', 3.0, 300, 0.85, 560, 0.85, 200), S('yard', 4.0, 700, 1.15, 690, 1.18, 210), S('yard', 3.5, 640, 1.0, 660, 1.0, 206)],
+    // the yard, the barn's door lit at its end and Loin's screams coming out of it; Barnaby tied at the plough, working
+    // the rope on the share's edge behind his back whenever the one set to watch him turns away; at a scream he
+    // strains and roars, and the guard comes back and kicks him and lays the club across his shoulders; then turns to
+    // the door again, and the sawing starts again (film round 4: a scene with things happening, not one kneeling pose)
+    shots: [S('yard', 3.0, 620, 0.95, 660, 0.95, 202), S('yard', 4.0, 690, 1.2, 680, 1.22, 212), S('yard', 3.5, 600, 1.05, 640, 1.05, 206)],
     owns: [],
     cue: 2.4,
+    contact: [[4.2, 6.6, 'guard', 'barnaby']],
     world: (f) => {
       const t = f.t, lw = loopT(f)
-      f.draw(-30, () => f.v.dith(Y.door, 0, Y.doorW, 30, FIRE.orange, 0.25))
-      f.lamps.push({ x: Y.door + 29, y: -40, r: 150, tint: [1.0, 0.7, 0.4], power: 0.8 })
+      f.draw(-30, () => f.v.dith(Y.door, 0, Y.doorW, 30, FIRE.orange, 0.35))
+      f.lamps.push({ x: Y.door + 29, y: -40, r: 190, tint: [1.0, 0.7, 0.4], power: 1.1 })
+      // the guard's lantern stood in the grass between them
+      const LX = 752, LY = 20
+      f.draw(LY, () => {
+        const v = f.v
+        v.rect(LX - 4, LY - 14, 9, 12, '#2a2a30')
+        v.rect(LX - 3, LY - 12, 7, 8, FIRE.yellow)
+        v.rect(LX - 1, LY - 11, 3, 6, FIRE.white)
+        v.rect(LX - 5, LY - 2, 11, 2, '#2a2a30')
+        v.rect(LX, LY - 18, 1, 4, IRON.dark)
+      })
+      f.lamps.push({ x: LX, y: LY - 10, r: 90, tint: [1.0, 0.76, 0.46], power: 1.0 })
+      // the screams from the door: he strains at each
       const strain = Math.max(blow(t, 4.2, 0.4, 1.4), blow(t, 8.0, 0.4, 1.4))
-      tiedBarnaby(f, 0, { head: -0.25 - strain * 0.15 + wobble(lw, 2, 0.6) * 0.04, lean: -0.08 - strain * 0.1, mouth: strain > 0.4 ? 'roar' : null, marks: ['brow'] })
-      guard(f, { head: (RM ? 0 : Math.sin(f.T * 0.6) * 0.06), x: GUARD.x + (RM ? 0 : Math.sin(f.T * 0.35) * 4) })
+      // the guard: pacing toward the door with his back to him, turning at the scream, back, the kick, the club, away
+      const kick = blow(t, 4.95, 0.3, 0.4)
+      const club = win(t, 5.35, 5.6) * (1 - win(t, 5.75, 6.1))
+      const hit = blow(t, 5.6, 0.05, 0.7)
+      const keys = [[0, 650, 12], [2.6, 590, 12], [3.2, 590, 12], [4.5, 646, 12], [6.2, 646, 12], [7.6, 586, 12], [10.5, 586, 12]] as const
+      const away = (t < 3.0) || (t > 6.4)
+      walker(f, 'guard', 'rider', keys, {
+        face: away ? -1 : 1, hold: ['club', null], grip: -0.4,
+        ...(t > 4.6 && t < 5.4 ? { legs: [{ a: 0.15, b: 0.2 }, { a: 1.3 * kick, b: 0.2 + kick * 0.3 }], lean: -0.15 * kick } : {}),
+        ...(t > 5.2 && t < 6.2 ? { arms: [swingArm(club), { a: 0.3, b: 0.4 }], lean: -0.05 } : {}),
+        head: t > 7.6 && !RM ? Math.sin(f.T * 0.6) * 0.06 : undefined,
+      }, -1)
+      // Barnaby: sawing while the guard's back is turned, still and watching when it isn't, straining at the scream
+      const saws = away && strain < 0.3 && kick === 0
+      const sawT = saws ? (lw * (t > 8.6 ? 3.2 : 2.4)) % 1 : 0
+      const jolt = Math.max(kick, hit)
+      tiedBarnaby(f, sawT, {
+        head: -0.25 - strain * 0.15 + kick * 0.3 + hit * 0.55 + wobble(lw, 2, 0.6) * 0.04,
+        lean: -0.08 - strain * 0.12 + hit * 0.12 - kick * 0.1,
+        mouth: strain > 0.4 || jolt > 0.4 ? 'roar' : null,
+        marks: t > 5.0 ? ['brow', 'bleed'] : ['brow'],
+      })
+      // fibres off the rope as it goes
+      if (saws && !RM) f.draw(TIED.y + 0.3, () => {
+        const v = f.v, k = (f.T * 3) % 1
+        v.rect(TIED.x + 12 + k * 6, -20 + k * 10, 1, 1, '#c8b07a')
+        v.rect(TIED.x + 16 - k * 4, -18 + k * 12, 1, 1, '#a89060')
+      })
     },
+    sprays: [{ set: 'yard', t0: 4.97, x: TIED.x - 6, y: -30, a: -Math.PI * 0.85, spread: 0.6, v: 60, n: 8, seed: 86, floor: 8 }],
+    shakes: [[4.95, 2, 0.2], [5.6, 3, 0.25]],
   },
 
   'barnaby.free': {
@@ -122,13 +193,17 @@ export const ACTS_3: Record<string, Act> = {
     // the arm and puts the share into his side; then, the share gone, with his fists: one grabs him from behind and is
     // hit in the face and goes down, one clubs him across the shoulders and is knocked flat, and he runs on for the
     // water until two of them bring him down at the bank (film round 3: a fight, blows both ways, not a chase)
-    shots: [S('yard', 2.4, 600, 1.0, 680, 1.0, 202), S('yard', 2.4, 760, 1.0, 880, 1.0, 202), LOIN_MED(1.6, 1.2), S('yard', 3.0, 1010, 1.1, 1046, 1.1, 204), S('yard', 1.8, 1176, 1.05, 1196, 1.05, 204)],
-    owns: [],
+    // (film round 4: the shots go down the yard past the bikes, out through the gate into the open field, then the
+    // bank, so it reads as crossing the field: the bikes stand only in the yard, the field has its long grass)
+    shots: [S('yard', 2.4, 600, 1.0, 680, 1.0, 202), S('yard', 2.4, 780, 1.0, 900, 1.0, 202), LOIN_MED(1.6, 1.2), S('yard', 3.0, 1010, 1.1, 1046, 1.1, 204), S('yard', 1.8, 1176, 1.05, 1196, 1.05, 204)],
+    owns: ['bikes'],
     cue: 2.6,
     contact: [[0.9, 1.6, 'barnaby', 'r1'], [2.9, 3.9, 'barnaby', 'r2'], [3.8, 4.1, 'r2', 'r3'], [6.4, 7.3, 'r3', 'barnaby'], [6.9, 7.5, 'r3', 'r4'], [7.2, 8.9, 'r4', 'barnaby'], [9.3, 13.2, 'r5', 'barnaby'], [9.3, 13.2, 'r6', 'barnaby'], [9.4, 13.2, 'r5', 'r6'], [8.6, 9.2, 'r4', 'r5']],
     world: (f) => {
       const t = f.t
       if (f.set !== 'yard') return
+      yardBikes(f)
+      fieldGrass(f)
       const sw1 = win(t, 1.05, 1.35), sw2 = win(t, 3.3, 3.6)
       // his fists: back and into r3's face at 6.95, the club across his shoulders at 7.85, into r4 at 8.5
       const p3 = win(t, 6.7, 6.95) * (1 - win(t, 7.1, 7.4)), p4 = win(t, 8.25, 8.5) * (1 - win(t, 8.65, 8.95))

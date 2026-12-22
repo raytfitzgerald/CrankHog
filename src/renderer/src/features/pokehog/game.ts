@@ -13,7 +13,7 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
-import { BAR as FILM_BAR, cueOf, NightFilm, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
+import { BAR as FILM_BAR, breakGoesOn, cueOf, NightFilm, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
@@ -282,6 +282,8 @@ export class Game {
   private actOn = false
   /** The subtitle up ends a section of the night: it waits for Z rather than going on by itself. */
   private subBreak = false
+  /** A section's last line has been passed (Z or a tap): gone from the screen, the cut waiting for the act under it. */
+  private breakGone = false
   /** The end of the act: its card stays up until Z goes back to the title. */
   ended: { act: number; minutes: number; lines: string[]; fury: number } | null = null
   /**
@@ -701,6 +703,7 @@ export class Game {
         if (b.to === 'in' && this.fade < 0.05) { this.cam = null; this.fitY = null }
       } else this.lastBox = b.kind === 'say' || b.kind === 'narrate' || b.kind === 'choice'
       this.beat = shown
+      this.breakGone = false
       this.shown = 0
       this.choice = b.kind === 'choice' ? Math.min(b.start, b.options.length - 1) : 0
       this.beatAt = this.time
@@ -739,6 +742,7 @@ export class Game {
     const part = this.more.shift()
     if (!part) { this.step(); return }
     this.beat = part
+    this.breakGone = false
     this.shown = this.stage && (part.kind === 'say' || part.kind === 'narrate') ? part.text.length : 0
     this.beatAt = this.time
     this.typedAt = this.stage ? this.time : -1
@@ -1117,7 +1121,12 @@ export class Game {
       if ((b.kind === 'say' || b.kind === 'narrate') && this.stage) {
         // a subtitle over the film: on by itself once it's been read (Z hurries it), but a section's last waits for Z
         const up = this.time - this.beatAt
-        if (this.subBreak && !this.more.length) { if (input.act && up >= 0.6) this.nextLine(); return }
+        // (film round 4: Z takes the line off, but the cut to the next section waits for the act under it to finish)
+        if (this.subBreak && !this.more.length) {
+          if (input.act && up >= 0.6) this.breakGone = true
+          if (breakGoesOn(this.stage, this.breakGone)) { this.breakGone = false; this.nextLine() }
+          return
+        }
         if (up >= readSeconds(b.text) || (input.act && up >= 0.5)) this.nextLine()
         return
       }
@@ -3002,7 +3011,7 @@ export class Game {
     if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W, H) }
     if (this.ride) this.drawRideUi(g)
     else if (this.fight) this.fight.drawUi(g)
-    else if (this.stage) { this.drawBars(g); if (this.beat && !this.subOutside) this.drawSubtitle(g) }
+    else if (this.stage) { this.drawBars(g); if (this.beat && !this.subOutside && !this.breakGone) this.drawSubtitle(g) }
     else if (this.beat) this.drawBeat(g)
     else if (this.hint) this.drawHint(g)
     if (this.card) this.drawCard(g)
@@ -3263,7 +3272,7 @@ export class Game {
   /** The film's subtitle up now, for the page to show (null when there's none). */
   get subtitle(): { name: string; text: string; italic: boolean; waits: boolean } | null {
     const b = this.beat
-    if (!this.stage || !b || (b.kind !== 'say' && b.kind !== 'narrate') || this.ride || this.fight) return null
+    if (!this.stage || !b || (b.kind !== 'say' && b.kind !== 'narrate') || this.ride || this.fight || this.breakGone) return null
     const up = this.time - this.beatAt
     return { name: b.kind === 'say' ? this.subName(b.who) : '', text: b.text, italic: b.kind === 'narrate', waits: this.subBreak && !this.more.length && up >= 0.6 }
   }

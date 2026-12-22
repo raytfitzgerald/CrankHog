@@ -113,15 +113,17 @@ export function heels(v: View, pic: HTMLCanvasElement, fx: number, fy: number, s
  * the feet are low, swinging under them as they rise, hanging straight down once they're up off the floor by the body's
  * length. Face down unless `up`.
  */
-export function byHeels(f: F, id: string, who: string | CastDef, fx: number, fy: number, side: 1 | -1, o: Partial<Pose> & { up?: boolean; z?: number } = {}): void {
-  const H = 15.6, len = 66, lie = -9
+export function byHeels(f: F, id: string, who: string | CastDef, fx: number, fy: number, side: 1 | -1, o: Partial<Pose> & { up?: boolean; z?: number; lie?: number } = {}): void {
+  // (`lie`: where the body comes level, the floor unless it's carried between two of them, held up by the shoulders)
+  const H = 15.6, len = 66, lie = o.lie ?? -9
   // a body on the floor lies on it, its feet no lower than its thickness
   fy = Math.min(fy, lie)
   const th = fy >= lie ? Math.PI / 2 : Math.acos(clamp((lie - fy) / len, -1, 1))
   const r = side === -1 ? -Math.PI + th : Math.PI - th
   const hx = fx + H * Math.sin(r), hy = fy - H * Math.cos(r)
   const face: 1 | -1 = (side === -1) === !!o.up ? 1 : -1
-  const { up: _u, z, ...rest } = o
+  const { up: _u, z, lie: _l, ...rest } = o
+  void _l
   void _u
   f.fig(id, who, {
     x: hx, y: hy + H, view: 'side', face, rot: r * face, legs: [{ a: 0, b: 0 }, { a: 0.08, b: 0.05 }],

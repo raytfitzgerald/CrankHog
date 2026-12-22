@@ -10,7 +10,7 @@ import {
   BAR, BLOOD, clamp, drawDrops, headBox, floorPool, kf, type Lamp, lerp, lightPass, NIGHT, type Placed, type Pose, puppet, RM, run, type Spray, standLimbs, U0, View,
   wisps, wobble, zStep, type Cam, grade, type G,
 } from './film-kit'
-import { B, bikePic, chain, drawSet, R, rackAt, type SetId, tubAt, Y } from './film-sets'
+import { B, bikePic, chain, drawSet, fieldGate, R, rackAt, type SetId, tubAt, Y } from './film-sets'
 
 export interface Shot {
   set: SetId
@@ -471,9 +471,13 @@ export function greyAt(dawn: number): number {
 }
 /** The light in the barn away from the lanterns: a deep night blue, then the grey. */
 function inside(grey: number): [number, number, number] {
-  return [lerp(0.09, 0.62, grey), lerp(0.09, 0.65, grey), lerp(0.19, 0.74, grey)]
+  return [lerp(0.13, 0.62, grey), lerp(0.12, 0.65, grey), lerp(0.22, 0.74, grey)]
 }
 
+/** A lantern's pool: its reach in world pixels and its colour (film round 4: smaller and less orange, so the barn is
+ * dark between them and the pools carry the picture, as in the stills). */
+const LAMP_R = 82
+const LAMP_TINT = [1.0, 0.8, 0.58] as const
 /** The barn's light: a lantern over each place things happen (lower in the hours, guttering in the grey), the fire under
  * the tub, the forge, the grey coming in at the door. */
 function barnLamps(f: F): Lamp[] {
@@ -485,13 +489,13 @@ function barnLamps(f: F): Lamp[] {
   const ls: Lamp[] = B.lamps.flatMap((l, i) => {
     const p = low * (i % 2 ? fl : 2 - fl)
     return [
-      { x: l.x, y: l.y + 14, r: 104, down: 1.8, tint: [1.0, 0.74, 0.46] as const, power: 1.75 * p },
-      { x: l.x, y: l.y + 9, r: 30, tint: [1.0, 0.8, 0.5] as const, power: 0.9 * p },
+      { x: l.x, y: l.y + 14, r: LAMP_R, down: 2.0, tint: LAMP_TINT, power: 1.7 * p },
+      { x: l.x, y: l.y + 9, r: 26, tint: [1.0, 0.84, 0.6] as const, power: 0.9 * p },
     ]
   })
-  if (!f.done('branded')) ls.push({ x: B.tub, y: -10, r: 150, tint: [0.8, 0.36, 0.12], power: RM ? 1 : 0.9 + 0.1 * Math.sin(f.T * 11) })
+  if (!f.done('branded')) ls.push({ x: B.tub, y: -10, r: 96, tint: [0.75, 0.38, 0.16], power: RM ? 0.8 : 0.72 + 0.08 * Math.sin(f.T * 11) })
   const forge = f.act === 'iron.walk' ? kf(f.t, [[4.2, 0.45], [4.8, 1.2], [6, 0.9]]) : f.act === 'iron' ? 0.9 : 0.55
-  ls.push({ x: B.forge, y: -48, r: 130, tint: [0.8, 0.36, 0.12], power: forge })
+  ls.push({ x: B.forge, y: -48, r: 100, tint: [0.75, 0.38, 0.16], power: forge })
   if (f.dawn > 0.12) ls.push({ x: B.door + B.doorW / 2, y: -40, r: 300, tint: [0.5, 0.54, 0.66], power: clamp((f.dawn - 0.12) * 3) })
   return ls
 }
@@ -643,6 +647,7 @@ function yardScenery(f: F): void {
         if (x > Y.gate - 20 && x < Y.gate + 24) continue
         v.rect(x, -34 - ((x * 7) % 5), 7, 34, mix('#142414', '#2a3a24', k))
       }
+      fieldGate(v, k)
     })
   }
   f.draw(-20, () => {

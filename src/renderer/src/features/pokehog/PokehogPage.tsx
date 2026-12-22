@@ -185,12 +185,36 @@ export function PokehogPage() {
     window.addEventListener('keydown', onDown)
     window.addEventListener('keyup', onUp)
     // the night's film on a touch screen: a tap on the picture, or on its subtitle under it, goes on as Z does (film
-    // round 3: a phone held upright has no Z key), and only while a subtitle is up
+    // round 3: a phone held upright has no Z key), and only while a subtitle is up. (Film round 4) a tap goes on once,
+    // for the line that was up when the finger went down: a second pointer, the mouse events a browser makes after a
+    // touch, or a line that changed under the finger never count, so one tap never takes two lines.
+    let tapLine: string | null = null
+    let tapId = -1
+    let touchAt = -1e9
+    let tappedAt = -1e9
+    const lineUp = () => { const s = gm.subtitle; return s ? `${s.name}|${s.text}` : null }
+    const inFilm = (t: EventTarget | null) => t instanceof Node && (view.contains(t) || !!subBox.current?.contains(t))
+    const onTapDown = (e: PointerEvent) => {
+      tapLine = null
+      if (!e.isPrimary || e.button > 0) return
+      if (e.pointerType !== 'mouse') touchAt = performance.now()
+      else if (performance.now() - touchAt < 800) return
+      if (!inFilm(e.target)) return
+      tapLine = lineUp()
+      tapId = e.pointerId
+    }
     const onTap = (e: PointerEvent) => {
-      if (!gm.subtitle) return
-      if (!(e.target instanceof Node) || !(view.contains(e.target) || subBox.current?.contains(e.target))) return
+      const line = tapLine
+      tapLine = null
+      if (!line || e.pointerId !== tapId || !inFilm(e.target)) return
+      if (e.pointerType !== 'mouse') touchAt = performance.now()
+      if (lineUp() !== line) return
+      const now = performance.now()
+      if (now - tappedAt < 250) return
+      tappedAt = now
       act = true
     }
+    window.addEventListener('pointerdown', onTapDown)
     window.addEventListener('pointerup', onTap)
 
     // saves by itself whenever a scene ends, Loin walks onto another map, or a ride or fight is over (at once, with the
@@ -248,6 +272,7 @@ export function PokehogPage() {
       onHide()
       window.removeEventListener('pagehide', onHide)
       window.removeEventListener('pointerup', onTap)
+      window.removeEventListener('pointerdown', onTapDown)
       window.removeEventListener('keydown', onDown)
       window.removeEventListener('keyup', onUp)
       gm.onChange = () => {}

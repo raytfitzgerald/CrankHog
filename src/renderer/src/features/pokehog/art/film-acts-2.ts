@@ -4,9 +4,9 @@
 // bend, and a small bundle under sacking.
 
 import { B, L } from './film-sets'
-import { BLOOD, burst, FIRE, kf, type Pose, RM, standLimbs, walkLimbs, wisps, wobble } from './film-kit'
+import { BLOOD, burst, ease, FIRE, kf, type Pose, RM, standLimbs, walkLimbs, wisps, wobble } from './film-kit'
 import { type Act, type F, holder, LEADER_ASKS, MARJORAM_AT, onHook, placePic, postHolder, seated, sitting, smallPic, tubOnFire } from './film-frame'
-import { blow, bodyPic, DEF, haulers, hauled, heels, loopT, riding, S, smear, struggleArms, walker, win } from './film-moves'
+import { blow, bodyPic, byHeels, DEF, haulers, hauled, heels, loopT, riding, S, smear, struggleArms, walker, win } from './film-moves'
 
 const M = DEF.marjoram!
 const WATER = ['#c8d4dc', '#e8eef2', '#9aaab4'] as const
@@ -14,6 +14,8 @@ const clamp01 = (k: number): number => Math.max(0, Math.min(1, k))
 /** The tub's rim, and where she goes in. */
 const RIM = -60
 const TUB_X = B.tub
+/** marjoram.hook: when she's been dragged to the hook and the hoist starts (the shot cuts there). */
+const OUT_DRAG = 3.6
 
 const LOIN_MED = (d: number, z = 1.2, x0 = 356, x1 = x0) => S('barn', d, x0, z, x1, z, 204)
 const POST_FRONT = (d: number, z0 = 1.0, z1 = z0) => S('post', d, 0, z0, 0, z1, 200)
@@ -108,58 +110,118 @@ export const ACTS_2: Record<string, Act> = {
   },
 
   'marjoram.in': {
-    // she walks in ahead of the two of them; nobody has to touch her
-    shots: [S('barn', 4.6, 930, 1.0, 860, 1.0, 202), S('barn', 5.4, 820, 1.05, 790, 1.12, 206)],
-    owns: ['extras'],
+    // she walks in ahead of the two of them; nobody has to touch her. (Film round 4) she stops by the tub and wipes her
+    // hands down her apron, once, as she would in her kitchen; the one by the tub puts a glove in the water and shakes it
+    // off, the steam coming up; then on Loin, the holder turning his head to her
+    shots: [S('barn', 4.6, 930, 1.05, 860, 1.05, 204), S('barn', 5.4, 820, 1.12, 790, 1.2, 208), LOIN_MED(2.6, 1.2, 352, 358)],
+    owns: ['extras', 'holder'],
     cue: 2.0,
     world: (f) => {
       const t = f.t
-      if (t > 0.6) walker(f, 'marjoram', M, [[0.6, 1040, 8], [7.0, MARJORAM_AT, 8]], { head: -0.08 }, -1, 0.42, 26)
-      if (t > 2.4) walker(f, 'r11', 'rider', [[2.4, 1060, 14], [7.8, R11, 14]], {}, -1, 0.5, 30)
+      const wipe = win(t, 7.4, 7.7) * (1 - win(t, 8.7, 9.0))
+      const rub = RM ? 0.5 : (Math.sin((t - 7.4) * 9) + 1) / 2
+      if (t > 0.6) walker(f, 'marjoram', M, [[0.6, 1040, 8], [7.0, MARJORAM_AT, 8]], {
+        head: -0.08 + wipe * 0.12, arms: wipe > 0 ? [{ a: 0.25 + rub * 0.25 * wipe, b: 0.5 + wipe * 0.4 }, { a: 0.2 + (1 - rub) * 0.25 * wipe, b: 0.5 + wipe * 0.4 }] : undefined,
+      }, -1, 0.42, 26)
+      // r11 to the tub: a glove in the water, out, shaken off (the water flicked off it)
+      const dip = win(t, 8.6, 9.0) * (1 - win(t, 9.4, 9.7))
+      const shake = t > 9.6 && t < 10.4 && !RM ? Math.sin(t * 30) * 0.5 : 0
+      if (t > 2.4) walker(f, 'r11', 'rider', [[2.4, 1060, 14], [7.8, R11, 14]], {
+        lean: dip * 0.4, reach: dip > 0.05 ? [{ x: R11 - 34 + dip * 4, y: RIM - 4 + dip * 10 }, null] : [null, null],
+        arms: shake ? [{ a: 0.9 + shake * 0.4, b: 0.6 - shake * 0.5 }, { a: 0.1, b: 0.3 }] : undefined,
+      }, -1, 0.5, 30)
       if (t > 4.0) walker(f, 'r12', 'rider', [[4.0, 1060, -10], [8.6, R12, -10]], {}, -1, 0.5, 30)
       // the one at the door back in behind them
       if (t > 8.4) walker(f, 'r9', 'rider', [[8.4, 1080, -4], [9.8, B.door + 50, -4]], {}, -1)
+      if (shake) f.draw(62, () => { for (let k = 0; k < 4; k++) f.v.rect(R11 - 30 + k * 5 + Math.sin(t * 40 + k) * 4, -60 - ((t * 60 + k * 9) % 18), 1, 2, WATER[k % 3]!) })
+      if (f.set === 'barn' && t > 10.0) holder(f, win(t, 10.4, 10.8), -0.1 * win(t, 10.4, 10.8))
+      else if (f.set === 'barn') holder(f)
     },
+    loin: (f) => (f.t > 10.0 ? { eyes: 'wide', head: -0.12 + win(f.t, 10.4, 10.8) * -0.06, mouth: f.t > 10.8 ? 'open' : null } : null),
   },
 
   'marjoram.looks': {
-    shots: [LOIN_MED(3.0), TWO_M(5.0, 1.12, 760, 750), POST_FRONT(3.8, 1.0, 1.05)],
-    owns: [],
+    // she looks at Loin the whole time; (film round 4) the holder twists his head round to her and holds it there, he
+    // pulls against it and gives up; she smooths her apron down and folds her hands, steady
+    shots: [LOIN_MED(3.0, 1.2, 352, 360), TWO_M(5.0, 1.12, 764, 748), POST_FRONT(3.8, 1.0, 1.06)],
+    owns: ['holder'],
     cue: 1.0,
     world: (f) => {
-      marjoramStands(f, { head: -0.08 + (RM ? 0 : Math.sin(f.T * 1.1) * 0.02), lean: RM ? 0 : Math.sin(f.T * 0.8) * 0.012 })
-      guards(f)
+      const t = f.t
+      const smooth = win(t, 4.2, 4.6) * (1 - win(t, 6.0, 6.4))
+      const fold = win(t, 6.2, 6.8)
+      const sw = RM ? 0 : Math.sin(t * 5) * smooth
+      marjoramStands(f, {
+        head: -0.08 + (RM ? 0 : Math.sin(f.T * 1.1) * 0.02) + smooth * 0.08, lean: (RM ? 0 : Math.sin(f.T * 0.8) * 0.012) + smooth * 0.05,
+        arms: [{ a: 0.2 + sw * 0.2 + fold * 0.4, b: 0.3 + fold * 0.9 }, { a: 0.15 - sw * 0.2 + fold * 0.45, b: 0.3 + fold * 0.9 }],
+      })
+      // the one by the tub leans to look her over
+      guards(f, { a: { head: t > 5.4 ? 0.1 : 0, lean: t > 5.4 ? 0.06 : 0 } })
+      const twist = win(t, 0.4, 0.9)
+      const fight = t > 1.0 && t < 2.6 && !RM ? wobble(t, 6, 3) : 0
+      if (f.set === 'barn') holder(f, twist + fight * 0.3, -0.12 * twist + fight * 0.06)
+      else if (f.set === 'post') postHolder(f, -0.15 + (RM ? 0 : Math.sin(t * 1.4) * 0.05))
     },
-    loin: (f) => ({ eyes: 'wide', head: -0.12 + wobble(loopT(f), 4, 0.7) * 0.04, mouth: f.t < 1.0 ? 'open' : null, lean: wobble(loopT(f), 2, 1.1) * 0.03 }),
+    loin: (f) => {
+      const t = f.t, lw = loopT(f)
+      const fight = t > 1.0 && t < 2.6 ? 1 : 0.2
+      return { eyes: 'wide', head: -0.12 + wobble(lw, 4, 2.6) * 0.08 * fight, mouth: t < 1.0 || (t > 1.2 && t < 2.4) ? 'open' : null, lean: wobble(lw, 2, 2.4) * 0.08 * fight }
+    },
   },
 
   'crate.door': {
-    shots: [S('yard', 3.6, 204, 1.0, 196, 1.25, 206, 214), TWO_M(3.0, 1.15, 750, 760)],
+    // (film round 4) out in the yard a rider with a lamp walks along the barn wall, past the bike, swings the lamp at the
+    // crate, and walks on to the plough; inside she doesn't look round, and the one by the tub feeds the fire
+    shots: [S('yard', 4.2, 250, 1.0, 196, 1.2, 206, 214), TWO_M(3.4, 1.15, 748, 762)],
     owns: [],
     cue: 1.0,
     world: (f) => {
+      const t = f.t
       if (f.set === 'yard') {
         // the light out of the barn door across the yard, the bike against the wall with the crate on its back
         const fl = RM ? 1 : 0.9 + 0.1 * Math.sin(f.T * 7.3) * Math.sin(f.T * 2.9)
         f.draw(-30, () => { f.v.dith(90, 0, 58, 30, FIRE.orange, 0.25 * fl) })
         f.lamps.push({ x: 119, y: -40, r: 140, tint: [1.0, 0.7, 0.4], power: 0.8 * fl })
+        const look = win(t, 1.8, 2.1) * (1 - win(t, 2.6, 2.9))
+        const w = walker(f, 'r9', 'rider', [[0, 60, 10], [1.8, 236, 10], [2.8, 236, 10], [4.2, 420, 10]], { hold: [null, 'lamp'], head: look * 0.25, arms: [{ a: 0.15, b: 0.3 }, { a: 0.3 + look * 0.8, b: 0.3 }] }, 1, 0.5, 30)
+        f.lamps.push({ x: w.x + 10 + look * 8, y: -38 - look * 8, r: 110, tint: [1.1, 0.86, 0.5], power: 0.8 })
         return
       }
       marjoramStands(f)
-      guards(f)
+      // the one by the tub crouches to the fire under it and pokes it up, the sparks going
+      const poke = win(t, 4.6, 5.0) * (1 - win(t, 6.8, 7.2))
+      const jab = RM ? 0 : Math.max(0, Math.sin(t * 7)) * poke
+      guards(f, { a: { sink: poke * 4, lean: poke * 0.4, reach: poke > 0.1 ? [{ x: R11 - 30 - jab * 6, y: -8 }, null] : [null, null] } })
+      if (poke > 0.3) f.draw(41, () => { for (let k = 0; k < 5; k++) f.v.rect(R11 - 40 + ((k * 7 + Math.floor(t * 20)) % 20), -14 - ((t * 50 + k * 11) % 30), 1, 1, k % 2 ? FIRE.yellow : FIRE.orange) })
     },
   },
 
   'leader.asks': {
-    shots: [S('barn', 3.4, 470, 1.0, 640, 1.0, 202), TWO_M(3.0, 1.12, 726, 730)],
+    // up off the stool and down the barn to her; (film round 4) he takes her chin in his glove and turns her face up to
+    // his, and asks; she pulls it free and looks back at Loin; he steps back, and in again
+    shots: [S('barn', 3.4, 470, 1.05, 640, 1.05, 206), TWO_M(3.8, 1.15, 722, 734)],
     owns: ['leader'],
     cue: 3.0,
+    contact: [[3.6, 5.0, 'leader', 'marjoram']],
     world: (f) => {
       const t = f.t
       const up = win(t, 0, 0.6)
+      const chin = win(t, 3.5, 3.9) * (1 - win(t, 4.8, 4.95))
+      const lift = win(t, 3.9, 4.4) * (1 - win(t, 4.8, 4.95))
+      const free = win(t, 4.8, 5.0) * (1 - win(t, 5.6, 6.2))
+      const pace = kf(t, [[5.2, 0], [5.8, -14], [6.6, -14], [7.2, 0]])
+      marjoramStands(f, { head: -0.08 - lift * 0.3 + free * 0.12, x: MARJORAM_AT + free * 3 })
+      const mh = f.people.get('marjoram')?.head
       if (t < 0.6) leaderSat(f, { ...sitting(1 - up), hold: [null, 'gloves'] })
-      else walker(f, 'leader', 'leader', [[0.6, B.stool, 6], [3.4, LEADER_ASKS, 8]], { hold: [null, 'gloves'], head: t > 3.4 ? -0.06 + (RM ? 0 : Math.sin(t * 2) * 0.04) : 0 }, 1, 0.45, 34)
-      marjoramStands(f)
+      else if (t < 3.4) walker(f, 'leader', 'leader', [[0.6, B.stool, 6], [3.4, LEADER_ASKS, 8]], { hold: [null, 'gloves'] }, 1, 0.45, 34)
+      else {
+        const walk = t > 5.2 && t < 7.2
+        leaderStands(f, {
+          x: LEADER_ASKS + pace, lean: chin * 0.12, head: -0.06 + lift * 0.1 + (RM ? 0 : Math.sin(t * 2) * 0.03),
+          ...(walk ? { legs: walkLimbs(pace / 20, 0.35).legs } : {}),
+          reach: chin > 0.05 && mh ? [{ x: mh.l + 4, y: mh.b - 3 - lift * 4 }, null] : [null, null],
+        })
+      }
       guards(f)
     },
   },
@@ -194,7 +256,8 @@ export const ACTS_2: Record<string, Act> = {
       if (!mh || !ld) return
       // her mouth, and the slit of his mask (world)
       const from = { x: mh.l + 5, y: mh.t + (mh.b - mh.t) * 0.68 }
-      const slit = { x: ld.r - 7, y: ld.t + (ld.b - ld.t) * 0.38 }
+      // (film round 4: on the slit itself, back from the snout, not on the snout)
+      const slit = { x: ld.r - 15, y: ld.t + (ld.b - ld.t) * 0.36 }
       const v = f.v
       if (t > 0.98 && t < 1.27) f.draw(60, () => {
         // across the gap and into the slit, a gob and the spray behind it
@@ -276,51 +339,80 @@ export const ACTS_2: Record<string, Act> = {
   },
 
   'marjoram.hook': {
-    // out of the tub by the legs, scalded, dragged dripping across the boards to the next hook, a rope round her ankles
-    // over the beam, hauled up and opened like him (film round 3: the same picture of her from the tub to the hook, at
-    // her full length, never a small bundle)
-    shots: [S('barn', 3.2, 800, 1.0, 730, 1.0, 206), S('barn', 3.4, 652, 1.1, 652, 1.1, 212), S('barn', 2.0, 652, 1.15, 652, 1.15, 214)],
+    // (film round 4) the two of them on the near side of the tub reach in and take her by the ankles, lift her straight
+    // up out of the water till her head clears the rim, swing her out over the near rim and down onto the boards in
+    // front of it, and drag her by the heels, dripping, to the next hook; a rope round her ankles over the beam, hauled
+    // up and opened like him. She is never behind the tub once she's out, and never passes through it.
+    shots: [S('barn', 3.6, 800, 1.2, 742, 1.2, 210), S('barn', 3.4, 652, 1.15, 652, 1.15, 214), S('barn', 2.6, 652, 1.25, 652, 1.25, 218)],
     owns: ['leader', 'marjoram', 'tub'],
-    cue: 0.6,
+    cue: 1.0,
+    lifts: [[0, OUT_DRAG, 'marjoram']],
+    contact: [[0, OUT_DRAG, 'marjoram', '*']],
     world: (f) => {
       const t = f.t
       const hx = B.hooks[1]
       const v = f.v
       // the leader steps off out of their way, back toward the block
       walker(f, 'leader', 'leader', [[0.2, LEADER_ASKS - 66, 8], [2.0, 490, 10]], { hold: [null, 'gloves'] }, 1, 0.45, 34)
-      // her feet: pulled up out of the tub, walked back across the floor to the hook (her head trailing on the boards),
-      // the rope round them, and up
-      const fx = kf(t, [[0, TUB_X], [0.7, TUB_X - 6], [2.6, hx + 4], [3.2, hx + 1]], (k) => k)
-      const fy = kf(t, [[0, -96], [0.7, -112], [1.7, -8], [2.6, -6], [3.2, -6], [6.2, B.hookY]], (k) => k)
-      const open = win(t, 6.8, 8.2)
-      const up = RM ? 1 : win(t, 3.2, 6.2)
-      const tied = t >= 6.4
+      // her feet, and how far over she is (0 head down in the water, 1 level): taken by the ankles and under the
+      // shoulders and lifted out level over the near rim, carried off it to the left and down onto the boards, then
+      // walked back to the hook by the heels
+      const fx = kf(t, [[0, TUB_X - 4], [0.4, TUB_X - 6], [1.3, TUB_X - 26], [2.3, TUB_X - 100], [OUT_DRAG, hx + 4]], (k) => k)
+      const lift = kf(t, [[0, -78], [1.3, -76], [2.3, -9]])
+      const level = ease(win(t, 0.4, 1.3))
+      const lieAt = lift + 66 * Math.cos(0.12 + (Math.PI / 2 - 0.12) * level)
+      const fy = kf(t, [[OUT_DRAG, -6], [OUT_DRAG + 3.0, B.hookY]], (k) => k)
+      const open = win(t, OUT_DRAG + 3.6, OUT_DRAG + 5.0)
+      const up = RM ? 1 : win(t, OUT_DRAG, OUT_DRAG + 3.0)
+      const tied = t >= OUT_DRAG + 3.2
       const end = { x: hx + 150, y: -40 }
       const scalded = { scalded: true }
-      // the tub in front of her while she's still coming out of it, behind her once she's out
-      tubOnFire(f, 0.5, t < 1.3)
-      if (tied) hauled(f, () => bodyPic(f, 'marjoram', scalded), hx, 1, end, true)
-      else f.draw(t < 1.3 ? 9 : -6, () => {
+      tubOnFire(f, t < 1.3 ? 0.7 : 0.5, false)
+      if (t < OUT_DRAG) {
+        // by the heels, as a body: whatever of her is still under the rim stays under it; in front of the tub's near
+        // side (drawn over it) from the moment she's clear of the water
+        const drip = RM ? 0 : wobble(t, 3, 2) * 0.04 * win(t, 1.3, 2.3) * (1 - win(t, 2.3, 2.8))
+        byHeels(f, 'marjoram', M, fx, lift, 1, {
+          lie: t < 1.3 ? lieAt : Math.max(lift, -9), z: 18, cut: t < 1.2 ? RIM - 3 : undefined, marks: ['scald', 'wet'],
+          arms: [{ a: 2.7 + drip * 4, b: 0.25 }, { a: 2.5 - drip * 3, b: 0.3 }],
+        })
+        // the water streaming off her as she comes up, and off the boards after
+        if (t > 0.4 && t < 2.6) f.draw(70, () => {
+          for (let k = 0; k < 6; k++) {
+            const dy = ((t * 70 + k * 13) % 40)
+            v.rect(fx - 3 + ((k * 5) % 9), Math.min(lift + 20 + dy + k * 6, -8), 1, 2, k % 2 ? WATER[0] : WATER[2])
+          }
+        })
+      } else if (tied) hauled(f, () => bodyPic(f, 'marjoram', scalded), hx, 1, end, true)
+      else f.draw(-6, () => {
         const pic = bodyPic(f, 'marjoram', scalded)
-        heels(v, pic, t < 3.2 ? fx : hx + 1, RM && t > 3.2 ? B.hookY : fy, 1, 6)
-        if (t > 2.6) {
-          // the rope from her ankles over the beam to their hands
-          v.line(hx + 1, fy + 2, hx + 1, B.beam + 2, '#c8b07a', 1.2)
-          v.line(hx + 1, B.beam + 2, hx + 6, B.beam - 1, '#c8b07a', 1.2)
-          if (t > 3.2) v.line(hx + 6, B.beam - 1, end.x, end.y, '#c8b07a', 1.2)
-        }
+        heels(v, pic, hx + 1, RM ? B.hookY : fy, 1, 6)
+        // the rope from her ankles over the beam to their hands
+        v.line(hx + 1, fy + 2, hx + 1, B.beam + 2, '#c8b07a', 1.2)
+        v.line(hx + 1, B.beam + 2, hx + 6, B.beam - 1, '#c8b07a', 1.2)
+        v.line(hx + 6, B.beam - 1, end.x, end.y, '#c8b07a', 1.2)
       })
       if (open > 0) f.draw(-5.9, () => placePic(f.v, bodyPic(f, 'marjoram', { scalded: true, opened: true }), hx + 1, B.hookY, 0, 0.5, 0, 0, 0.1 + open * 0.33))
       const st = standLimbs(f.T, RM)
-      if (t < 3.2) {
-        // both of them on her ankles, walking backwards with her
-        const wl = t > 0.7 && t < 2.6 ? walkLimbs(fx / 30) : standLimbs(f.T, RM)
-        const hy = Math.max(fy + 2, -80)
-        f.fig('r11', 'rider', { x: fx - 40, y: 4, view: 'side', face: 1, ...wl, reach: [{ x: fx + 1, y: hy }, { x: fx - 1, y: hy + 2 }], lean: -0.15 }, 4)
+      // her shoulders, as she comes level (to the right of her feet)
+      const sh = { x: fx + 44 * Math.sin(0.12 + (Math.PI / 2 - 0.12) * level), y: lift + 44 * Math.cos(0.12 + (Math.PI / 2 - 0.12) * level) }
+      if (t < 2.3) {
+        // both on the near side of the tub: one on her ankles, the other reaching in under her shoulders; up level and
+        // out, then off to the left with her between them and down onto the boards
+        const strain = win(t, 0.4, 1.3) * (1 - win(t, 1.6, 2.3))
+        const carry = win(t, 1.3, 2.3)
+        const wl = carry > 0 && carry < 1 ? walkLimbs((t - 1.3) * 2.2, 0.3) : { legs: [{ a: 0.25, b: 0.1 }, { a: -0.2, b: 0.05 }] as const, arms: undefined }
+        const down = carry * 18
+        f.fig('r11', 'rider', { x: fx - 34, y: 8, view: 'side', face: 1, lean: 0.25 - strain * 0.4, legs: wl.legs, sink: down * 0.12, reach: [{ x: fx - 1, y: lift - 4 }, { x: fx + 1, y: lift - 1 }] }, 8)
         f.fig('r12', 'rider', {
-          x: fx - 96, y: -8, view: 'side', face: 1, ...wl, lean: -0.1,
-          reach: t > 2.6 ? [{ x: hx + 40, y: -100 - 30 * win(t, 2.6, 3.0) }, null] : [{ x: fx - 30, y: Math.max(fy + 30, -60) }, null], hold: [null, 'rope'],
-        }, -8)
+          x: sh.x + 38 + (1 - level) * 12 + carry * 30, y: 16, view: 'side', face: -1, lean: 0.35 - strain * 0.3, legs: wl.legs, sink: down * 0.12,
+          reach: t < 2.0 ? [{ x: sh.x + 2, y: sh.y - 2 }, { x: sh.x - 3, y: sh.y + 1 }] : [null, null], hold: [null, null],
+        }, 16)
+      } else if (t < OUT_DRAG) {
+        // walking backwards with her ankles to the hook; the other after them with the rope, behind her head
+        const wl = walkLimbs(fx / 30, 0.3)
+        f.fig('r11', 'rider', { x: fx - 40, y: 8, view: 'side', face: 1, ...wl, reach: [{ x: fx + 1, y: lift - 2 }, { x: fx - 1, y: lift }], lean: -0.15 }, 8)
+        f.fig('r12', 'rider', { x: fx + 112, y: 4, view: 'side', face: -1, ...walkLimbs(fx / 30 + 0.5, 0.3), hold: [null, 'rope'] }, 4)
       } else if (!tied) {
         haulers(f, ['r11', 'r12'], hx, end, up < 1)
       } else {
@@ -332,8 +424,8 @@ export const ACTS_2: Record<string, Act> = {
         }, 6)
       }
     },
-    pools: [...smear('barn', 0.9, 2.6, TUB_X - 20, B.hooks[1] + 10, 8), { set: 'barn', t: 7.2, x: B.hooks[1] + 4, y: 4, r: 28, grow: 3 }],
-    sprays: [{ set: 'barn', t0: 7.0, x: B.hooks[1], y: -80, a: Math.PI / 2, spread: 0.6, v: 30, n: 34, seed: 71, floor: -18, dur: 1.6 }],
+    pools: [...smear('barn', 2.3, OUT_DRAG, TUB_X - 80, B.hooks[1] + 10, 8), { set: 'barn', t: OUT_DRAG + 4.0, x: B.hooks[1] + 4, y: 4, r: 28, grow: 3 }],
+    sprays: [{ set: 'barn', t0: OUT_DRAG + 3.8, x: B.hooks[1], y: -80, a: Math.PI / 2, spread: 0.6, v: 30, n: 34, seed: 71, floor: -18, dur: 1.6 }],
   },
 
   'rider.after': {
@@ -341,7 +433,7 @@ export const ACTS_2: Record<string, Act> = {
     // there, and goes out. Loin hears all of it: the holder turns his head to the door to make sure; the leader, by the
     // hooks, looks up at the sound and round at Loin (film round 3: cut between them, nobody still)
     shots: [
-      S('barn', 2.6, 690, 0.7, 700, 0.7, 200), S('lane', 6.6, 300, 0.9, 740, 0.9, 200), LOIN_MED(3.0, 1.2, 350, 356),
+      S('barn', 2.6, 930, 1.0, 960, 1.05, 208), S('lane', 6.6, 300, 0.9, 740, 0.9, 200), LOIN_MED(3.0, 1.2, 350, 356),
       S('barn', 2.4, 498, 1.1, 492, 1.12, 206), POST_FRONT(2.8, 1.0, 1.06),
     ],
     owns: ['extras', 'leader', 'holder'],
@@ -404,7 +496,7 @@ export const ACTS_2: Record<string, Act> = {
   },
 
   'lamp.hook': {
-    shots: [S('barn', 3.4, 740, 1.1, 720, 1.1, 210), S('barn', 3.6, 650, 0.9, 700, 0.9, 204)],
+    shots: [S('barn', 3.4, 740, 1.15, 724, 1.15, 212), S('barn', 3.6, 690, 1.1, 700, 1.12, 214)],
     owns: ['extras', 'small'],
     cue: 2.0,
     world: (f) => {
@@ -423,7 +515,7 @@ export const ACTS_2: Record<string, Act> = {
   },
 
   'untidy': {
-    shots: [S('barn', 3.8, 620, 1.0, 600, 1.02, 206)],
+    shots: [S('barn', 3.8, 620, 1.12, 596, 1.15, 214)],
     owns: ['leader', 'extras'],
     cue: 1.0,
     world: (f) => {

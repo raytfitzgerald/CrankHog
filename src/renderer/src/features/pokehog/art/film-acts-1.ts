@@ -39,6 +39,11 @@ function blockRiders(f: F, o: { pull?: number; knife?: Partial<Pose>; club?: Par
   f.fig('r7', 'rider', { x: TK.x - 68, y: -10, view: 'side', face: 1, legs: st.legs, arms: [{ a: 0.4, b: 0.6 }, { a: 0.1, b: 0.3 }], hold: ['knife', null], ...o.knife }, -10)
 }
 
+/** tusker.in: where they hold him while he fights them (in front of the tub, under the lantern by the rack, where the
+ * arm breaking reads), and when the club comes down. */
+const TX_IN = 806
+const CLUB = 7.0
+const GRIP_W = 1.6
 /** The camera's framings, named. */
 const LOIN_MED = (d: number, z = 1.2, x0 = 356, x1 = x0) => S('barn', d, x0, z, x1, z, 204)
 const TWO = (d: number, x0 = 440, x1 = x0) => S('barn', d, x0, 0.95, x1, 0.95, 200)
@@ -72,8 +77,8 @@ export const ACTS_1: Record<string, Act> = {
         const round = win(t, L1, L1 + 1.4)
         if (round <= 0) walker(f, 'r1', 'rider', [[L0, 948, 8], [L1, 320, 8]], { face: -1, lean: 0.3, reach: [{ x: lx - 24, y: -44 }, { x: lx - 22, y: -46 }] }, -1, 0.55)
         else f.fig('r1', 'rider', { x: 320 - 12 * round, y: 8, view: 'side', face: round > 0.4 ? 1 : -1, lean: 0.1, legs: walkLimbs(round * 2, 0.4).legs, reach: [{ x: lx - 22, y: -40 }, { x: lx - 20, y: -38 }] }, 8)
-        // the one behind, his hands flat in Loin's chest, shoving him on
-        walker(f, 'r2', 'rider', [[L0, 1066, -4], [L1, 438, -4]], { lean: moving ? 0.15 : 0.05, reach: [{ x: lx + 14, y: -52 }, { x: lx + 12, y: -44 }] }, -1, 0.55)
+        // the one behind, his hands flat in Loin's chest, shoving him on (in front of the tub as they pass it: film round 4)
+        walker(f, 'r2', 'rider', [[L0, 1066, 0], [L0 + 3.9, 760, 0], [L1, 438, -4]], { lean: moving ? 0.15 : 0.05, reach: [{ x: lx + 14, y: -52 }, { x: lx + 12, y: -44 }] }, -1, 0.55)
       }
       if (t > 7) walker(f, 'r9', 'rider', [[7, 1070, -6], [8.6, B.door + 50, -6]], {}, -1)
     },
@@ -109,14 +114,15 @@ export const ACTS_1: Record<string, Act> = {
       f.fig('r1', 'rider', { x: lx - 72, y: 8, view: 'side', face: 1, lean: 0.1 + (hit ? 0 : wobble(lw, 2, 3) * 0.04), legs: walk ? walkLimbs(t * 1.3, 0.35).legs : [{ a: 0.25, b: 0 }, { a: -0.25, b: 0 }], reach: [{ x: lx - 22, y: -40 }, { x: lx - 24, y: -42 }] }, 8)
       // the other: a step back, the fist wound up behind his ear, the step in, the fist up under the jaw; he shakes the
       // hand out, takes him by the chin, lets go, wipes the glove down his shirt
-      const back = win(t, 1.0, 2.2), wind = win(t, 3.4, 4.6) * (1 - win(t, 4.7, 4.85))
+      const back = win(t, 1.0, 2.2), wind = win(t, 3.6, 4.5) * (1 - win(t, 4.75, 4.85))
       const strike = win(t, 4.72, 4.98) * (1 - win(t, HIT + 0.25, HIT + 0.6))
       const shake = hit ? Math.sin(t * 14) * win(t, HIT + 0.6, HIT + 0.9) * (1 - win(t, 5.9, 6.1)) : 0
       const wipe = win(t, 8.0, 8.2) * (1 - win(t, 8.7, 8.9))
-      const r2 = walker(f, 'r2', 'rider', [[0, 430], [1.0, 430], [2.2, 462], [3.6, 462], [4.6, 440], [HIT + 0.6, 440], [5.9, 452], [6.2, 438], [8.9, 438], [9.6, 470]].map(([a, x]) => [a!, x!, -4] as const), {
-        face: -1, lean: 0.04 + strike * 0.1 - wind * 0.16,
-        arms: [{ a: -1.2 * wind + 0.3 * (1 - wind) + shake * 0.3, b: 2.0 * wind + 0.3 + Math.abs(shake) * 0.4 }, { a: -0.2 + back * 0.4 * (1 - wind), b: 0.3 + back * 0.6 * (1 - wind) }],
-        reach: strike > 0.05 ? [{ x: lx + 30 - strike * 14, y: -30 - strike * 8 }, null] : chin > 0.05 ? [{ x: lx + 24, y: -44 }, null] : wipe > 0.05 ? [{ x: lx + 8, y: -26 + wipe * 8 }, null] : [null, null],
+      const r2 = walker(f, 'r2', 'rider', [[0, 430], [1.0, 430], [2.2, 466], [3.6, 466], [4.55, 450], [HIT + 0.6, 450], [5.9, 456], [6.2, 438], [8.9, 438], [9.6, 470]].map(([a, x]) => [a!, x!, -4] as const), {
+        face: -1, lean: 0.02 + strike * 0.06 - wind * 0.2,
+        // (film round 4: the fist drawn right back past his ear where it shows, and the mask kept a fist clear of him)
+        arms: [{ a: -2.3 * wind + 0.3 * (1 - wind) + shake * 0.3, b: 1.6 * wind + 0.3 + Math.abs(shake) * 0.4 }, { a: -0.2 + back * 0.4 * (1 - wind), b: 0.3 + back * 0.6 * (1 - wind) }],
+        reach: strike > 0.05 ? [{ x: lx + 40 - strike * 22, y: -30 - strike * 8 }, null] : wind > 0.2 ? [{ x: 462 + wind * 14, y: -58 - wind * 12 }, null] : chin > 0.05 ? [{ x: lx + 24, y: -44 }, null] : wipe > 0.05 ? [{ x: lx + 8, y: -26 + wipe * 8 }, null] : [null, null],
       }, -1)
       void r2
     },
@@ -269,20 +275,19 @@ export const ACTS_1: Record<string, Act> = {
     // four of them bring him in: one ahead with him by the arm, one behind, two more with clubs. He gets an arm loose,
     // butts the one ahead in the face, takes the arm of the one behind and breaks it over his knee, and laughs; a club
     // across the back of the head, and they take him on down the barn
-    shots: [S('barn', 3.6, 930, 1.0, 880, 1.0, 202), S('barn', 3.2, 860, 1.1, 850, 1.1, 204), S('barn', 6.2, 830, 1.0, 640, 1.0, 202)],
+    shots: [S('barn', 3.6, 920, 1.05, 850, 1.05, 204), S('barn', 3.2, 830, 1.2, 836, 1.2, 208), S('barn', 6.2, 800, 1.1, 640, 1.1, 204)],
     owns: ['extras'],
     cue: 1.5,
-    contact: [[3.2, 3.7, 'tusker', 'r5'], [4.3, 4.6, 'tusker', 'r6'], [4.4, 6.0, 'r6', 'r8'], [5.9, 6.4, 'tusker', 'r8']],
+    contact: [[3.2, 3.7, 'tusker', 'r5'], [4.3, 4.6, 'tusker', 'r6'], [6.8, 7.3, 'tusker', 'r8']],
     world: (f) => {
       const t = f.t, lw = loopT(f)
-      const tx = kf(t, [[0, 1000], [3.0, 850], [6.6, 850], [12.6, 620]], (k) => k)
+      const tx = kf(t, [[0, 1000], [3.0, TX_IN], [7.3, TX_IN], [12.6, 620]], (k) => k)
       const ty = 6
       const butt = blow(t, 3.4, 0.25, 0.4)
       const snap = win(t, 4.0, 4.42)
-      const laugh = t > 5.0 && t < 6.2
-      const club = blow(t, 6.1, 0.3, 0.5)
-      const dazed = t > 6.1
-      const fight = t < 3.2 ? 1 : t < 6.1 ? 0.6 : 0.25
+      const laugh = t > 5.0 && t < 6.9
+      const dazed = t > CLUB
+      const fight = t < 3.2 ? 1 : t < CLUB ? 0.6 : 0.25
       f.fig('tusker', T, {
         x: tx, y: ty, view: 'side', face: -1, lean: dazed ? 0.4 + wobble(lw, 1, 1) * 0.05 : -0.2 + butt * 0.6 + wobble(lw, 1, 2.4) * 0.1 * fight,
         head: dazed ? 0.35 + wobble(lw, 3, 1.2) * 0.08 : laugh ? -0.4 : butt * 0.3 + wobble(lw, 3, 2.6) * 0.15,
@@ -295,20 +300,19 @@ export const ACTS_1: Record<string, Act> = {
       const knocked = blow(t, 3.42, 0.05, 1.4)
       const r5x = tx - 58 - knocked * 26 - win(t, 4.4, 6.6) * 30
       f.fig('r5', 'rider', {
-        x: r5x, y: ty - 6, view: 'side', face: 1, lean: -0.05 - knocked * 0.4, legs: t > 6.6 ? walkLimbs(t * 1.5).legs : struggleLegs(lw, 5, 0.4),
+        x: r5x, y: ty - 6, view: 'side', face: 1, lean: -0.05 - knocked * 0.4, legs: t > 7.3 ? walkLimbs(t * 1.5).legs : struggleLegs(lw, 5, 0.4),
         reach: knocked > 0.3 ? [{ x: r5x + 14, y: -60 }, null] : [{ x: tx - 16, y: -42 }, { x: tx - 20, y: -40 }], marks: t > 3.5 ? ['bleed'] : [],
       }, ty - 6)
       // r7 out in front with the knives, leading them down the barn to the block
-      f.fig('r7', 'rider', { x: tx - 150, y: ty - 12, view: 'side', face: -1, ...(t > 6.6 || t < 3 ? walkLimbs(t * 1.5) : st), hold: ['knife', null] }, ty - 12)
+      f.fig('r7', 'rider', { x: tx - 150, y: ty - 12, view: 'side', face: -1, ...(t > 7.3 || t < 3 ? walkLimbs(t * 1.5) : st), hold: ['knife', null] }, ty - 12)
       // r6 behind him with his arm: Tusker takes it and breaks it backwards at the elbow (film round 3: a clear bend
       // the wrong way, the bone out); he reels back off it holding it, goes down on his knees, then over onto his back
       // where he is, and lies there, kicking, while they take Tusker on down the barn without him
-      const X6 = 850 + 72
-      const reel = win(t, 4.45, 5.2), knees = win(t, 5.2, 5.7), over = win(t, 5.8, 6.4)
+      const X6 = TX_IN + 72
+      const reel = win(t, 4.45, 5.1), knees = win(t, 5.1, 5.5), over = win(t, 5.6, 6.1)
       const broke = t > 4.42
       const r6x = X6 + reel * 22
-      // the forge's glow on him by the door, so the arm reads where it bends the wrong way
-      if (broke && t < 9) f.lamps.push({ x: r6x - 30, y: -50, r: 90, tint: [1.0, 0.62, 0.32], power: 0.7 * (1 - win(t, 7.5, 9)) })
+      // (film round 4: the break in the lantern's pool by the rack, not the dark of the doorway)
       if (t < 4.42) f.fig('r6', 'rider', { x: tx + 72, y: ty - 4, view: 'side', face: -1, lean: 0.12 + snap * 0.25, ...st, reach: [{ x: tx + 14 - snap * 14, y: -46 + snap * 8 }, null] }, ty - 4)
       else if (over <= 0) f.fig('r6', 'rider', {
         x: r6x, y: ty - 4, view: 'side', face: -1, lean: -0.35 * (1 - knees) + 0.25 * knees, head: -0.3 + knees * 0.4, kneel: knees > 0.5, sink: knees * 3,
@@ -321,17 +325,23 @@ export const ACTS_1: Record<string, Act> = {
         marks: ['arm', 'bleed'], head: wobble(lw, 9, 2) * 0.2, mouth: 'open',
       }, ty + 8)
       void broke
-      // r8 behind with the club, up into r6's place once he's down
-      const r8x = t < 5.0 ? tx + 140 + win(t, 4.4, 4.9) * 30 : t < 6.0 ? lerp(tx + 170, tx + 72, win(t, 5.0, 6.0)) : tx + 72
-      f.fig('r8', 'rider', { x: r8x, y: ty - 10, view: 'side', face: -1, lean: 0.12 + club * 0.2, legs: (t > 5.0 && t < 6.0) || t > 6.6 ? walkLimbs(t * 1.6).legs : st.legs, arms: [swingArm(club), { a: 0.2, b: 0.3 }], hold: ['club', null], grip: -0.4, reach: t > 6.5 ? [{ x: tx + 14, y: -44 }, null] : [null, null] }, ty - 10)
+      // r8 behind with the club, held down at his side; round r6 once he's down on the boards (in front of him, never
+      // through him), up behind Tusker, the club wound up over his shoulder and across the back of Tusker's head
+      const r8x = t < 6.1 ? tx + 150 + win(t, 4.2, 4.6) * 44 : t < 6.6 ? lerp(tx + 194, tx + 84, win(t, 6.1, 6.6)) : tx + 84
+      const wind = win(t, 6.5, 6.85), strike = win(t, CLUB - 0.15, CLUB)
+      const clubArm = t < 6.5 || t > CLUB + 0.6 ? { a: 0.15, b: 0.35 } : t < CLUB - 0.15 ? { a: lerp(0.15, 2.9, wind), b: lerp(0.35, 0.2, wind) } : swingArm(strike)
+      f.fig('r8', 'rider', {
+        x: r8x, y: ty - 8, view: 'side', face: -1, lean: 0.12 + strike * 0.2 * (1 - win(t, CLUB + 0.2, CLUB + 0.6)), legs: (t > 6.1 && t < 6.6) || t > 7.3 ? walkLimbs(t * 1.6).legs : st.legs,
+        arms: [{ a: 0.2, b: 0.3 }, clubArm], hold: [null, 'club'], grip: t < 6.5 || t > CLUB + 0.6 ? 0.9 : t < CLUB - 0.15 ? GRIP_W : 0.5, reach: t > CLUB + 0.6 ? [{ x: tx + 14, y: -44 }, null] : [null, null],
+      }, ty - 8)
     },
     sprays: [
-      { set: 'barn', t0: 3.42, x: 806, y: -62, a: Math.PI + 0.4, spread: 0.8, v: 110, n: 18, seed: 21, floor: 16 },
-      { set: 'barn', t0: 4.44, x: 936, y: -30, a: -0.6, spread: 0.9, v: 120, n: 22, seed: 22, floor: 14 },
-      { set: 'barn', t0: 6.12, x: 862, y: -70, a: -0.7, spread: 0.7, v: 80, n: 14, seed: 23, floor: 12 },
+      { set: 'barn', t0: 3.42, x: TX_IN - 44, y: -62, a: Math.PI + 0.4, spread: 0.8, v: 110, n: 18, seed: 21, floor: 16 },
+      { set: 'barn', t0: 4.44, x: TX_IN + 86, y: -30, a: -0.6, spread: 0.9, v: 120, n: 22, seed: 22, floor: 14 },
+      { set: 'barn', t0: CLUB + 0.02, x: TX_IN + 12, y: -70, a: -0.7, spread: 0.7, v: 80, n: 14, seed: 23, floor: 12 },
     ],
-    pools: [{ set: 'barn', t: 5.4, x: 954, y: 12, r: 16, grow: 4 }],
-    shakes: [[3.4, 4, 0.3], [4.44, 5, 0.35], [6.1, 3, 0.25]],
+    pools: [{ set: 'barn', t: 5.4, x: TX_IN + 104, y: 12, r: 16, grow: 4 }],
+    shakes: [[3.4, 4, 0.3], [4.44, 5, 0.35], [CLUB, 3, 0.25]],
   },
 
   'tusker.block': {
@@ -445,7 +455,7 @@ export const ACTS_1: Record<string, Act> = {
   'tusker.hook': {
     // dragged by the heels under the first hook, a rope round them thrown over the beam, and hauled up hand over hand
     // at his full length till his feet are at the hook; then tied off at the cleat on the wall and left
-    shots: [S('barn', 3.6, 548, 1.0, 600, 1.0, 204), S('barn', 4.4, 640, 1.0, 640, 1.0, 212)],
+    shots: [S('barn', 3.6, 556, 1.15, 604, 1.15, 210), S('barn', 4.4, 628, 1.1, 640, 1.12, 214)],
     owns: ['tusker'],
     cue: 4.0,
     world: (f) => {

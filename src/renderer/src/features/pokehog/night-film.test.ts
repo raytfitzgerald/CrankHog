@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
 import { BAR } from './art/film-kit'
 import { cam, LOIN } from './art/film-frame'
-import { ACT_ORDER, ACTS, actSeconds, cueOf, NightFilm, readSeconds, REST, shotAt } from './art/night-film'
+import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, NightFilm, readSeconds, REST, shotAt } from './art/night-film'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
 function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
@@ -79,6 +79,39 @@ describe('the night\u2019s lines, as subtitles over the film', () => {
     for (const l of all) {
       if (l.then.startsWith('checkpoint')) expect(l.brk, l.text).toBe(!FILM_RUNS_ON.has(l.then.slice('checkpoint '.length)))
       if (l.then === 'act' || l.then === 'say' || l.then === 'narrate') expect(l.brk, l.text).toBe(false)
+    }
+  })
+
+  it('holds the cut at every section break until the act under its line has played out (film round 4)', () => {
+    // every break, and the act whose cue brought its line up
+    const brks: { act: string; text: string }[] = []
+    let run = start(SCRIPTS['c4.night'] ?? [], new Set(['c4', 'night', 'c4.lights', 'c4.hester.in', 'c4.full']))
+    let act = ''
+    for (let guard = 0; guard < 3000; guard++) {
+      const { run: on, beat } = next(run)
+      run = on
+      if (beat.kind === 'done' || (beat.kind === 'run' && beat.script === 'c4.dawn')) break
+      if (beat.kind === 'run') { run = call(run, SCRIPTS[beat.script] ?? []); continue }
+      if (beat.kind === 'act') act = beat.id
+      if ((beat.kind === 'say' || beat.kind === 'narrate') && breakAhead(run, SCRIPTS, FILM_RUNS_ON)) brks.push({ act, text: beat.text })
+    }
+    expect(brks.map((b) => b.act)).toEqual(expect.arrayContaining(['tusker.open', 'marjoram.hook', 'river.after', 'handkerchief', 'crate']))
+    for (const b of brks) {
+      const film = new NightFilm('c4.barn', (w) => w)
+      film.play(b.act)
+      // the line comes up at the act's cue; Z the moment it may be passed
+      let t = 0
+      const step = 0.05
+      while (t < cueOf(b.act) + 0.6) { film.update(step); t += step }
+      expect(breakGoesOn(film, false), b.act).toBe(false)
+      // passed with the act still going: nothing cuts until it's played out
+      while (t < actSeconds(b.act) - 0.06) {
+        expect(breakGoesOn(film, true), `${b.act} at ${t.toFixed(2)}`).toBe(false)
+        film.update(step); t += step
+      }
+      for (let k = 0; k < 4; k++) film.update(step)
+      expect(breakGoesOn(film, true), b.act).toBe(true)
+      expect(breakGoesOn(film, false), b.act).toBe(false)
     }
   })
 
@@ -317,7 +350,7 @@ describe('the film shows who it happens to', () => {
     expect(c.set).toBe('river')
     const bx = c.f.people.get('barnaby')!.pose.x
     for (const id of ['r3', 'r4', 'r5', 'r6']) {
-      const hands = (c.f.people.get(id)!.pose.reach ?? []).filter((h): h is { x: number; y: number } => !!h)
+      const hands = (c.f.people.get(id)!.pose.reach ?? []).flatMap((h) => (h ? [h] : []))
       expect(hands.length, id).toBeGreaterThan(0)
       expect(Math.min(...hands.map((h) => Math.abs(h.x - bx))), id).toBeLessThan(72)
     }

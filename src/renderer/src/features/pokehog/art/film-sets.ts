@@ -233,8 +233,7 @@ function yard(v: View): void {
     v.rect(x, -34 - ((x * 7) % 5), 7, 34, '#142414')
     v.dith(x, -30, 7, 20, '#1e3420', 0.4)
   }
-  v.rect(Y.gate - 22, -30, 3, 30, WOOD.dark)
-  v.rect(Y.gate + 24, -30, 3, 30, WOOD.dark)
+  fieldGate(v)
   // the ground: the yard's beaten earth, then grass
   v.rect(0, 0, Y.w, 140, '#2a3022')
   v.dith(0, 0, Y.gate, 140, '#3a3426', 0.6)
@@ -252,6 +251,18 @@ function yard(v: View): void {
   v.rect(Y.door - 4, -96, Y.doorW + 8, 96, WOOD.deep)
   v.rect(Y.door, -92, Y.doorW, 92, '#1a0e08')
   v.dith(Y.door, -92, Y.doorW, 92, '#3a2214', 0.2)
+}
+
+/** The field gate in the hedge, stood open back against it: its posts, and its bars seen end on, so the gap never
+ * reads as a hole in the hedge (film round 4). `k` lightens the wood toward the morning. */
+export function fieldGate(v: View, k = 0): void {
+  const wood = k > 0.3 ? WOOD.base : WOOD.dark
+  v.rect(Y.gate - 22, -32, 4, 32, wood)
+  v.rect(Y.gate + 24, -32, 4, 32, wood)
+  // swung in toward the field: five bars foreshortened and a brace, from the far post
+  for (let i = 0; i < 5; i++) v.line(Y.gate + 27, -28 + i * 6, Y.gate + 46, -24 + i * 5, wood, 1)
+  v.line(Y.gate + 27, -4, Y.gate + 46, -24, wood, 1)
+  v.rect(Y.gate + 45, -26, 2, 26, wood)
 }
 
 function river(v: View): void {
