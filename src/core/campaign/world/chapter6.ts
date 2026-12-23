@@ -168,10 +168,10 @@ export const FARM: GameMap = {
     { id: 'agathe.yard', who: 'agathe', x: 12, y: 9, dir: 'left', when: ['c6.morning', '!c6-agathe.won'], talk: [{ when: ['c6-agathe.lost'], script: 'c6.agathe.again' }, { when: ['c6.agathe.1'], script: 'c6.agathe.ready' }, { script: 'c6.agathe' }] },
     // home again, if he let her go
     { id: 'agathe.home', who: 'agathe', x: 11, y: 7, dir: 'down', when: ['c6.agathe.free'], talk: [{ when: ['c6.agathe.home.1'], script: 'c6.agathe.home.again' }, { script: 'c6.agathe.home' }] },
-    // her dogs, from when they come round the barn to look at him (round 3: a tile clear of the morning bike at 13,9); with her gone, Bell at the gate and Moss by the door
+    // her dogs, from when they come round the barn to look at him (round 3: a tile clear of the morning bike at 13,9); with her gone, Bell at the gate and Moss by the door (round 5: Bell along the fence from the gate, so Gristle has the tile by Loin's side with a gap)
     { id: 'bell', who: 'bell', x: 15, y: 8, dir: 'left', when: ['c6.gate', '!c6.agathe.wardens', '!c6.agathe.dead'], talk: [{ when: ['c6-agathe.p1.won'], script: 'c6.bell.after' }, { script: 'c6.bell' }] },
     { id: 'moss', who: 'moss', x: 16, y: 10, dir: 'left', wander: 1, when: ['c6.gate', '!c6.agathe.wardens', '!c6.agathe.dead'], talk: [{ when: ['c6-agathe.p1.won'], script: 'c6.moss.after' }, { script: 'c6.moss' }] },
-    { id: 'bell.alone', who: 'bell', x: 12, y: 11, dir: 'down', keepsFacing: true, when: ['c6.choice', '!c6.agathe.free'], talk: [{ script: 'c6.bell.alone' }] },
+    { id: 'bell.alone', who: 'bell', x: 14, y: 11, dir: 'down', keepsFacing: true, when: ['c6.choice', '!c6.agathe.free'], talk: [{ script: 'c6.bell.alone' }] },
     { id: 'moss.alone', who: 'moss', x: 4, y: 5, dir: 'right', keepsFacing: true, when: ['c6.choice', '!c6.agathe.free'], talk: [{ when: ['c6.moss.fed'], script: 'c6.moss.fed' }, { script: 'c6.moss.alone' }] },
   ],
   decor: [
@@ -494,14 +494,19 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
     { camera: null },
     // (round 4) Gristle makes way for her a step, so the lantern in her hand is clear of his head as she bends for it
     { walk: 'pal', path: ['right'], facing: 'left' },
-    { walk: 'agathe.hairpin', to: [[11, 9]], facing: 'left' },
+    // (round 5) round in front of him, between the crosses and along under the lantern, never through the tile behind him
+    { walk: 'agathe.hairpin', path: ['down', 'down', 'down', 'down', 'right', 'right', 'right', 'up'], facing: 'left' },
     { set: 'c6.lantern.up' },
     { look: 'agathe.hairpin', as: 'agathe.lantern' },
     // (round 4) she goes on up the road and stops a little way up the path with the light, in the picture; Loin (and
-    // Gristle after him) follow her a few steps, the camera with him
+    // Gristle after him) follow her a few steps
+    // (round 5) the camera eases up with her, held between her and Loin, so she and her light stay in the picture, head
+    // and all, through both lines
+    { camera: 'agathe.hairpin+10,8' },
     { walk: 'agathe.hairpin', to: [[14, 6]], path: ['up', 'up'], together: true, facing: 'up' },
     { narrate: 'She takes the lantern back up the road ahead of him, slowly.' },
-    { wait: 0.6 },
+    { wait: 0.6, walks: true },
+    { camera: 'agathe.hairpin+12,6' },
     { walk: 'loin', path: ['up', 'right', 'right', 'up'], facing: 'up' },
     { narrate: 'He follows the light.' },
     { wait: 0.4, walks: true },
@@ -711,11 +716,13 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
         { say: 'agathe', text: 'Go on, then. Soup’s on, whenever. Bring the pig.', mood: 1 },
         // (round 3) she takes the bike off the stone and goes with it, along to the foot of the Sawtooth and up it
         { walk: 'agathe.foot', path: ['up'], facing: 'right' },
-        // (round 4) the bike ahead of her along the road, then at her right hand up the path, in the same row, so it's
-        // never drawn over her head as they go up
-        { walk: 'bike.foot', path: ['down', 'right', 'right', 'right', 'right', 'up', 'up'], together: true, off: true },
-        { walk: 'agathe.foot', path: ['right', 'down', 'right', 'right', 'right', 'up', 'up'], together: true, off: true },
-        { narrate: 'She takes her bike off the waystone, and wheels it to the foot of the Sawtooth, and rides back up it slowly, the way you’d ride home.' },
+        // (round 5) the camera on the whole path up, Loin at its foot, so she's seen going all the way up it and off the
+        // top of the map; she takes the bike from beside it, the two of them down into the road in step (the bike at her
+        // right hand, never in front of her), along it, and up the path side by side, the bike end on as it goes up
+        { camera: '15,3' },
+        { walk: 'bike.foot', path: ['down', 'right', 'right', 'right', 'right', 'up', 'up', 'up', 'up', 'up', 'up', 'up', 'up'], together: true, off: true },
+        { walk: 'agathe.foot', path: ['down', 'right', 'right', 'right', 'right', 'up', 'up', 'up', 'up', 'up', 'up', 'up', 'up'], together: true, off: true },
+        { narrate: 'She takes her bike off the waystone, and wheels it to the foot of the Sawtooth, and pushes it back up, slowly, the way you’d walk home.' },
         { wait: 0.5, walks: true },
         { fade: 'out' }, { leave: 'agathe.foot' }, { leave: 'bike.foot' }, { fade: 'in' },
         { narrate: 'By the time he looks round, she’s a long way up the first switchbacks, not hurrying.' },

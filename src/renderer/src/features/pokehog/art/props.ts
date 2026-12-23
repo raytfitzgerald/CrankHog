@@ -433,10 +433,12 @@ function grave(u: number, empty = false): HTMLCanvasElement {
  */
 function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
   if (id === 'bike.rider' && (dir === 0 || dir === 2)) return endOn(dir, u)
+  // (Chapter 6 round 5) Agathe's, wheeled up or down a path, end on too, in its dull green, so it keeps to its own tile
+  if (id === 'bike.agathe' && (dir === 0 || dir === 2)) return endOn(dir, u, false, AGATHE_FRAME)
   if (id === 'bike.rider.near') return endOn(dir === 0 ? 0 : 2, u, true)
   const art = withGrid(u, () => id === 'bike.agathe'
     // Agathe's: a big heavy frame painted a long time ago, the green gone dull
-    ? bike({ frame: '#3a5a3a', dark: '#22381f', light: '#5e805a', crate: false })
+    ? bike({ ...AGATHE_FRAME, crate: false })
     : id === 'bike.rider' || id === 'bike.rider.down'
     ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
     : trike({ bits: id === 'trike.bits' }))
@@ -496,9 +498,12 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
  * oval, the bars across over it with their grips, the saddle and the far wheel above, foreshortened. Facing down the
  * bars are nearest; facing up the saddle is.
  */
-function endOn(dir: SpriteDir, u: number, nearOnly = false): HTMLCanvasElement {
+/** Agathe's bike's paint: frame, dark and light. */
+const AGATHE_FRAME = { frame: '#3a5a3a', dark: '#22381f', light: '#5e805a' } as const
+
+function endOn(dir: SpriteDir, u: number, nearOnly = false, paint: { frame: string; dark: string; light: string } = { frame: '#23262e', dark: '#111318', light: '#4a505c' }): HTMLCanvasElement {
   const [c, , r] = canvas(36, 30, u)
-  const FR = '#23262e', DK = '#111318', LT = '#4a505c', TY = '#24242e'
+  const FR = paint.frame, DK = paint.dark, LT = paint.light, TY = '#24242e'
   const down = dir === 0
   // only the near wheel, for a rider sat astride it end on: drawn over him, between his legs
   if (nearOnly) {

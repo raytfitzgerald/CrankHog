@@ -23,8 +23,6 @@ const FACE_GRID = 0.9
 
 interface Option {
   readonly label: string
-  /** (Chapter 6 round 4) the label in the phone's list, where it differs (a swap by the pet's own name). */
-  readonly short?: string
   /** (Chapter 6 round 2) the move's type, or the pet's for a swap, tagged beside the name in the list. */
   readonly tag?: string
   readonly detail: string
@@ -359,7 +357,7 @@ export class FightScreen {
         return { label: m?.name ?? id, tag: TYPE_WORD[m?.type ?? ''], detail: `${TYPE_WORD[m?.type ?? ''] ?? 'A'} move. ${m?.does ?? ''}`, cost, ok, why: ok ? undefined : `Needs ${cost ?? 0} Grit. ${pet.name} has ${side.grit}; Grit comes back 2 a round.`, act: () => this.play(id) }
       })
       side.pets.forEach((p, i) => {
-        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, short: `Swap to ${p.name.replace(/^The (.)/, (_, c: string) => c.toUpperCase())}`, tag: TYPE_WORD[p.type], detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
+        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, tag: TYPE_WORD[p.type], detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
       })
       return out
     }
@@ -514,6 +512,36 @@ export class FightScreen {
     })
   }
 
+  /** (Chapter 6 round 5) Where the move list's rows were last drawn, on the grid, by the move's place in the list. */
+  private rowsAt: { i: number; x: number; y: number; w: number; h: number }[] = []
+
+  /** Whether the move menu is up and can be picked from. */
+  private get menuOpen(): boolean {
+    return !this.lines.length && !this.riding && !this.over && !this.done && this.menuAt >= 0
+  }
+
+  /** The move drawn at a point on the grid, if the menu's up. */
+  optionAt(x: number, y: number): number | null {
+    if (!this.menuOpen) return null
+    return this.rowsAt.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)?.i ?? null
+  }
+
+  /**
+   * A tap or click on a move: one that isn't picked is picked (its help comes up, nothing is ridden), the picked one is
+   * taken as Z takes it, with Z's guards. Null when the menu isn't up.
+   */
+  tapOption(i: number): 'pick' | 'take' | null {
+    if (!this.menuOpen) return null
+    const n = this.options().length
+    if (i < 0 || i >= n) return null
+    if (i === this.choice) return 'take'
+    this.choice = i
+    if (this.choice < this.top) this.top = this.choice
+    if (this.choice > this.top + ROWS - 1) this.top = this.choice - ROWS + 1
+    this.picked = this.options()[i]?.label ?? null
+    return 'pick'
+  }
+
   /** The boxes, on the game's grid (the page has it scaled to the screen). */
   drawUi(g: CanvasRenderingContext2D): void {
     const a = this.onField('a'), b = this.onField('b')
@@ -528,15 +556,16 @@ export class FightScreen {
     const head = `${name.toUpperCase()}  \u00b7  ROUND ${round}`
     const hw = Math.ceil(g.measureText(head).width) + 12
     g.fillStyle = 'rgba(17,29,54,.6)'
-    g.fillRect(18, 82, hw, 15)
+    g.fillRect(18, 83, hw, 15)
     g.fillStyle = PAPER
-    g.fillText(head, 24, 83.5)
+    g.fillText(head, 24, 84.5)
     const line = this.lines[0]
     if (line !== undefined) {
       this.game.frame(g, 18, 198, 444, 57)
       this.game.write(g, line.s.slice(0, Math.floor(this.shown)), 30, 207, 420)
       return
     }
+    this.rowsAt = []
     if (this.riding) return this.drawRiding(g)
     if (this.over) return
     const opts = this.options()
@@ -553,9 +582,10 @@ export class FightScreen {
       g.font = '10.5px "Atkinson Hyperlegible", system-ui, sans-serif'
       const tw = Math.ceil(g.measureText(tell).width) + 12
       g.fillStyle = 'rgba(17,29,54,.78)'
-      g.fillRect(18, 60, tw, 16)
+      // (round 5) as much air above it, under the foe's box, as below it, over the round's banner
+      g.fillRect(18, 63, tw, 16)
       g.fillStyle = PAPER
-      g.fillText(tell, 24, 62.5)
+      g.fillText(tell, 24, 65.5)
     }
     const rows = Math.min(ROWS, opts.length)
     const ROW = 16.5
@@ -578,6 +608,7 @@ export class FightScreen {
     opts.slice(this.top, this.top + rows).forEach((o, k) => {
       const i = k + this.top
       const y = y0 + k * ROW
+      this.rowsAt.push({ i, x: 270, y, w: 192, h: ROW })
       if (i === this.choice) tri(g, [[276, y + 3.75], [281.25, y + 7.5], [276, y + 11.25]], NIGHT)
       g.fillStyle = o.ok ? NIGHT : '#9a9a9a'
       // its type, small, between the name and the cost, so the hint's talk of types can be followed down the list; a long
@@ -668,6 +699,9 @@ export class FightScreen {
     const foeLine = endless ? `${typed(b)}: how close you are, ${Math.round(Math.min(1, this.f.dealt / CLOSE_AT) * 100)} %`
       : `${typed(b)}: Legs ${legsOf(b, 'b')}/${Math.round(b.stats.legs)} · Grit ${this.shownGrit.get('b') ?? this.f.bout.b.grit}`
     const out = [foeLine, `${typed(a)}: Legs ${legsOf(a, 'a')}/${Math.round(a.stats.legs)} · Grit ${this.shownGrit.get('a') ?? this.f.bout.a.grit}`]
+    // (Chapter 6 round 5) the round's telling too, the line up in the picture, in the phone's own type
+    const line = this.lines[0]
+    if (line?.s) out.push(line.s)
     if (this.lines.length || this.over) return out
     const r = this.riding
     if (r) {
@@ -680,8 +714,8 @@ export class FightScreen {
     // (Chapter 6 round 3) the moves listed under the copy, as the canvas list has them but readable on a phone: '> ' for
     // the one picked, '- ' for the rest, each with its type and what it costs, so they can be compared without scrolling
     // (round 4) '>' or '-', then ' ' for a move that can be played now or '~' for one it can't (greyed, as the canvas
-    // greys it); a swap by the pet's own name ("Swap to Field mouse"), and "free" written as the canvas writes it
-    opts.forEach((o, i) => out.push(`${i === this.choice ? '>' : '-'}${o.ok ? ' ' : '~'}${[o.short ?? o.label, o.tag?.toLowerCase(), o.cost === null ? null : o.cost ? `${o.cost} Grit` : 'free'].filter(Boolean).join(' \u00b7 ')}`))
+    // greys it); a swap worded as its help and the canvas word it ("Swap to the field mouse", round 5), and "free" written as the canvas writes it
+    opts.forEach((o, i) => out.push(`${i === this.choice ? '>' : '-'}${o.ok ? ' ' : '~'}${[o.label, o.tag?.toLowerCase(), o.cost === null ? null : o.cost ? `${o.cost} Grit` : 'free'].filter(Boolean).join(' \u00b7 ')}`))
     const sel = opts[this.choice]
     if (sel) out.push(`${sel.label}: ${sel.why ? `${sel.detail} ${sel.why}` : sel.detail}`)
     const next = foeAction(this.f.bout, 'b')

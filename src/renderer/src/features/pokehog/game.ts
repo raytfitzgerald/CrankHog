@@ -1791,6 +1791,37 @@ export class Game {
     this.wantSave = true
   }
 
+  /** (Chapter 6 round 5) Where the options now up were drawn, on the grid: a choice's, the title's (a fight keeps its own). */
+  private optionRows: { x: number; y: number; w: number; h: number }[] = []
+
+  /** The option drawn at a point on the grid (a choice's, the title's or a fight's move), if any. */
+  optionAt(x: number, y: number): number | null {
+    if (this.fight) return this.fight.optionAt(x, y)
+    if (!this.title && this.beat?.kind !== 'choice') return null
+    const i = this.optionRows.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+    return i < 0 ? null : i
+  }
+
+  /**
+   * (Chapter 6 round 5) A tap or click on an option: one that isn't picked is picked (and nothing is taken), the one
+   * that's picked already is taken as Z takes it, with Z's own guards. Says which, or null when no list is up.
+   */
+  tapOption(i: number): 'pick' | 'take' | null {
+    if (this.fight) return this.fight.tapOption(i)
+    if (this.title) {
+      const n = this.titleOptions().length
+      if (i < 0 || i >= n) return null
+      if (i === this.title.sel) return 'take'
+      this.title.sel = i
+      return 'pick'
+    }
+    const b = this.beat
+    if (b?.kind !== 'choice' || i < 0 || i >= b.options.length) return null
+    if (i === this.choice) return 'take'
+    this.choice = i
+    return 'pick'
+  }
+
   /** What the title offers: Continue and New game, or, asked first, Keep my save and Start again. */
   titleOptions(): ('continue' | 'new' | 'keep' | 'again')[] {
     const t = this.title
@@ -3146,6 +3177,7 @@ export class Game {
   /** The screen: the world on the game's grid, shown at twice its size, then the boxes and words over it on the same grid. */
   draw(g: CanvasRenderingContext2D, world: CanvasRenderingContext2D, worldCanvas: HTMLCanvasElement): void {
     world.imageSmoothingEnabled = false
+    this.optionRows = []
     if (this.title) { this.drawTitle(g, world, worldCanvas); return }
     if (this.ride) this.drawRide(world)
     else if (this.fight) this.fight.drawWorld(world)
@@ -3312,6 +3344,7 @@ export class Game {
       g.font = font(13.5, i === t.sel ? 600 : 400)
       g.fillStyle = '#111d36'
       g.fillText(labels[o] ?? o, x + 21, oy)
+      this.optionRows.push({ x, y: oy - 3, w, h: 21 })
       oy += 21
       // the save's chapter and minutes go under Continue, the line they describe
       if (o === 'continue' && note) { this.text(g, note, x + 21, oy - 4.5, w - 30, 10.5, '#6a6f7a'); oy += 15 }
@@ -3552,6 +3585,7 @@ export class Game {
       b.options.forEach((o, i) => {
         if (i === this.choice) tri(g, [[x + 9, oy + 3], [x + 15, oy + 7.5], [x + 9, oy + 12]], '#111d36')
         this.text(g, o, x + 21, oy, tw, 13.5)
+        this.optionRows.push({ x, y: oy - 3, w, h: tall[i] ?? 24 })
         oy += tall[i] ?? 24
       })
     }

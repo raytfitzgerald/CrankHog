@@ -11,6 +11,8 @@ export const MOVE_LINE = /^[>-][ ~]/
 export function MoveList({ lines }: { lines: readonly string[] }) {
   const box = useRef<HTMLUListElement>(null)
   const [more, setMore] = useState({ up: false, down: false })
+  /** (round 5) the list's height cut to whole rows, so no sliver of a row shows under the last whole one. */
+  const [rowsH, setRowsH] = useState<number | null>(null)
   const picked = lines.findIndex((l) => l.startsWith('>'))
   useLayoutEffect(() => {
     const el = box.current
@@ -18,7 +20,9 @@ export function MoveList({ lines }: { lines: readonly string[] }) {
     const row = el.children[picked] as HTMLElement | undefined
     if (row) {
       // by whole rows, so the top row is never a sliver
-      const h = row.offsetHeight || 1, fit = Math.max(1, Math.floor(el.clientHeight / h))
+      const room = el.parentElement?.clientHeight ?? el.clientHeight
+      const h = row.offsetHeight || 1, fit = Math.max(1, Math.floor(room / h))
+      setRowsH((was) => (was === fit * h ? was : fit * h))
       const first = Math.round(el.scrollTop / h)
       if (picked >= first + fit) el.scrollTop = (picked - fit + 1) * h
       else if (picked < first) el.scrollTop = picked * h
@@ -30,12 +34,12 @@ export function MoveList({ lines }: { lines: readonly string[] }) {
   }, [lines, picked])
   return (
     <div className="relative mt-1 min-h-0 flex-1">
-      <ul ref={box} className="h-full overflow-y-auto pr-3 text-xs leading-tight">
+      <ul ref={box} className="h-full overflow-y-auto pr-5 text-xs leading-tight" style={rowsH ? { height: rowsH } : undefined}>
         {lines.map((l, i) => {
           const [name, ...rest] = l.slice(2).split(' \u00b7 ')
           const here = l.startsWith('>'), ok = l[1] !== '~'
           return (
-            <li key={i} data-picked={here ? '' : undefined} className={`flex py-px ${here ? 'font-semibold' : ''} ${ok ? (here ? 'text-ink' : 'text-ink-dim') : 'text-ink-dim opacity-50'}`}>
+            <li key={i} data-opt={i} data-picked={here ? '' : undefined} className={`flex py-px ${here ? 'font-semibold' : ''} ${ok ? (here ? 'text-ink' : 'text-ink-dim') : 'text-ink-dim opacity-50'}`}>
               <span aria-hidden className="w-3 shrink-0">{here ? '>' : ''}</span>
               <span className="min-w-0 flex-1">{name}</span>
               <span className="shrink-0 pl-2 text-right">{rest.join(' \u00b7 ')}</span>
@@ -43,8 +47,8 @@ export function MoveList({ lines }: { lines: readonly string[] }) {
           )
         })}
       </ul>
-      {more.up && <span aria-hidden className="pointer-events-none absolute right-0 top-0 text-[10px] text-ink-dim">{'\u25b2'}</span>}
-      {more.down && <span aria-hidden className="pointer-events-none absolute bottom-0 right-0 text-[10px] text-ink-dim">{'\u25bc'}</span>}
+      {more.up && <span aria-hidden className="pointer-events-none absolute right-0.5 top-0.5 text-[10px] leading-none text-ink-dim">{'\u25b2'}</span>}
+      {more.down && <span aria-hidden className="pointer-events-none absolute right-0.5 text-[10px] leading-none text-ink-dim" style={rowsH ? { top: rowsH - 11 } : { bottom: 0 }}>{'\u25bc'}</span>}
     </div>
   )
 }

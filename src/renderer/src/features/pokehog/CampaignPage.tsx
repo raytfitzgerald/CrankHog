@@ -67,7 +67,7 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The Toll Gate inn, after the ledgers', save: { v: 1, chapter: 5, map: 'bramblecross.inn', x: 6, y: 6, dir: 'up', flags: [...A1_DONE, ...C5_DITCH, 'c5-counting-house.won', 'c5.fell', 'c5.shelf.halden', 'c5.shelf.pan', 'c5.shelf.sawtooth', 'c5.shelf.valley', 'c5.ledgers', 'dusk'], at: 0 } },
   { label: 'Chapter 6, the Sawtooth road', save: { v: 1, chapter: 6, map: 'sawtooth.road', x: 3, y: 6, dir: 'right', flags: [...C5_DONE, 'c6'], at: 0 } },
   { label: 'The hairpin, halfway up', save: { v: 1, chapter: 6, map: 'sawtooth.hairpin', x: 4, y: 11, dir: 'up', flags: [...C5_DONE, 'c6', 'c6.climb.1', 'c6.half'], at: 0 } },
-  { label: 'Agathe’s gate, at the top', save: { v: 1, chapter: 6, map: 'sawtooth.farm', x: 10, y: 12, dir: 'up', flags: C6_TOP, at: 0, resume: 'c6.gate' } },
+  { label: 'Agathe’s gate, at the top', save: { v: 1, chapter: 6, map: 'sawtooth.farm', x: 10, y: 11, dir: 'up', flags: C6_TOP, at: 0, resume: 'c6.gate' } },
   { label: 'Agathe’s kitchen, at night', save: { v: 1, chapter: 6, map: 'sawtooth.house', x: 2, y: 2, dir: 'left', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'night'], at: 0 } },
   { label: 'Agathe in the morning (a boss fight)', save: { v: 1, chapter: 6, map: 'sawtooth.farm', x: 10, y: 10, dir: 'up', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'c6.morning'], at: 0 } },
   { label: 'The foot of the Sawtooth, the choice', save: { v: 1, chapter: 6, map: 'sawtooth.road', x: 12, y: 6, dir: 'right', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'c6.morning', 'c6-agathe.p1.won', 'c6-agathe.won', 'c6-agathe.done'], at: 0, resume: 'c6.foot' } },
@@ -240,19 +240,40 @@ export function CampaignPage() {
     // picked, someone is talked to; only a film's act with no line up takes no tap
     const lineUp = () => { const s = gm.subtitle; return s ? `${s.name}|${s.text}` : gm.stage ? null : 'tap' }
     const inFilm = (t: EventTarget | null) => t instanceof Node && (view.contains(t) || !!subBox.current?.contains(t))
+    // (Chapter 6 round 5) a tap or click on an option (a choice's, a fight's move, the title's), in the picture or in the
+    // copy under it, picks that one; a second on the same one takes it, as A does. A tap anywhere else in the copy box
+    // while options are listed there does nothing, so a near miss never takes the highlighted one.
+    let tapOpt: number | null = null
+    const optionUnder = (e: PointerEvent): number | null | 'none' => {
+      const t = e.target
+      if (t instanceof Element && subBox.current?.contains(t)) {
+        const row = t.closest<HTMLElement>('[data-opt]')
+        if (row) return Number(row.dataset.opt)
+        return subBox.current.querySelector('[data-opt]') ? 'none' : null
+      }
+      if (t !== view) return null
+      const r = view.getBoundingClientRect()
+      if (!r.width || !r.height) return null
+      return gm.optionAt(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H)
+    }
     const onTapDown = (e: PointerEvent) => {
       tapLine = null
+      tapOpt = null
       if (!e.isPrimary || e.button > 0) return
       if (e.pointerType !== 'mouse') touchAt = performance.now()
       else if (performance.now() - touchAt < 800) return
       if (!inFilm(e.target)) return
       filmTapAt.current = performance.now()
+      const opt = optionUnder(e)
+      if (opt === 'none') return
+      tapOpt = opt
       tapLine = lineUp()
       tapId = e.pointerId
     }
     const onTap = (e: PointerEvent) => {
-      const line = tapLine
+      const line = tapLine, opt = tapOpt
       tapLine = null
+      tapOpt = null
       if (inFilm(e.target)) filmTapAt.current = performance.now()
       if (!line || e.pointerId !== tapId || !inFilm(e.target)) return
       if (e.pointerType !== 'mouse') touchAt = performance.now()
@@ -260,6 +281,12 @@ export function CampaignPage() {
       const now = performance.now()
       if (now - tappedAt < 250) return
       tappedAt = now
+      if (opt !== null) {
+        // (the finger must come up on the option it went down on)
+        if (optionUnder(e) !== opt) return
+        if (gm.tapOption(opt) === 'take') act = true
+        return
+      }
       act = true
     }
     window.addEventListener('pointerdown', onTapDown)
@@ -444,14 +471,19 @@ export function CampaignPage() {
               to the last, whatever loaded or jumped, so nothing below it ever moves: the film's subtitles while it's up,
               else where to go next (a scene's lines are read in the game's own box, so it never says turn the phone) */}
           {roomKept(shownW < W) && (
-            <div ref={subBox} className="mt-2 h-[10.5em] cursor-pointer select-none overflow-y-auto text-base leading-snug text-ink" aria-live="polite">
+            // (Chapter 6 round 5) a little taller, so a fight keeps four moves in view under the three lines kept for the help
+            <div ref={subBox} className="mt-2 h-[12em] cursor-pointer select-none overflow-y-auto text-base leading-snug text-ink" aria-live="polite">
               {shows === 'ride' && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
               {shows === 'fight' && fightNote && (
                 // (Chapter 6 round 4) the box doesn't scroll in a fight: Legs, the picked move's help and the foe's tell stay
                 // at the top, and the moves under them scroll by themselves, one column as the canvas and the pad have them
                 <div className="flex h-full flex-col text-sm">
                   {fightNote.filter((l) => !MOVE_LINE.test(l)).slice(0, 2).map((l, i) => <p key={i} className="shrink-0 font-display text-ink">{l}</p>)}
-                  {fightNote.filter((l) => !MOVE_LINE.test(l)).slice(2).map((l, i) => <p key={i} className="mt-0.5 shrink-0 text-xs text-ink-dim">{l}</p>)}
+                  {/* (round 5) the picked move's help keeps room for three lines whatever its length, so the list under it never hops */}
+                  {fightNote.some((l) => MOVE_LINE.test(l))
+                    ? fightNote.filter((l) => !MOVE_LINE.test(l)).slice(2).map((l, i) => <p key={i} className={`mt-0.5 shrink-0 text-xs text-ink-dim ${i === 0 ? 'min-h-[3lh]' : ''}`}>{l}</p>)
+                    // (round 5) no menu: the round's telling (or the effort being ridden) in the copy's own type
+                    : fightNote.slice(2).map((l, i) => <p key={i} className="mt-1 shrink-0 text-ink">{l}</p>)}
                   {fightNote.some((l) => MOVE_LINE.test(l)) && <MoveList lines={fightNote.filter((l) => MOVE_LINE.test(l))} />}
                 </div>
               )}
@@ -466,7 +498,7 @@ export function CampaignPage() {
                   {phoneLine.options && (
                     <ul className="mt-1 text-sm">
                       {phoneLine.options.map((o, i) => (
-                        <li key={i} data-picked={i === phoneLine.picked ? '' : undefined} className={i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}>
+                        <li key={i} data-opt={i} data-picked={i === phoneLine.picked ? '' : undefined} className={`py-0.5 ${i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}`}>
                           <span aria-hidden className="inline-block w-4">{i === phoneLine.picked ? '>' : ''}</span>{o}
                         </li>
                       ))}
