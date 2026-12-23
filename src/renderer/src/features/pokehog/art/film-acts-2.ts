@@ -4,7 +4,7 @@
 // bend, and a small bundle under sacking.
 
 import { B, L } from './film-sets'
-import { BLOOD, burst, ease, FIRE, kf, type Pose, RM, standLimbs, walkLimbs, wisps, wobble } from './film-kit'
+import { BLOOD, burst, ease, FIRE, kf, path, type Pose, RM, standLimbs, walkLimbs, wisps, wobble } from './film-kit'
 import { type Act, cleatOf, type F, fromPost, HEAD_AT, holder, LEADER_ASKS, MARJORAM_AT, onHook, placePic, postHolder, seated, sitting, smallPic, tubOnFire } from './film-frame'
 import { blow, bodyPic, byHeels, DEF, haulers, hauled, heels, heelsLine, loopT, riding, S, smear, struggleArms, walker, win, EYE, POST_WIDE } from './film-moves'
 
@@ -44,7 +44,7 @@ function guards(f: F, o: { a?: Partial<Pose>; b?: Partial<Pose> } = {}): void {
 }
 
 /** Where Marjoram is when she's brought in at the door, and walks on in from (film round 8). */
-const MARJORAM_IN = 1022
+const MARJORAM_IN = 968
 
 export const ACTS_2: Record<string, Act> = {
   'hours': {
@@ -109,17 +109,29 @@ export const ACTS_2: Record<string, Act> = {
         return
       }
       leaderSat(f, { head: -0.1 + nod * 0.3 + (RM ? 0 : Math.sin(t * 0.9) * 0.05), arms: [{ a: 0.7 + tap * 0.35, b: 0.6 - tap * 0.2 }, { a: 0.6 - point * 2.2, b: 0.7 - point * 0.6 }], hold: [null, 'gloves'] })
-      // the one at the door, and the knife man with him, out into the yard; the last turns in the door to look back
-      if (t < 7.8) f.fig('r9', 'rider', { x: B.door + 50, y: -4, view: 'side', face: -1, ...standLimbs(f.T + 3, RM) }, -4)
-      else walker(f, 'r9', 'rider', [[7.8, B.door + 50, -4], [9.4, 1100, -4]], {}, 1, 0.5, 30)
-      walker(f, 'r10', 'rider', [[8.2, B.rack + 26, -6], [9.0, B.door + 24, -6], [9.4, B.door + 24, -6], [10.2, 1100, -6]], { hold: ['knife', null], face: t > 9.0 && t < 9.38 ? -1 : undefined }, 1, 0.5, 36)
-      // a lantern coming back across the yard to the door, and Marjoram in its light, a rider behind her with it
-      const lamp = win(t, 9.8, 10.6)
-      if (lamp > 0) {
-        const lx = 1150 - win(t, 10.2, 11.4) * 64
-        f.lamps.push({ x: lx, y: -40, r: 150, tint: [1.1, 0.84, 0.5], power: 1.3 * lamp })
+      // the one at the door takes the lantern off its nail and goes out through the door with it, the knife man after
+      // him, the last turning in the door to look back; and Marjoram coming in through the same door, in the moonlight
+      // and a lantern's light behind her, out of the dark at its side and into the barn
+      // (film round 9: through the door, never round it at the frame's edge; the lantern in a hand, and no empty door)
+      const DOOR = [B.door, B.door + B.doorW] as const
+      const lift = win(t, 7.0, 7.4)
+      // (the lantern held up out in front of him at his chest, lit, so it reads against the moonlit door)
+      const R9 = [[7.8, B.door + 50, -4], [8.4, B.door + 56, -14], [9.4, B.door + 142, -14]] as const
+      const r9 = t < 7.8 ? { x: B.door + 50, y: -4, face: -1 as const } : (() => { const p = path(t, R9, (k) => k); return { x: p.x, y: p.y, face: (p.x >= B.door + 50 ? 1 : -1) as 1 | -1 } })()
+      const lampAt = { x: r9.x + r9.face * 16, y: r9.y - 44 }
+      const held: [{ x: number; y: number } | null, null] = [lift > 0 && lift < 1 ? { x: B.door + 40, y: -64 + lift * 20 } : t > 7.4 ? lampAt : null, null]
+      if (t < 7.8) f.fig('r9', 'rider', { x: r9.x, y: -4, view: 'side', face: -1, ...standLimbs(f.T + 3, RM), hold: [t > 7.3 ? 'lamp' : null, null], reach: held }, -4)
+      else walker(f, 'r9', 'rider', R9, { hold: ['lamp', null], reach: held, door: t > 8.4 ? DOOR : undefined }, 1, 0.5, 30)
+      if (t > 7.4 && lampAt.x < B.door + B.doorW - 3) f.draw(r9.y + 0.2, () => f.v.oval(lampAt.x, lampAt.y + 4, 5, 5, 'rgba(255, 208, 112, 0.28)'))
+      if (t > 7.3 && t < 10.2) f.lamps.push({ x: Math.min(lampAt.x, B.door + B.doorW + 30), y: lampAt.y + 4, r: 130, tint: [1.1, 0.86, 0.5], power: Math.min(1.1, (t - 7.3) * 4) * (1 - win(t, 9.3, 10.2) * 0.6) })
+      walker(f, 'r10', 'rider', [[8.2, B.rack + 26, -6], [9.0, B.door + 24, -12], [9.4, B.door + 24, -12], [10.1, B.door + 112, -14]], { hold: ['knife', null], face: t > 9.0 && t < 9.38 ? -1 : undefined, door: t > 9.4 ? DOOR : undefined }, 1, 0.5, 36)
+      // Marjoram: in from the dark beside the door, across it, framed in it; turned to the barn, and in
+      const IN = [[9.4, B.door - 43, -14], [10.2, B.door + 28, -14], [10.4, B.door + 28, -14], [11.1, MARJORAM_IN, 8]] as const
+      if (t > 9.4) {
+        const m = walker(f, 'marjoram', M, IN, { head: -0.08, face: t > 10.25 ? -1 : undefined, door: t < 10.6 ? DOOR : undefined }, -1, 0.42, 26)
+        // the lantern carried behind her, out in the yard: its light on her back and the door
+        f.lamps.push({ x: Math.max(m.x - 30, B.door - 10), y: -40, r: 140, tint: [1.1, 0.84, 0.5], power: 1.2 * win(t, 9.4, 9.9) * (1 - win(t, 11.0, 11.8) * 0.5) })
       }
-      if (t > 10.2) walker(f, 'marjoram', M, [[10.2, 1110, 8], [11.4, MARJORAM_IN, 8]], { head: -0.08 }, -1, 0.42, 26)
     },
     loin: (f) => (f.t < 3.4 ? { mouth: f.t < 1.4 ? 'open' : null, head: -0.1, eyes: 'wide' } : null),
   },
@@ -479,8 +491,11 @@ export const ACTS_2: Record<string, Act> = {
     // there, and goes out. Loin hears all of it: the holder turns his head to the door to make sure; the leader, by the
     // hooks, looks up at the sound and round at Loin (film round 3: cut between them, nobody still)
     shots: [
-      S('barn', 2.6, 930, 1.0, 960, 1.05, 208), S('lane', 6.6, 300, 0.9, 740, 0.9, 200), LOIN_MED(3.0, 1.2, 350, 356),
-      S('barn', 2.4, 498, 1.1, 492, 1.12, 206), POST_WIDE(2.8),
+      // (film round 9: the lane closer, the camera riding along with him and the lamp, the hedge at the bend coming
+      // into the frame ahead of him, and off him as the light goes; the leader's shot with Loin whole at its edge and a
+      // clear gap between them, never his head over the leader's coat)
+      S('barn', 2.6, 930, 1.0, 960, 1.05, 208), S('lane', 6.2, 200, 1.24, 760, 1.24, 206, 208), LOIN_MED(3.4, 1.2, 350, 356),
+      S('barn', 2.4, 470, 1.1, 474, 1.12, 206), POST_WIDE(2.8),
     ],
     owns: ['extras', 'leader', 'holder'],
     cue: 2.4,
@@ -491,7 +506,7 @@ export const ACTS_2: Record<string, Act> = {
         // (film round 8: the lamp lit off the one by the door as he takes it, its light on him and the doorway, and
         // going out with him across the yard)
         if (t < 2.6) {
-          const w = walker(f, 'r9', 'rider', [[0.3, B.door + 50, -4], [0.8, B.door + 46, -4], [2.4, 1090, -4]], { hold: [null, t > 0.6 ? 'lamp' : null], head: t < 0.8 ? -0.1 : 0 }, 1)
+          const w = walker(f, 'r9', 'rider', [[0.3, B.door + 50, -4], [0.8, B.door + 46, -4], [1.3, B.door + 52, -14], [2.4, 1090, -14]], { hold: [null, t > 0.6 ? 'lamp' : null], head: t < 0.8 ? -0.1 : 0, door: t > 1.3 ? [B.door, B.door + B.doorW] : undefined }, 1)
           if (t > 0.6) f.lamps.push({ x: w.x + 12, y: -34, r: 130, tint: [1.1, 0.86, 0.5], power: Math.min(1.2, (t - 0.6) * 4) })
         }
         // the holder's fist turning Loin's head to the door when the sound comes, and holding it there

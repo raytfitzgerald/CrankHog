@@ -14,6 +14,10 @@ const WATER = ['#c8d4dc', '#e8eef2', '#9aaab4'] as const
 const SPARK = [FIRE.yellow, FIRE.white, FIRE.orange] as const
 /** The barn shot of the morning: the hooks wide, then up the barn to Pip on the last one (seconds). */
 const HOOK_SHOT = 7.2
+/** The dawn act's cut from Loin sat by them to Coyle at the hedge: with "Coyle is sick in the hedge", not before it. */
+export const DAWN_CUT = 19.5
+/** When Coyle is done being sick at the hedge and goes (dawn act seconds): in the hedge shot, after the cut. */
+const SICK1 = DAWN_CUT + 3.7
 
 const LOIN_MED = (d: number, z = 1.2, x0 = 356, x1 = x0) => S('barn', d, x0, z, x1, z, 204)
 
@@ -708,10 +712,12 @@ export const ACTS_3: Record<string, Act> = {
     // at the hedge, sick; then out of the gate, fast, for the cart
     // (film round 6: each line over its own business, Loin whole in every shot he's in, the sheet a sheet over bodies,
     // the sick at the hedge and not red, and no still ending: it ends on Coyle going out of the gate)
-    shots: [S('yard', 5.2, 840, 0.85, 640, 0.85, 200), S('yard', 6.4, 392, 1.0, 398, 1.02, 204), S('yard', 6.4, 360, 1.12, 384, 1.12, 206), S('yard', 6.6, 790, 0.95, 860, 0.95, 202)],
+    // (film round 9: Loin up, to the corner and back while the first line is read, and sat by them again for "He's
+    // sitting in the yard with them", the camera going in on him there; the cut to Coyle comes with its own line)
+    shots: [S('yard', 5.2, 840, 0.85, 640, 0.85, 200), S('yard', 6.4, 392, 1.0, 398, 1.02, 204), S('yard', DAWN_CUT - 11.6, 372, 1.1, 330, 1.24, 206, 210), S('yard', 6.6, 790, 0.95, 860, 0.95, 202)],
     owns: [],
     cue: 1.4,
-    under: [[0.6, 5.2], [4.4, 11.6], [18.0, 23.6]],
+    under: [[0.6, 5.2], [4.4, 11.6], [18.0, 25.6]],
     // Coyle backing off from what he's seen, his hand over his mouth, before he turns and goes
     backs: [[8.6, 10.0, 'coyle']],
     world: (f) => {
@@ -725,9 +731,12 @@ export const ACTS_3: Record<string, Act> = {
       // grass and along the near side of it on his feet, round its foot, down on his knees there to pull the corner
       // straight over their feet, a while there; and up, and back along it to its head, and down beside it again
       // (film round 8: never a glide in one crouch, never on top of them: on his feet beside the sheet, then sat by it)
-      const look = win(t, 8.6, 9.2) * (1 - win(t, 10.4, 11.0)) + win(t, 11.0, 11.6) * (1 - win(t, 12.0, 12.4)) * 0.6
+      const look = win(t, 8.6, 9.2) * (1 - win(t, 10.4, 11.0))
       const marks = ['mouth', 'ribs', 'brand']
-      if (t < LOIN_UP[0] || t > LOIN_UP[5]) loinBySheet(f, { head: 0.3 - look * 0.35, hand: { x: SHEET.x + 8, y: SHEET.y - 8 } })
+      // (film round 9) sat again by the sheet's head under "He's sitting...": his hand going over it, his head down
+      const stroke = RM ? 0 : 0.5 - 0.5 * Math.cos(win(t, LOIN_UP[5] + 0.8, LOIN_UP[5] + 4.4) * Math.PI * 4)
+      const settle = win(t, LOIN_UP[5], LOIN_UP[5] + 1.2)
+      if (t < LOIN_UP[0] || t > LOIN_UP[5]) loinBySheet(f, { head: 0.3 - look * 0.35 + settle * 0.04 + Math.sin(lw * 0.8) * 0.03 * settle, hand: { x: SHEET.x + 8 + stroke * 18, y: SHEET.y - 8 - stroke } })
       else if (t < LOIN_UP[1] || t > LOIN_UP[4]) {
         // getting up off the grass, or down again: the hips rising from sat to stood (or back), a hand on his knee
         const k = t < LOIN_UP[1] ? win(t, LOIN_UP[0], LOIN_UP[1]) : 1 - win(t, LOIN_UP[4], LOIN_UP[5])
@@ -737,34 +746,41 @@ export const ACTS_3: Record<string, Act> = {
           arms: [{ a: 0.7 * (1 - k) + 0.3, b: 0.3 }, { a: 0.2, b: 0.3 }], reach: [k < 0.6 ? { x: SHEET.x - 14 + k * 10, y: SHEET.y - 6 - k * 10 } : null, null], marks, eyes: 'shut',
         }, SHEET.y + 2 + k * 4)
       } else {
-        // on his feet along the near side of it to past its foot, down on his knees there facing back along it, the
+        // on his feet along the near side of it to past its foot, down on one knee there facing back along it, the
         // corner pulled straight; up, and back along it the way he came
+        // (film round 9: a kneel that reads as one, the near knee up and its foot planted, the far knee on the grass
+        // with its shin flat out behind him, the hips down between them; never a stooped stand)
         const FOOT = SHEET.x + 146
-        const keys = [[LOIN_UP[1], SHEET.x - 26, SHEET.y + 6], [LOIN_UP[2], FOOT, SHEET.y + 6], [LOIN_UP[3], FOOT, SHEET.y + 6], [LOIN_UP[4], SHEET.x - 26, SHEET.y + 6]] as const
+        // (round 9: a step nearer than his walk along the sheet, so his knees stay over the frame's foot bar)
+        const KNEEL_Y = SHEET.y + 3
+        const keys = [[LOIN_UP[1], SHEET.x - 26, SHEET.y + 6], [LOIN_UP[2], FOOT, KNEEL_Y], [LOIN_UP[3], FOOT, KNEEL_Y], [LOIN_UP[4], SHEET.x - 26, SHEET.y + 6]] as const
         const kneel = win(t, LOIN_UP[2], LOIN_UP[2] + 0.4) * (1 - win(t, LOIN_UP[3] - 0.4, LOIN_UP[3]))
         if (kneel > 0) {
+          const tug = pull > 0 && pull < 1 ? 1 : 0
           f.fig('loin', 'loin', {
-            x: FOOT, y: SHEET.y + 6, view: 'side', face: -1, kneel: kneel > 0.5, sink: 2.8 * kneel + (pull > 0 && pull < 1 ? 0.4 : 0), lean: 0.34 * kneel + (pull > 0 && pull < 1 ? 0.12 : 0) + Math.sin(lw * 1.2) * 0.02,
-            head: 0.28 + (t > PULL[1] && t < LOIN_UP[3] - 0.5 ? 0.12 + Math.sin(lw * 0.9) * 0.04 : 0), legs: kneel > 0.5 ? [{ a: 0, b: 0 }, { a: 0.05, b: 0 }] : undefined,
+            x: FOOT, y: KNEEL_Y, view: 'side', face: -1, sink: 3.0 * kneel, lean: 0.08 * kneel + tug * 0.14 + Math.sin(lw * 1.2) * 0.02,
+            head: 0.24 + (t > PULL[1] && t < LOIN_UP[3] - 0.5 ? 0.12 + Math.sin(lw * 0.9) * 0.04 : 0),
+            legs: [{ a: 1.45 * kneel, b: 1.3 * kneel }, { a: -0.3 * kneel, b: 1.3 * kneel }],
+            arms: [{ a: 0.5, b: 0.4 }, { a: 0.9 * kneel, b: 0.5 }],
             reach: [pull > 0 && pull < 1 ? { x: back.x - pull * 18, y: back.y - Math.sin(pull * Math.PI) * 10 - 2 } : kneel > 0.6 ? { x: FOOT - 24, y: SHEET.y - 4 } : null, null],
             marks, eyes: 'shut',
-          }, SHEET.y + 6)
+          }, KNEEL_Y)
         } else walker(f, 'loin', 'loin', keys, { head: 0.3, lean: 0.06, marks, eyes: 'shut' }, 1, 0.42, 24)
       }
       // Coyle: in at the gate, slowing; crouched at the foot of it and the corner lifted and dropped; backing off, his
       // hand to his mouth; away across the yard to the hedge, bent double and sick; up, a sleeve across his mouth, and
       // out of the gate
       const crouch = win(t, 6.2, 6.7) * (1 - win(t, 8.3, 8.8))
-      const keys = [[0, 930, 6], [4.4, 560, 8], [5.6, 488, 8], [6.2, 478, 8], [8.8, 478, 8], [9.8, 506, 8], [10.2, 512, 8], [12.6, 806, 2], [12.8, 820, 1], [21.8, 820, 1], [22.6, 830, 2], [24.0, 905, 6], [25.6, 1010, 6]] as const
-      const SICK0 = 12.8, SICK1 = 21.7, AT = 820
+      const keys = [[0, 930, 6], [4.4, 560, 8], [5.6, 488, 8], [6.2, 478, 8], [8.8, 478, 8], [9.8, 506, 8], [10.2, 512, 8], [12.6, 806, 2], [12.8, 820, 1], [SICK1 + 0.1, 820, 1], [SICK1 + 0.9, 830, 2], [SICK1 + 2.3, 905, 6], [SICK1 + 3.9, 1010, 6]] as const
+      const SICK0 = 12.8, AT = 820
       if (t < SICK0 || t > SICK1) {
-        const fast = (t > 10.2 && t < 12.8) || t > 22.6
+        const fast = (t > 10.2 && t < 12.8) || t > SICK1 + 0.9
         const p = path(t, keys, (k) => k)
         const face: 1 | -1 = t < 10.0 ? -1 : 1
         walker(f, 'coyle', 'coyle', keys, {
           face: t < 10.0 ? -1 : undefined, sink: crouch * 3.2, lean: crouch * 0.25 + (t > 8.8 && t < 9.8 ? -0.12 : 0) + (fast ? 0.14 : 0),
           reach: lift > 0.02 ? [{ x: SHEET.x + 116, y: SHEET.y - 6 - lift * 14 }, null]
-            : (t > 8.6 && t < 11.4) || (t > SICK1 && t < 22.6) ? [mouthOf('coyle', p.x, p.y, face), null] : [null, null],
+            : (t > 8.6 && t < 11.4) || (t > SICK1 && t < SICK1 + 0.9) ? [mouthOf('coyle', p.x, p.y, face), null] : [null, null],
           mouth: t > 7.2 && t < 8.6 ? 'open' : null, eyes: t > 7.2 && t < 9.8 ? 'wide' : null,
         }, 1, fast ? 0.75 : 0.45, fast ? 44 : 26)
       } else {
@@ -873,9 +889,9 @@ export const ACTS_3: Record<string, Act> = {
 /** Where the sheet off the line lies over them in the morning, in the grass by the barn. */
 const SHEET = { x: 330, y: 12 } as const
 /** Loin in the dawn act: up off the grass, at the sheet's foot, down on his knees there, up, back, sat again (seconds). */
-const LOIN_UP = [12.6, 13.1, 15.0, 17.8, 19.4, 19.9] as const
+const LOIN_UP = [9.0, 9.5, 10.9, 12.4, 13.7, 14.2] as const
 /** The corner pulled straight over their feet. */
-const PULL = [15.5, 16.3] as const
+const PULL = [11.4, 12.1] as const
 /** Where Coyle leaves his cart (its wheel) in the yard, clear of the sheet and whole in the two-shot. */
 const CART_AT = 504
 /** Coyle in the yard act: off the shafts, beside Loin (behind the sheet, clear of Loin's head), up, back at the cart. */

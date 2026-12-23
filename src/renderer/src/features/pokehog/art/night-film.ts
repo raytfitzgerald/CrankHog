@@ -68,9 +68,18 @@ export const HANDOFF_GUARD = 0.6
  * round 8: Z still mashed out of the film opened her box from beside him, facing away from her).
  */
 export const PAL_HANDOFF_GUARD = 1.2
-/** Whether a Z with nothing ahead may go to Pip at his side yet. */
-export function palPastHandoff(now: number, handAt: number): boolean {
-  return now - handAt >= PAL_HANDOFF_GUARD - 1e-9
+/**
+ * How long Z must have been let be before a press with nothing ahead goes to Pip at his side (film round 9: Z still
+ * mashed after the film opened her box, and opened it again each time it closed, about twice a second). A mash is
+ * presses close together, as the choices read it; a press after a pause is meant.
+ */
+export const PAL_PAUSE = 0.4
+/**
+ * Whether a Z with nothing ahead may go to Pip at his side: past the hand-off's guard, and a fresh press after a pause
+ * (`gap` the seconds since the Z before it), never one of a mash.
+ */
+export function palPastHandoff(now: number, handAt: number, gap = Infinity): boolean {
+  return now - handAt >= PAL_HANDOFF_GUARD - 1e-9 && gap >= PAL_PAUSE - 1e-9
 }
 /** Whether a Z pressed now counts, `handAt` the moment the picture last changed hands. */
 export function pastHandoff(now: number, handAt: number): boolean {

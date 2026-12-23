@@ -299,6 +299,8 @@ export class Game {
   private cameFrom: { x: number; y: number } | null = null
   /** When Z was last pressed, so a choice can tell a mash from a press. */
   private lastAct = -9
+  /** Seconds between the last Z and the one before it: a mash is presses close together (film round 9). */
+  private zGap = Infinity
   /** When a direction key was last pressed, and when a press last only turned Loin round. */
   private pressedAt = -9
   private turnedAt = -9
@@ -1034,8 +1036,9 @@ export class Game {
     // Pip answers for nobody: with someone just by the tile he faces, a Z meant for them gets the hint, not her
     const meant = this.actors.some((a) => Math.abs(a.w.x - ax) + Math.abs(a.w.y - ay) <= 1)
     const off = p ? Math.abs(p.w.x - this.player.x) + Math.abs(p.w.y - this.player.y) : 9
-    // (and not straight after the picture changes hands: a Z still pressed from the film is for nobody)
-    if (p && !meant && off <= 1 && palPastHandoff(this.time, this.handAt)) {
+    // (and not straight after the picture changes hands, nor one of a mash: a Z still pressed from the film, or kept on
+    // after her box closed, is for nobody; film round 9)
+    if (p && !meant && off <= 1 && palPastHandoff(this.time, this.handAt, this.zGap)) {
       const said = pick(p.c.talk, this.flags)
       if (said) { this.talkToPal(said.script); return }
     }
@@ -1063,7 +1066,7 @@ export class Game {
     this.lastDt = dt
     // how long since the Z before this one: a mash is many presses close together, and never picks a choice
     const sinceLast = input.act ? this.time - this.lastAct : Infinity
-    if (input.act) this.lastAct = this.time
+    if (input.act) { this.lastAct = this.time; this.zGap = sinceLast }
     if (this.title) return this.updateTitle(input)
     this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(Math.abs(this.fadeTo - this.fade), dt * 2.5)
     this.shakeFor = Math.max(0, this.shakeFor - dt)

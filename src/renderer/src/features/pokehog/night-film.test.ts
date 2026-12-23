@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
 import { BAR } from './art/film-kit'
 import { cam, LOIN } from './art/film-frame'
-import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, HANDOFF_GUARD, lineGoesOn, NightFilm, PAL_HANDOFF_GUARD, palPastHandoff, pastHandoff, readSeconds, REST, shotAt } from './art/night-film'
+import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, HANDOFF_GUARD, lineGoesOn, NightFilm, PAL_HANDOFF_GUARD, PAL_PAUSE, palPastHandoff, pastHandoff, readSeconds, REST, shotAt } from './art/night-film'
+import { DAWN_CUT } from './art/film-acts-3'
+import { B } from './art/film-sets'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
 function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
@@ -773,5 +775,115 @@ describe('film round 8', () => {
     expect(PAL_HANDOFF_GUARD).toBeGreaterThanOrEqual(1.2)
     expect(palPastHandoff(10.9, 10)).toBe(false)
     expect(palPastHandoff(11.2, 10)).toBe(true)
+  })
+})
+
+describe('film round 9', () => {
+  /** A long line as the film shows it: two subtitles, split at a sentence where the whole runs past 150 characters. */
+  const parts = (text: string): string[] => {
+    if (text.length < 150) return [text]
+    const ps = text.match(/[^.?!\u2026]+[.?!\u2026]+[\u2019\u201d)]*\s*/g) ?? [text]
+    const out: string[] = []
+    let cur = ''
+    for (const p of ps) { if (cur && (cur + p).length > 150) { out.push(cur.trim()); cur = '' } cur += p }
+    if (cur) out.push(cur.trim())
+    return out
+  }
+  /** The dawn act's subtitles, each with the second it comes up, unhurried. */
+  const dawnSubs = (): { text: string; at: number }[] => {
+    const lines: string[] = []
+    let run = start(SCRIPTS['c4.dawn'] ?? [], new Set(['c4', 'c4.full']))
+    let on = false
+    for (let guard = 0; guard < 200; guard++) {
+      const { run: r, beat } = next(run)
+      run = r
+      if (beat.kind === 'done') break
+      if (beat.kind === 'act') { if (on) break; on = beat.id === 'dawn'; continue }
+      if (beat.kind === 'run') break
+      if (on && (beat.kind === 'say' || beat.kind === 'narrate')) lines.push(beat.text)
+    }
+    const out: { text: string; at: number }[] = []
+    let at = cueOf('dawn')
+    for (const l of lines) for (const p of parts(l)) { out.push({ text: p, at }); at += readSeconds(p) }
+    return out
+  }
+  const idx = ACT_ORDER.indexOf('dawn')
+
+  it('has Loin sat by the sheet under "He\u2019s sitting in the yard with them", and cuts to Coyle with his own line', () => {
+    const subs = dawnSubs()
+    const sitting = subs.find((s) => s.text.startsWith('He\u2019s sitting'))!
+    const sick = subs.find((s) => s.text.startsWith('Coyle is sick'))!
+    expect(sitting).toBeDefined()
+    expect(sick).toBeDefined()
+    // sat at the sheet's head, in the shot, from the line's first moment to the cut
+    for (let t = sitting.at; t < DAWN_CUT; t += 0.05) {
+      const c = NightFilm.cast(idx, t)!
+      const l = c.f.people.get('loin')!
+      expect(c.set, `${t.toFixed(2)}`).toBe('yard')
+      expect(l.pose.sink ?? 0, `dawn ${t.toFixed(2)}: sat`).toBeGreaterThan(5)
+      expect(Math.abs((l.pose.x - c.cam.x) * c.cam.z), `dawn ${t.toFixed(2)}: in frame`).toBeLessThan(220)
+    }
+    // the cut to Coyle at the hedge comes with his line, not ahead of it
+    expect(shotAt('dawn', DAWN_CUT - 0.05)!.i).toBe(shotAt('dawn', 0.5 + DAWN_CUT)!.i - 1)
+    expect(Math.abs(sick.at - DAWN_CUT), `sick line at ${sick.at.toFixed(2)}`).toBeLessThan(0.35)
+    const at = NightFilm.cast(idx, DAWN_CUT + 0.5)!
+    expect(at.f.people.get('coyle')!.pose.lean ?? 0).toBeGreaterThan(0.5)
+  })
+
+  it('kneels Loin at the sheet\u2019s foot on one knee, not stooped on straight legs', () => {
+    const c = NightFilm.cast(idx, 11.8)!
+    const l = c.f.people.get('loin')!
+    expect(l.pose.sink ?? 0).toBeGreaterThan(2)
+    const [near, far] = l.pose.legs!
+    // the near knee up in front, the far thigh back with its shin flat out behind
+    expect(near.a).toBeGreaterThan(1)
+    expect(far.a).toBeLessThan(0)
+    expect(far.a - far.b).toBeLessThan(-1.4)
+  })
+
+  it('ends the dawn with Loin where the yard act opens him: sat at the sheet\u2019s head, the same way round', () => {
+    const end = NightFilm.cast(idx, actSeconds('dawn'))!.f.people.get('loin')!.pose
+    const open = NightFilm.cast(ACT_ORDER.indexOf('dawn.yard'), 0)!.f.people.get('loin')!.pose
+    expect(end.x).toBe(open.x)
+    expect(end.y).toBe(open.y)
+    expect(end.face).toBe(open.face)
+    expect(end.sink).toBe(open.sink)
+    // and the last of him on screen before the cut is that
+    const last = NightFilm.cast(idx, DAWN_CUT - 0.05)!.f.people.get('loin')!.pose
+    expect([last.x, last.y, last.face, last.sink]).toEqual([open.x, open.y, open.face, open.sink])
+  })
+
+  it('brings Marjoram in through the moonlit door, framed in it, with the lantern carried out before her', () => {
+    const li = ACT_ORDER.indexOf('leader.listens')
+    const [l, r] = [B.door, B.door + B.doorW]
+    let first = -1, framed = 0
+    for (let t = 0; t <= actSeconds('leader.listens'); t += 0.05) {
+      const c = NightFilm.cast(li, t)!
+      const m = c.f.people.get('marjoram')
+      if (m) {
+        if (first < 0) first = t
+        // never in from the frame's edge or round the wall: out past the door only behind its jambs, and seen in it
+        if (m.pose.y < -10) {
+          expect(m.pose.door, `${t.toFixed(2)}`).toEqual([l, r])
+          if (m.pose.x > l + 10 && m.pose.x < r - 10) framed += 0.05
+        }
+        expect(m.pose.x, `${t.toFixed(2)}`).toBeLessThan(r + 2)
+      }
+      // the lantern in a hand, going out with them
+      if (t >= 7.5 && t <= 9.4 && c.set === 'barn') expect(c.f.people.get('r9')?.pose.hold?.[0], `${t.toFixed(2)}`).toBe('lamp')
+    }
+    expect(first).toBeGreaterThan(9)
+    expect(framed).toBeGreaterThan(0.4)
+    // nobody's in the door gap when she comes: the knife man is still going out through it
+    const c = NightFilm.cast(li, first)!
+    const r10 = c.f.people.get('r10')!.pose
+    expect(r10.x).toBeLessThan(r + 30)
+  })
+
+  it('lets a Z with nothing ahead go to Pip only after a pause, never one of a mash', () => {
+    expect(PAL_PAUSE).toBeGreaterThanOrEqual(0.3)
+    expect(palPastHandoff(30, 10, 0.06)).toBe(false)
+    expect(palPastHandoff(30, 10, PAL_PAUSE)).toBe(true)
+    expect(palPastHandoff(10.5, 10, 2)).toBe(false)
   })
 })

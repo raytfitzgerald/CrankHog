@@ -399,6 +399,14 @@ export function PokehogPage() {
           {(filmUp || subRoom) && shownW < W && (
             <div ref={subBox} className="mt-2 h-[8.5em] cursor-pointer select-none overflow-hidden text-base leading-snug text-ink" aria-live="polite">
               {!filmUp && (view.riding || view.busy) && <p className="text-sm text-ink-dim">Turn your phone sideways to read {view.riding ? 'the ride' : 'the story'}.</p>}
+              {/* (film round 9) in play, the room kept for the subtitles carries where to go next, so it's never an
+                  empty box under the yard; the box itself stays, so nothing under it moves */}
+              {!filmUp && !view.riding && !view.busy && view.today && (
+                <div>
+                  <div className="eyebrow mb-1">Next</div>
+                  <p className="text-sm text-ink-dim">{view.today}</p>
+                </div>
+              )}
               {filmUp && sub && (
                 <p className={sub.italic ? 'italic' : ''}>
                   {sub.name && <span className="font-semibold text-accent">{sub.name}: </span>}

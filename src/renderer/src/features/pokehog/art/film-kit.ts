@@ -291,6 +291,11 @@ export interface Pose {
   eyes?: 'shut' | 'wide' | null
   /** Drawn only above this world y (a waterline). */
   cut?: number
+  /**
+   * Drawn only between these world x (film round 9): someone out past a doorway, the wall either side of it hiding all
+   * of them but what shows through the door, as they step in through it or out.
+   */
+  door?: readonly [number, number]
   /** Scale on top of the set's (someone smaller, further off). */
   scale?: number
   /** Darker (in the shadow, the far side of a group). */
@@ -643,6 +648,12 @@ export function puppet(v: View, who: string | CastDef, p: Pose, u0: number): Pla
     const cy = Math.round(v.Y(p.cut))
     g.beginPath()
     g.rect(0, 0, W, cy)
+    g.clip()
+  }
+  if (p.door) {
+    const l = Math.round(v.X(p.door[0])), r = Math.round(v.X(p.door[1]))
+    g.beginPath()
+    g.rect(l, 0, r - l, H)
     g.clip()
   }
   g.translate(fx, fy - Math.round(hipH))

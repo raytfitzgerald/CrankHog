@@ -394,7 +394,9 @@ export const ACTS_1: Record<string, Act> = {
     // in the same frame, not the forge side with Tusker out of it)
     shots: [
       S('barn', 2.4, 430, 0.95, 442, 1.0, 202), S('barn', 3.6, 520, 1.2, 516, 1.25, 206), LOIN_MED(2.2, 1.2, 352, 356),
-      S('barn', 2.8, 500, 1.15, 494, 1.18, 206), TWO(2.8, 470, 450),
+      // (film round 9: the last shot no longer a wide held under the line: it goes in on his father and the knife man
+      // at the block as he talks on and leans in to Loin, and is hauled back)
+      S('barn', 2.8, 500, 1.15, 494, 1.18, 206), S('barn', 4.4, 450, 0.98, 478, 1.22, 202, 208),
     ],
     owns: ['holder'],
     cue: 1.0,
@@ -402,8 +404,9 @@ export const ACTS_1: Record<string, Act> = {
       const t = f.t, lw = loopT(f)
       const talk = t > 2.6 && !RM ? (Math.sin(t * 9) > 0 ? 'open' : null) : null
       // hauled back by the bristles at 4.6, shaking it off; leaning in to Loin at the end, hauled up again
-      const haul = Math.max(blow(t, 4.6, 0.15, 1.2), blow(t, 12.6, 0.15, 0.9))
-      const toward = win(t, 11.2, 12.0) * (1 - win(t, 12.5, 12.8))
+      // (film round 9: and again as the camera goes in on them, so the push-in is on him moving, not a hold)
+      const haul = Math.max(blow(t, 4.6, 0.15, 1.2), blow(t, 12.6, 0.15, 0.9), blow(t, 14.7, 0.15, 0.9))
+      const toward = win(t, 11.2, 12.0) * (1 - win(t, 12.5, 12.8)) + win(t, 13.4, 14.1) * (1 - win(t, 14.6, 14.9))
       const work = t > 8.2 && t < 11 ? 1 : 0.3
       tuskerKneels(f, {
         mouth: talk, head: -0.25 - haul * 0.35 + toward * 0.15 + wobble(lw, 3, 0.6) * 0.05, lean: 0.06 - haul * 0.15 + toward * 0.2 + wobble(lw, 1, 0.8) * 0.03,

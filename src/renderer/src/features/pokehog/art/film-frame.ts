@@ -748,9 +748,23 @@ function yardScenery(f: F): void {
   if (f.done('barnaby.free')) f.draw(-11, () => {
     // (film round 8: one bike, on its side in the foot of the hedge, its frame between its wheels: squashed flatter,
     // its two wheels read as two bikes)
-    const bk = bikePic(v.cam.z, true), h = Math.max(6, Math.round(bk.height * 0.62))
-    v.oval(DEAD_BIKE.x, DEAD_BIKE.y, bk.width / v.cam.z / 2 + 2, 2, '#1a2014')
-    v.g.drawImage(bk, Math.round(v.X(DEAD_BIKE.x) - bk.width / 2), Math.round(v.Y(DEAD_BIKE.y) - h), bk.width, h)
+    // (film round 9: crashed, not parked: down on its side in the hedge's foot, its front end shoved up into the hedge
+    // and the leaves over it, its back wheel up off the grass; never standing up on top of the hedge)
+    const bk = bikePic(v.cam.z, true), h = Math.max(5, Math.round(bk.height * 0.42))
+    const z = v.cam.z, bx = DEAD_BIKE.x, by = DEAD_BIKE.y
+    v.oval(bx, by + 1, bk.width / z / 2 + 4, 2.4, '#1a2014')
+    const g = v.g
+    g.save()
+    g.translate(Math.round(v.X(bx)), Math.round(v.Y(by)))
+    g.rotate(-0.16)
+    g.drawImage(bk, -Math.round(bk.width / 2), -h, bk.width, h)
+    g.restore()
+    // the hedge's leaves over its front wheel, where it went in
+    const fx = bx + bk.width / z / 2 - 8
+    for (const [dx, dy, r] of [[-2, -14, 6], [4, -10, 7], [9, -16, 5], [1, -5, 5]] as const) {
+      v.oval(fx + dx, by + dy, r, r * 0.8, '#142414')
+      v.oval(fx + dx - 1, by + dy - 1, r * 0.6, r * 0.45, '#1e3420')
+    }
   })
   // the dead rider, where he fell, till they take him
   if (f.done('barnaby.free') && !f.done('riders.go') && !f.owns('dead')) f.draw(2, () => deadRider(f, DEAD.x, DEAD.y))
@@ -768,7 +782,7 @@ export const DEAD = { x: 600, y: 12 } as const
 export const TIED = { x: Y.plough - 16, y: 6 } as const
 export const GUARD = { x: 640, y: 12 } as const
 /** The dead rider's bike, on its side by the hedge. */
-export const DEAD_BIKE = { x: 300 + DOWN * 88, y: -14 } as const
+export const DEAD_BIKE = { x: 300 + DOWN * 88, y: -3 } as const
 /** How far a body lying on its back or front is put down its depth row, so it lies on the ground, not over it. */
 export const LIE = 7
 
