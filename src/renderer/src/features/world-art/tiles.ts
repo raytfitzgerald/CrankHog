@@ -220,7 +220,12 @@ function scree(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
   if (hash(tx, ty, 61) > 0.6) { const i = Math.floor(hash(tx, ty, 62) * (TP - 3)), j = Math.floor(hash(tx, ty, 63) * (TP - 4)); g.fillStyle = '#5a7a3a'; g.fillRect(X + i, Y + j, 1, 3); dot(g, X + i + 1, Y + j + 1, '#7a9a4a') }
   // where it meets grass, the grass creeps over it in a ragged edge, a different depth every pixel or two, so a patch of
   // scree in a field never reads as a laid square (Chapter 6 round 2)
-  const grassy = (dx: number, dy: number) => ['grass', 'flowers', 'tree', 'cross', 'sign', 'trough'].includes(tileAt(map, tx + dx, ty + dy)?.art ?? '')
+  // (round 3) the waystone's grass too, so its tile never meets the scree in a straight line; a trough counts only where
+  // it stands on grass, so the hairpin's spring on its scree isn't framed by a U of tufts
+  const grassy = (dx: number, dy: number) => {
+    const art = tileAt(map, tx + dx, ty + dy)?.art ?? ''
+    return ['grass', 'flowers', 'tree', 'cross', 'sign', 'waystone'].includes(art) || (art === 'trough' && !troughOnScree(map, tx + dx, ty + dy))
+  }
   const edge = (side: number, along: (i: number, d: number) => [number, number]) => {
     for (let i = 0; i < TP; i++) {
       const d = 1 + Math.floor(hash(tx * TP + i, ty * TP + side, 77) * 5) + (hash(tx, ty, side + i) > 0.85 ? 2 : 0)
@@ -231,6 +236,11 @@ function scree(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
   if (grassy(1, 0)) edge(2, (i, k) => [X + TP - 1 - k, Y + i])
   if (grassy(0, -1)) edge(3, (i, k) => [X + i, Y + k])
   if (grassy(0, 1)) edge(4, (i, k) => [X + i, Y + TP - 1 - k])
+}
+
+/** Whether a trough stands on the scree (the hairpin's spring) rather than grass or cobbles. */
+function troughOnScree(map: GameMap, tx: number, ty: number): boolean {
+  return map.rows.some((r0) => [...r0].some((ch) => map.legend[ch]?.art === 'scree')) && [[0, 1], [1, 0], [-1, 0]].some(([dx, dy]) => ['scree', 'path', 'cliff'].includes(tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art ?? ''))
 }
 
 /** What a rock or a trough stands on: the scree where scree's round it, otherwise the grass it's out in. */
@@ -718,7 +728,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'cobble': return cobble(g, x, y, tx, ty)
     case 'trough': {
       // (round 2) on the scree where the scree is (the hairpin's spring), on grass or cobbles elsewhere
-      if (map.rows.some((r0) => [...r0].some((ch) => map.legend[ch]?.art === 'scree')) && [[0, 1], [1, 0], [-1, 0]].some(([dx, dy]) => ['scree', 'path', 'cliff'].includes(tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art ?? ''))) scree(g, x, y, tx, ty, map)
+      if (troughOnScree(map, tx, ty)) scree(g, x, y, tx, ty, map)
       else ground(g, x, y, tx, ty, map)
       dith(g, x + 1, y + 13, 14, 2, '#0a140a', 0.5)
       wood(g, x + 1, y + 5, 14, 9, '#7a7a82', '#4a4a52', '#a4a4ac')

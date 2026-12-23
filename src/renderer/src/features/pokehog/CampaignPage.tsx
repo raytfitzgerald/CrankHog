@@ -144,6 +144,19 @@ export function CampaignPage() {
   const pad = useRef<Pad | null>(null)
   const coarse = useCoarsePointer()
   useEffect(() => { subOutside.current = shownW < W }, [shownW])
+  // (Chapter 6 round 3) the copy box under the picture keeps one height, so nothing under it moves; when what's in it
+  // is longer (a choice with many options, a fight's move list), it scrolls, back to the top for a new line and to the
+  // option picked whenever the pick moves, so the picked option is never cut off
+  const lineText = phoneLine?.text ?? ''
+  useEffect(() => { if (subBox.current) subBox.current.scrollTop = 0 }, [lineText])
+  useEffect(() => {
+    const box = subBox.current
+    const el = box?.querySelector<HTMLElement>('[data-picked]')
+    if (!box || !el) return
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop, bottom = top + el.offsetHeight
+    if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + 4
+    else if (top < box.scrollTop) box.scrollTop = Math.max(0, top - 4)
+  }, [phoneLine, fightNote])
 
   // (before the first paint, so a phone never sees the wide layout and then the room under the picture come in)
   useLayoutEffect(() => {
@@ -430,11 +443,25 @@ export function CampaignPage() {
               to the last, whatever loaded or jumped, so nothing below it ever moves: the film's subtitles while it's up,
               else where to go next (a scene's lines are read in the game's own box, so it never says turn the phone) */}
           {roomKept(shownW < W) && (
-            <div ref={subBox} className="mt-2 h-[8.5em] cursor-pointer select-none overflow-hidden text-base leading-snug text-ink" aria-live="polite">
+            <div ref={subBox} className="mt-2 h-[10.5em] cursor-pointer select-none overflow-y-auto text-base leading-snug text-ink" aria-live="polite">
               {shows === 'ride' && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
               {shows === 'fight' && fightNote && (
                 <div className="text-sm">
-                  {fightNote.map((l, i) => <p key={i} className={i < 2 ? 'font-display text-ink' : 'mt-1 text-ink-dim'}>{l}</p>)}
+                  {fightNote.filter((l) => !/^[>-] /.test(l)).slice(0, 2).map((l, i) => <p key={i} className="font-display text-ink">{l}</p>)}
+                  {/* (Chapter 6 round 3) the moves, two across, the one picked in bold */}
+                  {fightNote.some((l) => /^[>-] /.test(l)) && (
+                    <ul className="mt-1 grid grid-cols-2 gap-x-3 text-xs leading-tight">
+                      {fightNote.filter((l) => /^[>-] /.test(l)).map((l, i) => (
+                        <li key={i} data-picked={l.startsWith('> ') ? '' : undefined} className={`flex whitespace-nowrap ${l.startsWith('> ') ? 'font-semibold text-ink' : 'text-ink-dim'}`}>
+                          <span aria-hidden className="w-3 shrink-0">{l.startsWith('> ') ? '>' : ''}</span>
+                          {/* the name gives way before its type and cost, which are what's compared */}
+                          <span className="min-w-0 truncate">{l.slice(2).split(' \u00b7 ')[0]}</span>
+                          <span className="shrink-0">{l.slice(2).split(' \u00b7 ').slice(1).map((w) => `\u00a0\u00b7 ${w}`).join('')}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {fightNote.filter((l) => !/^[>-] /.test(l)).slice(2).map((l, i) => <p key={i} className="mt-1 text-ink-dim">{l}</p>)}
                 </div>
               )}
               {shows === 'line' && phoneLine && (
@@ -448,7 +475,7 @@ export function CampaignPage() {
                   {phoneLine.options && (
                     <ul className="mt-1 text-sm">
                       {phoneLine.options.map((o, i) => (
-                        <li key={i} className={i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}>
+                        <li key={i} data-picked={i === phoneLine.picked ? '' : undefined} className={i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}>
                           <span aria-hidden className="inline-block w-4">{i === phoneLine.picked ? '>' : ''}</span>{o}
                         </li>
                       ))}

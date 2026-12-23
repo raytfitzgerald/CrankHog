@@ -20,6 +20,11 @@ export interface Beast {
   readonly level: number
   /** A type whose strikes glance off it (battles' GLANCE): Gristle's hide against spinners. */
   readonly glances?: BattleType
+  /** The level its card shows, when its numbers are those of a higher one (Chapter 6 round 3: the kidlet is hard by its type, not its age). */
+  readonly shown?: number
+  /** Legs on top of its level's, and a share off its Punch (Chapter 6 round 3: the kidlet lasts longer and hits a little softer). */
+  readonly extraLegs?: number
+  readonly softer?: number
 }
 
 export interface Man {
@@ -70,7 +75,7 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c5-counting-house', chapter: 5, kind: 'man', name: 'The counting house', man: { name: 'Door guard', legs: 110, grade: 1, called: 'the door guard' } },
   // (Chapter 6 round 2) a spinner glances right off its hard little head: Pip and the mouse sent at it one after the
   // other (Z mashed) lose it; Gristle on it, saving his Grit for the big moves, wins it
-  { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [{ ...b('Kidlet', 'climb', 19), glances: 'spin' }] },
+  { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [{ ...b('Kidlet', 'climb', 19), glances: 'spin', shown: 14, extraLegs: 20, softer: 0.15 }] },
   { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },
   { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 15), b('Moss', 'diesel', 15)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },
   { id: 'c7-ambush', chapter: 7, kind: 'man', name: 'Night ambushes', man: { name: 'Family night rider', legs: 80, grade: 2 } },

@@ -141,7 +141,8 @@ const SCENE_WALK = 3.5
 const CHAIN_HAND: readonly [number, number] = [12, 22]
 const CHAIN_COLLAR: Readonly<Record<Dir, readonly [number, number]>> = { left: [5, 22], right: [19, 22], down: [10, 20.5], up: [9, 18.5] }
 /** Lying in a ditch: how much lower than his tile's foot someone lies, in grid pixels, so he lies in it, not on its bank. */
-const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9 }
+// (Chapter 6 round 3) and the kidlet stands up on its slab, hooves on the rock's lit top, not on the scree in front of it
+const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9, kidlet: -15 }
 /**
  * Pip perched on Loin's shoulder in Act II: drawn a size down (units to the art pixel), her feet this far below the top
  * of his sprite (the line of his shoulders), and her middle this far out from his (face on and from behind; side on).
@@ -553,6 +554,9 @@ export class Game {
       const doorway = (x: number, y: number) => !this.loading && !!tileAt(this.map, x, y)?.walk && !this.actors.some((a) => a.w.x === x && a.w.y === y) &&
         [...this.map.warps, ...(this.map.triggers ?? [])].some((w) => w.x === x && w.y === y)
       const behind = back[this.player.dir]
+      // (Chapter 6 round 3) never put down on a scene's tile (the farm gate's gap), nor on the mat inside a door
+      const onTrigger = (x: number, y: number) => (this.map.triggers ?? []).some((t) => t.x === x && t.y === y)
+      const byWarp = (x: number, y: number) => this.map.warps.some((w) => Math.abs(w.x - x) + Math.abs(w.y - y) <= 1)
       for (const d of tries) {
         const [ax, ay] = ahead(this.player.x, this.player.y, d)
         const [bx, by] = ahead(ax, ay, d)
@@ -561,6 +565,9 @@ export class Game {
         // a corner behind him, inside the door's twin, where there's one: straight behind, his head and mane would be
         // over Loin's legs
         if (d === behind && this.map.indoors && free(ax, ay) && doorway(bx, by)) {
+          // (Chapter 6 round 3) beside Loin, clear of the doormat, where there's room: not stood on the threshold
+          const beside = side[this.player.dir].map((k) => ahead(this.player.x, this.player.y, k)).find(([cx, cy]) => free(cx, cy) && !byWarp(cx, cy))
+          if (beside) { this.pal = { c, w: standing(beside[0], beside[1], this.player.dir) }; this.palHeld = true; return }
           const corner = side[this.player.dir].map((k) => ahead(ax, ay, k)).find(([cx, cy]) => free(cx, cy) && doorway(...ahead(cx, cy, d)))
           const [hx, hy] = corner ?? [ax, ay]
           this.pal = { c, w: standing(hx, hy, this.player.dir) }; this.palHeld = true; return
@@ -572,13 +579,13 @@ export class Game {
         // (never parked on a way off the map's edge: Loin turning straight round would walk into him there, with nowhere
         // for him to make way to; a tile behind instead)
         if (!onStep && d === behind && free(ax, ay) && doorway(bx, by) && this.onEdge(bx, by)) { this.pal = { c, w: standing(ax, ay, this.player.dir) }; return }
-        if (!onStep && free(ax, ay) && (free(bx, by) || (d === behind && doorway(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
+        if (!onStep && free(ax, ay) && (free(bx, by) || (d === behind && doorway(bx, by) && !onTrigger(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
         if (d !== behind) continue
         // the door straight behind him: in its twin, or on the road beside it before the grass, a corner off him
         const art = tileAt(this.map, ax, ay)?.art
         const twin = side[this.player.dir].map((k) => ahead(ax, ay, k)).filter(([dx, dy]) => doorway(dx, dy))
           .sort((p, q) => Number(tileAt(this.map, q[0], q[1])?.art === art) - Number(tileAt(this.map, p[0], p[1])?.art === art))[0]
-        if (doorway(ax, ay) && twin && !this.onEdge(twin[0], twin[1])) { this.pal = { c, w: standing(twin[0], twin[1], this.player.dir) }; return }
+        if (doorway(ax, ay) && twin && !this.onEdge(twin[0], twin[1]) && !onTrigger(twin[0], twin[1])) { this.pal = { c, w: standing(twin[0], twin[1], this.player.dir) }; return }
       }
     }
     for (const d of tries) {
@@ -2491,7 +2498,9 @@ export class Game {
 
   /** At night a lantern or a lamp set down makes its own ring of warm light round it, dithered like the rest. */
   private drawGlows(g: CanvasRenderingContext2D, ox: number, oy: number): void {
-    for (const d of this.decorShown()) {
+    // (Chapter 6 round 3) and a lantern carried goes with whoever carries it, the light on the hand it's in
+    const carried = this.actors.filter((a) => (a.as ?? '').endsWith('.lantern')).map((a) => { const q = position(a.w); return { who: 'lantern', x: q.x + 0.3, y: q.y } })
+    for (const d of [...this.decorShown(), ...carried]) {
       if (d.who !== 'lantern' && d.who !== 'lamp.cup') continue
       const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2, R = TP * (d.who === 'lantern' ? 2.6 : 2)
       g.fillStyle = 'rgba(255,196,110,.22)'
@@ -3020,16 +3029,32 @@ export class Game {
     g.drawImage(this.bikeFor(who === 'loin' && noCrate ? 'loin.bare' : packed ? 'loin.packet' : who, k), bx, by)
     const cut = Math.round(36 * k)
     g.drawImage(top, 0, 0, top.width, cut, Math.round(hip.x - 19.5 * k), Math.round(hip.y - 33 * k), top.width, cut)
+    // (Chapter 6 round 3) an apron on the bike that reads as one, side on: its bib up the front of her body under the
+    // chin, on a strap round the neck, over the near sleeve; its skirt hanging from the waist over the front
+    // of the near thigh, below the top tube, its hem flapping a little with the pedals.
+    const ac = def.apron ? (typeof def.apronC === 'string' ? def.apronC : '#e8e2d2') : ''
+    const poly = (pts: readonly (readonly [number, number])[], fill: string) => {
+      const o = Math.max(1, Math.round(k))
+      const path = (dx: number, dy: number) => { g.beginPath(); pts.forEach(([px, py], i) => { const X = Math.round(hip.x + px * k) + dx, Y = Math.round(hip.y + py * k) + dy; if (i) g.lineTo(X, Y); else g.moveTo(X, Y) }); g.closePath(); g.fill() }
+      g.fillStyle = '#111d36'
+      for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]] as const) path(dx, dy)
+      g.fillStyle = fill; path(0, 0)
+    }
     this.drawArm(g, def, who === 'coyle', bx, by, hip, k)
+    if (ac) {
+      // the strap, round the back of the neck to the bib's top corner, then the bib down the front of her chest
+      poly([[2.5, -7.6], [8.5, -7.2], [8.5, -6.2], [2.5, -6.6]], ac)
+      poly([[6.4, -7.4], [11.4, -7], [11.8, 0.2], [6, 0.4]], ac)
+      g.fillStyle = 'rgba(0,0,0,0.12)'
+      g.fillRect(Math.round(hip.x + 6.4 * k), Math.round(hip.y - 3.2 * k), Math.round(5 * k), Math.max(1, Math.round(k * 0.6)))
+    }
     leg(crank, pants)
-    // (Chapter 6 round 2) an apron on the bike too, as on foot and in the portrait: it falls in her lap, over the near
-    // thigh and clear of the arm out to the bars (the arm hides the front of the chest side on)
-    if (def.apron) {
-      const ac = typeof def.apronC === 'string' ? def.apronC : '#e8e2d2'
-      const ax = Math.round(hip.x - 3 * k), ay = Math.round(hip.y - 4 * k), aw = Math.round(11 * k), ah = Math.round(8 * k), o = Math.max(1, Math.round(k))
-      g.fillStyle = '#111d36'; g.fillRect(ax - o, ay - o, aw + 2 * o, ah + 2 * o)
-      g.fillStyle = ac; g.fillRect(ax, ay, aw, ah)
-      g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(ax, ay + ah - o * 2, aw, o * 2); g.fillRect(ax + aw - o, ay, o, ah)
+    if (ac) {
+      const flap = Math.sin(crank * 2) * 0.8
+      poly([[1, -0.6], [12.6, -0.2], [14.4 + flap, 8.6], [8 + flap * 0.5, 9.4 + flap * 0.3], [2.2, 7.6]], ac)
+      // a fold down it, and the shadow along the hem
+      g.fillStyle = 'rgba(0,0,0,0.14)'
+      g.fillRect(Math.round(hip.x + 7 * k), Math.round(hip.y + 1 * k), Math.max(1, Math.round(k)), Math.round(7 * k))
     }
   }
 

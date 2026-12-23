@@ -45,10 +45,13 @@ export const SAWTOOTH_ROAD: GameMap = {
   npcs: [
     // at the bottom, her bike against the waystone, waiting for him to decide (beside the stone, not in front of it)
     { id: 'agathe.foot', who: 'agathe', x: 13, y: 6, dir: 'left', keepsFacing: true, when: ['c6-agathe.won', '!c6.choice'], talk: [{ script: 'c6.foot.choice' }] },
+    // (round 3) her bike against the waystone while she waits, one of the people on the map, so it can go with her when
+    // she takes it (the free way); after the choice it's the decor below, where the knife leaves it
+    { id: 'bike.foot', who: 'bike.agathe', x: 14, y: 5, dir: 'right', keepsFacing: true, when: ['c6-agathe.won', '!c6.choice'], talk: [{ script: 'c6.bike' }] },
   ],
   decor: [
-    // her bike against the waystone, from the bottom of the ride until she takes it away (and still there after the knife)
-    { who: 'bike.agathe', x: 14, y: 5, dir: 'right', block: true, when: ['c6-agathe.won', '!c6.agathe.free', '!c6.agathe.wardens'] },
+    // her bike against the waystone, after the knife (before the choice it's bike.foot, above)
+    { who: 'bike.agathe', x: 14, y: 5, dir: 'right', block: true, when: ['c6.choice', '!c6.agathe.free', '!c6.agathe.wardens'] },
   ],
   triggers: [
     // up the Sawtooth: the first switchbacks ridden, or walked once they have been
@@ -80,8 +83,8 @@ const hairpin = new Painter(22, 16, 'z')
   .rect(4, 8, 2, 8, 'p').rect(4, 6, 12, 2, 'p').rect(14, 0, 2, 6, 'p')
   // the iron rail round the outside of the bend, one run with its corner
   .rect(3, 5, 11, 1, 'f').rect(3, 6, 1, 9, 'f')
-  // the two crosses, on the inside of it, the grass cut neat round them
-  .rect(6, 8, 5, 4, 'g').set(7, 9, 'x').set(9, 9, 'x').set(8, 11, 'F')
+  // the two crosses, on the inside of it, in a plot of grass with its corners let go to the scree
+  .rect(6, 8, 5, 4, 'g').set(6, 8, 'z').set(10, 8, 'z').set(6, 11, 'z').set(10, 11, 'z').set(7, 9, 'x').set(9, 9, 'x').set(8, 11, 'F')
   // the kidlet's rocks above the road, and the flat one it stands on
   .rect(17, 9, 3, 1, 'r').set(16, 10, 'r').set(18, 10, 'k')
   .set(19, 12, 'r').set(16, 13, 'r').rect(9, 13, 3, 1, 'r').set(12, 12, 'r')
@@ -165,9 +168,9 @@ export const FARM: GameMap = {
     { id: 'agathe.yard', who: 'agathe', x: 12, y: 9, dir: 'left', when: ['c6.morning', '!c6-agathe.won'], talk: [{ when: ['c6-agathe.lost'], script: 'c6.agathe.again' }, { when: ['c6.agathe.1'], script: 'c6.agathe.ready' }, { script: 'c6.agathe' }] },
     // home again, if he let her go
     { id: 'agathe.home', who: 'agathe', x: 11, y: 7, dir: 'down', when: ['c6.agathe.free'], talk: [{ when: ['c6.agathe.home.1'], script: 'c6.agathe.home.again' }, { script: 'c6.agathe.home' }] },
-    // her dogs, from when they come round the barn to look at him; with her gone, Bell at the gate and Moss by the door
-    { id: 'bell', who: 'bell', x: 14, y: 8, dir: 'left', when: ['c6.gate', '!c6.agathe.wardens', '!c6.agathe.dead'], talk: [{ when: ['c6-agathe.p1.won'], script: 'c6.bell.after' }, { script: 'c6.bell' }] },
-    { id: 'moss', who: 'moss', x: 15, y: 10, dir: 'left', wander: 1, when: ['c6.gate', '!c6.agathe.wardens', '!c6.agathe.dead'], talk: [{ when: ['c6-agathe.p1.won'], script: 'c6.moss.after' }, { script: 'c6.moss' }] },
+    // her dogs, from when they come round the barn to look at him (round 3: a tile clear of the morning bike at 13,9); with her gone, Bell at the gate and Moss by the door
+    { id: 'bell', who: 'bell', x: 15, y: 8, dir: 'left', when: ['c6.gate', '!c6.agathe.wardens', '!c6.agathe.dead'], talk: [{ when: ['c6-agathe.p1.won'], script: 'c6.bell.after' }, { script: 'c6.bell' }] },
+    { id: 'moss', who: 'moss', x: 16, y: 10, dir: 'left', wander: 1, when: ['c6.gate', '!c6.agathe.wardens', '!c6.agathe.dead'], talk: [{ when: ['c6-agathe.p1.won'], script: 'c6.moss.after' }, { script: 'c6.moss' }] },
     { id: 'bell.alone', who: 'bell', x: 12, y: 11, dir: 'down', keepsFacing: true, when: ['c6.choice', '!c6.agathe.free'], talk: [{ script: 'c6.bell.alone' }] },
     { id: 'moss.alone', who: 'moss', x: 4, y: 5, dir: 'right', keepsFacing: true, when: ['c6.choice', '!c6.agathe.free'], talk: [{ when: ['c6.moss.fed'], script: 'c6.moss.fed' }, { script: 'c6.moss.alone' }] },
   ],
@@ -248,7 +251,7 @@ export const HOUSE: GameMap = {
     ...[4, 8].map((x) => ({ x, y: 4, talk: [{ script: 'c6.table' }] })),
     ...[1, 2].map((y) => ({ x: 12, y, talk: [{ script: 'c6.chairs.wall' }] })),
     { x: 10, y: 1, talk: [{ script: 'c6.dresser' }] },
-    ...[4, 11].map((x) => ({ x, y: 0, talk: [{ when: ['c6.crosses', '!c6.morning'], script: 'c6.window.night' }, { script: 'c6.window' }] })),
+    ...[4, 11].map((x) => ({ x, y: 0, talk: [{ when: ['c6.crosses', '!c6.morning'], script: 'c6.window.night' }, { when: ['c6.morning', '!c6-agathe.won'], script: 'c6.window.morning' }, { script: 'c6.window' }] })),
   ],
 }
 
@@ -260,7 +263,7 @@ export const CHAPTER6_ADDS: Readonly<Record<string, MapAdds>> = {
     talk: {
       hollis: [{ when: [...DONE, 'c6.hollis.1'], script: 'c6.hollis.again' }, { when: DONE, script: 'c6.hollis' }],
       bryn: [{ when: [...DONE, 'c6.bryn.1'], script: 'c6.bryn.again' }, { when: DONE, script: 'c6.bryn' }],
-      'corin.town': [{ when: DONE, script: 'c6.corin' }],
+      'corin.town': [{ when: [...DONE, 'c6.corin.1'], script: 'c6.corin.again' }, { when: DONE, script: 'c6.corin' }],
       pim: [{ when: DONE, script: 'c6.pim' }],
       'ned.town': [{ when: DONE, script: 'c6.ned' }],
       'ama.town': [{ when: DONE, script: 'c6.ama' }],
@@ -269,7 +272,7 @@ export const CHAPTER6_ADDS: Readonly<Record<string, MapAdds>> = {
       // walked into town to the post, on the Wardens' way: at its door until Hollis takes her in
       { id: 'agathe.post', who: 'agathe', x: 6, y: 7, dir: 'down', keepsFacing: true, when: ['c6.agathe.wardens', '!c6.done'], talk: [] },
       // (round 2) on the Wardens' way, Corin a few steps along from the post, out of her way and the bike's
-      { id: 'corin.post', who: 'corin', x: 11, y: 7, dir: 'left', when: ['c6.agathe.wardens'], talk: [{ when: DONE, script: 'c6.corin' }] },
+      { id: 'corin.post', who: 'corin', x: 11, y: 7, dir: 'left', when: ['c6.agathe.wardens'], talk: [{ when: [...DONE, 'c6.corin.1'], script: 'c6.corin.again' }, { when: DONE, script: 'c6.corin' }] },
     ],
     decor: [
       // the bike she pushed into town, left by the post's door (a row down from the sign, so the two never overlap)
@@ -346,7 +349,7 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
   'c6.climb.ask2': [
     { narrate: 'The rest of the Sawtooth: two more sets of switchbacks, steeper. Somewhere up there is a farm.' },
     // (round 2) the kidlet's a one-time chance: over the top, the story doesn't bring him back down this way till it's done
-    { if: ['!c6-kidlet.won'], then: [{ narrate: 'Up on the rocks by the bend, the goat kid is still watching the bike. Once he’s over the top, he won’t be back down this way for a while.' }] },
+    { if: ['!c6-kidlet.won'], then: [{ narrate: 'Up on the rocks by the bend, the goat kid is still watching the bike. It won’t be on its rock by the time he’s back down this way.' }] },
     { choice: ['Ride the rest of the climb (2 \u00d7 10 min at 88 to 95 %, under 75 rpm)', 'Not yet'], then: [
       [{ ride: 'c6.climb.2' }],
       [{ narrate: 'He stops and gets his breath. The mountain waits. It’s good at that.' }, { back: true }],
@@ -371,17 +374,19 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'A kidlet climbs, and a spinner glances right off that hard little head. Gristle doesn’t glance off anything: put him on it.' },
     { narrate: 'And Grit’s short up here. When the big move’s out of reach, Push on, and save it for Grind down.' },
     { choice: ['Send your pets in', 'Leave it'], then: [
-      [{ checkpoint: true }, { fight: 'c6-kidlet', phase: 1 }],
+      [{ run: 'c6.kidlet.go' }],
       [{ narrate: 'The kidlet watches him go with its head down, ready, in case he changes his mind.' }],
     ] },
   ],
   'c6.kidlet.again': [
     { narrate: 'The kidlet is back on its rock, chewing, as if your pets had never been there at all.' },
     { choice: ['Send your pets in again', 'Leave it'], then: [
-      [{ checkpoint: true }, { fight: 'c6-kidlet', phase: 1 }],
+      [{ run: 'c6.kidlet.go' }],
       [{ narrate: 'It bleats at him. It sounds like a laugh.' }],
     ] },
   ],
+  // (round 3) its own script, as the dogs' is, so a reload mid-fight comes back to the fight where it was fought
+  'c6.kidlet.go': [{ checkpoint: true }, { fight: 'c6-kidlet', phase: 1 }],
   'c6-kidlet.after': [
     { if: ['c6-kidlet.won'], then: [
       { narrate: 'The kidlet gives up, all at once, and goes off up the rocks in three bounces as if it was leaving anyway.' },
@@ -416,8 +421,8 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
     // her dogs, round the side of the barn as the line says
     { come: 'bell', at: [20, 6], dir: 'left' },
     { come: 'moss', at: [20, 7], dir: 'left' },
-    { walk: 'bell', to: [[14, 8]], together: true, facing: 'down' },
-    { walk: 'moss', to: [[15, 10]], together: true, facing: 'left' },
+    { walk: 'bell', to: [[15, 8]], together: true, facing: 'down' },
+    { walk: 'moss', to: [[16, 10]], together: true, facing: 'left' },
     { narrate: 'Two old dogs come round the side of the barn to look at him, a ginger one and a grey. The grey one growls at Gristle. Gristle doesn’t blink.' },
   ],
   'c6.gate.again': [{ say: 'agathe', text: 'In, I said.', mood: 0 }],
@@ -454,7 +459,7 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
     ] },
     { say: 'agathe', text: 'Fell’s lot sent you, didn’t they. The Family’s big money, up the mountain to Mother Agathe.', mood: 0 },
     { say: 'agathe', text: 'It comes up. Most of it goes back down in soup. You’re not the first stupid boy I’ve fed, and you won’t be the last.', mood: 1 },
-    { narrate: 'Loin learns Supper First: 3:00 easy, at 65 %, to get his legs back. It’s on the bike from now on.' },
+    { narrate: 'Loin learns Supper First: 3:00 easy, at 65 %, and it sharpens him up: he’s quicker for the next two rounds. It’s on the bike from now on.' },
     { set: 'c6.supper' },
     { set: 'dusk' },
     { say: 'agathe', text: 'Coat. You’ll walk that down or you’ll be sick on my floor.', mood: 0 },
@@ -476,6 +481,8 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'agathe', text: 'The Family put that rail up in a month.', mood: 0 },
     // (round 2) to the path's top row, a row off the rail, so it's behind her shoulders and her hand's on it
     { walk: 'agathe.hairpin', to: [[8, 6]], facing: 'up' },
+    // (round 3) the camera a tile up while she's at the rail, so her ears have room under the frame's top
+    { camera: '9,7' },
     { narrate: 'She puts her hand on the rail, the way you’d put it on a horse.' },
     { say: 'agathe', text: 'I won’t tell you they’re good. They break legs. They burn barns. They take farms off people who can’t pay, and I’ve done some of it myself, and I’m not sorry enough.', mood: 0 },
     { face: 'agathe.hairpin', dir: 'right' },
@@ -483,8 +490,11 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'agathe', text: 'Whoever did your lot wanted you up this mountain with that knife. Ask yourself why.', mood: 1 },
     { say: 'loin', text: '...', mood: 2 },
     // (round 2) she picks the lantern up from by the crosses, and goes off up the road with it, before the fade
-    { walk: 'agathe.hairpin', to: [[10, 8]], facing: 'down' },
+    // (round 3) to the lantern's side (Loin's on the tile above it), where she bends for it, and carries it off lit
+    { camera: null },
+    { walk: 'agathe.hairpin', to: [[11, 9]], facing: 'left' },
     { set: 'c6.lantern.up' },
+    { look: 'agathe.hairpin', as: 'agathe.lantern' },
     { walk: 'agathe.hairpin', to: [[14, 6]], path: ['up', 'up', 'up'], together: true, off: true },
     { narrate: 'She takes the lantern back up the road ahead of him, slowly. He follows the light.' },
     { wait: 0.4, walks: true },
@@ -528,6 +538,8 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
   'c6.chairs.wall': [{ narrate: 'Two chairs against the wall, dusted. Nobody’s sat in them for nine years.' }],
   'c6.dresser': [{ narrate: 'Plates, a lot of them, all odd. Every one of them somebody’s left behind.' }],
   'c6.window': [{ narrate: 'The yard, the barn, and past the fence nothing at all: the whole valley, small and green and far down.' }],
+  // (round 3) the morning, before the price of supper: what the line on waking said is out there
+  'c6.window.morning': [{ narrate: 'Agathe is out in the yard beside her bike, pumping the tyres. Bell and Moss watch her do it.' }],
   'c6.window.night': [{ narrate: 'Dark, and a long way down in it a few lights. Bramblecross. Further down, where Lowfield was, nothing.' }],
 
   /* the yard */
@@ -535,7 +547,7 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
   'c6.farm.window': [{ narrate: 'Her kitchen. The range, the long table, the two boys on the wall.' }],
   'c6.farm.window.night': [{ narrate: 'The lamp’s still lit. She’s at the table where he left her, not doing anything.' }],
   'c6.farm.window.empty': [{ narrate: 'The kitchen. The pot on the range, cold. Nobody’s lit the lamp.' }],
-  'c6.farm.window.free': [{ narrate: 'The lamp’s not lit yet, and the pot’s not on. Two bowls out on the table, as if she knew.' }],
+  'c6.farm.window.free': [{ narrate: 'The lamp’s not lit yet, and the range isn’t either. Two bowls out on the table, as if she knew.' }],
   'c6.barn': [{ narrate: 'Shut. Through the gap in the boards, a dozen bikes in a row, every one a different size. Guests’.' }],
   'c6.woodpile': [{ narrate: 'Split and stacked, enough for the winter and the one after. She does it herself. You can tell by the size of the logs.' }],
   'c6.pump': [{ narrate: 'A pump and a trough. The water comes up off the mountain colder than the spring.' }],
@@ -664,11 +676,12 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
       'The knife. She dies.',
     ], cancel: null, then: [
       [
-        { set: 'c6.choice' },
+        // (round 3) the ending's flag with the choice, so the waystone's bike (for the knife's ending) never shows beside hers
+        { set: 'c6.choice' }, { set: 'c6.agathe.wardens' },
         { narrate: 'He walks her into Bramblecross. She pushes her bike the whole way, and doesn’t say a word.' },
         { fade: 'out' },
-        { set: 'c6.agathe.wardens' },
         { leave: 'agathe.foot' },
+        { leave: 'bike.foot' },
         { camera: null },
         // (the town, at the post's door: the scene ends there, and Bramblecross knows what he's done)
         // (round 2) Loin back on the street, her a step below the door, Corin stood aside for it, the bike right of the door
@@ -685,12 +698,16 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
         { walk: 'agathe.post', path: ['up'], off: true },
       ],
       [
-        { set: 'c6.choice' },
+        { set: 'c6.choice' }, { set: 'c6.agathe.free' },
         { narrate: 'Loin gets back on his bike. Agathe watches him do it, and nods, as if he’s got a sum right.' },
         { say: 'agathe', text: 'Go on, then. Soup’s on, whenever. Bring the pig.', mood: 1 },
-        { walk: 'agathe.foot', to: [[14, 6]], facing: 'up' },
-        { narrate: 'She takes her bike off the waystone, and rides back up the mountain slowly, the way you’d ride home.' },
-        { fade: 'out' }, { set: 'c6.agathe.free' }, { leave: 'agathe.foot' }, { fade: 'in' },
+        // (round 3) she takes the bike off the stone and goes with it, along to the foot of the Sawtooth and up it
+        { walk: 'agathe.foot', path: ['up'], facing: 'right' },
+        { walk: 'bike.foot', path: ['down', 'right', 'right', 'right', 'up', 'up', 'up'], together: true, off: true },
+        { walk: 'agathe.foot', path: ['right', 'down', 'right', 'right', 'right', 'up', 'up'], together: true, off: true },
+        { narrate: 'She takes her bike off the waystone, and wheels it to the foot of the Sawtooth, and rides back up it slowly, the way you’d ride home.' },
+        { wait: 0.5, walks: true },
+        { fade: 'out' }, { leave: 'agathe.foot' }, { leave: 'bike.foot' }, { fade: 'in' },
         { narrate: 'By the time he looks round, she’s a long way up the first switchbacks, not hurrying.' },
       ],
       [
@@ -756,6 +773,13 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
     ], else: [
       { say: 'corin', text: 'You went up the Sawtooth and came back down it. I’ve got a letter for the farm at the top. Nobody ever takes those.', mood: 0 },
     ] },
+    { set: 'c6.corin.1' },
+  ],
+  // (round 3) a second talk: short, as everyone else's is
+  'c6.corin.again': [
+    { if: ['c6.agathe.wardens'], then: [{ say: 'corin', text: 'Round the back. Somebody’ll have to read it to her.', mood: 0 }], else: [
+      { narrate: 'Corin turns the letter for the top farm over in his hands, and puts it back at the bottom of the bag.' },
+    ] },
   ],
   'c6.pim': [{ narrate: 'Pim wants to ask what’s up the Sawtooth. He looks at Loin’s face, and doesn’t.' }],
   'c6.ned': [{ narrate: 'Ned saw him come in off the Sawtooth road. He puts a pear on the end of the cart and turns it good side out.' }],
@@ -788,6 +812,11 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
 
   /* Gristle */
   'c6.gristle.with': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle looks up the mountain, then at the crate, where the knife is. He’s known it was there since Bramblecross.' }],
+  // (round 3) before the Sawtooth's done, in Bramblecross and under its roofs: no mountain to look up at, no "since"
+  'c6.gristle.with.town': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle looks east over the roofs, where the mountain is, and then at the crate, where the knife is.' }],
+  'c6.gristle.with.town.twice': [{ narrate: 'Gristle snorts, and keeps his length back.' }],
+  'c6.gristle.with.in': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle lies down by the door, where he can see out of it, and keeps one eye on the crate.' }],
+  'c6.gristle.with.in.twice': [{ narrate: 'Gristle sighs through his nose and doesn’t get up.' }],
   'c6.gristle.with.twice': [{ narrate: 'Gristle snorts at the mountain, and keeps his length back.' }],
   'c6.gristle.with.hairpin': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle goes to the rail and looks over it, a long way down. He doesn’t like it, and he keeps looking.' }],
   'c6.gristle.with.hairpin.twice': [{ narrate: 'Gristle sniffs at the crosses, and then leaves them alone.' }],
@@ -801,7 +830,7 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
   'c6.gristle.with.done.twice': [{ narrate: 'Gristle snuffles at the road east, into the trees, and doesn’t like it.' }],
   'c6.gristle.with.done.top': [
     { say: 'gristle', text: '...', mood: 0 },
-    { if: ['c6.agathe.free'], then: [{ narrate: 'Gristle stands by the kitchen door, where the smell is, and looks at Loin as if it were his idea to come back.' }], else: [
+    { if: ['c6.agathe.free'], then: [{ narrate: 'Gristle stands by the kitchen door, where the smell will be, and looks at Loin as if it were his idea to come back.' }], else: [
       { narrate: 'Gristle sniffs at the kitchen door, where there’s no smell now, and comes away.' },
     ] },
   ],

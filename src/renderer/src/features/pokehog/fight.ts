@@ -5,7 +5,7 @@
 
 import { activePet, canUse, costOf, moveById, swapIn, type BoutEvent, type BoutPet } from '@core/battles'
 import {
-  CLOSE_AT, cleanAt, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
+  CLOSE_AT, cleanAt, guardFirst, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
 import { animalPortrait, ANIMALS, portrait, withGrid } from '../world-art/cast'
@@ -50,6 +50,8 @@ interface Line {
 const LOIN_DOES: Readonly<Record<string, string>> = {
   'keep-going': 'A light hit. Always there, however spent you are.',
   'breathe-out': 'You get 40 % of your Legs back.',
+  // (Chapter 6 round 3) an easy ride that sharpens him, not one that heals: said as what it does
+  'supper-first': 'Snap up: you\u2019re quicker for 2 rounds.',
 }
 
 /** What a move's after-effect does, said when it happens. `{me}` the one who moved, `{foe}` the other. */
@@ -84,15 +86,6 @@ const ROWS = 4
  * head clear of the round's banner above him (which ends at 95).
  */
 const RACE_LIFT = 8
-
-/** A guard move blocks the round it's in, so it's told first: the reason before its effect, never "Half of it blocked" ahead of "Dig in". */
-export function guardFirst(log: readonly BoutEvent[]): readonly BoutEvent[] {
-  const i = log.findIndex((e) => e.k === 'move' && moveById(e.move)?.kind === 'guard')
-  if (i <= 0) return log
-  let j = i + 1
-  while (j < log.length && log[j]!.k !== 'move') j++
-  return [...log.slice(i, j), ...log.slice(0, i), ...log.slice(j)]
-}
 
 function artOf(p: BoutPet, side: 'a' | 'b', f: StoryFight, loin = 'loin'): string {
   if (f.phase === 2) return side === 'a' ? loin : manArt(f.fight.man?.name ?? '')
@@ -573,17 +566,24 @@ export class FightScreen {
       const i = k + this.top
       const y = y0 + k * ROW
       if (i === this.choice) tri(g, [[276, y + 3.75], [281.25, y + 7.5], [276, y + 11.25]], NIGHT)
-      g.font = '12.75px "Atkinson Hyperlegible", system-ui, sans-serif'
       g.fillStyle = o.ok ? NIGHT : '#9a9a9a'
-      g.fillText(o.label, 286.5, y + 1.5)
+      // its type, small, between the name and the cost, so the hint's talk of types can be followed down the list; a long
+      // name ("Smooth operator") narrows a little to make room for it rather than lose it (Chapter 6 round 3)
+      const tx = o.cost !== null ? 447 - 39 : 447
+      g.font = '600 9.75px "Saira Condensed", system-ui, sans-serif'
+      const tagW = o.tag ? g.measureText(o.tag.toUpperCase()).width : 0
+      let px = 12.75
+      g.font = `${px}px "Atkinson Hyperlegible", system-ui, sans-serif`
+      while (o.tag && px > 10.5 && 286.5 + g.measureText(o.label).width + 6 >= tx - tagW) { px -= 0.75; g.font = `${px}px "Atkinson Hyperlegible", system-ui, sans-serif` }
+      const lw = g.measureText(o.label).width
+      g.fillText(o.label, 286.5, y + 1.5 + (12.75 - px) / 2)
+      g.font = '12.75px "Atkinson Hyperlegible", system-ui, sans-serif'
       if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 447, y + 1.5); g.textAlign = 'left' }
-      // its type, small, between the name and the cost, so the hint's talk of types can be followed down the list
-      if (o.tag) {
-        const lw = g.measureText(o.label).width
+      if (o.tag && 286.5 + lw + 6 < tx - tagW) {
         g.font = '600 9.75px "Saira Condensed", system-ui, sans-serif'
         g.textAlign = 'right'
-        const tx = o.cost !== null ? 447 - 39 : 447
-        if (286.5 + lw + 6 < tx - g.measureText(o.tag).width) { g.fillStyle = o.ok ? '#5a6070' : '#b0b0b0'; g.fillText(o.tag.toUpperCase(), tx, y + 3) }
+        g.fillStyle = o.ok ? '#5a6070' : '#b0b0b0'
+        g.fillText(o.tag.toUpperCase(), tx, y + 3)
         g.textAlign = 'left'
       }
     })
@@ -609,7 +609,15 @@ export class FightScreen {
     g.textBaseline = 'top'
     // the name and level inside the box's right edge: "The" goes first ("Field mouse"), then the type shrinks
     const lv = p.id === 'loin' || p.id.startsWith('man-') ? '' : `Lv ${p.level}`
-    const room = 180 - 45 - 6
+    // (Chapter 6 round 3) every fighter but Loin wears its own type, small at the box's right, so a move's tag can be
+    // weighed against it mid-fight (the tell names the move's type, which isn't always its own)
+    const tag = p.id === 'loin' ? '' : (TYPE_WORD[p.type] ?? '').toUpperCase()
+    g.font = '700 8px "Atkinson Hyperlegible", system-ui, sans-serif'
+    const tagW = tag ? g.measureText(tag).width + 6 : 0
+    if (tag) { g.fillStyle = '#5a6070'; g.textAlign = 'right'; g.fillText(tag, x + 176, y + 6.5); g.textAlign = 'left' }
+    g.font = '700 13.5px "Saira Condensed", system-ui, sans-serif'
+    g.fillStyle = NIGHT
+    const room = 180 - 45 - 6 - tagW
     const fits = (n: string) => g.measureText(lv ? `${n}  ${lv}` : n).width <= room
     let name = p.name
     if (!fits(name) && /^The /.test(name)) name = name.slice(4, 5).toUpperCase() + name.slice(5)
@@ -645,9 +653,10 @@ export class FightScreen {
     const a = this.onField('a'), b = this.onField('b')
     const legsOf = (p: BoutPet, side: 'a' | 'b') => Math.round(this.shownLegs.get(`${side}:${p.id}`) ?? p.legs)
     const endless = this.f.phase === 2 && this.f.fight.man?.legs === null
-    const foeLine = endless ? `${b.name}: how close you are, ${Math.round(Math.min(1, this.f.dealt / CLOSE_AT) * 100)} %`
-      : `${b.name}: Legs ${legsOf(b, 'b')}/${Math.round(b.stats.legs)} · Grit ${this.shownGrit.get('b') ?? this.f.bout.b.grit}`
-    const out = [foeLine, `${a.name}: Legs ${legsOf(a, 'a')}/${Math.round(a.stats.legs)} · Grit ${this.shownGrit.get('a') ?? this.f.bout.a.grit}`]
+    const typed = (p: BoutPet) => (p.id === 'loin' ? p.name : `${p.name} (${(TYPE_WORD[p.type] ?? p.type).toLowerCase()})`)
+    const foeLine = endless ? `${typed(b)}: how close you are, ${Math.round(Math.min(1, this.f.dealt / CLOSE_AT) * 100)} %`
+      : `${typed(b)}: Legs ${legsOf(b, 'b')}/${Math.round(b.stats.legs)} · Grit ${this.shownGrit.get('b') ?? this.f.bout.b.grit}`
+    const out = [foeLine, `${typed(a)}: Legs ${legsOf(a, 'a')}/${Math.round(a.stats.legs)} · Grit ${this.shownGrit.get('a') ?? this.f.bout.a.grit}`]
     if (this.lines.length || this.over) return out
     const r = this.riding
     if (r) {
@@ -656,7 +665,11 @@ export class FightScreen {
       out.push(`${r.move.name}: ${r.move.ask}. ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} to go, ${Math.round(now * 100)} % FTP now.`)
       return out
     }
-    const sel = this.options()[this.choice]
+    const opts = this.options()
+    // (Chapter 6 round 3) the moves listed under the copy, as the canvas list has them but readable on a phone: '> ' for
+    // the one picked, '- ' for the rest, each with its type and what it costs, so they can be compared without scrolling
+    opts.forEach((o, i) => out.push(`${i === this.choice ? '> ' : '- '}${[o.label, o.tag?.toLowerCase(), o.cost ? `${o.cost} Grit` : null].filter(Boolean).join(' \u00b7 ')}`))
+    const sel = opts[this.choice]
     if (sel) out.push(`${sel.label}: ${sel.why ? `${sel.detail} ${sel.why}` : sel.detail}`)
     const next = foeAction(this.f.bout, 'b')
     if (next) { const ty = TYPE_WORD[moveById(next.moveId)?.type ?? '']; out.push(`${activePet(this.f.bout.b).name} looks ready to: ${this.moveName('b', next.moveId)}${ty ? ` (${ty.toLowerCase()})` : ''}`) }

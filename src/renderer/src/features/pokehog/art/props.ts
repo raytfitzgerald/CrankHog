@@ -321,8 +321,9 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       // of them stands over it: a bowl of soup and its spoon on each, and the loaf on its board at the left
       const cx = id === 'bowls.l' ? 14 : 8, y = 21
       o(cx, y, 4, 1.8, '#d8d0c0'); o(cx, y - 0.4, 3.2, 1.2, '#c8984a'); o(cx - 0.8, y - 0.6, 1, 0.4, '#e0b868')
-      r(id === 'bowls.l' ? cx - 6.4 : cx + 4.4, y - 2.6, 0.7, 2.6, '#8a6a42')
-      if (id === 'bowls.l') { r(2, y + 1.5, 5, 1, '#6a4a2a'); o(4.5, y, 2.4, 1.5, '#b07838'); o(4.1, y - 0.5, 1.6, 0.7, '#d8a058') }
+      r(cx + 4.4, y - 2.6, 0.7, 2.6, '#8a6a42')
+      // (round 3) the loaf's board wholly on the table, whose left end is this tile's left edge (4 units in), and clear of it by a unit or two
+      if (id === 'bowls.l') { r(6.3, y + 1.5, 3.8, 1, '#6a4a2a'); o(8.2, y, 1.9, 1.5, '#b07838'); o(7.9, y - 0.5, 1.3, 0.7, '#d8a058') }
       break
     }
     case 'chair.in':

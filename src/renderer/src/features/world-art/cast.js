@@ -97,6 +97,8 @@ for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`$
 // Tibb, Tam's twin: the same piglet in the other shirt, so the two of them can be drawn together
 C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
 // the collector after the gate, bareheaded: he left with his hat in his hand
+/* (Chapter 6 round 3) Agathe carrying her lantern up from the crosses, lit, on its bail in her right hand */
+C['agathe.lantern']=Object.assign({},C.agathe,{item:'lantern',itemBack:true});MOODS['agathe.lantern']=MOODS.agathe
 C['collector.bare']=Object.assign({},C.collector,{hat:null,ledger:false,item:'hat',itemLeft:true,itemBack:true});MOODS['collector.bare']=MOODS.collector
 // Marjoram carrying Hester in at midsummer, asleep across her arms in her nightdress, head on her shoulder
 C['marjoram.carry']=Object.assign({},C.marjoram,{carry:true});MOODS['marjoram.carry']=MOODS.marjoram
@@ -221,7 +223,7 @@ function item(K,it,x,y){const {r,p,e}=K;
   cheese:()=>{e(x+2,y+1,3,2,'#e8c95a');p(x+1,y,'#c8a83a')},rod:()=>{for(let i=0;i<10;i++)p(x+1+i*.3,y+2-i,'#8a6a4a');p(x+4,y-8,'#d8dee8')},
   bell:()=>{e(x+1.5,y+1.5,1.8,2,'#d8b84a');p(x+1,y-1,'#6a4a2a')},satchel:()=>{r(x,y,4,3,'#6a4a2a');r(x,y,4,1,'#8a6a3a')},
   cloth:()=>{r(x-1,y,5,2,'#5a8ac8');r(x-1,y+2,5,2,'#e86a7a')},
-  hat:()=>{e(x+2,y+3,3.4,1.1,'#1a1a20');r(x+.5,y,3,3,'#1a1a20');r(x+.5,y+1.8,3,.7,'#d8b84a')},apple:()=>{e(x+1.5,y+1.5,1.6,1.6,'#c8302a');p(x+1,y,'#5a8a3a')}};
+  hat:()=>{e(x+2,y+3,3.4,1.1,'#1a1a20');r(x+.5,y,3,3,'#1a1a20');r(x+.5,y+1.8,3,.7,'#d8b84a')},lantern:()=>{r(x+1.2,y-1.4,.8,1.6,'#3a3028');r(x,y+.2,3.2,.8,'#3a3028');r(x+.2,y+1,2.8,3.4,'#f4c25a');r(x+.6,y+1.4,2,1,'#ffe6a0');r(x,y+4.4,3.2,.9,'#3a3028');r(x+1.4,y+1,.5,3.4,'#6a4a2a')},apple:()=>{e(x+1.5,y+1.5,1.6,1.6,'#c8302a');p(x+1,y,'#5a8a3a')}};
  (I[it]||(()=>{}))()}
 function shade(h){const [a,b,c]=rgb(h);return `rgb(${a*.75|0},${b*.75|0},${c*.75|0})`}
 function head(K,o,dir,hy,fr){const {r,e,d,t,p}=K;const blink=fr===5;const sE=K.s;const B=o.bulk||0;
@@ -340,6 +342,32 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   /* the feet go up with her on a hop, so she never floats off them */
   r(10,26-hop,1,2,'#e88a8a');r(13,26-hop,1,2,'#e88a8a');outline(c);return c}
  if(id==='hens'){const pk=fr%2;for(const [hx,hy,c1] of [[6,20,'#c8783a'],[15,24,'#efe9dc'],[9,27,'#8a5a2a']]){e(hx+2,hy+1,3,2.2,c1);e(hx+(dir===1?0:3),hy-1-(dir===2?0:pk),1.6,1.6,c1);p(hx+(dir===1?0:3),hy-3-(dir===2?0:pk),'#d82a2a');if(dir!==2)p(hx+(dir===1?-1:4),hy-1-pk,'#e8a82a');r(hx+1,hy+3,1,1.5,'#e8a82a');r(hx+3,hy+3,1,1.5,'#e8a82a')}outline(c);return c}
+ /* (Chapter 6 round 3) the kidlet, a goat kid of its own and no longer Nettle's twin: a small wedge of a head held up
+    on a neck, a narrow muzzle, ears out sideways and drooping, two short horns sweeping back above them, a tuft of
+    beard under the chin, a short back on long thin legs with dark hooves, and a short tail stood up */
+ if(id==='kidlet'){const B2='#c89a62',S2='#8a6238',L2='#e2c49a',HN='#4a3a26',HF='#2a2018',BD='#efe9dc',y0=bob*.5;
+  if(dir===1){ // side on, facing left
+   for(const [lx,ph] of [[8.2,st],[10.4,-st],[15.2,-st],[17.4,st]]){const back=lx===10.4||lx===17.4;r(lx+ph*.4,20.4,1.1,6.4,back?S2:B2);r(lx+ph*.4,26.4,1.3,1.4,HF)}
+   K.s(13,18.6+y0,5.4,2.7,B2,S2,null,.3);e(13,20.2+y0,3.6,.9,L2);
+   r(17.6,13.8+y0,1.2,2.6,B2);p(17.8,13.4+y0,S2);
+   t([[7.4,17.6+y0],[10.6,17.4+y0],[9.2,12.4+y0],[7,12.6+y0]],B2);t([[9.4,17.6+y0],[10.6,17.4+y0],[9.2,12.4+y0],[8.8,13+y0]],S2);
+   t([[9.4,10.6+y0],[9.4,14.6+y0],[5.8,14.4+y0],[3.6,13.6+y0],[3.8,12.4+y0],[6,11.2+y0]],B2);t([[3.6,13.6+y0],[5.8,14.4+y0],[6.6,14.1+y0],[4.2,13.2+y0]],S2);
+   t([[7.4,10.8+y0],[8.4,10.6+y0],[10.6,7.8+y0],[9.8,7.6+y0]],HN);t([[8.4,10.8+y0],[9.2,10.6+y0],[11.2,8.4+y0],[10.6,8.2+y0]],HN);
+   t([[8.8,11.8+y0],[12.6,12.8+y0],[12.2,13.8+y0],[8.8,13+y0]],S2);
+   r(4.8,14.4+y0,.9,1.8,BD);p(4.6,16+y0,BD);
+   if(!blink){p(6.6,11.8+y0,NIGHT);p(6.6,11.4+y0,'#e8c86a')}p(3.8,12.8+y0,NIGHT)}
+  else{const back=dir===2; // face on (down), or from behind (up)
+   for(const [lx,ph] of [[9.2,st],[11.2,-st],[12.8,st],[14.8,-st]]){const far=lx===11.2||lx===12.8;r(lx,20.4-(ph>0?.6:0),1.1,6.6,far?S2:B2);r(lx-.1,26.4-(ph>0?.6:0),1.3,1.4,HF)}
+   K.s(12,18.6+y0,4.4,3,B2,S2,null,.3);
+   if(back){r(11.4,14.6+y0,1.2,2.4,B2);p(11.6,14.2+y0,S2)}
+   r(10.6,13.8+y0,2.8,3.2,B2);
+   e(12,12+y0,2.4,2.4,B2);
+   if(!back){e(12,14.6+y0,1.3,1.3,L2);p(11.4,15.2+y0,NIGHT);p(12.6,15.2+y0,NIGHT);r(11.6,16+y0,.8,1.8,BD)}
+   t([[10.2,11.2+y0],[10.6,12.4+y0],[6.6,14.4+y0],[6.4,13.4+y0]],B2);t([[13.8,11.2+y0],[13.4,12.4+y0],[17.4,14.4+y0],[17.6,13.4+y0]],B2);
+   t([[10.4,12.2+y0],[7,14.2+y0],[7.2,13.6+y0]],S2);t([[13.6,12.2+y0],[17,14.2+y0],[16.8,13.6+y0]],S2);
+   t([[10.4,10.6+y0],[11.4,10.2+y0],[10.4,7.2+y0],[9.6,7.6+y0]],HN);t([[13.6,10.6+y0],[12.6,10.2+y0],[13.6,7.2+y0],[14.4,7.6+y0]],HN);
+   if(!back&&!blink){p(10.8,11.8+y0,NIGHT);p(13.2,11.8+y0,NIGHT)}}
+  outline(c);return c}
  if(id==='nettle'||id==='kidlet'){const kid=id==='kidlet',B2=kid?'#c89a62':'#e8e2d2',S2=kid?'#8a6238':'#c8bfa8';if(dir===1){r(7+st,23,1.6,5,S2);r(16-st,23,1.6,5,S2);r(9-st,23,1.6,5,B2);r(14+st,23,1.6,5,B2);K.s(13,20+bob*.5,6.5,3.6,B2,S2,null,.3);e(6,16+bob*.5,3,2.6,B2);r(3,17+bob*.5,2,1.6,B2);if(!kid)r(4,19+bob*.5,1,2.5,'#c8bfa8');if(kid){/* (Chapter 6 round 2) a goat kid, not a deer: two stubby horns swept back, a floppy ear, a little beard, the tail up */t([[6.6,14],[8.4,11.8],[8.4,14.2]],'#5a4a30');t([[7.6,14.2],[9.6,12.4],[9.2,14.6]],'#6a5a40');r(8,15.4+bob*.5,2.2,1,S2);r(4,18.6+bob*.5,1.2,1.8,'#efe9dc');r(19,16.4,1.4,2.2,B2)}else{t([[6,13],[8,9],[8,14]],'#8a7a5a');r(19,18,2,1.4,B2)}if(!blink)p(5,15+bob*.5,'#8a6a2a')}
   else{r(9,23-(st>0?1:0),1.6,5,B2);r(13.4,23-(st<0?1:0),1.6,5,B2);K.s(12,20+bob*.5,5,5,B2,S2,null,.3);if(dir!==2){e(12,14+bob*.5,3.4,3.6,B2);if(kid){t([[9.6,11.8],[9,9.6],[11.4,11.2]],'#6a5a40');t([[12.6,11.2],[15,9.6],[14.4,11.8]],'#6a5a40');r(7.4,13.6+bob*.5,1.8,1,S2);r(14.8,13.6+bob*.5,1.8,1,S2);r(11.4,17+bob*.5,1.2,2.6,'#efe9dc')}else{t([[9,12],[8,7],[11,11]],'#8a7a5a');t([[13,11],[16,7],[15,12]],'#8a7a5a');r(11.5,17+bob*.5,1,3,S2)}if(!blink){p(10,13+bob*.5,'#8a6a2a');p(14,13+bob*.5,'#8a6a2a')}}else r(11.5,25,1,2,S2)}outline(c);return c}
  if(id==='soot'){const B2='#26262e';if(dir===1){r(8,24,1.4,3,B2);r(14,24,1.4,3,B2);K.s(12,22+bob*.3,5,2.6,B2,'#16161c',null,.3);e(7,19,2.6,2.4,B2);t([[5,17],[6,14],[7.5,17]],B2);t([[7.5,17],[9,14],[9.5,17.5]],B2);if(!blink)p(6,19,'#c8e84a');for(let i=0;i<6;i++)p(17+i*.6,21-i*.9+Math.sin(i+fr)*.5,B2)}
@@ -536,7 +564,15 @@ function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2
  if(id==='hens'||id==='nettle'||id==='soot'||id==='kidlet'){r(0,0,40,40,'#2e4a3a');d(20,14,26,18,'#3e6a4a',.5);
   if(id==='hens'){K.s(20,30,13,9,'#c8783a','#a05a2a',null,.3);K.s(17,15,7,7,'#c8783a','#a05a2a',null,.3);K.t([[13,9],[15,4],[17,8],[19,3],[21,8]],'#d82a2a');K.t([[10,15],[5,17],[10,18]],'#e8a82a');e(11,20,1.6,2.6,'#d82a2a');if(!blink){e(14,13,1.6,1.6,'#f4efe4');r(14,13,1,1,NIGHT)}}
   if(id==='nettle'){K.s(20,24,10,12,'#e8e2d2','#c8bfa8',null,.3);K.t([[12,14],[8,2],[15,11]],'#8a7a5a');K.t([[25,11],[32,2],[28,14]],'#8a7a5a');e(8,16,4,2,'#e8e2d2');e(32,16,4,2,'#e8e2d2');if(!blink){r(13,18,3,1.6,'#8a6a2a');r(24,18,3,1.6,'#8a6a2a');r(13.5,18,2,1,NIGHT);r(24.5,18,2,1,NIGHT)}r(17,30,6,1.4,'#6a5a4a');r(19,33,2,6,'#c8bfa8');K.t([[22,30],[33,26],[34,30],[24,33]],'#be222a');r(30,25,3,1,'#e8c95a')}
-  if(id==='kidlet'){K.s(20,25,9,11,'#c89a62','#8a6238',null,.3);K.t([[14.5,14.5],[13.5,11],[16.5,13.5]],'#6a5a40');K.t([[23.5,13.5],[26.5,11],[25.5,14.5]],'#6a5a40');r(19,32,2,3,'#efe9dc');e(9,18,4,2,'#c89a62');e(31,18,4,2,'#c89a62');r(17,14,6,3,'#efe9dc');if(!blink){r(14,20,3,1.6,'#8a6a2a');r(23,20,3,1.6,'#8a6a2a');r(14.5,20,2,1,NIGHT);r(23.5,20,2,1,NIGHT)}r(18,31,4,1.4,'#5a4030')}
+  if(id==='kidlet'){ /* (Chapter 6 round 3) a goat kid's face: a wedge narrowing to a small muzzle, ears out and drooping,
+    two short horns swept back standing above them, the beard a little tuft under the chin */
+   K.s(20,38,10,5,'#c89a62','#8a6238',null,.3);r(17,30,6,7,'#c89a62');r(21,30,2,7,'#8a6238');
+   K.t([[13,12],[27,12],[25,26],[22,32],[18,32],[15,26]],'#c89a62');K.t([[22,12],[27,12],[25,26],[22,32],[21,32]],'#a87a48');
+   e(20,29,3.6,3,'#e2c49a');r(18.4,29.4,1,1.2,NIGHT);r(20.6,29.4,1,1.2,NIGHT);r(19,31.6,2,.6,'#8a6238');
+   r(19.2,32.6,1.6,4.2,'#efe9dc');r(19.6,36.6,.8,.8,'#efe9dc');
+   K.t([[13.5,14],[14,17],[4,21],[3.4,18.8]],'#c89a62');K.t([[26.5,14],[26,17],[36,21],[36.6,18.8]],'#c89a62');K.t([[13.4,15.6],[5,19.6],[5.4,18.4]],'#8a6238');K.t([[26.6,15.6],[35,19.6],[34.6,18.4]],'#8a6238');
+   K.t([[15,12.6],[17.4,11.6],[14.6,3.6],[12.6,4.6]],'#4a3a26');K.t([[25,12.6],[22.6,11.6],[25.4,3.6],[27.4,4.6]],'#4a3a26');r(13.6,5,1,5,'#6a5a40');r(25.4,5,1,5,'#6a5a40');
+   if(!blink){r(15,18.6,3,2,'#e8c86a');r(22,18.6,3,2,'#e8c86a');r(15.8,18.8,1.4,1.6,NIGHT);r(22.8,18.8,1.4,1.6,NIGHT)}else{r(15,19.4,3,.8,NIGHT);r(22,19.4,3,.8,NIGHT)}}
   if(id==='soot'){K.s(20,24,12,11,'#26262e','#16161c',null,.3);K.t([[9,17],[10,4],[17,13]],'#26262e');K.t([[23,13],[30,4],[31,17]],'#26262e');K.t([[11,14],[11.5,8],[15,13]],'#6a4a5a');K.t([[25,13],[28.5,8],[29,14]],'#6a4a5a');
    if(!blink){e(14.5,21,2.6,2.2,'#c8e84a');e(25.5,21,2.6,2.2,'#c8e84a');r(14,19.5,1,3,NIGHT);r(25,19.5,1,3,NIGHT)}else{r(12,21,5,1,NIGHT);r(23,21,5,1,NIGHT)}K.t([[18.5,26],[21.5,26],[20,27.5]],'#d88a9a');for(const y of [27,29]){r(5,y,9,.5,'#d8d8e0');r(26,y,9,.5,'#d8d8e0')}}
   frame(g,n);return c}

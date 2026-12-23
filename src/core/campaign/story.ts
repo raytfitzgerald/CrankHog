@@ -252,3 +252,17 @@ export function throughGuard(log: readonly BoutEvent[]): ReadonlySet<number> {
   })
   return out
 }
+
+/**
+ * The round as it's told: a guard move blocks the whole round, so it's told first, the reason before its effect (never
+ * "Half of it blocked" ahead of "Dig in"). Only the guard's own lines move with it (its effects and heals): a pet
+ * coming in, or the win, stays where the engine put it, after the hit that spent the pet before it (Chapter 6 round 3:
+ * a knockout off a Tempo wall was told after the next pet came in).
+ */
+export function guardFirst(log: readonly BoutEvent[]): readonly BoutEvent[] {
+  const i = log.findIndex((e) => e.k === 'move' && moveById(e.move)?.kind === 'guard')
+  if (i <= 0) return log
+  let j = i + 1
+  while (j < log.length && (log[j]!.k === 'effect' || log[j]!.k === 'heal')) j++
+  return [...log.slice(i, j), ...log.slice(0, i), ...log.slice(j)]
+}
