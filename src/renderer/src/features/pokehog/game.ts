@@ -3022,6 +3022,15 @@ export class Game {
     g.drawImage(top, 0, 0, top.width, cut, Math.round(hip.x - 19.5 * k), Math.round(hip.y - 33 * k), top.width, cut)
     this.drawArm(g, def, who === 'coyle', bx, by, hip, k)
     leg(crank, pants)
+    // (Chapter 6 round 2) an apron on the bike too, as on foot and in the portrait: it falls in her lap, over the near
+    // thigh and clear of the arm out to the bars (the arm hides the front of the chest side on)
+    if (def.apron) {
+      const ac = typeof def.apronC === 'string' ? def.apronC : '#e8e2d2'
+      const ax = Math.round(hip.x - 3 * k), ay = Math.round(hip.y - 4 * k), aw = Math.round(11 * k), ah = Math.round(8 * k), o = Math.max(1, Math.round(k))
+      g.fillStyle = '#111d36'; g.fillRect(ax - o, ay - o, aw + 2 * o, ah + 2 * o)
+      g.fillStyle = ac; g.fillRect(ax, ay, aw, ah)
+      g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(ax, ay + ah - o * 2, aw, o * 2); g.fillRect(ax + aw - o, ay, o, ah)
+    }
   }
 
   /**
