@@ -3,10 +3,10 @@
 // film never shows her harmed. Her run is the still before these acts; after it there is only a lamp that stops at the
 // bend, and a small bundle under sacking.
 
-import { B, L } from './film-sets'
+import { B, L, spanOf } from './film-sets'
 import { BLOOD, burst, ease, FIRE, kf, path, type Pose, RM, standLimbs, walkLimbs, wisps, wobble } from './film-kit'
-import { type Act, cleatOf, type F, fromPost, HEAD_AT, holder, LEADER_ASKS, MARJORAM_AT, onHook, placePic, postHolder, seated, sitting, smallPic, tubOnFire } from './film-frame'
-import { blow, bodyPic, byHeels, DEF, haulers, hauled, heels, heelsLine, loopT, riding, S, smear, struggleArms, walker, win, EYE, POST_WIDE } from './film-moves'
+import { type Act, cleatOf, type Shot, type F, fromPost, HEAD_AT, holder, LEADER_ASKS, LOIN, MARJORAM_AT, onHook, placePic, postHolder, seated, sitting, smallPic, tubOnFire } from './film-frame'
+import { blow, bodyPic, byHeels, DEF, haulers, hauled, heels, heelsLine, loopT, riding, S, smear, struggleArms, walker, win, EYE } from './film-moves'
 
 const M = DEF.marjoram!
 const WATER = ['#c8d4dc', '#e8eef2', '#9aaab4'] as const
@@ -41,6 +41,82 @@ function guards(f: F, o: { a?: Partial<Pose>; b?: Partial<Pose> } = {}): void {
   const st = standLimbs(f.T + 4, RM)
   f.fig('r11', 'rider', { x: R11, y: 14, view: 'side', face: -1, ...st, ...o.a }, o.a?.y ?? 14)
   f.fig('r12', 'rider', { x: R12, y: -10, view: 'side', face: -1, ...standLimbs(f.T + 7, RM), ...o.b }, o.b?.y ?? -10)
+}
+
+/** rider.after: when the rider sets off down the lane, and reaches the bend. */
+export const LANE_GO = 2.6, LANE_END = 8.4
+/** rider.after: where the rider is down the lane at the act's second `t`. */
+export function laneX(t: number): number {
+  return kf(t, [[LANE_GO, L.gate + 10], [LANE_END, L.bend + 10]], (k) => k * k * (3 - 2 * k) * 0.3 + k * 0.7)
+}
+/**
+ * rider.after's lane, riding along with him. Under Reduce Motion the camera holds a framing and cuts to the next as he
+ * nears its edge, him a little in from the left of it, so the lane is never empty and he never rides a stretch again
+ * (film round 10: the halfway cut left the lane empty a second and a half, then showed him at the left again).
+ */
+export function laneShot(rm = RM): Shot {
+  const s = S('lane', 6.2, 200, 1.24, 760, 1.24, 206, 208)
+  if (!rm) return s
+  const [a, b] = spanOf('lane')
+  return {
+    ...s,
+    cam: (k, st) => {
+      const c = s.cam(k, st)
+      const hw = 240 / c.z
+      let x = 200
+      for (let t = LANE_GO; t <= LANE_GO + st + 1e-6; t += 0.05) { const r = laneX(t); if (r > x + hw * 0.7) x = r + hw * 0.7 }
+      return { ...c, x: Math.max(a + hw, Math.min(b - hw, x)) }
+    },
+  }
+}
+
+/** rider.after: the verge nearest the camera, going by faster than the lane (a layer of its own over the set). */
+function nearVerge(f: F): void {
+  const v = f.v, g = v.g, z = v.cam.z
+  const P = 1.7
+  const W2 = 240
+  const y0 = Math.round(v.Y(24))
+  for (let i = -2; i < 40; i++) {
+    const wx = i * 46
+    const sx = Math.round((wx - v.cam.x * P) * z + W2)
+    if (sx < -40 || sx > 520) continue
+    const h = Math.round((7 + ((i * 7) % 5)) * z)
+    g.fillStyle = '#060a06'
+    for (let j = 0; j < 4; j++) g.fillRect(sx + j * Math.round(2 * z), y0 - h + ((i + j) % 3) * Math.round(z), Math.max(1, Math.round(z)), h)
+    if (i % 3 === 0) {
+      // a post of the near fence, dark against the lane
+      g.fillRect(sx + Math.round(14 * z), y0 - Math.round(26 * z), Math.round(4 * z), Math.round(30 * z))
+      g.fillStyle = '#2a2018'
+      g.fillRect(sx + Math.round(15 * z), y0 - Math.round(26 * z), Math.max(1, Math.round(z)), Math.round(28 * z))
+    }
+  }
+}
+
+/** rider.after: the holder's blows, as the light at the bend goes out (film round 10). */
+const RA_HITS = [15.3, 16.1, 16.9] as const
+/** rider.after: where the holder comes round to hit him from, in front of him (film round 10). */
+const RA_FROM = LOIN.x + 64
+/** rider.after: when the shot of the blows starts. */
+const ACT_RA_HIT_SHOT = 14.6
+/**
+ * rider.after, close to at the post, side on: the holder round in front of him, his fist wound right back past his ear
+ * and driven into the side of Loin's head, three times, under the lantern over the post.
+ */
+function holderHits(f: F, t: number): void {
+  let wind = 0, strike = 0
+  for (const at of RA_HITS) {
+    wind = Math.max(wind, win(t, at - 0.55, at - 0.2) * (1 - win(t, at - 0.16, at - 0.08)))
+    strike = Math.max(strike, win(t, at - 0.14, at) * (1 - win(t, at + 0.2, at + 0.5)))
+  }
+  // (and a step back off him after the last, shaking the hand out)
+  const x = RA_FROM - strike * 2 + wind * 3 + win(t, 17.4, 18.2) * 12
+  f.fig('holder', 'rider', {
+    x, y: -2, view: 'side', face: -1, lean: 0.02 - wind * 0.16,
+    legs: [{ a: 0.28, b: 0.05 }, { a: -0.3, b: 0.1 }],
+    arms: [{ a: -2.3 * wind + 0.3 * (1 - wind), b: 1.6 * wind + 0.3 }, { a: 0.5, b: 0.9 }],
+    reach: strike > 0.05 ? [{ x: x - 20 - strike * 20, y: -46 - strike * 6 }, null] : [null, null],
+  }, -2)
+  f.lamps.push({ x: LOIN.x + 34, y: -120, r: 130, tint: [1.1, 0.86, 0.5], power: 0.55 })
 }
 
 /** Where Marjoram is when she's brought in at the door, and walks on in from (film round 8). */
@@ -122,7 +198,6 @@ export const ACTS_2: Record<string, Act> = {
       const held: [{ x: number; y: number } | null, null] = [lift > 0 && lift < 1 ? { x: B.door + 40, y: -64 + lift * 20 } : t > 7.4 ? lampAt : null, null]
       if (t < 7.8) f.fig('r9', 'rider', { x: r9.x, y: -4, view: 'side', face: -1, ...standLimbs(f.T + 3, RM), hold: [t > 7.3 ? 'lamp' : null, null], reach: held }, -4)
       else walker(f, 'r9', 'rider', R9, { hold: ['lamp', null], reach: held, door: t > 8.4 ? DOOR : undefined }, 1, 0.5, 30)
-      if (t > 7.4 && lampAt.x < B.door + B.doorW - 3) f.draw(r9.y + 0.2, () => f.v.oval(lampAt.x, lampAt.y + 4, 5, 5, 'rgba(255, 208, 112, 0.28)'))
       if (t > 7.3 && t < 10.2) f.lamps.push({ x: Math.min(lampAt.x, B.door + B.doorW + 30), y: lampAt.y + 4, r: 130, tint: [1.1, 0.86, 0.5], power: Math.min(1.1, (t - 7.3) * 4) * (1 - win(t, 9.3, 10.2) * 0.6) })
       walker(f, 'r10', 'rider', [[8.2, B.rack + 26, -6], [9.0, B.door + 24, -12], [9.4, B.door + 24, -12], [10.1, B.door + 112, -14]], { hold: ['knife', null], face: t > 9.0 && t < 9.38 ? -1 : undefined, door: t > 9.4 ? DOOR : undefined }, 1, 0.5, 36)
       // Marjoram: in from the dark beside the door, across it, framed in it; turned to the barn, and in
@@ -494,9 +569,13 @@ export const ACTS_2: Record<string, Act> = {
       // (film round 9: the lane closer, the camera riding along with him and the lamp, the hedge at the bend coming
       // into the frame ahead of him, and off him as the light goes; the leader's shot with Loin whole at its edge and a
       // clear gap between them, never his head over the leader's coat)
-      S('barn', 2.6, 930, 1.0, 960, 1.05, 208), S('lane', 6.2, 200, 1.24, 760, 1.24, 206, 208), LOIN_MED(3.4, 1.2, 350, 356),
-      S('barn', 2.4, 470, 1.1, 474, 1.12, 206), POST_WIDE(2.8),
+      // (film round 10: posts, trees, gaps in the hedge and the near verge going by; held framings cut on under Reduce Motion)
+      S('barn', 2.6, 930, 1.0, 960, 1.05, 208), laneShot(), LOIN_MED(3.4, 1.2, 350, 356),
+      // (film round 10: the holder hitting him closer to, from the hooks' side, lit by the lantern at the post)
+      S('barn', 2.4, 470, 1.1, 474, 1.12, 206), S('barn', 2.8, 384, 1.22, 380, 1.26, 210),
     ],
+    shakes: RA_HITS.map((at) => [at, 3, 0.25] as const),
+    contact: RA_HITS.map((at) => [at - 0.2, at + 0.45, 'holder', 'loin'] as const),
     owns: ['extras', 'leader', 'holder'],
     cue: 2.4,
     world: (f) => {
@@ -509,8 +588,10 @@ export const ACTS_2: Record<string, Act> = {
           const w = walker(f, 'r9', 'rider', [[0.3, B.door + 50, -4], [0.8, B.door + 46, -4], [1.3, B.door + 52, -14], [2.4, 1090, -14]], { hold: [null, t > 0.6 ? 'lamp' : null], head: t < 0.8 ? -0.1 : 0, door: t > 1.3 ? [B.door, B.door + B.doorW] : undefined }, 1)
           if (t > 0.6) f.lamps.push({ x: w.x + 12, y: -34, r: 130, tint: [1.1, 0.86, 0.5], power: Math.min(1.2, (t - 0.6) * 4) })
         }
-        // the holder's fist turning Loin's head to the door when the sound comes, and holding it there
-        holder(f, yank, -0.3 * yank)
+        // the holder's fist turning Loin's head to the door when the sound comes, and holding it there; then round in
+        // front of him to hit him (film round 10: close to and lit, not the post's dark wide)
+        if (t >= ACT_RA_HIT_SHOT) holderHits(f, t)
+        else holder(f, yank, -0.3 * yank)
         // the leader by the hooks: he looks up at it, turns round to Loin, and pulls his glove down tight
         const round = win(t, 12.6, 13.0)
         const tug = win(t, 13.4, 13.7) * (1 - win(t, 14.0, 14.3))
@@ -521,11 +602,11 @@ export const ACTS_2: Record<string, Act> = {
         return
       }
       // (film round 8: on the post's wide he's still fighting it, and the holder wrenches his head round again)
-      if (f.set === 'post') { postHolder(f, -0.2 + blow(t, 15.6, 0.15, 1.2) * 0.6 - blow(t, 17.0, 0.15, 1.0) * 0.4); return }
       if (f.set !== 'lane') return
       // down the lane on his bike with a lamp, fast, round the bend; the light stops there, and goes out
-      const x = kf(t, [[2.6, L.gate + 10], [8.4, L.bend + 10]], (k) => k * k * (3 - 2 * k) * 0.3 + k * 0.7)
-      if (t < 8.4) {
+      const x = laneX(t)
+      f.draw(40, () => nearVerge(f))
+      if (t < LANE_END) {
         riding(f, 'r9', 'rider', x, 8, 1, (t - 2.6) * 2.2, { hold: [null, 'lamp'], arms: [{ a: 1.15, b: 0.2 }, { a: 0.4, b: 0.6 }] })
         f.lamps.push({ x: x + 8, y: -34, r: 130, tint: [1.1, 0.86, 0.5], power: 1 })
       } else if (t < 8.7) f.lamps.push({ x: L.bend + 20, y: -18, r: 90, tint: [1.1, 0.86, 0.5], power: 1 - (t - 8.4) * 3.3 })
@@ -535,8 +616,14 @@ export const ACTS_2: Record<string, Act> = {
       if (t < 9.2) return null
       // screaming at the door, pulling at the rope; then, face on, done screaming, his breath going
       const k = t < 14.6 ? 1 : 0.75
-      const wrench = blow(t, 15.6, 0.15, 1.2) - blow(t, 17.0, 0.15, 1.0) * 0.6
-      return { eyes: 'wide', mouth: t < 14.6 || Math.sin(t * 5) > 0 ? 'scream' : 'open', head: -0.2 - blow(t, 9.5, 0.15, 3.0) * 0.2 + wrench * 0.25 + wobble(lw, 3, 2.4) * 0.12 * k, lean: 0.12 + wobble(lw, 5, 2.8) * 0.12 * k, legs: [{ a: 0.1 + wobble(lw, 6, 2) * 0.3 * k, b: 0.2 * k }, { a: -0.1 + wobble(lw, 7, 2.2) * 0.3 * k, b: 0.1 }] }
+      // the head knocked back off each blow, and hanging after it
+      const snap = Math.max(...RA_HITS.map((at) => blow(t, at + 0.02, 0.04, 0.5)))
+      const hit = t > RA_HITS[0]
+      return {
+        eyes: snap > 0.3 ? 'shut' : 'wide', mouth: t < 14.6 || Math.sin(t * 5) > 0 ? 'scream' : 'open', marks: hit ? ['mouth'] : [],
+        head: -0.2 - blow(t, 9.5, 0.15, 3.0) * 0.2 - snap * 0.6 + (hit ? 0.25 : 0) + wobble(lw, 3, 2.4) * 0.12 * k,
+        lean: 0.12 - snap * 0.25 + wobble(lw, 5, 2.8) * 0.12 * k, legs: [{ a: 0.1 + wobble(lw, 6, 2) * 0.3 * k, b: 0.2 * k }, { a: -0.1 + wobble(lw, 7, 2.2) * 0.3 * k, b: 0.1 }],
+      }
     },
   },
 

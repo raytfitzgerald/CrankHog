@@ -714,7 +714,8 @@ export const ACTS_3: Record<string, Act> = {
     // the sick at the hedge and not red, and no still ending: it ends on Coyle going out of the gate)
     // (film round 9: Loin up, to the corner and back while the first line is read, and sat by them again for "He's
     // sitting in the yard with them", the camera going in on him there; the cut to Coyle comes with its own line)
-    shots: [S('yard', 5.2, 840, 0.85, 640, 0.85, 200), S('yard', 6.4, 392, 1.0, 398, 1.02, 204), S('yard', DAWN_CUT - 11.6, 372, 1.1, 330, 1.24, 206, 210), S('yard', 6.6, 790, 0.95, 860, 0.95, 202)],
+    // (film round 10: the first shot stops short of the sheet's foot, so no corner of it pokes in at its edge)
+    shots: [S('yard', 5.2, 840, 0.85, 680, 0.85, 200), S('yard', 6.4, 392, 1.0, 398, 1.02, 204), S('yard', DAWN_CUT - 11.6, 372, 1.1, 330, 1.24, 206, 210), S('yard', 6.6, 790, 0.95, 860, 0.95, 202)],
     owns: [],
     cue: 1.4,
     under: [[0.6, 5.2], [4.4, 11.6], [18.0, 25.6]],
@@ -887,9 +888,12 @@ export const ACTS_3: Record<string, Act> = {
 }
 
 /** Where the sheet off the line lies over them in the morning, in the grass by the barn. */
-const SHEET = { x: 330, y: 12 } as const
-/** Loin in the dawn act: up off the grass, at the sheet's foot, down on his knees there, up, back, sat again (seconds). */
-const LOIN_UP = [9.0, 9.5, 10.9, 12.4, 13.7, 14.2] as const
+export const SHEET = { x: 330, y: 12 } as const
+/**
+ * Loin in the dawn act: up off the grass, at the sheet's foot, down on his knees there, up, back, sat again (seconds).
+ * (Film round 10: the sit takes 0.8 s, bent over with a hand down to the grass on the way, never a drop in a frame.)
+ */
+export const LOIN_UP = [9.0, 9.5, 10.9, 12.3, 13.55, 14.35] as const
 /** The corner pulled straight over their feet. */
 const PULL = [11.4, 12.1] as const
 /** Where Coyle leaves his cart (its wheel) in the yard, clear of the sheet and whole in the two-shot. */

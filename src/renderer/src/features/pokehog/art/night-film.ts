@@ -75,11 +75,20 @@ export const PAL_HANDOFF_GUARD = 1.2
  */
 export const PAL_PAUSE = 0.4
 /**
- * Whether a Z with nothing ahead may go to Pip at his side: past the hand-off's guard, and a fresh press after a pause
- * (`gap` the seconds since the Z before it), never one of a mash.
+ * Whether a Z with nothing ahead may go to Pip at his side: past the hand-off's guard, and, until Z has first been let
+ * be after the hand-off (`settled`), a fresh press after a pause (`gap` the seconds since the Z before it), never one of
+ * a mash. Once settled every press talks, however quick (film round 10: a quick press after her box closed got the
+ * hint, as if she ignored him).
  */
-export function palPastHandoff(now: number, handAt: number, gap = Infinity): boolean {
-  return now - handAt >= PAL_HANDOFF_GUARD - 1e-9 && gap >= PAL_PAUSE - 1e-9
+export function palPastHandoff(now: number, handAt: number, gap = Infinity, settled = false): boolean {
+  return now - handAt >= PAL_HANDOFF_GUARD - 1e-9 && (settled || gap >= PAL_PAUSE - 1e-9)
+}
+/**
+ * Whether the hand-off's mash is over: past its guard with Z let be for a pause (`quiet` the seconds since the last
+ * press). From then on in normal play the pause rule is off until the picture next changes hands.
+ */
+export function palSettles(now: number, handAt: number, quiet: number): boolean {
+  return now - handAt >= PAL_HANDOFF_GUARD - 1e-9 && quiet >= PAL_PAUSE - 1e-9
 }
 /** Whether a Z pressed now counts, `handAt` the moment the picture last changed hands. */
 export function pastHandoff(now: number, handAt: number): boolean {

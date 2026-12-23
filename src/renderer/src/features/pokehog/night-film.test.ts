@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
 import { BAR } from './art/film-kit'
 import { cam, LOIN } from './art/film-frame'
-import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, HANDOFF_GUARD, lineGoesOn, NightFilm, PAL_HANDOFF_GUARD, PAL_PAUSE, palPastHandoff, pastHandoff, readSeconds, REST, shotAt } from './art/night-film'
-import { DAWN_CUT } from './art/film-acts-3'
+import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, HANDOFF_GUARD, lineGoesOn, NightFilm, PAL_HANDOFF_GUARD, PAL_PAUSE, palPastHandoff, palSettles, pastHandoff, readSeconds, REST, shotAt } from './art/night-film'
+import { DAWN_CUT, LOIN_UP, SHEET } from './art/film-acts-3'
+import { LANE_END, LANE_GO, laneShot, laneX } from './art/film-acts-2'
+import { roomKept, roomShows } from './phone-room'
 import { B } from './art/film-sets'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
@@ -885,5 +887,95 @@ describe('film round 9', () => {
     expect(palPastHandoff(30, 10, 0.06)).toBe(false)
     expect(palPastHandoff(30, 10, PAL_PAUSE)).toBe(true)
     expect(palPastHandoff(10.5, 10, 2)).toBe(false)
+  })
+})
+
+describe('film round 10', () => {
+  it('rides the lane under Reduce Motion on held framings that cut on with him: never an empty lane, never a stretch again', () => {
+    const shot = laneShot(true)
+    let lastX = -Infinity
+    for (let st = 0; st <= LANE_END - LANE_GO; st += 0.05) {
+      const c = shot.cam(st / shot.dur, st)
+      // the camera only ever holds or cuts forward
+      expect(c.x, `${st.toFixed(2)}`).toBeGreaterThanOrEqual(lastX)
+      lastX = c.x
+      // and he's always in the frame, bike and all
+      const sx = (laneX(LANE_GO + st) - c.x) * c.z
+      expect(Math.abs(sx), `${st.toFixed(2)}: ${sx.toFixed(0)}`).toBeLessThan(215)
+    }
+    // held, not moving: a handful of framings, cut between
+    const xs = new Set<number>()
+    for (let st = 0; st <= shot.dur; st += 0.05) xs.add(Math.round(shot.cam(st / shot.dur, st).x))
+    expect(xs.size).toBeGreaterThan(1)
+    expect(xs.size).toBeLessThan(8)
+  })
+
+  it('sits Loin down by the sheet over more than half a second, bent with a hand to the grass on the way', () => {
+    const idx = ACT_ORDER.indexOf('dawn')
+    expect(LOIN_UP[5] - LOIN_UP[4]).toBeGreaterThanOrEqual(0.6)
+    let between = 0, prev = NightFilm.cast(idx, LOIN_UP[4])!.f.people.get('loin')!.pose.sink ?? 0
+    for (let t = LOIN_UP[4] + 0.05; t <= LOIN_UP[5] + 0.01; t += 0.05) {
+      const p = NightFilm.cast(idx, t)!.f.people.get('loin')!.pose
+      const sink = p.sink ?? 0
+      // never down more than a little in a twentieth of a second
+      expect(sink - prev, `${t.toFixed(2)}`).toBeLessThan(0.6)
+      prev = sink
+      if (sink > 1.5 && sink < 4 && (p.lean ?? 0) > 0.3 && p.reach?.[0]) between++
+    }
+    expect(between).toBeGreaterThanOrEqual(3)
+    // and sat well before "He's sitting..."
+    expect(LOIN_UP[5]).toBeLessThan(14.8)
+  })
+
+  it('keeps the sheet’s foot out of the dawn’s first shot, never a corner at its edge', () => {
+    const s0 = ACTS['dawn']!.shots[0]!
+    for (const k of [0, 0.5, 0.75, 1]) {
+      const c = s0.cam(k, k * s0.dur)
+      expect((SHEET.x + 124 - c.x) * c.z + 240, `${k}`).toBeLessThan(0)
+    }
+  })
+
+  it('frames Loin whole when loin.looks goes in on the block', () => {
+    const idx = ACT_ORDER.indexOf('loin.looks')
+    for (let t = 8.2; t <= actSeconds('loin.looks') + 2; t += 0.1) {
+      const c = NightFilm.cast(idx, t)!
+      const l = c.f.people.get('loin')
+      if (!l) continue
+      const left = c.cam.x - 240 / c.cam.z
+      // wholly in (his near side clear of the edge) or wholly out
+      const inside = l.pose.x - 24 > left, outside = l.pose.x + 24 < left
+      expect(inside || outside, `${t.toFixed(1)}`).toBe(true)
+    }
+  })
+
+  it('shows the holder’s blows close to and lit: in the barn, both of them big in the frame', () => {
+    const idx = ACT_ORDER.indexOf('rider.after')
+    for (const t of [15.3, 16.1, 16.9]) {
+      const c = NightFilm.cast(idx, t)!
+      expect(c.set).toBe('barn')
+      expect(c.cam.z).toBeGreaterThan(1.5)
+      expect(c.f.people.has('holder')).toBe(true)
+      expect(c.f.lamps.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('keeps Pip’s pause rule to the hand-off’s mash: once Z has been let be, every press talks', () => {
+    // straight after the hand-off a mash is for nobody
+    expect(palPastHandoff(11.5, 10, 0.1, false)).toBe(false)
+    // a pause settles it
+    expect(palSettles(11.5, 10, PAL_PAUSE)).toBe(true)
+    expect(palSettles(10.5, 10, 2)).toBe(false)
+    // and then a quick press after her box closes is still her
+    expect(palPastHandoff(40, 10, 0.2, true)).toBe(true)
+    expect(palPastHandoff(40, 10, 0.05, true)).toBe(true)
+  })
+
+  it('keeps the room under the picture on a phone whatever loaded, and never says to turn the phone for a scene', () => {
+    expect(roomKept(true)).toBe(true)
+    expect(roomKept(false)).toBe(false)
+    expect(roomShows({ film: false, riding: false, today: 'The bike.' })).toBe('next')
+    expect(roomShows({ film: true, riding: false, today: 'x' })).toBe('subtitle')
+    expect(roomShows({ film: false, riding: true, today: 'x' })).toBe('ride')
+    expect(roomShows({ film: false, riding: false, today: null })).toBe('empty')
   })
 })

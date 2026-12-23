@@ -876,12 +876,45 @@ export function item(g: G, it: Item, x: number, y: number, a: number, k: number)
       return
     }
     case 'lamp': {
-      const ly = y + k * 2
-      sline(g, x, y, x, ly, IRON.dark, 1)
+      // (film round 10) a hurricane lantern hung from the fist by its bail: the iron cap, the glass in its frame with
+      // the flame inside, the base; and its warm light round it, on the hand and the coat of whoever carries it
+      const fl = RM ? 1 : 0.9 + 0.1 * Math.sin(x * 0.37 + y * 0.91)
+      const cx = Math.round(x), top = y + k * 1.4
+      const gw = Math.max(4, Math.round(k * 4)), gh = Math.max(5, Math.round(k * 5))
+      const gx = cx - Math.floor(gw / 2), gy = Math.round(top + k * 1.3)
+      // its light, warm and soft, added over whatever is round it (the hand, the coat, the wall behind)
+      g.save()
+      g.globalCompositeOperation = 'lighter'
+      for (const [r, a] of [[14, 0.07], [9, 0.08], [5, 0.1]] as const) soval(g, cx, gy + gh / 2, k * r, k * r * 0.9, `rgba(255, 160, 70, ${(a * fl).toFixed(3)})`)
+      g.restore()
+      // the bail: up from the cap's sides to the fist
+      sline(g, gx, gy, cx, y, IRON.dark, 1)
+      sline(g, gx + gw - 1, gy, cx, y, IRON.dark, 1)
+      // the cap, a little cone of iron with a lip
+      const cw = gw + 2
       g.fillStyle = NIGHT
-      g.fillRect(Math.round(x - k * 1.6), Math.round(ly), Math.round(k * 3.2), Math.round(k * 4))
-      g.fillStyle = '#ffd070'
-      g.fillRect(Math.round(x - k * 1), Math.round(ly + k * 0.8), Math.round(k * 2), Math.round(k * 2.4))
+      g.fillRect(cx - Math.floor(cw / 2) - 1, Math.round(top) - 1, cw + 2, gy - Math.round(top) + 2)
+      g.fillStyle = IRON.mid
+      g.fillRect(cx - Math.floor(gw / 2) + 1, Math.round(top), Math.max(1, gw - 2), Math.max(1, gy - Math.round(top) - 1))
+      g.fillRect(cx - Math.floor(cw / 2), gy - 1, cw, 1)
+      // the glass, lit, its frame and the flame
+      g.fillStyle = NIGHT
+      g.fillRect(gx - 1, gy, gw + 2, gh + 1)
+      g.fillStyle = fl > 0.95 ? '#ffe8a0' : '#f8d888'
+      g.fillRect(gx, gy, gw, gh)
+      g.fillStyle = '#c87a2a'
+      g.fillRect(gx, gy, 1, gh)
+      g.fillRect(gx + gw - 1, gy, 1, gh)
+      const fw = Math.max(1, Math.round(gw / 3)), fh = Math.max(2, Math.round(gh * 0.55))
+      g.fillStyle = '#ff9a30'
+      g.fillRect(cx - Math.floor(fw / 2), gy + gh - fh - 1, fw, fh)
+      g.fillStyle = '#fffbe8'
+      g.fillRect(cx - Math.floor(fw / 2), gy + gh - fh, Math.max(1, fw - 1), Math.max(1, fh - 2))
+      // the base
+      g.fillStyle = NIGHT
+      g.fillRect(cx - Math.floor(cw / 2) - 1, gy + gh, cw + 2, Math.max(2, Math.round(k * 0.9)) + 1)
+      g.fillStyle = IRON.dark
+      g.fillRect(cx - Math.floor(cw / 2), gy + gh, cw, Math.max(1, Math.round(k * 0.9)))
       return
     }
     case 'hanky': {

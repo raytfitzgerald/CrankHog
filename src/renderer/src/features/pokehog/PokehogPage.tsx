@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { readSave, type Dir, type SaveGame } from '@core/campaign'
 import { profileKey } from '../../platform/web-profiles'
 import { liveStore } from '../../stores/live'
@@ -7,6 +7,7 @@ import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
+import { roomKept, roomShows } from './phone-room'
 
 /** How long after a tap on the film the page's game buttons ignore a tap. */
 const FILM_TAP_GUARD_MS = 700
@@ -123,19 +124,12 @@ export function PokehogPage() {
   const subBox = useRef<HTMLDivElement>(null)
   /** Whether the night's film is up (its subtitles' room is kept under it the whole time, so nothing below moves). */
   const [filmUp, setFilmUp] = useState(false)
-  /**
-   * Whether the subtitles' room under the picture is kept: from the film's first moment on a narrow screen, for the rest
-   * of the visit (film round 7: at the hand-off the box went and the Game panel's New game, Save and Load slid up under
-   * a finger still tapping through the burial). Kept empty once the film has gone, so nothing below ever moves.
-   */
-  const [subRoom, setSubRoom] = useState(false)
-  // (set as the page renders, React's way to follow a value: no effect and no second pass)
-  if (filmUp && shown.w < W && !subRoom) setSubRoom(true)
   /** When a tap last went to the film (performance.now()): New game, Load and the jumps ignore a tap just after one. */
   const filmTapAt = useRef(-1e9)
   useEffect(() => { subOutside.current = shownW < W }, [shownW])
 
-  useEffect(() => {
+  // (before the first paint, so a phone never sees the wide layout and then the room under the picture come in)
+  useLayoutEffect(() => {
     const el = room.current
     if (!el) return
     // as wide as the room, and no taller than the window under the chip strip, so a ride's cockpit fits on a short
@@ -378,6 +372,7 @@ export function PokehogPage() {
   }
   const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
 
+  const shows = roomShows({ film: filmUp, riding: view.riding, today: view.today })
   return (
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
       <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapter 5 of Act II. Work in progress." />
@@ -396,18 +391,19 @@ export function PokehogPage() {
           {/* the night's film on a narrow screen: its subtitles under the picture, in the page's own type, in a box of
               one height the whole time the film is up, a line there or not (film round 5: the page under it jumped as
               lines came and went, and a second tap landed on Load) */}
-          {(filmUp || subRoom) && shownW < W && (
+          {/* (film round 10) on a narrow screen the room under the picture is there from the first moment of the visit
+              to the last, whatever loaded or jumped, so nothing below it ever moves: the film's subtitles while it's up,
+              else where to go next (a scene's lines are read in the game's own box, so it never says turn the phone) */}
+          {roomKept(shownW < W) && (
             <div ref={subBox} className="mt-2 h-[8.5em] cursor-pointer select-none overflow-hidden text-base leading-snug text-ink" aria-live="polite">
-              {!filmUp && (view.riding || view.busy) && <p className="text-sm text-ink-dim">Turn your phone sideways to read {view.riding ? 'the ride' : 'the story'}.</p>}
-              {/* (film round 9) in play, the room kept for the subtitles carries where to go next, so it's never an
-                  empty box under the yard; the box itself stays, so nothing under it moves */}
-              {!filmUp && !view.riding && !view.busy && view.today && (
+              {shows === 'ride' && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
+              {shows === 'next' && (
                 <div>
                   <div className="eyebrow mb-1">Next</div>
                   <p className="text-sm text-ink-dim">{view.today}</p>
                 </div>
               )}
-              {filmUp && sub && (
+              {shows === 'subtitle' && sub && (
                 <p className={sub.italic ? 'italic' : ''}>
                   {sub.name && <span className="font-semibold text-accent">{sub.name}: </span>}
                   {sub.text}
@@ -415,10 +411,6 @@ export function PokehogPage() {
                 </p>
               )}
             </div>
-          )}
-          {/* a phone held upright shows the ride, or a scene, too small to read: sideways, it fits */}
-          {(view.riding || view.busy) && shownW < W && !filmUp && !subRoom && (
-            <p className="mt-2 text-sm text-ink-dim">Turn your phone sideways to read {view.riding ? 'the ride' : 'the story'}.</p>
           )}
         </div>
         <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">

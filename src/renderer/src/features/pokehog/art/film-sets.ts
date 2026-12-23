@@ -294,10 +294,42 @@ function lane(v: View): void {
   }
   v.rect(L.gate - 16, -34, 3, 34, WOOD.dark)
   v.rect(L.gate + 20, -34, 3, 34, WOOD.dark)
+  // (film round 10: things along it to ride past, so a ride along it reads as speed) trees standing up out of the
+  // hedge against the sky, gaps in it with the moonlit field through them, the hedge's top ragged and lit a little
+  for (const tx of [250, 470, 700]) {
+    v.rect(tx - 2, -86, 5, 40, '#060a06')
+    v.oval(tx, -96, 30, 24, '#081008')
+    v.oval(tx - 16, -84, 18, 14, '#081008')
+    v.oval(tx + 15, -86, 18, 14, '#081008')
+    v.dith(tx - 26, -118, 50, 14, '#1c2e22', 0.35)
+  }
+  for (let x = 140; x < L.bend - 40; x += 97) {
+    const w = 10 + ((x * 13) % 9)
+    v.rect(x, -40, w, 26, '#1a2234')
+    v.dith(x, -40, w, 10, '#2a3450', 0.4)
+    v.rect(x, -18, w, 4, '#202a20')
+  }
+  for (let x = 0; x < L.w; x += 9) v.rect(x + ((x * 5) % 4), -55 - ((x * 7) % 9), 2, 2, '#16261a')
   // the lane, pale between the verges, going off round the bend where the hedge closes over it
   v.rect(0, 0, L.w, 140, '#141c16')
   v.rect(0, 2, L.w, 18, '#3a3a3e')
   v.dith(0, 2, L.w, 18, '#4a4a50', 0.3)
+  // the cart ruts along it, the grass up its middle, stones; tufts along the verge, and fence posts on the far side
+  v.rect(0, 7, L.w, 1, '#26262a')
+  v.rect(0, 15, L.w, 1, '#26262a')
+  for (let x = 4; x < L.w; x += 11) v.rect(x + ((x * 3) % 5), 10 + ((x * 7) % 3), 3, 1, '#2a3a2a')
+  for (let x = 20; x < L.w; x += 37) v.rect(x, 4 + ((x * 11) % 13), 2, 1, '#6a6a70')
+  for (let x = 2; x < L.w; x += 7) v.rect(x, -1 - ((x * 5) % 3), 2, 2 + ((x * 5) % 3), '#1e2e1e')
+  for (let x = 120; x < L.bend - 10; x += 58) {
+    v.rect(x - 1, -24, 4, 24, '#0a0806')
+    v.rect(x, -24, 2, 23, WOOD.dark)
+    v.rect(x, -24, 1, 2, '#6a7488')
+  }
+  v.rect(120, -18, L.bend - 130, 1, '#2a2018')
+  // a milestone at the verge
+  v.rect(560, -12, 8, 12, '#4a4e58')
+  v.rect(560, -12, 8, 2, '#6a7080')
+  v.rect(561, -8, 6, 1, '#2a2e36')
   // the hedge closing over the lane at the bend: a mass of leaves, lit a little at its edges, the lane going into it
   v.oval(L.bend + 60, -40, 110, 52, '#0c180c')
   v.dith(L.bend + 10, -88, 120, 40, '#1a2c1a', 0.35)

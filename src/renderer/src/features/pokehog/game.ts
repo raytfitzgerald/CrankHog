@@ -13,7 +13,7 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
-import { BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, palPastHandoff, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
+import { BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, palPastHandoff, palSettles, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
@@ -299,6 +299,8 @@ export class Game {
   private cameFrom: { x: number; y: number } | null = null
   /** When Z was last pressed, so a choice can tell a mash from a press. */
   private lastAct = -9
+  /** Whether Z has been let be since the picture last changed hands (Pip's pause rule is only for the mash after it). */
+  private palSettled = true
   /** Seconds between the last Z and the one before it: a mash is presses close together (film round 9). */
   private zGap = Infinity
   /** When a direction key was last pressed, and when a press last only turned Loin round. */
@@ -654,7 +656,7 @@ export class Game {
       if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; this.still = null; continue }
       if (b.kind === 'still') { if (b.id !== this.still) this.stillAt = this.time; this.still = b.id; continue }
       if (b.kind === 'stage') {
-        if (!b.id) { if (this.stage) this.handAt = this.time; this.stage = null }
+        if (!b.id) { if (this.stage) { this.handAt = this.time; this.palSettled = false } this.stage = null }
         else {
           if (!this.stage || this.stage.id !== b.id) this.stage = new NightFilm(b.id, (who) => this.lookOf(who))
           if (b.at) this.stage.set(b.at)
@@ -1038,7 +1040,7 @@ export class Game {
     const off = p ? Math.abs(p.w.x - this.player.x) + Math.abs(p.w.y - this.player.y) : 9
     // (and not straight after the picture changes hands, nor one of a mash: a Z still pressed from the film, or kept on
     // after her box closed, is for nobody; film round 9)
-    if (p && !meant && off <= 1 && palPastHandoff(this.time, this.handAt, this.zGap)) {
+    if (p && !meant && off <= 1 && palPastHandoff(this.time, this.handAt, this.zGap, this.palSettled)) {
       const said = pick(p.c.talk, this.flags)
       if (said) { this.talkToPal(said.script); return }
     }
@@ -1066,6 +1068,8 @@ export class Game {
     this.lastDt = dt
     // how long since the Z before this one: a mash is many presses close together, and never picks a choice
     const sinceLast = input.act ? this.time - this.lastAct : Infinity
+    // the hand-off's mash is over once Z is let be for a moment: every press after that talks to Pip (film round 10)
+    if (!this.palSettled && palSettles(this.time, this.handAt, this.time - this.lastAct)) this.palSettled = true
     if (input.act) { this.lastAct = this.time; this.zGap = sinceLast }
     if (this.title) return this.updateTitle(input)
     this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(Math.abs(this.fadeTo - this.fade), dt * 2.5)
@@ -1109,7 +1113,7 @@ export class Game {
         this.pal.w = advance(this.pal.w, dt)
         this.gristleKeepsOff(dt, true)
       }
-      if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) { this.handAt = this.time; this.step() } return }
+      if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) { this.handAt = this.time; this.palSettled = false; this.step() } return }
       // a held moment with no box: Z can't pass it early, so a key mashed through the line before doesn't skip it
       if (b.kind === 'wait') { if (this.time - this.beatAt >= b.seconds && !(b.walks && this.actors.some((a) => a.route))) this.step(); return }
       // someone walking in a scene, a tile at a time, through whatever's there (nobody else moves meanwhile)

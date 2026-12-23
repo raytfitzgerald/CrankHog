@@ -396,7 +396,8 @@ export const ACTS_1: Record<string, Act> = {
       S('barn', 2.4, 430, 0.95, 442, 1.0, 202), S('barn', 3.6, 520, 1.2, 516, 1.25, 206), LOIN_MED(2.2, 1.2, 352, 356),
       // (film round 9: the last shot no longer a wide held under the line: it goes in on his father and the knife man
       // at the block as he talks on and leans in to Loin, and is hauled back)
-      S('barn', 2.8, 500, 1.15, 494, 1.18, 206), S('barn', 4.4, 450, 0.98, 478, 1.22, 202, 208),
+      // (film round 10: both pushes stop with Loin whole at the frame's left, never cut in half by its edge)
+      S('barn', 2.8, 468, 1.15, 462, 1.18, 206), S('barn', 4.4, 440, 0.98, 462, 1.2, 202, 208),
     ],
     owns: ['holder'],
     cue: 1.0,
