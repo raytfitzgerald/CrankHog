@@ -88,9 +88,11 @@ export function isCheckpoint(script: Script): boolean {
  * Whether a script opens on black (its first beat fades out): a reload into it, or a ride ending into it, goes
  * straight to black rather than showing the map for the moment a fade takes.
  */
-export function startsDark(script: Script): boolean {
+export function startsDark(script: Script, flags?: Flags): boolean {
   for (const s of script) {
     if ('checkpoint' in s || 'set' in s || 'unset' in s) continue
+    // (film round 5: the morning after opens on the film in the full version and on black in the other)
+    if ('if' in s && flags) return startsDark((holds(flags, s.if) ? s.then : s.else) ?? [], flags)
     return 'fade' in s && s.fade === 'out'
   }
   return false
@@ -185,6 +187,30 @@ export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>): 
   return false
 }
 
+/**
+ * Whether the line just shown ends a section: past the beats nobody sees (turns, warps, the stage put back, a still
+ * coming or going), the script runs into a checkpoint, fades, ends or asks something. The night's film plays its lines
+ * on by themselves and stops for Z only there, so the player keeps the pace at each break; `runsOn` names checkpoints
+ * it plays straight on into (saved all the same).
+ */
+export function breakAhead(run: Run, scripts: Readonly<Record<string, Script>>, runsOn: ReadonlySet<string> = new Set()): boolean {
+  let r = run
+  for (let guard = 0; guard < 200; guard++) {
+    const { run: on, beat } = next(r)
+    r = on
+    if (beat.kind === 'run') {
+      const sc = scripts[beat.script]
+      // (a checkpoint the film runs on into is saved as it starts all the same: only the pause is gone)
+      if (!sc || (isCheckpoint(sc) && !runsOn.has(beat.script))) return true
+      r = call(r, sc)
+      continue
+    }
+    if (['warp', 'face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup', 'still', 'stage'].includes(beat.kind)) continue
+    return !['say', 'narrate', 'act', 'wait', 'walk'].includes(beat.kind)
+  }
+  return true
+}
+
 /** Carries on into another script (a `run` beat), then back to the rest of this one. */
 export function call(run: Run, script: Script): Run {
   return { stack: [...run.stack, script], flags: run.flags }
@@ -195,4 +221,13 @@ export function answer(run: Run, index: number): Run {
   if (!run.pending) throw new Error('No choice waiting')
   const branch = run.pending[index] ?? []
   return { stack: [...run.stack, branch], flags: run.flags }
+}
+
+/**
+ * The map a run warps to next, if a warp is still to come in it (its own steps, innermost block first, never inside a
+ * branch it may not take): so the game can paint that map's picture before the warp (film round 11).
+ */
+export function warpAhead(run: Run): string | null {
+  for (let i = run.stack.length - 1; i >= 0; i--) for (const s of run.stack[i]!) if ('warp' in s) return s.warp.map
+  return null
 }

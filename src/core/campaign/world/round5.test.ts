@@ -35,7 +35,10 @@ describe('the night', () => {
     const dawn = SCRIPTS['c4.dawn']
     expect(dawn).toBeDefined()
     expect(isCheckpoint(dawn!)).toBe(true)
-    expect(startsDark(dawn!)).toBe(true)
+    // on black in the shorter version; in the full one it opens on the film (film round 5)
+    expect(startsDark(dawn!, new Set(['c4']))).toBe(true)
+    expect(startsDark(dawn!, new Set(['c4', 'c4.full']))).toBe(false)
+    expect(JSON.stringify(dawn)).toContain('"act":"dawn"')
     expect(opensScene(dawn!)).toBe(true)
     expect(SCRIPTS['c4.night.p2'] ?? SCRIPTS['c4.night']).toBeDefined()
   })

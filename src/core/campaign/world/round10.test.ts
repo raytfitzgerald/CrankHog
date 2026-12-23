@@ -73,8 +73,9 @@ describe('Bracken', () => {
     expect(doors.some((w) => w.x === b.x && w.y === b.y)).toBe(true)
     // the barn's other door tile is still open
     expect(doors.some((w) => !(w.x === b.x && w.y === b.y))).toBe(true)
-    const dawn = flat(SCRIPTS['c4.dawn']!)
-    const i = dawn.findIndex((s) => 'narrate' in s && s.narrate.startsWith('Bracken lay across the barn door'))
+    const dawn = [...flat(SCRIPTS['c4.dawn']!), ...flat(SCRIPTS['c4.dawn.yard']!)]
+    // the box's version (the film's has her in its own shot of the yard, the act 'dawn.yard')
+    const i = dawn.findLastIndex((s) => 'narrate' in s && s.narrate.startsWith('Bracken lay across the barn door'))
     expect(dawn[i - 1]).toEqual({ camera: 'bracken.after' })
     expect(SCRIPTS['c4.bracken']![0]).toMatchObject({ narrate: expect.stringContaining('across the barn door') })
   })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { readSave, type Dir, type SaveGame } from '@core/campaign'
 import { profileKey } from '../../platform/web-profiles'
 import { liveStore } from '../../stores/live'
@@ -7,7 +7,14 @@ import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
+import { roomKept, roomShows } from './phone-room'
 
+/** How long after a tap on the film the page's game buttons ignore a tap. */
+const FILM_TAP_GUARD_MS = 700
+/** Whether a tap comes too soon after one on the film to be meant for a button. */
+function tappedFilmJustNow(at: { current: number }): boolean {
+  return performance.now() - at.current < FILM_TAP_GUARD_MS
+}
 const SAVE_KEY = profileKey('pokehog.save')
 /** The story ride the page was closed on before it finished, to say so on the next load. */
 const CUT_KEY = profileKey('pokehog.rideCut')
@@ -41,10 +48,11 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The badger (a pet fight)', save: { v: 1, chapter: 2, map: 'lowfield.lane', x: 9, y: 11, dir: 'down', flags: [...C2_DONE.filter((f) => f !== 'mouse' && f !== 'c2-badger.won')], at: 0 } },
   { label: 'Chapter 3, the Fair', save: { v: 1, chapter: 3, map: 'lowfield.green', x: 8, y: 7, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'away', 'c3.green'], at: 0 } },
   { label: 'Chapter 4, midsummer (18+)', save: { v: 1, chapter: 3, map: 'lowfield.house', x: 2, y: 2, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'dusk'], at: 0 } },
-  ...(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end'] as const).map((resume, i) => ({
-    label: `Chapter 4, the night ${['in the barn', 'Tusker', 'the hours', 'the lamp', 'Barnaby', 'the iron', 'the end'][i]} (18+)`,
+  ...(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end'] as const).map((resume, i) => ({
+    label: `Chapter 4, the night ${['in the barn', 'Tusker', 'the hours', 'Marjoram', 'the lamp', 'Barnaby', 'the iron', 'the end'][i]} (18+)`,
     save: { v: 1 as const, chapter: 4, map: 'lowfield.barn.night', x: 12, y: 6, dir: 'down' as const, flags: C4_NIGHT, at: 0, resume },
   })),
+  { label: 'Chapter 4, the morning in the yard', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 12, y: 9, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.full', 'c4.lights', 'c4.dawn', 'c4.dawn.sheet'], at: 0, resume: 'c4.dawn.yard' } },
   { label: 'Chapter 4, the morning after', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 12, y: 9, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn'], at: 0 } },
   { label: 'Chapter 5, the bridge (Act II)', save: { v: 1, chapter: 5, map: 'bramblecross.bridge', x: 1, y: 5, dir: 'right', flags: [...A1_DONE, 'c5'], at: 0 } },
   { label: 'Brannock (a boss fight)', save: { v: 1, chapter: 5, map: 'bramblecross.bridge', x: 8, y: 5, dir: 'right', flags: [...A1_DONE, 'c5', 'c5-toll-dogs.won', 'c5-toll-dogs.done'], at: 0 } },
@@ -110,8 +118,18 @@ export function CampaignPage() {
   const bringBack = useRef<() => void>(() => {})
   const [shown, setShown] = useState<{ w: number; smooth: boolean }>({ w: W * UI, smooth: false })
   const shownW = shown.w
+  /** The film's subtitle, shown under the picture on a narrow screen (a phone held upright), where the bar's type is too small. */
+  const [sub, setSub] = useState<Game['subtitle']>(null)
+  const subOutside = useRef(false)
+  const subBox = useRef<HTMLDivElement>(null)
+  /** Whether the night's film is up (its subtitles' room is kept under it the whole time, so nothing below moves). */
+  const [filmUp, setFilmUp] = useState(false)
+  /** When a tap last went to the film (performance.now()): New game, Load and the jumps ignore a tap just after one. */
+  const filmTapAt = useRef(-1e9)
+  useEffect(() => { subOutside.current = shownW < W }, [shownW])
 
-  useEffect(() => {
+  // (before the first paint, so a phone never sees the wide layout and then the room under the picture come in)
+  useLayoutEffect(() => {
     const el = room.current
     if (!el) return
     // as wide as the room, and no taller than the window under the chip strip, so a ride's cockpit fits on a short
@@ -136,7 +154,8 @@ export function CampaignPage() {
     const worldCanvas = document.createElement('canvas')
     worldCanvas.width = W
     worldCanvas.height = H
-    const world = worldCanvas.getContext('2d')
+    // (film round 11: the film's light reads the frame back every frame, so it's kept where reading it is cheap)
+    const world = worldCanvas.getContext('2d', { willReadFrequently: true })
     if (!g || !world) return
     g.imageSmoothingEnabled = false
     const gm = new Game()
@@ -178,6 +197,40 @@ export function CampaignPage() {
     }
     window.addEventListener('keydown', onDown)
     window.addEventListener('keyup', onUp)
+    // the night's film on a touch screen: a tap on the picture, or on its subtitle under it, goes on as Z does (film
+    // round 3: a phone held upright has no Z key), and only while a subtitle is up. (Film round 4) a tap goes on once,
+    // for the line that was up when the finger went down: a second pointer, the mouse events a browser makes after a
+    // touch, or a line that changed under the finger never count, so one tap never takes two lines.
+    let tapLine: string | null = null
+    let tapId = -1
+    let touchAt = -1e9
+    let tappedAt = -1e9
+    const lineUp = () => { const s = gm.subtitle; return s ? `${s.name}|${s.text}` : null }
+    const inFilm = (t: EventTarget | null) => t instanceof Node && (view.contains(t) || !!subBox.current?.contains(t))
+    const onTapDown = (e: PointerEvent) => {
+      tapLine = null
+      if (!e.isPrimary || e.button > 0) return
+      if (e.pointerType !== 'mouse') touchAt = performance.now()
+      else if (performance.now() - touchAt < 800) return
+      if (!inFilm(e.target)) return
+      filmTapAt.current = performance.now()
+      tapLine = lineUp()
+      tapId = e.pointerId
+    }
+    const onTap = (e: PointerEvent) => {
+      const line = tapLine
+      tapLine = null
+      if (inFilm(e.target)) filmTapAt.current = performance.now()
+      if (!line || e.pointerId !== tapId || !inFilm(e.target)) return
+      if (e.pointerType !== 'mouse') touchAt = performance.now()
+      if (lineUp() !== line) return
+      const now = performance.now()
+      if (now - tappedAt < 250) return
+      tappedAt = now
+      act = true
+    }
+    window.addEventListener('pointerdown', onTapDown)
+    window.addEventListener('pointerup', onTap)
 
     // saves by itself whenever a scene ends, Loin walks onto another map, or a ride or fight is over (at once, with the
     // scene after it to play on loading), so closing the page never loses the story or a ride
@@ -202,6 +255,8 @@ export function CampaignPage() {
 
     let last = performance.now()
     let frame = 0
+    let lastSub = ''
+    let lastFilm = false
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
@@ -220,6 +275,12 @@ export function CampaignPage() {
       if (gm.wantSave || (!gm.busy && (wasBusy || gm.map.id !== lastMap))) autosave()
       wasBusy = gm.busy
       lastMap = gm.map.id
+      gm.subOutside = subOutside.current
+      const st = gm.subOutside ? gm.subtitle : null
+      const subKey = st ? `${st.name}|${st.text}|${st.waits}` : ''
+      if (subKey !== lastSub) { lastSub = subKey; setSub(st) }
+      const film = !!gm.stage
+      if (film !== lastFilm) { lastFilm = film; setFilmUp(film) }
       gm.draw(g, world, worldCanvas)
       frame = requestAnimationFrame(loop)
     }
@@ -228,6 +289,8 @@ export function CampaignPage() {
       cancelAnimationFrame(frame)
       onHide()
       window.removeEventListener('pagehide', onHide)
+      window.removeEventListener('pointerup', onTap)
+      window.removeEventListener('pointerdown', onTapDown)
       window.removeEventListener('keydown', onDown)
       window.removeEventListener('keyup', onUp)
       gm.onChange = () => {}
@@ -286,12 +349,16 @@ export function CampaignPage() {
     localStorage.setItem(SAVE_KEY, JSON.stringify(s))
     setSaved(s)
   }
+  /** A tap meant for the film that lands on a button (a second tap, a finger still coming down): ignored. */
+  const tooSoon = () => tappedFilmJustNow(filmTapAt)
   const load = () => {
+    if (tooSoon()) return
     const s = readStored()
     if (s) game.current?.load(s)
   }
   // a jump is kept as the save, as the checkpoint it starts at would be in play, so leaving and coming back resumes there
   const jump = (jumpTo: SaveGame) => {
+    if (tooSoon()) return
     // stamped now, as a save the game made itself would be (round 23: a jump said it was saved at midnight in 1970)
     const s = stampedNow(jumpTo)
     game.current?.load(s)
@@ -306,6 +373,7 @@ export function CampaignPage() {
   }
   const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
 
+  const shows = roomShows({ film: filmUp, riding: view.riding, today: view.today })
   return (
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
       <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapter 5 of Act II. Work in progress." />
@@ -321,16 +389,36 @@ export function CampaignPage() {
             style={{ width: shownW, height: Math.round((shownW * H) / W) }}
             className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth ? '' : '[image-rendering:pixelated]'}`}
           />
-          {/* a phone held upright shows the ride, or a scene, too small to read: sideways, it fits */}
-          {(view.riding || view.busy) && shownW < W && (
-            <p className="mt-2 text-sm text-ink-dim">Turn your phone sideways to read {view.riding ? 'the ride' : 'the story'}.</p>
+          {/* the night's film on a narrow screen: its subtitles under the picture, in the page's own type, in a box of
+              one height the whole time the film is up, a line there or not (film round 5: the page under it jumped as
+              lines came and went, and a second tap landed on Load) */}
+          {/* (film round 10) on a narrow screen the room under the picture is there from the first moment of the visit
+              to the last, whatever loaded or jumped, so nothing below it ever moves: the film's subtitles while it's up,
+              else where to go next (a scene's lines are read in the game's own box, so it never says turn the phone) */}
+          {roomKept(shownW < W) && (
+            <div ref={subBox} className="mt-2 h-[8.5em] cursor-pointer select-none overflow-hidden text-base leading-snug text-ink" aria-live="polite">
+              {shows === 'ride' && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
+              {shows === 'next' && (
+                <div>
+                  <div className="eyebrow mb-1">Next</div>
+                  <p className="text-sm text-ink-dim">{view.today}</p>
+                </div>
+              )}
+              {shows === 'subtitle' && sub && (
+                <p className={sub.italic ? 'italic' : ''}>
+                  {sub.name && <span className="font-semibold text-accent">{sub.name}: </span>}
+                  {sub.text}
+                  {sub.waits && <span className="ml-2 text-ink-dim not-italic">(tap to go on)</span>}
+                </p>
+              )}
+            </div>
           )}
         </div>
         <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <div className="eyebrow mb-2">Game</div>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => game.current?.askNewGame()}>New game</Button>
+              <Button size="sm" onClick={() => { if (!tooSoon()) game.current?.askNewGame() }}>New game</Button>
               <Button size="sm" onClick={save} disabled={view.busy}>Save</Button>
               <Button size="sm" onClick={load} disabled={!saved}>Load</Button>
             </div>

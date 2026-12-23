@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  FILM_RUNS_ON, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -13,9 +13,10 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from '../world-art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
-import { NightStage } from './art/night-stage'
+import { ACT_ORDER, BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, palPastHandoff, palSettles, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
-import { drawMap } from '../world-art/tiles'
+import { drawMap, mapPainter } from '../world-art/tiles'
+import { objectiveInCanvas } from './phone-room'
 import { FightScreen } from './fight'
 import { ART_K, PICTURE_H, RIDER_ART_X, RideView } from './ride-view'
 import { chip, cockpit, eyebrow, glass, gradeTok, gradeWords, roadAhead, tok, type PowerPod, type Progress, type Readout } from './ride-hud'
@@ -276,8 +277,14 @@ export class Game {
   /** A picture over the whole screen (the night's, in the full version), by its id in art/stills.ts. */
   still: string | null = null
   private stillAt = 0
-  /** The night in the barn acted out live (Chapter 4's full version), while it's up: art/night-stage.ts. */
-  stage: NightStage | null = null
+  /** The night in the barn played as a film (Chapter 4's full version), while it's up: art/night-film.ts. */
+  stage: NightFilm | null = null
+  /** The act the script is on has started playing (it waits first for the one before to finish). */
+  private actOn = false
+  /** The subtitle up ends a section of the night: it waits for Z rather than going on by itself. */
+  private subBreak = false
+  /** The line up has been passed (Z or a tap): gone from the screen, what follows waiting for its moment in the act under it. */
+  private breakGone = false
   /** The end of the act: its card stays up until Z goes back to the title. */
   ended: { act: number; minutes: number; lines: string[]; fury: number } | null = null
   /**
@@ -293,6 +300,10 @@ export class Game {
   private cameFrom: { x: number; y: number } | null = null
   /** When Z was last pressed, so a choice can tell a mash from a press. */
   private lastAct = -9
+  /** Whether Z has been let be since the picture last changed hands (Pip's pause rule is only for the mash after it). */
+  private palSettled = true
+  /** Seconds between the last Z and the one before it: a mash is presses close together (film round 9). */
+  private zGap = Infinity
   /** When a direction key was last pressed, and when a press last only turned Loin round. */
   private pressedAt = -9
   private turnedAt = -9
@@ -323,6 +334,8 @@ export class Game {
   private leaving: { who: string; w: Walker; for: number }[] = []
   /** When the last scene ended, so the key that closed it doesn't open the next. */
   private sceneEndedAt = -1
+  /** When the picture last changed hands (a fade finished, the film gone): Z waits `HANDOFF_GUARD` after it. */
+  private handAt = -9
   private cam: { x: number; y: number } | null = null
   /** Everyone's standing nudge as drawn, sliding toward where it should be; cleared with a new map. */
   private nudges = new Nudges<string>()
@@ -345,6 +358,8 @@ export class Game {
   private time = 0
   private lastDt = 0
   private art = new Map<string, HTMLCanvasElement>()
+  /** The map the film hands over to, painted a few rows a frame while the film's last act plays (film round 11). */
+  private painting: { id: string; p: ReturnType<typeof mapPainter> } | null = null
   private sprites = new Map<string, HTMLCanvasElement>()
   private light: HTMLCanvasElement | null = null
   private lightKey = ''
@@ -440,7 +455,7 @@ export class Game {
       // the tile he stepped onto the scene's tile from, so a scene that sends him back still can (enter cleared it)
       if (s.from) this.cameFrom = { x: s.from.x, y: s.from.y }
       // a scene that opens on black (the race's next stretch, the morning after) comes back on black, never the map first
-      if (startsDark(SCRIPTS[s.resume]!)) { this.fade = 0; this.fadeTo = 0 }
+      if (startsDark(SCRIPTS[s.resume]!, this.flags)) { this.fade = 0; this.fadeTo = 0 }
       this.runScript(resumeWith(s.resume, SCRIPTS))
     }
   }
@@ -644,9 +659,9 @@ export class Game {
       if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; this.still = null; continue }
       if (b.kind === 'still') { if (b.id !== this.still) this.stillAt = this.time; this.still = b.id; continue }
       if (b.kind === 'stage') {
-        if (!b.id) this.stage = null
+        if (!b.id) { if (this.stage) { this.handAt = this.time; this.palSettled = false } this.stage = null }
         else {
-          if (!this.stage || this.stage.id !== b.id) this.stage = new NightStage(b.id, (who) => this.lookOf(who))
+          if (!this.stage || this.stage.id !== b.id) this.stage = new NightFilm(b.id, (who) => this.lookOf(who))
           if (b.at) this.stage.set(b.at)
         }
         continue
@@ -697,6 +712,7 @@ export class Game {
         if (b.to === 'in' && this.fade < 0.05) { this.cam = null; this.fitY = null }
       } else this.lastBox = b.kind === 'say' || b.kind === 'narrate' || b.kind === 'choice'
       this.beat = shown
+      this.breakGone = false
       this.shown = 0
       this.choice = b.kind === 'choice' ? Math.min(b.start, b.options.length - 1) : 0
       this.beatAt = this.time
@@ -708,7 +724,14 @@ export class Game {
       this.snapDark = false
       if (b.kind === 'chapter') { this.chapter = b.chapter; this.card = { chapter: b.chapter, title: b.title, for: 3 }; this.fade = 0; this.fadeTo = 0 }
       if (b.kind === 'ride') this.startRide(b.ride)
-      if (b.kind === 'act') this.stage?.play(b.id)
+      // an act plays once the one before has finished (update), its line coming up over it at its cue
+      if (b.kind === 'act') this.actOn = false
+      // the night's film: a line is a subtitle, all there at once, going on by itself unless it ends a section
+      if (this.stage && (b.kind === 'say' || b.kind === 'narrate')) {
+        this.shown = shown.kind === 'say' || shown.kind === 'narrate' ? shown.text.length : 0
+        this.typedAt = this.time
+        this.subBreak = !!this.run && breakAhead(this.run, SCRIPTS, FILM_RUNS_ON)
+      }
       if (b.kind === 'fight') this.startFight(b.fight, b.phase)
       // the people on the map stay put until the scene is over, so nobody leaves before the scene about them is done
       this.onChange()
@@ -728,9 +751,10 @@ export class Game {
     const part = this.more.shift()
     if (!part) { this.step(); return }
     this.beat = part
-    this.shown = 0
+    this.breakGone = false
+    this.shown = this.stage && (part.kind === 'say' || part.kind === 'narrate') ? part.text.length : 0
     this.beatAt = this.time
-    this.typedAt = -1
+    this.typedAt = this.stage ? this.time : -1
   }
 
   private measureCtx: CanvasRenderingContext2D | null = null
@@ -745,7 +769,10 @@ export class Game {
     if (!g) return [b]
     const italic = b.kind === 'narrate'
     const width = italic ? W - 36 - 30 : W - 36 - 87
-    const fits = (t: string) => this.fitSize(g, t, width, italic) >= TEXT
+    // the night's film: a subtitle is two lines at most, the speaker's name on the first
+    const fits = this.stage
+      ? (t: string) => this.lines(g, this.subText(b, t), SUB_W, SUB_SIZE, italic).length <= 2
+      : (t: string) => this.fitSize(g, t, width, italic) >= TEXT
     if (fits(b.text)) return [b]
     const sentences = b.text.match(/[^.?!\u2026]+[.?!\u2026]+[\u2019\u201d)]*\s*/g)
     if (!sentences || sentences.join('') !== b.text) return [b]
@@ -1014,7 +1041,9 @@ export class Game {
     // Pip answers for nobody: with someone just by the tile he faces, a Z meant for them gets the hint, not her
     const meant = this.actors.some((a) => Math.abs(a.w.x - ax) + Math.abs(a.w.y - ay) <= 1)
     const off = p ? Math.abs(p.w.x - this.player.x) + Math.abs(p.w.y - this.player.y) : 9
-    if (p && !meant && off <= 1) {
+    // (and not straight after the picture changes hands, nor one of a mash: a Z still pressed from the film, or kept on
+    // after her box closed, is for nobody; film round 9)
+    if (p && !meant && off <= 1 && palPastHandoff(this.time, this.handAt, this.zGap, this.palSettled)) {
       const said = pick(p.c.talk, this.flags)
       if (said) { this.talkToPal(said.script); return }
     }
@@ -1042,12 +1071,15 @@ export class Game {
     this.lastDt = dt
     // how long since the Z before this one: a mash is many presses close together, and never picks a choice
     const sinceLast = input.act ? this.time - this.lastAct : Infinity
-    if (input.act) this.lastAct = this.time
+    // the hand-off's mash is over once Z is let be for a moment: every press after that talks to Pip (film round 10)
+    if (!this.palSettled && palSettles(this.time, this.handAt, this.time - this.lastAct)) this.palSettled = true
+    if (input.act) { this.lastAct = this.time; this.zGap = sinceLast }
     if (this.title) return this.updateTitle(input)
     this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(Math.abs(this.fadeTo - this.fade), dt * 2.5)
     this.shakeFor = Math.max(0, this.shakeFor - dt)
     this.savedFor = Math.max(0, this.savedFor - dt)
     if (this.hint) { this.hint.for -= dt; if (this.hint.for <= 0 || this.beat) this.hint = null }
+    this.paintAhead()
     for (const l of this.leaving) l.for -= dt
     for (const a of this.actors) if (a.appear) a.appear = Math.max(0, a.appear - dt)
     this.leaving = this.leaving.filter((l) => l.for > 0)
@@ -1085,19 +1117,43 @@ export class Game {
         this.pal.w = advance(this.pal.w, dt)
         this.gristleKeepsOff(dt, true)
       }
-      if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) this.step(); return }
+      if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) { this.handAt = this.time; this.palSettled = false; this.step() } return }
       // a held moment with no box: Z can't pass it early, so a key mashed through the line before doesn't skip it
       if (b.kind === 'wait') { if (this.time - this.beatAt >= b.seconds && !(b.walks && this.actors.some((a) => a.route))) this.step(); return }
       // someone walking in a scene, a tile at a time, through whatever's there (nobody else moves meanwhile)
       if (b.kind === 'walk') { this.walkOn(b, dt); return }
       // an act in the barn: the script goes on once it's played out
-      if (b.kind === 'act') { if (!this.stage?.busy) this.step(); return }
+      if (b.kind === 'act') {
+        const st = this.stage
+        if (!st) { this.step(); return }
+        if (!this.actOn) { if (st.busy) return; st.play(b.id); this.actOn = true }
+        // the script goes on to the act's line once the act reaches the moment the line names
+        if (st.busy && st.where.t < cueOf(b.id)) return
+        this.step()
+        return
+      }
+      if ((b.kind === 'say' || b.kind === 'narrate') && this.stage) {
+        // a subtitle over the film: on by itself once it's been read (Z hurries it), but a section's last waits for Z
+        const up = this.time - this.beatAt
+        // (film round 4: Z takes the line off, but the cut to the next section waits for the act under it to finish)
+        if (this.subBreak && !this.more.length) {
+          if (input.act && up >= 0.6 && pastHandoff(this.time, this.handAt)) this.breakGone = true
+          if (breakGoesOn(this.stage, this.breakGone)) { this.breakGone = false; this.nextLine() }
+          return
+        }
+        // (film round 5: Z takes an ordinary line off, and what follows still waits for its moment in the act)
+        if (input.act && up >= 0.5 && pastHandoff(this.time, this.handAt)) this.breakGone = true
+        if (lineGoesOn(this.stage, up, readSeconds(b.text), this.breakGone)) this.nextLine()
+        return
+      }
       if (b.kind === 'say' || b.kind === 'narrate') {
+        // (film round 6: a Z mashed through the hand-off, a fade or the film going, never passes the line after it)
+        const z = input.act && pastHandoff(this.time, this.handAt)
         this.shown += dt * 45
         if (this.shown >= b.text.length && this.typedAt < 0) this.typedAt = this.time
         // the night is held: every line types out and stays a moment before it can be passed
-        if (this.closeup || this.still || this.stage) { if (input.act && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.nextLine(); return }
-        if (input.act) { if (this.shown < b.text.length) this.shown = b.text.length; else this.nextLine() }
+        if (this.closeup || this.still || this.stage) { if (z && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.nextLine(); return }
+        if (z) { if (this.shown < b.text.length) this.shown = b.text.length; else this.nextLine() }
         return
       }
       if (b.kind === 'choice') {
@@ -1126,7 +1182,7 @@ export class Game {
     if (was && !isWalking(this.player)) { this.checkTriggers(); if (this.beat || this.run) return }
     if (!isWalking(this.player)) {
       // a Z mashed through the last line doesn't start the same talk again
-      if (input.act && this.time - this.sceneEndedAt > 0.3) return this.interact()
+      if (input.act && this.time - this.sceneEndedAt > 0.3 && pastHandoff(this.time, this.handAt)) return this.interact()
       // a direction held through a door waits a moment, so holding Left into a map doesn't walk straight back out
       const held = !!input.dir && !input.fresh && this.time - this.warpedAt < 0.22
       // X with nothing to say no to: where to go next, again
@@ -1877,6 +1933,21 @@ export class Game {
   private frameOf(w: Walker, seed: number): number {
     if (isWalking(w)) return w.t < 0.5 ? (w.steps % 2 ? 1 : 3) : 0
     return Math.floor(this.time * 2 + seed) % 11 === 0 ? 5 : 0
+  }
+
+  /**
+   * While a film plays its last act, the map it warps to next painted a couple of rows a frame, so the first frame
+   * after the hand-off doesn't paint it all at once (film round 11: 70 to 117 ms).
+   */
+  private paintAhead(): void {
+    if (!this.stage || !this.run || this.stage.where.act !== ACT_ORDER[ACT_ORDER.length - 1]) { this.painting = null; return }
+    if (!this.painting) {
+      const id = warpAhead(this.run)
+      const map = id ? MAPS[id] : undefined
+      if (!id || !map || this.art.has(id)) return
+      this.painting = { id, p: mapPainter(map) }
+    }
+    if (this.painting.p.step(2)) { this.art.set(this.painting.id, this.painting.p.canvas); this.painting = null }
   }
 
   private drawWorld(g: CanvasRenderingContext2D): void {
@@ -2973,8 +3044,11 @@ export class Game {
     if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W, H) }
     if (this.ride) this.drawRideUi(g)
     else if (this.fight) this.fight.drawUi(g)
+    else if (this.stage) { this.drawBars(g); if (this.beat && !this.subOutside && !this.breakGone) this.drawSubtitle(g) }
     else if (this.beat) this.drawBeat(g)
-    else if (this.hint) this.drawHint(g)
+    // (a note of its own, such as a ride the page closed on, always; where to go next only where the room under the
+    // picture doesn't say it already)
+    else if (this.hint && (this.hint.of !== undefined || objectiveInCanvas(this.subOutside))) this.drawHint(g)
     if (this.card) this.drawCard(g)
     if (this.ended) this.drawEnd(g)
     // the Saved chip keeps off the cards, which fill the screen
@@ -3223,6 +3297,75 @@ export class Game {
       if (lines <= 3) return size
     }
     return 10.5
+  }
+
+  /**
+   * The film's subtitles drawn by the page under the picture rather than in it (a phone held upright, where the bar's
+   * type would be too small to read): the page sets this, and reads `subtitle` each frame.
+   */
+  subOutside = false
+  /** The film's subtitle up now, for the page to show (null when there's none). */
+  get subtitle(): { name: string; text: string; italic: boolean; waits: boolean } | null {
+    const b = this.beat
+    if (!this.stage || !b || (b.kind !== 'say' && b.kind !== 'narrate') || this.ride || this.fight || this.breakGone) return null
+    const up = this.time - this.beatAt
+    return { name: b.kind === 'say' ? this.subName(b.who) : '', text: b.text, italic: b.kind === 'narrate', waits: this.subBreak && !this.more.length && up >= 0.6 }
+  }
+
+  /** A line as a subtitle: the speaker's name first, if anyone speaks. */
+  private subText(b: Extract<Beat, { kind: 'say' | 'narrate' }>, text = b.text): string {
+    if (b.kind !== 'say') return text
+    return `${this.subName(b.who)}: ${text}`
+  }
+  private subName(who: string): string {
+    return who === 'leader' ? 'The leader' : (C[who]?.name ?? who)
+  }
+
+  /** The film's black bars over a still shown in the night, so it keeps the film's frame. */
+  private drawBars(g: CanvasRenderingContext2D): void {
+    if (!this.still) return
+    g.fillStyle = '#000'
+    g.fillRect(0, 0, W, FILM_BAR)
+    g.fillRect(0, H - FILM_BAR, W, FILM_BAR)
+  }
+
+  /**
+   * The night's lines as subtitles in the film's bottom bar, over the picture still moving: no box and no faces.
+   * Narration in italic, a spoken line with its speaker's name in gold; a section's last line shows it waits for Z.
+   */
+  private drawSubtitle(g: CanvasRenderingContext2D): void {
+    const b = this.beat!
+    if (b.kind !== 'say' && b.kind !== 'narrate') return
+    const italic = b.kind === 'narrate'
+    const full = this.subText(b)
+    const lines = this.lines(g, full, SUB_W, SUB_SIZE, italic)
+    const up = this.time - this.beatAt
+    g.globalAlpha = Math.min(1, up / 0.15)
+    g.font = font(SUB_SIZE, 400, false, italic)
+    g.textBaseline = 'middle'
+    const mid = H - FILM_BAR / 2
+    const y0 = mid - ((lines.length - 1) * SUB_STEP) / 2
+    const name = b.kind === 'say' ? `${this.subName(b.who)}:` : ''
+    lines.forEach((l, i) => {
+      const lw = g.measureText(l).width
+      const x = Math.round(W / 2 - lw / 2)
+      const y = y0 + i * SUB_STEP
+      if (i === 0 && name && l.startsWith(name)) {
+        g.fillStyle = '#c9a86a'
+        g.fillText(name, x, y)
+        g.fillStyle = '#f4efe4'
+        g.fillText(l.slice(name.length), x + g.measureText(name).width, y)
+      } else {
+        g.fillStyle = italic ? '#e6e0d4' : '#f4efe4'
+        g.fillText(l, x, y)
+      }
+    })
+    if (this.subBreak && !this.more.length && up >= 0.6 && Math.floor(this.time * 3) % 2) {
+      const ax = W - 14, ay = mid
+      tri(g, [[ax - 4, ay - 2.5], [ax + 4, ay - 2.5], [ax, ay + 2.5]], '#c9a86a')
+    }
+    g.textBaseline = 'top'
+    g.globalAlpha = 1
   }
 
   private drawBeat(g: CanvasRenderingContext2D): void {

@@ -1,11 +1,11 @@
 // Act I, Chapter 4: Midsummer. The family in the yard on the shortest night, the lights up the lane, the night in the
 // barn, the morning after, and the road out. Ray's story, r02.md. The night is not playable. It plays in the story's
-// full version, acted out live on a stage of its own (December 2026, Ray: "get rid of all the face close up shots in
-// the family butcher scenes and make it more action and less still frames"; before that, "this is supposed to be very
-// explicit"): the barn from above with the yard and the river beyond its door (BARN_NIGHT), where the renderer plays
-// each act between the lines (art/night-stage.ts), every death and every line as in the shorter version, shown in
-// full, with the camera always coming back to Loin at the post. Hester is never on the stage: her one picture is the
-// still of her running, and afterwards only something small under sacking. A game started before keeps the shorter
+// full version as a film (December 2026, Ray: "LIke we want this to be a full movie scene basically", "the action
+// without the facial closeups"; before that, "this is supposed to be very explicit"): each act between the lines is
+// played as animated shots, side on at the stills' closer scale, in the barn, the yard, the lane and at the river
+// (art/night-film.ts), every death and every line as in the shorter version, shown in full, the camera cutting back to
+// Loin at the post. Hester is never in the film: her one picture is the still of her running, and afterwards only
+// something small under sacking. A game started before keeps the shorter
 // one it was warned of (`c4.short`, on Loin's face: only `c4.full` gets the stage), so a save mid-night plays on as it
 // began. A warning comes first, and there's no skip. Flag names, map ids, script ids and checkpoints are save keys:
 // never rename one.
@@ -36,8 +36,8 @@ const LEADER_BIKE = [12, 11] as const
  * The barn on the night, in the full version (December 2026, Ray: "get rid of all the face close up shots in the family
  * butcher scenes and make it more action and less still frames", "kind of like how we had it in the mock up but
  * better"): the barn from above as the riders have it, and out of its door the yard, the plough, the field and the
- * river at the bend, all on one stage so the camera can go from the post to the river and back. The renderer acts the
- * night out on it (art/night-stage.ts); nobody walks it. A save made in the night lands here, at the post.
+ * river at the bend. The night itself plays as a film over it (art/night-film.ts); nobody walks it. A save made in the
+ * night lands here, at the post, and the film is put back as it stood at the checkpoint.
  */
 const barnNight = new Painter(24, 23, 'g')
   .rect(0, 0, 24, 12, ':')
@@ -102,6 +102,13 @@ const SHORT_NIGHT: Script = [
   // the nearest, not to the riders' arrival
   { run: 'c4.night.hours' },
 ]
+
+/**
+ * The night's checkpoints the film plays straight on into, without stopping for Z (film round 2): the nod, the leader
+ * sending for Marjoram and "That was untidy" run on, so the film stops only at the end of Tusker's death, of
+ * Marjoram's, of Barnaby's and of the brand and the handkerchief, and at the crate. Each is saved as it starts all the same.
+ */
+export const FILM_RUNS_ON: ReadonlySet<string> = new Set(['c4.night.tusker', 'c4.night.marjoram', 'c4.night.barnaby', 'c4.dawn.yard', 'c4.dawn.graves'])
 
 /**
  * The night, played out on the stage: the barn, Loin dragged in and tied to the post, the leader on his stool, Tusker
@@ -197,6 +204,17 @@ const FULL_HOURS: Script = [
   { say: 'loin', text: 'I\u2019ll find it. I\u2019ll get it. Please. Fucking please. I don\u2019t know what it is. I swear on my dad. I swear on him.', mood: 2 },
   { act: 'leader.listens' },
   { narrate: 'His father is hanging behind the leader\u2019s head. The leader listens to all of it, as if it\u2019s interesting, and nods. They bring someone else in.' },
+  { run: 'c4.night.marjoram' },
+]
+
+/**
+ * Marjoram on the stage, from the door to the second hook: a checkpoint of its own (film round 1), so a reload in the
+ * tub comes back to her walking in rather than to the stool an hour before.
+ */
+const FULL_MARJORAM: Script = [
+  { checkpoint: true },
+  { warp: AT_POST },
+  { stage: 'c4.barn', at: 'leader.listens' },
   { act: 'marjoram.in' },
   { narrate: 'Marjoram. She walks in. She won\u2019t be dragged. She doesn\u2019t beg and she doesn\u2019t cry and she doesn\u2019t say a word to them.' },
   { act: 'marjoram.looks' },
@@ -263,7 +281,9 @@ const SHORT_BARNABY: Script = [
   { narrate: 'Four of them hold him under at the bend. It takes a long time. Loin can see it through the barn door, past his father, and the rider holding his head makes sure he does.' },
   { narrate: 'The current takes Barnaby round the bend.' },
   { say: 'leader', text: 'The river can have what\u2019s left.', mood: 0 },
-  { narrate: 'In the grey light the leader comes back into the barn one last time. He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
+  // (round 26: in two, as the full version has it; the box split it at the same sentence anyway)
+  { narrate: 'In the grey light the leader comes back into the barn one last time.' },
+  { narrate: 'He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
   { closeup: 'loin.branded', mood: 2 },
   { narrate: 'The Hogfather\u2019s mark. So that everyone who ever sees it will know who did this.' },
   { narrate: 'Then he crouches in front of the post, and wipes Loin\u2019s face with his own handkerchief, and tells him he\u2019s going to live, because someone has to tell the valley what the Family does.' },
@@ -301,10 +321,15 @@ const NIGHT_IRON: Script = [
   { checkpoint: true },
   { warp: AT_POST },
   { stage: 'c4.barn', at: 'river.after' },
+  // round 25: the walk in and the forge under the line that tells it, the iron into him after it; round 26: the line
+  // in two, the press and the scream played before the second, the scream going on under it, then the aftermath
+  { act: 'iron.walk' },
+  { narrate: 'In the grey light the leader comes back into the barn one last time.' },
   { act: 'iron' },
-  { narrate: 'In the grey light the leader comes back into the barn one last time. He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
-  { act: 'branded' },
+  { narrate: 'He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
+  { act: 'iron.hold' },
   { narrate: 'The Hogfather\u2019s mark. So that everyone who ever sees it will know who did this.' },
+  { act: 'branded' },
   { act: 'handkerchief' },
   { narrate: 'Then he crouches in front of the post, and wipes Loin\u2019s face with his own handkerchief, and tells him he\u2019s going to live, because someone has to tell the valley what the Family does.' },
   { say: 'leader', text: 'Tell them everything. Leave nothing out.', mood: 1 },
@@ -342,33 +367,104 @@ const NIGHT_END: Script = [
 ]
 
 /** The morning after: Coyle, the yard, the funeral. */
+const DAWN_LINES: Script = [
+    { narrate: 'Old Coyle finds Loin in the morning.' },
+    { narrate: 'Loin\u2019s got himself off the post somehow, ribs and all, and he\u2019s taken them down off the hooks, one at a time, all of them, which takes him most of the morning. He\u2019s sitting in the yard with them under a sheet from the line.' },
+    { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
+]
 const DAWN: Script = [
     { checkpoint: true },
-    // his face fades with the night, and the yard never shows in between
-    { fade: 'out' },
-    { closeup: null },
-    { stage: null },
-    { still: null },
     { unset: 'night' },
     { set: 'c4.dawn' },
     // (round 23) them under the sheet from the line, and Loin sat beside them, till Coyle's cart takes them
     { set: 'c4.dawn.sheet' },
-    // told over the dark, before the farm comes back
-    { narrate: 'Old Coyle finds Loin in the morning.' },
-    { narrate: 'Loin\u2019s got himself off the post somehow, ribs and all, and he\u2019s taken them down off the hooks, one at a time, all of them, which takes him most of the morning. He\u2019s sitting in the yard with them under a sheet from the line.' },
-    { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
-    { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
+    { if: ['c4.full'], then: [
+      // (film round 5) the morning in the film's frame, one scene with the night: the yard in the sun, Coyle finding
+      // him, the lines as subtitles over it; the film fades out only as the game takes over in the yard
+      { closeup: null },
+      { still: null },
+      { warp: AT_POST },
+      { stage: 'c4.barn', at: 'crate' },
+      { act: 'dawn' },
+      ...DAWN_LINES,
+      // (film round 6) and on into the yard's lines in the same frame: Coyle back with the cart, Bracken at the door,
+      // Pip down beside him, the graves; the film hands over to the yard only at the end
+      { run: 'c4.dawn.yard' },
+    ], else: [
+      // his face fades with the night, and the yard never shows in between
+      { fade: 'out' },
+      { closeup: null },
+      { stage: null },
+      { still: null },
+      // told over the dark, before the farm comes back
+      ...DAWN_LINES,
+      { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
+      { run: 'c4.dawn.yard' },
+    ] },
+  ]
+
+/** The yard's lines in the morning, the same in the film and in the box. */
+const YARD_LINES: Script = [
+  { narrate: 'He sits beside them in the grass with one hand on the sheet, and doesn\u2019t move.' },
+  { narrate: 'Bracken lay across the barn door all night. They stepped over her. She hasn\u2019t let anyone near Barnaby\u2019s bench since.' },
+  // (film round 7) two lines, so the film shows each: Pip on the last hook in the barn, then down to him in the yard
+  { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down.' },
+  { narrate: 'Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
+]
+const BURIAL = 'The village buries them in the top field. Four graves, one with nobody in it. Loin doesn\u2019t speak at the funeral. He doesn\u2019t speak to anyone for a week.'
+
+const YARD_BOX: Script = [
     { fade: 'in' },
     // (round 24) the yard comes up on Loin and the sheet, framed clear of the box, before the camera goes to Bracken
-    { narrate: 'He sits beside them in the grass with one hand on the sheet, and doesn\u2019t move.' },
+    YARD_LINES[0]!,
     { camera: 'bracken.after' },
-    { narrate: 'Bracken lay across the barn door all night. They stepped over her. She hasn\u2019t let anyone near Barnaby\u2019s bench since.' },
+    YARD_LINES[1]!,
     { camera: null },
-    { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down. Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
+    // (film round 8) Pip up on the last hook in the barn through her line, off Loin's heel, and down to him on the next
+    { set: 'c4.pip.hook' },
+    YARD_LINES[2]!,
+    { unset: 'c4.pip.hook' },
+    YARD_LINES[3]!,
     // the cart's been: the sheet goes back on the line over the dark
     { fade: 'out' },
     { unset: 'c4.dawn.sheet' },
-    { narrate: 'The village buries them in the top field. Four graves, one with nobody in it. Loin doesn\u2019t speak at the funeral. He doesn\u2019t speak to anyone for a week.' },
+    { narrate: BURIAL },
+    { fade: 'in' },
+  ]
+
+/**
+ * The morning after in the yard: a checkpoint of its own (film round 1), so a reload on a line in the yard comes back
+ * to the yard, not to Coyle finding him over the dark again.
+ */
+const DAWN_YARD: Script = [
+    { checkpoint: true },
+    { if: ['c4.full'], then: [
+      // (film round 6: the morning's lines kept in the film's frame, one scene with the dawn, rather than five lines and
+      // the burial in the box over the yard with no control) the film as the dawn left it (a reload rebuilds it there)
+      { stage: 'c4.barn', at: 'dawn' },
+      { act: 'dawn.yard' },
+      ...YARD_LINES,
+      { unset: 'c4.dawn.sheet' },
+      // (film round 7) the burial is a scene of its own, in a new place on a new day: its own checkpoint, so a reload
+      // in it comes back to the top field, not to the whole yard act again
+      { run: 'c4.dawn.graves' },
+    ], else: YARD_BOX },
+  ]
+
+/**
+ * The burial in the top field, in the full version's film: a checkpoint of its own (film round 7). The film put back as
+ * the yard act left it, then the graves, the line over them, and the hand-off to the yard.
+ */
+const DAWN_GRAVES: Script = [
+    { checkpoint: true },
+    { stage: 'c4.barn', at: 'dawn.yard' },
+    { unset: 'c4.dawn.sheet' },
+    { act: 'dawn.graves' },
+    { narrate: BURIAL },
+    { fade: 'out' },
+    { stage: null },
+    // (film round 7) facing down the yard, away from Pip, so a Z still pressed from the film opens nothing
+    { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } },
     { fade: 'in' },
   ]
 
@@ -429,8 +525,13 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       // round 23: as the yard comes up in the morning, them under that sheet in the grass, Loin sat beside them
       { who: 'sheet.over', x: 13, y: 9, when: ['c4.dawn.sheet'], block: true },
       { who: 'sheet.over.end', x: 14, y: 9, when: ['c4.dawn.sheet'], block: true },
+      // (film round 6) Coyle's back with the cart while they're still under the sheet, its shafts in his hands
+      { who: 'cart', x: 18, y: 11, dir: 'left', when: ['c4.dawn.sheet'], block: true },
       // one of their bikes, left lying in the grass by the fence: its rider never got up again (Barnaby and the plough)
-      { who: 'bike.rider.down', x: 21, y: 13, dir: 'left', when: ['c4.dawn'], block: true, dy: 4 },
+      // (round 25: by the hedge on the left, where it lay all night on the stage, not over by the right-hand fence)
+      { who: 'bike.rider.down', x: 7, y: 13, dir: 'left', when: ['c4.dawn'], block: true, dy: 4 },
+      // (film round 11) the plough beside it, where the film's dawn leaves them: Barnaby killed him with it
+      { who: 'plough', x: 5, y: 13, when: ['c4.dawn'], block: true },
       { who: 'tubtipped', x: 3, y: 7, when: ['c4.dawn'] },
       // Pip on the handlebars of the bike against the barn, from the tenth day: she won't get off
       { who: 'pip', x: 10, y: 6, dir: 'right', when: ['c4.ny.3', '!c4.road'], dx: 3, dy: -14 },
@@ -446,7 +547,9 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { x: 15, y: 9, talk: [{ when: ['c4.h.1', '!c4.lights'], script: 'c4.hester.2' }, { when: ['c4', '!c4.lights'], script: 'c4.hester' }] },
       { x: 3, y: 7, talk: [{ when: ['c4.dawn'], script: 'c4.tub' }] },
       { x: 18, y: 7, talk: [{ when: ['c4.dawn'], script: 'c4.sheet' }] },
-      { x: 21, y: 13, talk: [{ when: ['c4.dawn'], script: 'c4.riderbike' }] },
+      { x: 7, y: 13, talk: [{ when: ['c4.dawn'], script: 'c4.riderbike' }] },
+      // (film round 12) the plough beside it answers too
+      { x: 5, y: 13, talk: [{ when: ['c4.dawn'], script: 'c4.plough' }] },
       // the lantern everyone sits under on the shortest night
       { x: 12, y: 7, talk: [{ when: ['c4.lights', '!c4.dawn'], script: 'c4.lantern.lights' }, { when: ALIVE, script: 'c4.lantern' }] },
     ],
@@ -491,7 +594,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Your bed. Fair night, and the house is quiet with everyone down on the green.' },
     { if: ['!c3.supper'], then: [{ narrate: 'The supper\u2019s still going. Marjoram said she\u2019d see you there.' }] },
     { narrate: 'Before Chapter 4. This chapter shows the killing of Loin\u2019s family: torture, and butchery the way a farm would see it. It is the longest scene in the game, and it is not playable.' },
-    { narrate: 'It is acted out in the barn as it happens, with Loin tied to the post, and all of it is shown in full: the blood, the wounds and what is done to the bodies. Every death is in it. There\u2019s no skip.' },
+    { narrate: 'It plays as a film of the whole night, shown in full and explicit: Loin tied to the post, every death as it happens, the blood, the wounds and what is done to the bodies. There\u2019s no skip.' },
     // the cursor starts on Not yet, so a key held from the line before never walks into the night
     { choice: ['Go on', 'Not yet'], start: 1, cancel: 1, then: [
       [{ run: 'c4.open' }],
@@ -523,11 +626,14 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.night.tusker': FULL_TUSKER,
   'c4.night.hester': NIGHT_HESTER,
   'c4.night.hours': NIGHT_HOURS,
+  'c4.night.marjoram': FULL_MARJORAM,
   'c4.night.barnaby': NIGHT_BARNABY,
   // round 23: one more, at the iron (add only: save keys)
   'c4.night.iron': NIGHT_IRON,
   // the morning after the night: a checkpoint of its own
   'c4.dawn': DAWN,
+  'c4.dawn.yard': DAWN_YARD,
+  'c4.dawn.graves': DAWN_GRAVES,
   'c4.night.end': NIGHT_END,
   'c4.stove.night': [{ narrate: 'Supper\u2019s pot, scraped clean. Hester scraped it, and then fell asleep.' }],
   'c4.boots.night': [{ narrate: 'Nobody\u2019s boots. Everyone\u2019s out in the yard in theirs.' }],
@@ -544,7 +650,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.table': [{ narrate: 'The table, scrubbed white. The end Tusker sat at.' }],
   'c4.boots': [{ narrate: 'Your boots by the door, and the space beside them where the others stood.' }],
   'c4.window': [{ narrate: 'Out of the window: the yard, and the barn, and the beans going uphill in rows, unpicked.' }],
-  'c4.tub': [{ narrate: 'The tub is on its side where somebody kicked it over. Coyle, probably. Nobody has righted it.' }],
+  'c4.tub': [{ narrate: 'The tub is on its side by the barn wall, where they dragged it out and left it. Nobody has righted it.' }],
   'c4.lantern': [{ narrate: 'Mags lent it for the night. Moths have found it already.' }],
   'c4.lantern.lights': [{ narrate: 'The lantern is still burning. The moths haven\u2019t noticed anything.' }],
   'c4.sheet': [{ narrate: 'The sheet from the line, washed, and hung back on the line. Coyle did that too.' }],
@@ -591,7 +697,8 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c4.h.1' },
   ],
   'c4.nothing': [{ narrate: 'Iron. No eyes behind it you can see.' }],
-  'c4.riderbike': [{ narrate: 'One of their black bikes, lying in the grass by the fence where it went down. Its rider didn\u2019t ride away with the others. Nobody in Lowfield will touch it.' }],
+  'c4.riderbike': [{ narrate: 'One of their black bikes, lying in the grass by the fence where it went down. Its rider didn\u2019t ride away with the others. They took their dead with them and left the bike. Nobody in Lowfield will touch it.' }],
+  'c4.plough': [{ narrate: 'The plough, dragged out of line. The share\u2019s gone off the front of it. Barnaby took it with him.' }],
   'c4.hooks': [{ narrate: 'The hooks.' }],
   'c4.block': [{ narrate: 'The block.' }],
   'c4.coyle.twice': [{ narrate: 'Coyle sits with you a while. Neither of you says anything.' }],

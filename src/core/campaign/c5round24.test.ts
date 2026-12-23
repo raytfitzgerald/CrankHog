@@ -5,15 +5,18 @@ import { describe, expect, it } from 'vitest'
 import { SCRIPTS } from './index'
 import { RIDES } from './world/rides'
 
+// (film round 6) as the box plays it: each `if` on c4.full taken without it (the film's own framing is its acts)
+type B = Record<string, unknown>
+const box = (sc: readonly B[]): B[] => sc.flatMap((b) => ('if' in b ? box((b.else ?? []) as B[]) : [b]))
 const lines = (id: string): { i: number; text?: string; camera?: unknown }[] =>
-  (SCRIPTS[id] ?? []).map((b, i) => {
+  box((SCRIPTS[id] ?? []) as readonly B[]).map((b, i) => {
     const o = b as { narrate?: string; say?: string; text?: string; camera?: unknown }
     return { i, text: o.narrate ?? o.text, camera: 'camera' in o ? o.camera : undefined }
   })
 
 describe('Chapter 4, round 24', () => {
   it('opens the morning on Loin and the sheet, then goes to Bracken', () => {
-    const dawn = lines('c4.dawn')
+    const dawn = [...lines('c4.dawn'), ...lines('c4.dawn.yard')]
     const sheet = dawn.find((b) => b.text?.startsWith('He sits beside them in the grass'))
     const bracken = dawn.find((b) => b.camera === 'bracken.after')
     expect(sheet).toBeDefined()
