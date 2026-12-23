@@ -88,6 +88,11 @@ export interface SceneInput {
   boards: { unitM: number; label: 'km' | 'mi' } | null
   /** The road's shape: the seed's hills when left out, the real road's on a ride with a real grade. */
   road?: RoadShape
+  /**
+   * A mountain nobody lives on (pokeHog's Sawtooth): 'pines', no cabins in the trees; 'rock', above the tree line, no
+   * pines either, only rock. Left out, the mountains as they always were.
+   */
+  wild?: 'pines' | 'rock'
   /** Billboards back in the tree line, and which ones; none when left out. */
   billboards?: BillboardContext | null
   /** A board being smoked (`smoker.ts`): its stretch (the start board's is START_SLOT), and how full of smoke it is, 0 to 1. */
@@ -160,6 +165,21 @@ const SNOW_NIGHT = hex('#6a7698')
 const MOON = [92, 40, 8] as const // x from the right
 
 const pick = (m: BiomeMix, x: number, y: number): BiomeId => (m.t > bayer(x, y) ? m.b : m.a)
+
+const ABOVE_TREES = new WeakMap<Palette, Palette>()
+/** A mountain palette with its wooded slopes and green verge turned to rock and scree (kept, since it's per frame). */
+function aboveTrees(p: Palette): Palette {
+  let q = ABOVE_TREES.get(p)
+  if (!q) {
+    q = {
+      ...p,
+      mid: mix(p.rock, p.far, 0.35), midHi: mix(p.rock, p.snow, 0.3), midShade: p.rockShade, field: mix(p.rockShade, p.mid, 0.3),
+      grass: mix(p.rock, p.grass, 0.45), grassShade: mix(p.rockShade, p.grassShade, 0.45),
+    }
+    ABOVE_TREES.set(p, q)
+  }
+  return q
+}
 
 function farHeight(b: BiomeId, L: number, seed: number): number {
   switch (b) {
@@ -415,7 +435,10 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
   const night = moon || golden ? 0 : clamp(s.night, 0, 1)
   const nt = Math.round(night * 4)
   const oc = moon ? 0 : Math.round(clamp(wv.overcast, 0, 1) * 3)
-  const P = (b: BiomeId) => (moon ? moonPalette() : golden ? goldenPalette(b, oc) : paletteFor(b, nt, oc))
+  const P0 = (b: BiomeId) => (moon ? moonPalette() : golden ? goldenPalette(b, oc) : paletteFor(b, nt, oc))
+  // (pokeHog Chapter 6 round 2) above the tree line on a mountain: the slopes and the verge in the rock's own greys and
+  // a thin grass, so nothing says forest where the story says just rock and wind
+  const P = (b: BiomeId) => (s.wild === 'rock' && b === 'mountains' ? aboveTrees(P0(b)) : P0(b))
   const camPx = s.cameraM * PX_PER_M - s.riderX // world px at the screen's left edge
   const mAt = (x: number) => s.cameraM + (x - s.riderX) / PX_PER_M
   const mixAtLayer = (L: number, p: number) => biomeAt(world, L / p / PX_PER_M)
@@ -653,7 +676,8 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
         else if (q < 0.45) roundTree(r, x, y, 6 + hash(i, 9) * 4, p, lean)
         else if (q < 0.6) haybale(r, x, y, p)
       } else if (b === 'mountains') {
-        if (mod(i, 11) === 0) cabin(r, x, y, p)
+        if (s.wild === 'rock') { if (q < 0.4) boulder(r, x, y + 1, 4 + hash(i, 9) * 4, p) }
+        else if (mod(i, 11) === 0 && !s.wild) cabin(r, x, y, p)
         else if (q < 0.75) pine(r, x, y, 20 + hash(i, 9) * 16, p, true, lean)
       } else if (b === 'canyon') {
         if (q < 0.22) {
@@ -825,7 +849,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
           r.set(x + 20, y - 2, p.flower1)
         }
       } else if (b === 'mountains') {
-        if (q < 0.32) pine(r, x + 10, y, 28 + hash(i, 18) * 14, p, false)
+        if (q < 0.32 && s.wild !== 'rock') pine(r, x + 10, y, 28 + hash(i, 18) * 14, p, false)
         else if (q < 0.46) boulder(r, x + 6, y + 1, 4 + hash(i, 19) * 3, p)
       } else if (b === 'canyon') {
         if (q < 0.22) cactus(r, x + 8, y, 16 + hash(i, 18) * 10, p, i)

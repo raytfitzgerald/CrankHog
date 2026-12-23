@@ -23,6 +23,8 @@ const FACE_GRID = 0.9
 
 interface Option {
   readonly label: string
+  /** (Chapter 6 round 2) the move's type, or the pet's for a swap, tagged beside the name in the list. */
+  readonly tag?: string
   readonly detail: string
   readonly cost: number | null
   readonly ok: boolean
@@ -123,27 +125,29 @@ function mountainBack(g: CanvasRenderingContext2D, place: 'mountain' | 'yard', n
   hills(g, far, W, H, peak)
   g.fillStyle = snow
   for (let x = 0; x < W; x++) { const y = Math.round(peak(x)); if (y < S * 62) g.fillRect(x, y, 1, Math.round(S * 62) - y) }
-  // the near slope, scree with a dither of stones; the yard's is packed earth
-  const ground = place === 'yard' ? (night ? '#4a3e34' : '#9a8464') : near
+  // the near slope, scree with a dither of stones; the yard's is grass, as on the map (Chapter 6 round 2)
+  const ground = place === 'yard' ? (night ? '#26382a' : '#5b8a3c') : near
   hills(g, ground, W, H, (x) => S * (96 + Math.sin(x / S / 30) * 4 - x / W * 10))
-  g.fillStyle = place === 'yard' ? (night ? '#3a3028' : '#7a6448') : (night ? '#2a2a34' : '#5a5450')
+  g.fillStyle = place === 'yard' ? (night ? '#1e2e22' : '#4a7530') : (night ? '#2a2a34' : '#5a5450')
   for (let y = Math.round(S * 92); y < H; y += 5) for (let x = (y * 7) % 11; x < W; x += 13) g.fillRect(x, y, 2, 1)
   if (place !== 'yard') return
-  // the farmhouse and its lit window, back on the left, and the yard's fence across the back
-  const wall = night ? '#4a4038' : '#c8b494', roof = night ? '#2a2228' : '#6a3a30'
-  g.fillStyle = wall
-  g.fillRect(Math.round(S * 14), Math.round(S * 70), Math.round(S * 46), Math.round(S * 26))
-  tri(g, [[S * 10, S * 71], [S * 37, S * 54], [S * 64, S * 71]], roof)
-  g.fillStyle = night ? '#e8c060' : '#4a6a8a'
-  g.fillRect(Math.round(S * 22), Math.round(S * 78), Math.round(S * 8), Math.round(S * 7))
-  g.fillRect(Math.round(S * 44), Math.round(S * 78), Math.round(S * 8), Math.round(S * 7))
-  g.fillStyle = night ? '#2a2018' : '#5a3e28'
-  g.fillRect(Math.round(S * 33), Math.round(S * 82), Math.round(S * 7), Math.round(S * 14))
+  // the yard's fence across the back, and the farmhouse with its windows in the middle distance, clear of the round's
+  // banner on the left (round 2: it sat behind the banner)
   const post = night ? '#3a2e24' : '#6a4a2a'
   g.fillStyle = post
-  for (let x = Math.round(S * 70); x < W; x += Math.round(S * 14)) g.fillRect(x, Math.round(S * 84), Math.round(S * 1.5), Math.round(S * 12))
-  g.fillRect(Math.round(S * 70), Math.round(S * 87), W, Math.round(S * 1.2))
-  g.fillRect(Math.round(S * 70), Math.round(S * 92), W, Math.round(S * 1.2))
+  for (let x = Math.round(S * 4); x < W; x += Math.round(S * 14)) g.fillRect(x, Math.round(S * 84), Math.round(S * 1.5), Math.round(S * 12))
+  g.fillRect(0, Math.round(S * 87), W, Math.round(S * 1.2))
+  g.fillRect(0, Math.round(S * 92), W, Math.round(S * 1.2))
+  const X0 = 140
+  const wall = night ? '#4a4038' : '#c8b494', roof = night ? '#2a2228' : '#6a3a30'
+  g.fillStyle = wall
+  g.fillRect(Math.round(S * X0), Math.round(S * 70), Math.round(S * 46), Math.round(S * 26))
+  tri(g, [[S * (X0 - 4), S * 71], [S * (X0 + 23), S * 54], [S * (X0 + 50), S * 71]], roof)
+  g.fillStyle = night ? '#e8c060' : '#4a6a8a'
+  g.fillRect(Math.round(S * (X0 + 8)), Math.round(S * 78), Math.round(S * 8), Math.round(S * 7))
+  g.fillRect(Math.round(S * (X0 + 30)), Math.round(S * 78), Math.round(S * 8), Math.round(S * 7))
+  g.fillStyle = night ? '#2a2018' : '#5a3e28'
+  g.fillRect(Math.round(S * (X0 + 19)), Math.round(S * 82), Math.round(S * 7), Math.round(S * 14))
 }
 
 /** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
@@ -340,7 +344,10 @@ export class FightScreen {
     if (out.over) {
       this.over = out.over
       const foe = activePet(this.f.bout.b).name
-      if (out.over === 'won') this.say(this.f.phase === 1 ? `${foe} gives up.` : `${foe} is done.`)
+      // (Chapter 6 round 2) both down in the one round: the story's rule gives it to the rider, and says so
+      const both = this.f.bout.a.pets.every((p) => p.legs <= 0)
+      if (out.over === 'won' && both) this.say(this.f.phase === 1 ? `${foe} and your last pet go down together. ${foe} gives up first.` : `${foe} is done. So are you, but ${foe} went first.`)
+      else if (out.over === 'won') this.say(this.f.phase === 1 ? `${foe} gives up.` : `${foe} is done.`)
       else if (out.over === 'lost') this.say(this.f.phase === 1 ? 'Your pets are spent.' : 'Loin can\u2019t go on.')
       else this.say(this.f.dealt >= CLOSE_AT ? 'The line. You were right there.' : 'The line. Not close enough.')
     }
@@ -354,10 +361,10 @@ export class FightScreen {
         const m = moveById(id)
         const cost = m ? costOf(side, m) : null
         const ok = canUse(side, id)
-        return { label: m?.name ?? id, detail: `${TYPE_WORD[m?.type ?? ''] ?? 'A'} move. ${m?.does ?? ''}`, cost, ok, why: ok ? undefined : `Needs ${cost ?? 0} Grit. ${pet.name} has ${side.grit}; Grit comes back 2 a round.`, act: () => this.play(id) }
+        return { label: m?.name ?? id, tag: TYPE_WORD[m?.type ?? ''], detail: `${TYPE_WORD[m?.type ?? ''] ?? 'A'} move. ${m?.does ?? ''}`, cost, ok, why: ok ? undefined : `Needs ${cost ?? 0} Grit. ${pet.name} has ${side.grit}; Grit comes back 2 a round.`, act: () => this.play(id) }
       })
       side.pets.forEach((p, i) => {
-        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
+        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, tag: TYPE_WORD[p.type], detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
       })
       return out
     }
@@ -367,6 +374,7 @@ export class FightScreen {
       const ok = canUse(side, m.moveId)
       return {
         label: m.name,
+        tag: TYPE_WORD[mv?.type ?? ''],
         // the type first, as a pet's moves have it, so the fight's talk of what works on whom can be acted on
         detail: `${TYPE_WORD[mv?.type ?? ''] ? `${TYPE_WORD[mv?.type ?? '']} move. ` : ''}${m.ask}. ${LOIN_DOES[m.id] ?? mv?.does ?? ''}`,
         cost,
@@ -477,7 +485,7 @@ export class FightScreen {
     // in a race Loin's patch sits higher, so the move menu's box (taller than the telling's) never cuts into his wheels
     const race = this.f.phase === 2
     const ay = race ? RACE_LIFT : 0
-    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#7a6448' : '#6a6460'
+    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#4a7530' : '#6a6460'
     oval(g, 348, 122, 60, 13.5, patch)
     oval(g, 132, 189 - ay, 72, 15, patch)
     const a = this.onField('a'), b = this.onField('b')
@@ -525,9 +533,9 @@ export class FightScreen {
     const head = `${name.toUpperCase()}  \u00b7  ROUND ${round}`
     const hw = Math.ceil(g.measureText(head).width) + 12
     g.fillStyle = 'rgba(17,29,54,.6)'
-    g.fillRect(18, 80, hw, 15)
+    g.fillRect(18, 82, hw, 15)
     g.fillStyle = PAPER
-    g.fillText(head, 24, 81.5)
+    g.fillText(head, 24, 83.5)
     const line = this.lines[0]
     if (line !== undefined) {
       this.game.frame(g, 18, 198, 444, 57)
@@ -545,13 +553,14 @@ export class FightScreen {
     const foe = activePet(this.f.bout.b)
     if (next) {
       const nm = this.moveName('b', next.moveId)
-      const tell = `${foe.name} looks ready to: ${nm}`
+      const ty = TYPE_WORD[moveById(next.moveId)?.type ?? '']
+      const tell = `${foe.name} looks ready to: ${nm}${ty ? ` (${ty.toLowerCase()})` : ''}`
       g.font = '10.5px "Atkinson Hyperlegible", system-ui, sans-serif'
       const tw = Math.ceil(g.measureText(tell).width) + 12
       g.fillStyle = 'rgba(17,29,54,.78)'
-      g.fillRect(18, 61, tw, 16)
+      g.fillRect(18, 60, tw, 16)
       g.fillStyle = PAPER
-      g.fillText(tell, 24, 63.5)
+      g.fillText(tell, 24, 62.5)
     }
     const rows = Math.min(ROWS, opts.length)
     const ROW = 16.5
@@ -568,6 +577,15 @@ export class FightScreen {
       g.fillStyle = o.ok ? NIGHT : '#9a9a9a'
       g.fillText(o.label, 286.5, y + 1.5)
       if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 447, y + 1.5); g.textAlign = 'left' }
+      // its type, small, between the name and the cost, so the hint's talk of types can be followed down the list
+      if (o.tag) {
+        const lw = g.measureText(o.label).width
+        g.font = '600 9.75px "Saira Condensed", system-ui, sans-serif'
+        g.textAlign = 'right'
+        const tx = o.cost !== null ? 447 - 39 : 447
+        if (286.5 + lw + 6 < tx - g.measureText(o.tag).width) { g.fillStyle = o.ok ? '#5a6070' : '#b0b0b0'; g.fillText(o.tag.toUpperCase(), tx, y + 3) }
+        g.textAlign = 'left'
+      }
     })
     // the footer only where the move's words leave room for it
     if (used <= 2) {
@@ -641,7 +659,7 @@ export class FightScreen {
     const sel = this.options()[this.choice]
     if (sel) out.push(`${sel.label}: ${sel.why ? `${sel.detail} ${sel.why}` : sel.detail}`)
     const next = foeAction(this.f.bout, 'b')
-    if (next) out.push(`${activePet(this.f.bout.b).name} looks ready to: ${this.moveName('b', next.moveId)}`)
+    if (next) { const ty = TYPE_WORD[moveById(next.moveId)?.type ?? '']; out.push(`${activePet(this.f.bout.b).name} looks ready to: ${this.moveName('b', next.moveId)}${ty ? ` (${ty.toLowerCase()})` : ''}`) }
     return out
   }
 

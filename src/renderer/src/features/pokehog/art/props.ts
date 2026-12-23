@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
 import { S } from '../../world-art/grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bowl', 'lamp.cup'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r'])
 
 const NIGHT = '#111d36'
 
@@ -303,6 +303,32 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       // Moss's tin bowl by the door, his name painted on it
       o(12, 24, 5.5, 2.4, '#7a7e88'); o(12, 23.4, 4.6, 1.7, '#3a3e46'); r(8, 24, 8, 1.2, '#9aa0ac')
       r(10, 25, 4, 0.6, '#c8b45a')
+      break
+    case 'bowls':
+    case 'bowls.empty':
+      // (Chapter 6 round 2) supper on her table: two bowls of soup with spoons, and the loaf on its board between them
+      // (empty and clean, set out, if he let her go home)
+      for (const cx of [6.5, 17.5]) {
+        o(cx, 21, 4, 1.8, '#d8d0c0'); o(cx, 20.6, 3.2, 1.2, id === 'bowls' ? '#c8984a' : '#a8a090')
+        if (id === 'bowls') o(cx - 0.8, 20.4, 1, 0.4, '#e0b868')
+        r(cx + 2.4, 18.4, 0.7, 2.4, '#8a6a42')
+      }
+      if (id === 'bowls') { r(9.5, 21.5, 5, 1, '#6a4a2a'); o(12, 20, 2.6, 1.6, '#b07838'); o(11.6, 19.5, 1.8, 0.8, '#d8a058') }
+      break
+    case 'bowls.l':
+    case 'bowls.r': {
+      // (round 2, seen in play) supper either side of the middle of the table, where he sits and her across, so neither
+      // of them stands over it: a bowl of soup and its spoon on each, and the loaf on its board at the left
+      const cx = id === 'bowls.l' ? 14 : 8, y = 21
+      o(cx, y, 4, 1.8, '#d8d0c0'); o(cx, y - 0.4, 3.2, 1.2, '#c8984a'); o(cx - 0.8, y - 0.6, 1, 0.4, '#e0b868')
+      r(id === 'bowls.l' ? cx - 6.4 : cx + 4.4, y - 2.6, 0.7, 2.6, '#8a6a42')
+      if (id === 'bowls.l') { r(2, y + 1.5, 5, 1, '#6a4a2a'); o(4.5, y, 2.4, 1.5, '#b07838'); o(4.1, y - 0.5, 1.6, 0.7, '#d8a058') }
+      break
+    }
+    case 'chair.in':
+      // (round 2) his chair pushed in under the table edge for the night: only its back and legs below the table
+      r(5, 13, 14, 2, '#8a5e38'); r(5, 13, 14, 1, '#a87a4a'); r(6, 15, 2, 8, '#5a3a20'); r(16, 15, 2, 8, '#5a3a20')
+      r(8, 17, 8, 1, '#7a5434'); r(6, 23, 2, 5, '#3e2814'); r(16, 23, 2, 5, '#3e2814')
       break
     case 'lamp.cup':
       // on the table through the night: an oil lamp turned low, its glass lit, and her cup beside it

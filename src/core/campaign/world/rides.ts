@@ -64,8 +64,9 @@ export interface StoryRide {
    * rows and back down (the beans), or gentle hills ridden steady (the haul). Flat when left out.
    */
   readonly grade?: 'descents' | 'climb' | 'rows' | 'rolling' | 'switchbacks' | 'switchbacks.steeper' | 'switchbacks.top'
-  /** Where it's ridden, when not the valley's farmland: up the Sawtooth, the Pixel Road's mountains. */
-  readonly world?: 'mountains'
+  /** Where it's ridden, when not the valley's farmland: up the Sawtooth, the Pixel Road's mountains, with nobody's
+   * cabin in the pines; `mountains.top`, the last set, above the tree line, rock only. */
+  readonly world?: 'mountains' | 'mountains.top'
   /** A cadence the ride asks to stay under, rpm: shown with the cadence, and the stand-in's legs turn under it. */
   readonly cadenceUnder?: number
   /** A second rider, further back on your wheel. */
@@ -364,7 +365,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     low: 0.88,
     high: 0.95,
     grade: 'switchbacks.top',
-    world: 'mountains',
+    world: 'mountains.top',
     cadenceUnder: 75,
     fury: 0.96,
     lines: [

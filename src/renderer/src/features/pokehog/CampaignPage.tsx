@@ -133,6 +133,7 @@ export function CampaignPage() {
   const [sub, setSub] = useState<Game['subtitle']>(null)
   /** A fight's small type, for the room under the picture on a narrow screen. */
   const [fightNote, setFightNote] = useState<readonly string[] | null>(null)
+  const [phoneLine, setPhoneLine] = useState<Game['phoneLine']>(null)
   const subOutside = useRef(false)
   const subBox = useRef<HTMLDivElement>(null)
   /** Whether the night's film is up (its subtitles' room is kept under it the whole time, so nothing below moves). */
@@ -282,6 +283,7 @@ export function CampaignPage() {
     let frame = 0
     let lastSub = ''
     let lastNote = ''
+    let lastLine = ''
     let lastFilm = false
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000)
@@ -305,6 +307,9 @@ export function CampaignPage() {
       const st = gm.subOutside ? gm.subtitle : null
       const subKey = st ? `${st.name}|${st.text}|${st.waits}` : ''
       if (subKey !== lastSub) { lastSub = subKey; setSub(st) }
+      const pl = gm.subOutside ? gm.phoneLine : null
+      const lineKey = pl ? `${pl.name}|${pl.text}|${pl.options?.join('|') ?? ''}|${pl.picked}` : ''
+      if (lineKey !== lastLine) { lastLine = lineKey; setPhoneLine(pl) }
       const note = gm.subOutside && gm.fight ? gm.fight.phoneNote().join('\n') : ''
       if (note !== lastNote) { lastNote = note; setFightNote(note ? note.split('\n') : null) }
       const film = !!gm.stage
@@ -402,7 +407,7 @@ export function CampaignPage() {
   }
   const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
 
-  const shows = roomShows({ film: filmUp, riding: view.riding, fighting: !!fightNote, today: view.today })
+  const shows = roomShows({ film: filmUp, riding: view.riding, fighting: !!fightNote, talking: !!phoneLine, today: view.today })
   return (
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
       <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 and 6 of Act II. Work in progress." />
@@ -430,6 +435,25 @@ export function CampaignPage() {
               {shows === 'fight' && fightNote && (
                 <div className="text-sm">
                   {fightNote.map((l, i) => <p key={i} className={i < 2 ? 'font-display text-ink' : 'mt-1 text-ink-dim'}>{l}</p>)}
+                </div>
+              )}
+              {shows === 'line' && phoneLine && (
+                <div>
+                  {phoneLine.text && (
+                    <p className={phoneLine.italic ? 'italic' : ''}>
+                      {phoneLine.name && <span className="font-semibold text-accent">{phoneLine.name}: </span>}
+                      {phoneLine.text}
+                    </p>
+                  )}
+                  {phoneLine.options && (
+                    <ul className="mt-1 text-sm">
+                      {phoneLine.options.map((o, i) => (
+                        <li key={i} className={i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}>
+                          <span aria-hidden className="inline-block w-4">{i === phoneLine.picked ? '>' : ''}</span>{o}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
               {shows === 'next' && (

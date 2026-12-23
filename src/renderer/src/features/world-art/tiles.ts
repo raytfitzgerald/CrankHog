@@ -218,25 +218,55 @@ function scree(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
     g.fillStyle = '#aaa290'; g.fillRect(X + i, Y + j, 2, 1)
   }
   if (hash(tx, ty, 61) > 0.6) { const i = Math.floor(hash(tx, ty, 62) * (TP - 3)), j = Math.floor(hash(tx, ty, 63) * (TP - 4)); g.fillStyle = '#5a7a3a'; g.fillRect(X + i, Y + j, 1, 3); dot(g, X + i + 1, Y + j + 1, '#7a9a4a') }
-  // where it meets grass, the grass creeps over it a little
-  const grassy = (dx: number, dy: number) => ['grass', 'flowers', 'tree'].includes(tileAt(map, tx + dx, ty + dy)?.art ?? '')
-  if (grassy(-1, 0)) dith(g, x, y, 2, TILE, '#5b8a3c', 0.5)
-  if (grassy(1, 0)) dith(g, x + TILE - 2, y, 2, TILE, '#5b8a3c', 0.5)
-  if (grassy(0, -1)) dith(g, x, y, TILE, 2, '#5b8a3c', 0.5)
-  if (grassy(0, 1)) dith(g, x, y + TILE - 2, TILE, 2, '#5b8a3c', 0.5)
+  // where it meets grass, the grass creeps over it in a ragged edge, a different depth every pixel or two, so a patch of
+  // scree in a field never reads as a laid square (Chapter 6 round 2)
+  const grassy = (dx: number, dy: number) => ['grass', 'flowers', 'tree', 'cross', 'sign', 'trough'].includes(tileAt(map, tx + dx, ty + dy)?.art ?? '')
+  const edge = (side: number, along: (i: number, d: number) => [number, number]) => {
+    for (let i = 0; i < TP; i++) {
+      const d = 1 + Math.floor(hash(tx * TP + i, ty * TP + side, 77) * 5) + (hash(tx, ty, side + i) > 0.85 ? 2 : 0)
+      for (let k = 0; k < d; k++) { const [a, b] = along(i, k); g.fillStyle = k === d - 1 && hash(i, k, side) > 0.5 ? '#4a7530' : '#5b8a3c'; g.fillRect(a, b, 1, 1) }
+    }
+  }
+  if (grassy(-1, 0)) edge(1, (i, k) => [X + k, Y + i])
+  if (grassy(1, 0)) edge(2, (i, k) => [X + TP - 1 - k, Y + i])
+  if (grassy(0, -1)) edge(3, (i, k) => [X + i, Y + k])
+  if (grassy(0, 1)) edge(4, (i, k) => [X + i, Y + TP - 1 - k])
+}
+
+/** What a rock or a trough stands on: the scree where scree's round it, otherwise the grass it's out in. */
+function rockGround(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  const stony = [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => ['scree', 'rock', 'slab', 'rail', 'path'].includes(tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art ?? '')).length
+  const scree0 = map.rows.some((row) => [...row].some((ch) => map.legend[ch]?.art === 'scree'))
+  if (scree0 && stony >= 2) scree(g, x, y, tx, ty, map)
+  else grass(g, x, y, tx, ty)
 }
 
 /** The mountain's face: layered grey rock in ledges, lit along each ledge's top, dark where it meets the ground. */
 function cliff(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   rect(g, x, y, TILE, TILE, '#5e5a54')
-  // ledges every 4 units, staggered by column so the strata run on across the face
-  for (let j = 0; j < TILE; j += 4) {
-    const off = Math.floor(hash(tx, Math.floor((ty * TILE + j) / 4), 3) * 3)
-    rect(g, x, y + j + off, TILE, 1, '#7a766e')
-    rect(g, x, y + j + off + 1, TILE, 2, '#66625a')
-    dith(g, x, y + j + off + 3, TILE, 1, '#3e3a36', 0.6)
+  // (Chapter 6 round 2) rock, not a wall: strata of different thicknesses that dip and break across the face, each run of
+  // a few units at its own height, a fault or two, and the bands darker toward the cliff's foot
+  const X = at(x), Y = at(y)
+  const bottom = map.rows.length
+  let row = ty
+  while (row + 1 < bottom && tileAt(map, tx, row + 1)?.art === 'cliff') row++
+  const depth = Math.max(0, Math.min(1, (row - ty) / 3))
+  for (let i = 0; i < TP; i += 3) {
+    const gx = tx * TP + i
+    const run = Math.min(3, TP - i)
+    for (let band = -1; band < 6; band++) {
+      const base = band * 6 + Math.floor(hash(Math.floor(gx / 7), band + ty * 9, 3) * 4) + Math.round(Math.sin(gx / 11 + band) * 1.5)
+      const yy = base - ty * 0
+      if (yy < -2 || yy >= TP) continue
+      const lit = hash(band, ty, 5) > 0.3 ? '#7a766e' : '#8a8680'
+      g.fillStyle = lit; g.fillRect(X + i, Y + yy, run, 1)
+      g.fillStyle = '#66625a'; g.fillRect(X + i, Y + yy + 1, run, 2 + (band % 2))
+      g.fillStyle = '#3e3a36'; if (hash(gx, band, 8) > 0.35) g.fillRect(X + i, Y + yy + 3 + (band % 2), run, 1)
+    }
   }
-  for (let k = 0; k < 2; k++) { const i = Math.floor(hash(tx, ty, k + 70) * 13); rect(g, x + i, y + Math.floor(hash(tx, ty, k + 72) * 10), 1, 5, '#3e3a36') }
+  for (let k = 0; k < 3; k++) { const i = Math.floor(hash(tx, ty, k + 70) * 13); const j = Math.floor(hash(tx, ty, k + 72) * 9); rect(g, x + i, y + j, 1, 4 + (k % 3), '#3e3a36'); px(g, x + i + 1, y + j + 2, '#4a4640') }
+  if (depth > 0) dith(g, x, y, TILE, TILE, '#4a4640', 0.12 * (1 - depth))
+  else dith(g, x, y, TILE, TILE, '#3e3a36', 0.18)
   const art = (dx: number, dy: number) => tileAt(map, tx + dx, ty + dy)?.art
   // its top, against the sky or the slope above: a lit lip; its foot: shadow onto the ground
   if (ty === 0 || art(0, -1) !== 'cliff') { rect(g, x, y, TILE, 2, '#9a968c'); dith(g, x, y + 2, TILE, 1, '#7a766e', 0.5) }
@@ -613,7 +643,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'rock': {
       // the Sawtooth's bare rock: a rounded boulder on the scree, lit from the top left, each one its own shape (its
       // ground the scree's own, so a cluster never reads as a grid of squares)
-      scree(g, x, y, tx, ty, map)
+      rockGround(g, x, y, tx, ty, map)
       const h = Math.floor(hash(tx, ty) * 1000)
       const rx = 6 + (h % 2), ry = 5 + ((h >> 2) % 2), cx = x + 8 + ((h >> 4) % 2), cy = y + 9
       dith(g, x + 1, y + 12, 14, 4, '#1a1a14', 0.45)
@@ -627,11 +657,14 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'scree': return scree(g, x, y, tx, ty, map)
     case 'slab': {
-      // a flat-topped rock, low enough to stand on: the kidlet's
+      // a flat-topped rock, low enough to stand on: the kidlet's (round 2: a real block of rock, its face dark and
+      // cracked under a lit top, the shadow on the scree round its foot, so it reads as something it's up on)
       scree(g, x, y, tx, ty, map)
-      dith(g, x + 1, y + 12, 14, 3, '#1a1a14', 0.45)
-      rect(g, x + 1, y + 6, 14, 8, '#6a645a'); rect(g, x + 1, y + 4, 14, 3, '#9a9488'); rect(g, x + 2, y + 4, 12, 1, '#b8b2a6')
-      px(g, x + 5, y + 9, '#5a564e'); px(g, x + 11, y + 10, '#5a564e')
+      dith(g, x, y + 12, TILE, 4, '#1a1a14', 0.55)
+      rect(g, x + 1, y + 7, 14, 8, '#5a564e'); rect(g, x + 1, y + 13, 14, 2, '#3e3a36')
+      rect(g, x + 1, y + 3, 14, 4, '#9a9488'); rect(g, x + 2, y + 3, 12, 1, '#c4beb2'); rect(g, x + 1, y + 6, 14, 1, '#6a645a')
+      rect(g, x + 5, y + 8, 1, 4, '#3e3a36'); rect(g, x + 11, y + 9, 1, 3, '#3e3a36'); px(g, x + 12, y + 8, '#3e3a36')
+      rect(g, x, y + 4, 1, 10, '#3e3a36'); rect(g, x + 15, y + 4, 1, 10, '#3e3a36')
       return
     }
     case 'cliff': return cliff(g, x, y, tx, ty, map)
@@ -684,7 +717,9 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'cobble': return cobble(g, x, y, tx, ty)
     case 'trough': {
-      ground(g, x, y, tx, ty, map)
+      // (round 2) on the scree where the scree is (the hairpin's spring), on grass or cobbles elsewhere
+      if (map.rows.some((r0) => [...r0].some((ch) => map.legend[ch]?.art === 'scree')) && [[0, 1], [1, 0], [-1, 0]].some(([dx, dy]) => ['scree', 'path', 'cliff'].includes(tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art ?? ''))) scree(g, x, y, tx, ty, map)
+      else ground(g, x, y, tx, ty, map)
       dith(g, x + 1, y + 13, 14, 2, '#0a140a', 0.5)
       wood(g, x + 1, y + 5, 14, 9, '#7a7a82', '#4a4a52', '#a4a4ac')
       rect(g, x + 3, y + 7, 10, 4, '#3a6a9a'); rect(g, x + 3, y + 7, 10, 1, '#8ab8d8')

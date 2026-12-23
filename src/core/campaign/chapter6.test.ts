@@ -1,9 +1,10 @@
 // Chapter 6, the Sawtooth: played through as the game plays it, and its fights against the engine.
 import { describe, expect, it } from 'vitest'
 import { activePet, BEATS, canUse, moveById, swapIn } from '../battles'
+import { fightById as fightOf, menuCursor } from './fights'
 import { fightById } from './fights'
 import { answer, call, companionNow, MAPS, withPlace, next, npcsShown, objective, pick, RIDES, SCRIPTS, start, timeOfDay, type Beat, type Run } from './world'
-import { loinMoves, playStoryRound, setUpFight, storyTeam, type StoryFight } from './story'
+import { fightFlags, loinMoves, playStoryRound, setUpFight, storyTeam, type StoryFight } from './story'
 
 /** Plays scripts as the game does: every fight won and every ride ridden well, the chosen answers, warps followed. */
 function runAll(id: string, flags: Set<string>, choose: (o: readonly string[]) => number = () => 0, at: { map: string } = { map: '' }): void {
@@ -76,7 +77,7 @@ describe('Chapter 6, the Sawtooth', () => {
     // the kidlet levels all three pets
     talk('sawtooth.hairpin', 'kidlet', flags)
     expect(flags.has('c6-kidlet.won')).toBe(true)
-    expect(storyTeam(flags).map((p) => [p.id, p.level])).toEqual([['pip', 10], ['mouse', 8], ['gristle', 14]])
+    expect(storyTeam(flags).map((p) => [p.id, p.level])).toEqual([['pip', 11], ['mouse', 9], ['gristle', 15]])
     expect(shown('sawtooth.hairpin', flags)).toEqual([])
     // the rest of the climb, to her gate
     trigger('sawtooth.hairpin', 14, 0, flags, at)
@@ -176,8 +177,8 @@ describe('Chapter 6\u2019s fights on the engine', () => {
     return 'long'
   }
   const flags = new Set([...C5_DONE, 'c6'])
-  it('the kidlet can be beaten', () => {
-    expect(play(setUpFight('c6-kidlet', 1, flags, 6) as StoryFight, ['root', 'grind-down', 'dig-in', 'cyclone', 'whirl', 'push-on'])).toBe('won')
+  it('the kidlet can\u2019t be beaten by Pip leading with her spinners (round 2: they glance off it)', () => {
+    expect(play(setUpFight('c6-kidlet', 1, flags, 6) as StoryFight, ['root', 'grind-down', 'dig-in', 'cyclone', 'whirl', 'push-on'])).toBe('lost')
   })
   /**
    * Played as the hint says: against the dog that's out, the pet whose type does best goes in (one it beats, else one
@@ -230,5 +231,118 @@ describe('Chapter 6\u2019s fights on the engine', () => {
     expect(f.joined.map((p) => p.name)).toEqual(['Bell', 'Moss'])
     expect(f.bout.b.pets[0]!.type).toBe('climb')
     expect(play(f, ['breakaway', 'grind-down', 'jump', 'long-pull', 'push-on'])).toBe('won')
+  })
+})
+
+describe('Chapter 6\u2019s fights, round 2: mashing loses, the hint wins', () => {
+  type Act = { m: string | null; sw?: number }
+  const pw = (id: string) => moveById(id)?.power ?? 0
+  const at = (f: StoryFight, id: string) => f.bout.a.pets.findIndex((p) => p.id === id)
+  const up = (f: StoryFight, id: string) => (f.bout.a.pets[at(f, id)]?.legs ?? 0) > 0
+  const step = (f: StoryFight, a: Act) => (a.sw !== undefined ? playStoryRound({ ...f, bout: swapIn(f.bout, 'a', a.sw) }, null) : playStoryRound(f, a.m ? { moveId: a.m, clean: 1 } : null))
+  const play = (f: StoryFight, how: (f: StoryFight, mem: { picked?: string }) => Act) => {
+    const mem = {}
+    for (let i = 0; i < 80; i++) {
+      const out = step(f, how(f, mem))
+      f = out.fight
+      if (out.over) return { over: out.over, f }
+    }
+    return { over: 'long', f }
+  }
+  /** Z mashed, as the game's menu has it: the cursor stays on the last move picked, else the nearest that can be. */
+  const mash = (f: StoryFight, mem: { picked?: string }): Act => {
+    const s = f.bout.a
+    const opts = activePet(s).moves.map((id) => ({ label: moveById(id)?.name ?? id, ok: canUse(s, id), a: { m: id } as Act }))
+    s.pets.forEach((p, i) => { if (i !== s.active && p.legs > 0) opts.push({ label: `Swap to ${p.name}`, ok: true, a: { m: null, sw: i } }) })
+    const i = menuCursor(opts, mem.picked ?? null)
+    mem.picked = opts[i]!.label
+    return opts[i]!.a
+  }
+  /** The best affordable move, its own type first: what the menu leads a careful player to. */
+  const best = (f: StoryFight): Act => {
+    const me = activePet(f.bout.a)
+    const ok = me.moves.filter((id) => canUse(f.bout.a, id) && pw(id) > 0).sort((x, y) => (moveById(y)?.type === me.type ? 1 : 0) - (moveById(x)?.type === me.type ? 1 : 0) || pw(y) - pw(x))
+    return { m: ok[0] ?? 'push-on' }
+  }
+  /** As the hints say: Gristle on a climber, the spinners on Moss; `bank` saves Grit for the big move with Push on. */
+  const hint = (bank: boolean) => (f: StoryFight): Act => {
+    const foe = activePet(f.bout.b), me = activePet(f.bout.a)
+    if (foe.type === 'climb' && me.id !== 'gristle' && up(f, 'gristle')) return { m: null, sw: at(f, 'gristle') }
+    if (foe.name === 'Moss' && me.id === 'gristle') for (const id of ['pip', 'mouse']) if (up(f, id)) return { m: null, sw: at(f, id) }
+    if (!bank) return best(f)
+    const top = me.moves.filter((id) => pw(id) > 0 && moveById(id)?.type === me.type).sort((x, y) => pw(y) - pw(x))[0]!
+    return { m: canUse(f.bout.a, top) ? top : 'push-on' }
+  }
+  const before = new Set([...C5_DONE, 'c6'])
+  const kid = () => setUpFight('c6-kidlet', 1, before, 6) as StoryFight
+  const dogs = (kidlet: boolean) => () => setUpFight('c6-agathe', 1, new Set([...before, ...(kidlet ? ['c6-kidlet.won'] : [])]), 6) as StoryFight
+  const legsLeft = (f: StoryFight) => f.bout.a.pets.reduce((a, p) => a + Math.max(0, p.legs), 0)
+
+  it('the kidlet: Z mashed, the free Push on and the biggest move lose it; its hint wins it', () => {
+    expect(fightOf('c6-kidlet')!.beasts![0]!.glances).toBe('spin')
+    expect(play(kid(), mash).over).toBe('lost')
+    expect(play(kid(), () => ({ m: 'push-on' })).over).toBe('lost')
+    expect(play(kid(), best).over).toBe('lost')
+    expect(play(kid(), hint(false)).over).toBe('won')
+    const banked = play(kid(), hint(true))
+    expect(banked.over).toBe('won')
+    // saving Grit, as the hint's second line says, wins it with Pip and the mouse still fresh
+    expect(legsLeft(banked.f)).toBeGreaterThan(30)
+  })
+
+  it('the dogs without the kidlet: mashing loses, the hint wins narrowly; with it, comfortably', () => {
+    for (const k of [false, true]) {
+      expect(play(dogs(k)(), mash).over, `mash ${k}`).toBe('lost')
+      expect(play(dogs(k)(), () => ({ m: 'push-on' })).over).toBe('lost')
+      expect(play(dogs(k)(), best).over).toBe('lost')
+    }
+    const narrow = play(dogs(false)(), hint(false))
+    expect(narrow.over).toBe('won')
+    expect(legsLeft(narrow.f)).toBeLessThan(10)
+    expect(play(dogs(false)(), hint(true)).over).toBe('won')
+    const easy = play(dogs(true)(), hint(false))
+    expect(easy.over).toBe('won')
+    expect(legsLeft(easy.f)).toBeGreaterThanOrEqual(20)
+    expect(play(dogs(true)(), hint(true)).over).toBe('won')
+  })
+
+  it('a double knockout, the last dog down with the last pet, is a win (and the hint without the kidlet ends that way)', () => {
+    const r = play(dogs(false)(), hint(false))
+    expect(r.f.bout.a.pets.every((p) => p.legs <= 0)).toBe(true)
+    expect(r.f.bout.b.pets.every((p) => p.legs <= 0)).toBe(true)
+    expect(r.over).toBe('won')
+    expect(r.f.bout.winner).toBe('a')
+    const flags = fightFlags(r.f, 'won')
+    expect(flags.set).toEqual(expect.arrayContaining(['c6-agathe.p1.won', 'c6-agathe.down.0', 'c6-agathe.down.1']))
+  })
+
+  it('clears stale flags: a dog standing on a retry isn\u2019t down, and a won ride isn\u2019t close', () => {
+    const lost = play(dogs(true)(), mash)
+    expect(lost.over).toBe('lost')
+    const ff = fightFlags(lost.f, 'lost')
+    expect(ff.set).toContain('c6-agathe.down.0')
+    expect(ff.unset).toContain('c6-agathe.down.1')
+    const race = setUpFight('c6-agathe', 2, new Set([...before, 'c6.supper']), 6) as StoryFight
+    expect(fightFlags(race, 'won').unset).toContain('c6-agathe.close')
+  })
+
+  it('tells a lost dog fight as the dogs were left', () => {
+    const lines = (more: string[]) => {
+      const flags = new Set([...before, 'c6.top', 'c6.gate', 'c6.supper', 'c6.crosses', 'c6.morning', 'c6-agathe.p1.lost', ...more])
+      let run: Run = start(SCRIPTS['c6-agathe.p1']!, flags)
+      const out: string[] = []
+      for (let i = 0; i < 30; i++) {
+        const n = next(run)
+        run = n.run
+        if (n.beat.kind === 'narrate') out.push(n.beat.text)
+        if (n.beat.kind === 'run') run = call(run, SCRIPTS[n.beat.script]!)
+        if (n.beat.kind === 'fight' || n.beat.kind === 'done') break
+      }
+      return out.join(' ')
+    }
+    expect(lines(['c6-agathe.down.0'])).toContain('Moss will run alongside her')
+    expect(lines(['c6-agathe.down.1'])).toContain('Bell will run alongside her')
+    expect(lines([])).toContain('They\u2019ll run alongside her')
+    expect(lines([])).toContain('Agathe is a climber')
   })
 })

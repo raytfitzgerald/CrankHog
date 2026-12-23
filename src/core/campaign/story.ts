@@ -22,9 +22,10 @@ export const STORY_PETS: Readonly<Record<string, PetDef>> = {
 
 /**
  * Levels a story pet gains from the fights it wins: Pip learns what a badger's for; both learn Brannock's dogs; all
- * three learn the kidlet on the Sawtooth's switchbacks, if they stop for it.
+ * three learn the kidlet on the Sawtooth's switchbacks, if they stop for it (a hard one: two levels each, listed twice).
  */
-const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = { pip: ['c2-badger.won', 'c5-toll-dogs.won', 'c6-kidlet.won'], mouse: ['c5-toll-dogs.won', 'c6-kidlet.won'], gristle: ['c6-kidlet.won'] }
+const KIDLET = ['c6-kidlet.won', 'c6-kidlet.won']
+const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = { pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET], mouse: ['c5-toll-dogs.won', ...KIDLET], gristle: KIDLET }
 
 /** The pets with Loin now, in the order they joined, at the levels their fights have earned. */
 export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
@@ -192,6 +193,9 @@ export function playStoryRound(f: StoryFight, mine: Action | null, deflected = 0
   const { bout, log } = playRound(f.bout, mine, foeAction(f.bout), { extra })
   const dealt = f.dealt + log.reduce((a, e) => a + ((e.k === 'hit' && e.side === 'a') || (e.k === 'reflect' && e.side === 'a') ? e.damage : 0), 0)
   const next = { ...f, bout, dealt }
+  // (Chapter 6 round 2) both sides out in the same round: the last of theirs went down, so it's the rider's, whoever
+  // struck first (the engine's own rule would hand it to the side that swung first, and tell it as a loss)
+  if (bout.winner && bout.b.pets.every((p) => p.legs <= 0)) return { fight: { ...next, bout: { ...bout, winner: 'a' } }, log: log.map((e) => (e.k === 'win' ? { ...e, side: 'a' as const } : e)), over: 'won' }
   if (bout.winner) return { fight: next, log, over: bout.winner === 'a' ? 'won' : 'lost' }
   if (!canBeWon(f) && bout.round > UNWINNABLE_ROUNDS) return { fight: next, log, over: 'ended' }
   return { fight: next, log, over: null }
@@ -206,7 +210,9 @@ export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set
   const id = f.fight.id
   if (f.phase === 1 && (f.fight.kind === 'boss')) {
     const down = f.bout.b.pets.map((p, i) => (p.legs <= 0 ? `${id}.down.${i}` : null)).filter((x): x is string => !!x)
-    return over === 'won' ? { set: [`${id}.p1.won`, ...down], unset: [`${id}.p1.lost`] } : { set: [`${id}.p1.lost`, ...down], unset: [] }
+    // (Chapter 6 round 2) a retry's beasts are as this one left them: one down last time but standing now isn't down
+    const up = f.bout.b.pets.map((p, i) => (p.legs > 0 ? `${id}.down.${i}` : null)).filter((x): x is string => !!x)
+    return over === 'won' ? { set: [`${id}.p1.won`, ...down], unset: [`${id}.p1.lost`, ...up] } : { set: [`${id}.p1.lost`, ...down], unset: up }
   }
   if (!canBeWon(f)) {
     const set = [`${id}.done`]
@@ -214,7 +220,8 @@ export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set
     else if (f.dealt >= CLOSE_AT) set.push(`${id}.close`)
     return { set, unset: over === 'lost' ? [`${id}.close`] : [`${id}.dropped`] }
   }
-  if (over === 'won') return { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`] }
+  // (a win clears a close loss before it: nothing later reads a won ride as close)
+  if (over === 'won') return { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`, ...(f.phase === 2 && f.fight.man ? [`${id}.close`] : [])] }
   // (lost on the bike after taking half his Legs or more: close, so the line after can say so, or not)
   const legs = f.phase === 2 ? f.fight.man?.legs : null
   const close = !!legs && f.dealt >= legs * CLOSE_SHARE

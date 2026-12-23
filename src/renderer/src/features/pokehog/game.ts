@@ -567,7 +567,8 @@ export class Game {
         }
         // (the tile between them his trail, as if Loin had just come that way; out of a door in a wall, never on its
         // step, parked in the doorway: a length off to Loin's side instead)
-        const onStep = d === behind && !this.map.indoors && this.map.warps.some((w) => !this.onEdge(w.x, w.y) && Math.abs(w.x - bx) + Math.abs(w.y - by) === 1)
+        // (Chapter 6 round 2: or the door itself, a length behind him, as out of Agathe's kitchen onto the path)
+        const onStep = d === behind && !this.map.indoors && this.map.warps.some((w) => !this.onEdge(w.x, w.y) && Math.abs(w.x - bx) + Math.abs(w.y - by) <= 1)
         // (never parked on a way off the map's edge: Loin turning straight round would walk into him there, with nowhere
         // for him to make way to; a tile behind instead)
         if (!onStep && d === behind && free(ax, ay) && doorway(bx, by) && this.onEdge(bx, by)) { this.pal = { c, w: standing(ax, ay, this.player.dir) }; return }
@@ -1835,12 +1836,15 @@ export class Game {
   private spriteFor(who: string, dir: Dir, frame: number, u = S): HTMLCanvasElement {
     // (sat down where they stood: their own sprite, its legs put into the ground where it's drawn)
     if (who.endsWith('.sat')) who = who.slice(0, -'.sat'.length)
-    const key = `${who}.${dir}.${frame}.${u}`
+    // (Chapter 6 round 2) on a bike: both hands on the bars, so nothing in them (Agathe's spoon)
+    const onBike = who.endsWith('.onbike')
+    if (onBike) who = who.slice(0, -'.onbike'.length)
+    const key = `${who}.${dir}.${frame}.${u}${onBike ? '.onbike' : ''}`
     let s = this.sprites.get(key)
     if (!s) {
       const d = DIR_INDEX[dir]
       const base = who.endsWith('.asleep') ? this.asleep(who.slice(0, -'.asleep'.length), u)
-        : PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite((C[who] ?? C.loin) as CastDef, d, frame)))
+        : PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite(onBike ? { ...((C[who] ?? C.loin) as CastDef), item: undefined } : (C[who] ?? C.loin) as CastDef, d, frame)))
       if (dir === 'right') {
         s = document.createElement('canvas')
         s.width = base.width
@@ -2990,7 +2994,7 @@ export class Game {
     const look = as ?? this.lookOf(who)
     const def = (C[look] ?? C.loin) as CastDef
     const pants = typeof def.pants === 'string' ? def.pants : '#3a3a4a'
-    const top = this.spriteFor(look, 'right', 0, S * k)
+    const top = this.spriteFor(def.item ? `${look}.onbike` : look, 'right', 0, S * k)
     const bx = x + 3 * k, by = y + 30 * k // the bike's corner
     const cx = bx + 25.5 * k, cy = by + 26.25 * k // the crank
     const hip = { x: bx + 18 * k, y: by + 4.5 * k }
@@ -3360,13 +3364,29 @@ export class Game {
     return { name: b.kind === 'say' ? this.subName(b.who) : '', text: b.text, italic: b.kind === 'narrate', waits: this.subBreak && !this.more.length && up >= 0.6 }
   }
 
+  /**
+   * (Chapter 6 round 2) A scene's line or question on the map, for the page to show under the picture on a phone held
+   * upright, where the box's type is too small to read: the line as it stands (name, words, italic for the telling), or
+   * the question with its answers and the one picked. Null in the film (its subtitle does this), a ride or a fight.
+   */
+  get phoneLine(): { name: string; text: string; italic: boolean; options: readonly string[] | null; picked: number } | null {
+    const b = this.beat
+    if (!b || this.stage || this.ride || this.fight) return null
+    if (b.kind === 'say' || b.kind === 'narrate') return { name: b.kind === 'say' ? this.subName(b.who) : '', text: b.text, italic: b.kind === 'narrate', options: null, picked: 0 }
+    if (b.kind === 'choice') {
+      const q = this.asked
+      return { name: q && q.kind === 'say' ? this.subName(q.who) : '', text: q?.text ?? '', italic: !!q && q.kind === 'narrate', options: b.options, picked: this.choice }
+    }
+    return null
+  }
+
   /** A line as a subtitle: the speaker's name first, if anyone speaks. */
   private subText(b: Extract<Beat, { kind: 'say' | 'narrate' }>, text = b.text): string {
     if (b.kind !== 'say') return text
     return `${this.subName(b.who)}: ${text}`
   }
   private subName(who: string): string {
-    return who === 'leader' ? 'The leader' : (C[who]?.name ?? who)
+    return who === 'leader' ? 'The leader' : ((ANIMAL_IDS.has(who) ? ANIMALS[who]?.name : C[who]?.name) ?? who)
   }
 
   /** The film's black bars over a still shown in the night, so it keeps the film's frame. */
@@ -3477,7 +3497,7 @@ export class Game {
 
   /** Where a ride goes, in the corner as the app names a ride's world and weather. */
   private rideWhere(ride: StoryRide): string {
-    const place = ride.world === 'mountains' ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
+    const place = ride.world ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
       : ride.grade === 'climb' ? 'The long hill' : ride.scene === 'fair' || ride.title.startsWith('The Fair') ? 'The Fair' : ride.arrive === 'bridge' ? 'The Bramblecross road'
         : ride.open ? 'Up the valley' : ride.ghost === 'coyle' ? 'The valley loop' : 'The valley road'
     const l = this.rideLight()

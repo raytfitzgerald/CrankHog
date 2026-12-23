@@ -68,7 +68,9 @@ export const FIGHTS: readonly Fight[] = [
   // (a spinner glances off his hide)
   { id: 'c5-brannock', chapter: 5, kind: 'boss', name: 'Brannock on the bridge', beastsName: 'Gristle on the bridge', beasts: [{ ...b('Gristle', 'climb', 8), glances: 'spin' }], man: { name: 'Brannock', legs: 240, grade: 2, tss: 45 } },
   { id: 'c5-counting-house', chapter: 5, kind: 'man', name: 'The counting house', man: { name: 'Door guard', legs: 110, grade: 1, called: 'the door guard' } },
-  { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [{ ...b('Kidlet', 'climb', 16), glances: 'diesel' }] },
+  // (Chapter 6 round 2) a spinner glances right off its hard little head: Pip and the mouse sent at it one after the
+  // other (Z mashed) lose it; Gristle on it, saving his Grit for the big moves, wins it
+  { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [{ ...b('Kidlet', 'climb', 19), glances: 'spin' }] },
   { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },
   { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 15), b('Moss', 'diesel', 15)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },
   { id: 'c7-ambush', chapter: 7, kind: 'man', name: 'Night ambushes', man: { name: 'Family night rider', legs: 80, grade: 2 } },
