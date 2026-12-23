@@ -25,6 +25,8 @@ const CUT_KEY = profileKey('pokehog.rideCut')
 const CHIP_STRIP = 48
 /** How long after the player last scrolled the page before a scene's next line or act may bring the picture back. */
 const SCROLL_REST_MS = 1500
+/** How far the mouse wheel goes (in pixels) to scroll a fight's move list one row (a mouse's notch is 100). */
+const WHEEL_NOTCH = 50
 /** A save stamped with the time it's kept, as one the game made itself would be. */
 const stampedNow = (s: SaveGame): SaveGame => ({ ...s, at: Date.now() })
 
@@ -243,8 +245,16 @@ export function CampaignPage() {
     // (Chapter 6 round 5) a tap or click on an option (a choice's, a fight's move, the title's), in the picture or in the
     // copy under it, picks that one; a second on the same one takes it, as A does. A tap anywhere else in the copy box
     // while options are listed there does nothing, so a near miss never takes the highlighted one.
+    // (Chapter 6 round 6) the picture keeps the same rule: while a list is up in it (a choice and its question, a
+    // fight's menu, the title), a tap or click that isn't on one of its rows does nothing; on a fight list's ▲ or ▼ it
+    // scrolls the list
     let tapOpt: number | null = null
-    const optionUnder = (e: PointerEvent): number | null | 'none' => {
+    const onGrid = (e: { clientX: number; clientY: number }): [number, number] | null => {
+      const r = view.getBoundingClientRect()
+      if (!r.width || !r.height) return null
+      return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]
+    }
+    const optionUnder = (e: PointerEvent): number | null | 'none' | 'up' | 'down' => {
       const t = e.target
       if (t instanceof Element && subBox.current?.contains(t)) {
         const row = t.closest<HTMLElement>('[data-opt]')
@@ -252,9 +262,10 @@ export function CampaignPage() {
         return subBox.current.querySelector('[data-opt]') ? 'none' : null
       }
       if (t !== view) return null
-      const r = view.getBoundingClientRect()
-      if (!r.width || !r.height) return null
-      return gm.optionAt(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H)
+      const at = onGrid(e)
+      if (!at) return null
+      const hit = gm.optionAt(at[0], at[1])
+      return hit === 'off' ? 'none' : hit
     }
     const onTapDown = (e: PointerEvent) => {
       tapLine = null
@@ -266,6 +277,7 @@ export function CampaignPage() {
       filmTapAt.current = performance.now()
       const opt = optionUnder(e)
       if (opt === 'none') return
+      if (opt === 'up' || opt === 'down') { gm.scrollMenu(opt === 'up' ? -1 : 1); return }
       tapOpt = opt
       tapLine = lineUp()
       tapId = e.pointerId
@@ -291,6 +303,21 @@ export function CampaignPage() {
     }
     window.addEventListener('pointerdown', onTapDown)
     window.addEventListener('pointerup', onTap)
+    // (Chapter 6 round 6) the mouse wheel over a fight's move list scrolls the list, a row a notch, not the page
+    let wheelBy = 0
+    const onWheel = (e: WheelEvent) => {
+      const at = onGrid(e)
+      if (!at || !gm.overMenu(at[0], at[1])) { wheelBy = 0; return }
+      e.preventDefault()
+      wheelBy += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY
+      // (one row at most a wheel event, so a mouse's notch is a row and a trackpad's swipe a few)
+      if (Math.abs(wheelBy) >= WHEEL_NOTCH) {
+        const by = wheelBy > 0 ? 1 : -1
+        wheelBy = 0
+        gm.scrollMenu(by)
+      }
+    }
+    view.addEventListener('wheel', onWheel, { passive: false })
     // the on-screen pad on a touch screen: the arrows walk while held, A is Z, B is X
     pad.current = {
       press: (d) => { if (!held.includes(d)) { held.push(d); fresh = true; tapped = d } if (d === 'up') up = true; if (d === 'down') down = true },
@@ -365,6 +392,7 @@ export function CampaignPage() {
       window.removeEventListener('pagehide', onHide)
       window.removeEventListener('pointerup', onTap)
       window.removeEventListener('pointerdown', onTapDown)
+      view.removeEventListener('wheel', onWheel)
       window.removeEventListener('keydown', onDown)
       window.removeEventListener('keyup', onUp)
       gm.onChange = () => {}
@@ -452,7 +480,8 @@ export function CampaignPage() {
   return (
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
       <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 and 6 of Act II. Work in progress." />
-      <div className="flex flex-col gap-4">
+      {/* (Chapter 6 round 6) a little closer on a short phone, so the pad under the picture clears the app's bottom bar */}
+      <div className="flex flex-col gap-4 [@media(max-height:740px)]:gap-1">
         {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
             stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}
         <div ref={room} className="w-full max-w-[960px] scroll-mt-12">
@@ -472,6 +501,7 @@ export function CampaignPage() {
               else where to go next (a scene's lines are read in the game's own box, so it never says turn the phone) */}
           {roomKept(shownW < W) && (
             // (Chapter 6 round 5) a little taller, so a fight keeps four moves in view under the three lines kept for the help
+            // (round 6: on a short phone the pad is made smaller instead, so the four moves stay)
             <div ref={subBox} className="mt-2 h-[12em] cursor-pointer select-none overflow-y-auto text-base leading-snug text-ink" aria-live="polite">
               {shows === 'ride' && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
               {shows === 'fight' && fightNote && (
@@ -499,7 +529,7 @@ export function CampaignPage() {
                     <ul className="mt-1 text-sm">
                       {phoneLine.options.map((o, i) => (
                         <li key={i} data-opt={i} data-picked={i === phoneLine.picked ? '' : undefined} className={`py-0.5 ${i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}`}>
-                          <span aria-hidden className="inline-block w-4">{i === phoneLine.picked ? '>' : ''}</span>{o}
+                          <span aria-hidden className="inline-block w-4 align-middle text-[0.75em] leading-none">{i === phoneLine.picked ? '\u25b6' : ''}</span>{o}
                         </li>
                       ))}
                     </ul>

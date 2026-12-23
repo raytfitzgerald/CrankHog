@@ -132,6 +132,12 @@ const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith(
 const OWN_LIGHT = new Set(['hat.dropped'])
 const OWN_LIGHT_TINT = (night: boolean, people: string) => (night ? people : 'rgba(40,30,48,.2)')
 const FLAT = new Set(['bowl', 'startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden', 'hat.dropped'])
+/** The title's options in words. */
+const TITLE_LABELS: Record<'continue' | 'new' | 'keep' | 'again', string> = { continue: 'Continue', new: 'New game', keep: 'Keep my save', again: 'Start again' }
+
+/** What's under a tap on the picture while a list is up: an option's place, off the rows, a scroll arrow, or no list at all. */
+export type OptionHit = number | 'off' | 'up' | 'down' | null
+
 /** How fast someone walks in a scene, in tiles a second. */
 const SCENE_WALK = 3.5
 /**
@@ -1794,12 +1800,26 @@ export class Game {
   /** (Chapter 6 round 5) Where the options now up were drawn, on the grid: a choice's, the title's (a fight keeps its own). */
   private optionRows: { x: number; y: number; w: number; h: number }[] = []
 
-  /** The option drawn at a point on the grid (a choice's, the title's or a fight's move), if any. */
-  optionAt(x: number, y: number): number | null {
+  /**
+   * The option drawn at a point on the grid (a choice's, the title's or a fight's move). (Chapter 6 round 6) While a
+   * list is up, anywhere that isn't one of its rows is 'off', so a tap there does nothing and a near miss never takes the
+   * picked one; a fight's list also has its scroll arrows ('up', 'down'). Null with no list up.
+   */
+  optionAt(x: number, y: number): OptionHit {
     if (this.fight) return this.fight.optionAt(x, y)
     if (!this.title && this.beat?.kind !== 'choice') return null
     const i = this.optionRows.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
-    return i < 0 ? null : i
+    return i < 0 ? 'off' : i
+  }
+
+  /** (Chapter 6 round 6) A fight's move list scrolled a row (the mouse wheel over it, a click on an arrow). */
+  scrollMenu(by: -1 | 1): boolean {
+    return !!this.fight?.scrollMenu(by)
+  }
+
+  /** (Chapter 6 round 6) Whether a point on the grid is over a fight's move list while it's up (the wheel scrolls it there). */
+  overMenu(x: number, y: number): boolean {
+    return !!this.fight?.overMenu(x, y)
   }
 
   /**
@@ -3330,7 +3350,7 @@ export class Game {
     g.font = font(13.5, 600, true)
     g.fillText(SCRIPTS['c5.open'] ? 'HOGFATHER\u2019S DEBT \u00b7 ACTS I AND II' : 'HOGFATHER\u2019S DEBT \u00b7 ACT I', 240, 66)
     g.textAlign = 'left'
-    const labels: Record<string, string> = { continue: 'Continue', new: 'New game', keep: 'Keep my save', again: 'Start again' }
+    const labels = TITLE_LABELS
     const options = this.titleOptions()
     const w = 216, x = 246, rows = options.length
     const note = t.save ? this.saveWords(t.save) : null
@@ -3343,8 +3363,12 @@ export class Game {
       if (i === t.sel) tri(g, [[x + 9, oy + 3], [x + 15, oy + 7.5], [x + 9, oy + 12]], '#111d36')
       g.font = font(13.5, i === t.sel ? 600 : 400)
       g.fillStyle = '#111d36'
-      g.fillText(labels[o] ?? o, x + 21, oy)
-      this.optionRows.push({ x, y: oy - 3, w, h: 21 })
+      g.fillText(labels[o], x + 21, oy)
+      // (round 6) the note under Continue is part of its row, and the first and last rows reach the box's edges, so a
+      // tap on the frame or the note is on a row, never off the list taking the picked one
+      const tall = o === 'continue' && note ? 36 : 21
+      const top = i === 0 && !t.confirm ? y : oy - 3, bottom = i === rows - 1 ? y + h : oy - 3 + tall
+      this.optionRows.push({ x, y: top, w, h: bottom - top })
       oy += 21
       // the save's chapter and minutes go under Continue, the line they describe
       if (o === 'continue' && note) { this.text(g, note, x + 21, oy - 4.5, w - 30, 10.5, '#6a6f7a'); oy += 15 }
@@ -3471,6 +3495,14 @@ export class Game {
    * the question with its answers and the one picked. Null in the film (its subtitle does this), a ride or a fight.
    */
   get phoneLine(): { name: string; text: string; italic: boolean; options: readonly string[] | null; picked: number } | null {
+    // (Chapter 6 round 6) the title's menu too, so it gets the copy's big rows: the save it would go on with, or the
+    // question before it's wiped
+    const t = this.title
+    if (t) {
+      const note = t.save ? this.saveWords(t.save) : null
+      const text = t.confirm ? `Start again? Your save goes: ${note ?? ''}.` : note ? `Your save: ${note}.` : ''
+      return { name: '', text, italic: false, options: this.titleOptions().map((o) => TITLE_LABELS[o]), picked: t.sel }
+    }
     const b = this.beat
     if (!b || this.stage || this.ride || this.fight) return null
     if (b.kind === 'say' || b.kind === 'narrate') return { name: b.kind === 'say' ? this.subName(b.who) : '', text: b.text, italic: b.kind === 'narrate', options: null, picked: 0 }
@@ -3585,7 +3617,9 @@ export class Game {
       b.options.forEach((o, i) => {
         if (i === this.choice) tri(g, [[x + 9, oy + 3], [x + 15, oy + 7.5], [x + 9, oy + 12]], '#111d36')
         this.text(g, o, x + 21, oy, tw, 13.5)
-        this.optionRows.push({ x, y: oy - 3, w, h: tall[i] ?? 24 })
+        // (round 6) the first and last rows reach the box's edges, so a tap on its frame is on a row
+        const top = i === 0 ? y : oy - 3, bottom = i === b.options.length - 1 ? y + h : oy - 3 + (tall[i] ?? 24)
+        this.optionRows.push({ x, y: top, w, h: bottom - top })
         oy += tall[i] ?? 24
       })
     }

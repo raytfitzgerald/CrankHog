@@ -12,7 +12,7 @@ import { animalPortrait, ANIMALS, portrait, withGrid } from '../world-art/cast'
 import { H, S, UI, W } from '../world-art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { propPortrait, PROPS } from './art/props'
-import { CHOICE_GUARD, COUNTDOWN, type Game, type Input } from './game'
+import { CHOICE_GUARD, COUNTDOWN, type Game, type Input, type OptionHit } from './game'
 
 const NIGHT = '#111d36'
 const PAPER = '#f4efe4'
@@ -81,6 +81,10 @@ interface Riding {
 /** The art for a fighter, by its bout id and name. */
 /** Moves shown at once in the menu; it scrolls past that, so it never covers the status boxes. */
 const ROWS = 4
+/** A row of the move list, on the grid. */
+const MENU_ROW = 16.5
+/** Where the list's scroll arrows' column starts, on the grid (they're drawn from 451.5). */
+const ARROW_X = 448
 /**
  * How much higher Loin's bike stands in a race than a pet stands: his wheels clear of the menu's top edge (189), his
  * head clear of the round's banner above him (which ends at 95).
@@ -520,10 +524,43 @@ export class FightScreen {
     return !this.lines.length && !this.riding && !this.over && !this.done && this.menuAt >= 0
   }
 
-  /** The move drawn at a point on the grid, if the menu's up. */
-  optionAt(x: number, y: number): number | null {
+  /**
+   * The move drawn at a point on the grid, if the menu's up; 'up' or 'down' on the list's scroll arrows; 'off' anywhere
+   * else while the menu's up (Chapter 6 round 6: a near miss never takes the picked move); null with no menu.
+   */
+  optionAt(x: number, y: number): OptionHit {
     if (!this.menuOpen) return null
-    return this.rowsAt.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)?.i ?? null
+    const r = this.rowsAt.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+    if (!r) return 'off'
+    // the arrows' own column, beside the first and last rows, only while there's more that way
+    if (x >= ARROW_X) {
+      const n = this.options().length, rows = Math.min(ROWS, n)
+      if (r.i === this.top && this.top > 0) return 'up'
+      if (r.i === this.top + rows - 1 && this.top + rows < n) return 'down'
+    }
+    return r.i
+  }
+
+  /**
+   * (Chapter 6 round 6) The list scrolled a row up or down (the mouse wheel, a click on an arrow), the picked move kept
+   * in view: it moves with the list only when it would go out of it. Says whether anything moved.
+   */
+  scrollMenu(by: -1 | 1): boolean {
+    if (!this.menuOpen) return false
+    const opts = this.options(), rows = Math.min(ROWS, opts.length)
+    const top = Math.max(0, Math.min(opts.length - rows, this.top + by))
+    if (top === this.top) return false
+    this.top = top
+    this.choice = Math.max(top, Math.min(top + rows - 1, this.choice))
+    this.picked = opts[this.choice]?.label ?? null
+    return true
+  }
+
+  /** (Chapter 6 round 6) Whether a point on the grid is over the move list's box, while the menu's up. */
+  overMenu(x: number, y: number): boolean {
+    if (!this.menuOpen) return false
+    const rows = Math.min(ROWS, this.options().length)
+    return x >= 270 && x < 462 && y >= 255 - rows * MENU_ROW && y < 258
   }
 
   /**
@@ -588,7 +625,7 @@ export class FightScreen {
       g.fillText(tell, 24, 65.5)
     }
     const rows = Math.min(ROWS, opts.length)
-    const ROW = 16.5
+    const ROW = MENU_ROW
     this.game.frame(g, 270, 255 - rows * ROW, 192, rows * ROW + 3)
     const y0 = 256.5 - rows * ROW
     // the scroll arrows sit in a column of their own inside the box, beside the first and last rows, clear of its edge
@@ -608,7 +645,9 @@ export class FightScreen {
     opts.slice(this.top, this.top + rows).forEach((o, k) => {
       const i = k + this.top
       const y = y0 + k * ROW
-      this.rowsAt.push({ i, x: 270, y, w: 192, h: ROW })
+      // (round 6) the first and last rows reach the box's edges, so a tap on its frame is on a row, never off the list
+      const top = k === 0 ? 255 - rows * ROW : y, bottom = k === rows - 1 ? 258 : y + ROW
+      this.rowsAt.push({ i, x: 270, y: top, w: 192, h: bottom - top })
       if (i === this.choice) tri(g, [[276, y + 3.75], [281.25, y + 7.5], [276, y + 11.25]], NIGHT)
       g.fillStyle = o.ok ? NIGHT : '#9a9a9a'
       // its type, small, between the name and the cost, so the hint's talk of types can be followed down the list; a long
