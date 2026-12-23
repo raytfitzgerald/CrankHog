@@ -7,11 +7,13 @@ import { B, bikePic, R, Y } from './film-sets'
 import { IRON } from './stills'
 import { BLOOD, burst, FIRE, headBox, kf, NIGHT, path, type Pose, RM, standLimbs, type View, walkLimbs, wisps, wobble } from './film-kit'
 import { type Act, brackenAt, DEAD, DOWN, type F, flood, GUARD, holder, HOLDER, LIE, LOIN, PARKED, plough, postHolder, tiedBarnaby, TIED, TUB_OUT, tubOver } from './film-frame'
-import { blow, bikeAt, DEF, loopT, pumps, riding, runner, S, struggleArms, struggleLegs, swingArm, walker, win, POST_FRONT, POST_HOLDER, POST_LEADER, POST_WIDE } from './film-moves'
+import { blow, bikeAt, DEF, loopT, pumps, riding, runner, S, struggleArms, struggleLegs, swingArm, UP, walker, win, POST_FRONT, POST_HOLDER, POST_LEADER, POST_WIDE } from './film-moves'
 
 const BB = DEF.barnaby!
 const WATER = ['#c8d4dc', '#e8eef2', '#9aaab4'] as const
 const SPARK = [FIRE.yellow, FIRE.white, FIRE.orange] as const
+/** The barn shot of the morning: the hooks wide, then up the barn to Pip on the last one (seconds). */
+const HOOK_SHOT = 7.2
 
 const LOIN_MED = (d: number, z = 1.2, x0 = 356, x1 = x0) => S('barn', d, x0, z, x1, z, 204)
 
@@ -83,6 +85,8 @@ export const ACTS_3: Record<string, Act> = {
     cue: 2.4,
     // (film round 6: the kick and the club only)
     contact: [[4.85, 5.75, 'guard', 'barnaby']],
+    // the guard stepping back off him after the blow, facing him
+    backs: [[5.8, 6.8, 'guard']],
     world: (f) => {
       const t = f.t, lw = loopT(f)
       f.draw(-30, () => f.v.dith(Y.door, 0, Y.doorW, 30, FIRE.orange, 0.35))
@@ -244,7 +248,8 @@ export const ACTS_3: Record<string, Act> = {
       const clubbed = blow(t, 7.85, 0.1, 0.5)
       if (t < 10.0) {
         const keys = [[0, 560, 8], [0.9, 690, 10], [2.0, 690, 10], [2.9, 880, 12], [4.4, 880, 12], [6.4, 1052, 14], [8.8, 1056, 14], [9.9, 1228, 16]] as const
-        const turned = (t > 0.9 && t < 2.0) || (t > 2.9 && t < 4.4) || (t > 6.6 && t < 7.4) || (t > 8.1 && t < 8.9)
+        // (film round 8: turned only once he's stopped, and round again before he runs on)
+        const turned = (t > 1.0 && t < 1.95) || (t > 3.0 && t < 4.3) || (t > 6.6 && t < 7.4) || (t > 8.1 && t < 8.7)
         const swing = t < 2.4 ? sw1 : sw2
         const fists = t > 6.5 && t < 9.0
         runner(f, 'barnaby', BB, keys, {
@@ -265,7 +270,7 @@ export const ACTS_3: Record<string, Act> = {
         const lw = loopT(f)
         const k = win(t, 10.0, 10.5)
         const tug = RM ? 0 : Math.max(0, Math.sin(lw * 3.1)) * 1
-        const bx = 1228 + k * 6 + win(t, 10.5, 12.5) * 22 + tug * 3
+        const bx = 1228 + k * 6 + win(t, 10.5, 15.0) * 30 + tug * 3
         f.fig('barnaby', BB, {
           x: bx, y: 16, view: 'side', face: 1, lean: -0.15 * k - tug * 0.1, head: -0.2 + wobble(lw, 5, 2.2) * 0.15,
           mouth: 'roar', marks: ['brow', 'hands'], arms: struggleArms(lw * 1.4, 4, 1), legs: struggleLegs(lw * 1.3, 6, 0.9),
@@ -274,11 +279,17 @@ export const ACTS_3: Record<string, Act> = {
       if (t >= 10.0) {
         const lw = loopT(f)
         const tug = RM ? 0 : Math.max(0, Math.sin(lw * 3.1))
-        const bx = 1228 + win(t, 10.0, 10.5) * 6 + win(t, 10.5, 12.5) * 22 + tug * 3
+        const bx = 1228 + win(t, 10.0, 10.5) * 6 + win(t, 10.5, 15.0) * 30 + tug * 3
         // behind him, arms round his middle, braced
-        f.fig('r6', 'rider', { x: bx - 72 + wobble(lw, 2, 2) * 2, y: 12, view: 'side', face: 1, lean: 0.08 + wobble(lw, 3, 2) * 0.05, legs: [{ a: -0.5, b: 0.6 }, { a: 0.45, b: 0.3 }], reach: [{ x: bx - 10, y: -22 }, { x: bx - 6, y: -16 }] }, 12)
+        // (film round 8: at arm's length, both fists in the back of his belt, hauling back on it with his heels dug
+        // in and dragged a step at a time: his head well clear of Barnaby's)
+        const drag = RM ? 0 : Math.sin(lw * 3.1 + 1.2)
+        f.fig('r6', 'rider', {
+          x: bx - 80 + wobble(lw, 2, 2) * 2, y: 12, view: 'side', face: 1, lean: -0.14 - Math.max(0, drag) * 0.08 + wobble(lw, 3, 2) * 0.03,
+          legs: [{ a: -0.5 + drag * 0.15, b: 0.6 }, { a: 0.5 - drag * 0.2, b: 0.3 + Math.max(0, -drag) * 0.3 }], reach: [{ x: bx - 16, y: -24 }, { x: bx - 12, y: -18 }],
+        }, 12)
         // in front, between him and the water, a fist in his collar, leaning back on it
-        f.fig('r5', 'rider', { x: bx + 70 + tug * 4, y: 20, view: 'side', face: -1, lean: -0.18 - tug * 0.1, legs: walkLimbs(10.0 + win(t, 10.5, 12.5) * 1.2, 0.4).legs, reach: [{ x: bx + 10, y: -26 }, { x: bx + 6, y: -20 }] }, 20)
+        f.fig('r5', 'rider', { x: bx + 70 + tug * 4, y: 20, view: 'side', face: -1, lean: -0.18 - tug * 0.1, legs: walkLimbs(10.0 + win(t, 10.5, 15.0) * 2.4, 0.4).legs, reach: [{ x: bx + 10, y: -26 }, { x: bx + 6, y: -20 }] }, 20)
       }
       const k1 = win(t, 1.3, 1.8)
       if (t < 1.3) runner(f, 'r1', 'rider', [[0, 440, 6], [0.95, 612, 8]], { reach: t > 0.8 ? [{ x: 660, y: -60 }, null] : [null, null] }, 1)
@@ -303,7 +314,7 @@ export const ACTS_3: Record<string, Act> = {
       // body behind the first and further off, so the two never run as one over the fallen
       for (const [i, id] of ['r5', 'r6'].entries()) {
         const x0 = 176 - i * 62
-        if (t < 10.0) runner(f, id, 'rider', (i ? [[0.3, x0, -4], [8.8, 770, -6], [9.7, 1104, 6], [10.0, 1158, 12]] : [[0.3, x0, 10], [8.8, 860, 20], [9.399, 1060, 20], [9.4, 1268, 20], [10.0, 1298, 20]]) as [number, number, number][], { lean: t > 9.6 ? 0.3 : undefined }, 1)
+        if (t < 10.0) runner(f, id, 'rider', (i ? [[0.3, x0, 0], [8.8, 770, 0], [9.7, 1104, 6], [10.0, 1158, 12]] : [[0.3, x0, 10], [8.8, 860, 20], [9.399, 1060, 20], [9.4, 1268, 20], [10.0, 1298, 20]]) as [number, number, number][], { lean: t > 9.6 ? 0.3 : undefined }, 1)
       }
     },
     sprays: [
@@ -563,7 +574,9 @@ export const ACTS_3: Record<string, Act> = {
     // handkerchief, the blood and the spit and the rest, below the eyes, taking his time, Loin's chin in his other hand
     // when he turns away; folds it and puts it away; then talks to him, low, close: a hand out to the door and the
     // valley past it, a pat on the cheek, a finger to the slit of his own mask (film round 3: a scene, not a two-shot)
-    shots: [S('barn', 4.0, 386, 1.2, 392, 1.22, 210), POST_WIDE(3.6), S('barn', 3.2, 394, 1.3, 390, 1.32, 212), S('barn', 3.6, 440, 1.0, 452, 1.0, 206), POST_FRONT(3.2, 1.06, 1.1), S('barn', 3.0, 392, 1.28, 388, 1.3, 210)],
+    // (film round 8: the camera going in on the cloth held up to the lamp and folded, and in again on the finger and the
+    // pats at the end, rather than the same medium twice)
+    shots: [S('barn', 4.0, 386, 1.2, 392, 1.22, 210), POST_WIDE(3.6), S('barn', 3.2, 372, 1.16, 400, 1.3, 212), S('barn', 3.6, 440, 1.0, 452, 1.0, 206), POST_FRONT(3.2, 1.06, 1.1), S('barn', 3.0, 432, 1.08, 396, 1.3, 210)],
     owns: ['leader'],
     cue: 2.6,
     world: (f) => {
@@ -572,7 +585,7 @@ export const ACTS_3: Record<string, Act> = {
       const wipe = t > 2.6 && t < 8.4
       const w = RM ? 0 : Math.sin(t * 5)
       const chin = t > 5.0 && t < 7.4
-      const pat = t > 15.0 && t < 17.0
+      const pat = (t > 15.0 && t < 17.0) || (t > 20.4 && t < 21.8)
       const lean = win(t, 14.6, 15.0) * 0.04 - win(t, 17.0, 17.4) * 0.04
       if (f.set === 'post') {
         // over his shoulder, crouched low in front of the post, the white cloth to Loin's face under his eyes, the other
@@ -590,14 +603,17 @@ export const ACTS_3: Record<string, Act> = {
       const stand = { x: LOIN.x + 80, y: 8, view: 'side' as const, face: -1 as const }
       const arms: [{ a: number; b: number }, { a: number; b: number }] = [{ a: 0.9, b: 1.0 }, { a: 0.7, b: 1.2 }]
       // the cloth: out of his coat, to the face, looked at, folded in two and in two again, and back in the coat
-      const fold = win(t, 8.4, 9.4), away = win(t, 9.4, 10.2)
-      const hanky = t > 1.8 && t < 10.2
+      // held up to the lamp and looked at, then folded, in two and in two again, and put away
+      const eye = win(t, 8.4, 8.7) * (1 - win(t, 8.9, 9.1))
+      const fold = win(t, 9.0, 9.8), away = win(t, 9.8, 10.5)
+      const hanky = t > 1.8 && t < 10.5
       const toDoor = win(t, 11.0, 11.6) * (1 - win(t, 13.0, 13.6))
       const finger = win(t, 18.2, 18.7) * (1 - win(t, 19.8, 20.3))
       const knee = { x: stand.x - 10, y: -10 }
       let near: { x: number; y: number } | null = knee
       if (t > 1.8 && t < 2.6) near = { x: stand.x - 4, y: -30 }
       else if (wipe) near = { x: LOIN.x + 22 + w * 3, y: -46 + w * 3 }
+      else if (eye > 0.05) near = { x: stand.x - 12, y: -30 - eye * 24 }
       else if (fold > 0 && fold < 1) near = { x: stand.x - 18, y: -26 }
       else if (away > 0 && away < 1) near = { x: stand.x - 4 + away * 2, y: -30 }
       else if (pat) near = { x: LOIN.x + 22, y: -50 + (RM ? 0 : Math.sin(t * 4) * 2) }
@@ -605,7 +621,7 @@ export const ACTS_3: Record<string, Act> = {
       const far = toDoor > 0.05 ? { x: stand.x + 20 + toDoor * 24, y: -30 - toDoor * 12 } : fold > 0 && fold < 1 ? { x: stand.x - 14, y: -24 } : chin ? { x: LOIN.x + 20, y: -34 } : { x: stand.x - 4, y: -8 }
       if (t < 1.0) walker(f, 'leader', 'leader', [[0, IRON_AT + 10, 6], [0.8, stand.x, 8]], { hold: [t < 0.6 ? 'iron' : null, null], grip: 1.5 }, -1, 0.45, 34)
       else f.fig('leader', 'leader', crouched(down, {
-        ...stand, lean: 0.05 * down + lean, head: 0.02 + (toDoor > 0.3 ? -0.1 : 0) + (RM ? 0 : Math.sin(T * 0.7) * 0.03), arms,
+        ...stand, lean: 0.05 * down + lean, head: 0.02 + (toDoor > 0.3 ? -0.1 : 0) - eye * 0.2 + (RM ? 0 : Math.sin(T * 0.7) * 0.03), arms,
         hold: [hanky ? 'hanky' : null, null], grip: 0.4,
         reach: [near, far],
       }), 8)
@@ -614,8 +630,9 @@ export const ACTS_3: Record<string, Act> = {
       const t = f.t
       const wipe = t > 2.6 && t < 8.4
       // he turns his face from the cloth and has it turned back by the chin
-      const away = blow(t, 4.6, 0.3, 0.6)
-      return { eyes: t > 10.8 && t < 17 ? null : 'shut', head: 0.02 - away * 0.2 + (wipe && !RM ? Math.sin(t * 5) * 0.04 : 0), lean: 0.02 - away * 0.04, sink: 1.2, mouth: t > 15 && t < 17 ? 'open' : null }
+      // and again as the cloth is folded, and from each pat on the cheek
+      const away = Math.max(blow(t, 4.6, 0.3, 0.6), blow(t, 9.3, 0.3, 0.8) * 0.8, blow(t, 20.6, 0.1, 0.4) * 0.5, blow(t, 21.3, 0.1, 0.4) * 0.5)
+      return { eyes: t > 10.8 && t < 17 ? null : 'shut', head: 0.02 - away * 0.2 + (wipe && !RM ? Math.sin(t * 5) * 0.04 : 0), lean: 0.02 - away * 0.04, sink: 1.2, mouth: (t > 15 && t < 17) || (t > 20.4 && t < 21.8) ? 'open' : null }
     },
   },
 
@@ -661,7 +678,7 @@ export const ACTS_3: Record<string, Act> = {
           if (t < mount) {
             f.draw(y - 0.1, () => bikeAt(f.v, bx, y, 1, true))
             // (film round 6: round behind the parked bikes, never through them, and in to his own from behind it)
-            if (t > t0) walker(f, id, who, [[t0, Y.door + 30, 2], [t0 + 0.4, Y.door + 60, -10], [mount - 0.6, bx - 14, -10], [mount - 0.2, bx - 10, y]], i === 1 ? { hold: [null, 'gloves'] } : {}, 1, 0.45, i === 1 ? 34 : 30)
+            if (t > t0) walker(f, id, who, [[t0, Y.door + 30, 2], [t0 + 0.4, Y.door + 60, -4], [mount - 0.6, bx - 14, -4], [mount - 0.2, bx - 10, y]], i === 1 ? { hold: [null, 'gloves'] } : {}, 1, 0.45, i === 1 ? 34 : 30)
             continue
           }
           riding(f, id, who, x, y, 1, g.crank, i === 1 ? { lean: 0.3, scale: 0.86 } : {})
@@ -695,28 +712,44 @@ export const ACTS_3: Record<string, Act> = {
     owns: [],
     cue: 1.4,
     under: [[0.6, 5.2], [4.4, 11.6], [18.0, 23.6]],
+    // Coyle backing off from what he's seen, his hand over his mouth, before he turns and goes
+    backs: [[8.6, 10.0, 'coyle']],
     world: (f) => {
       const t = f.t, lw = loopT(f)
       // the corner: lifted by Coyle and dropped back turned over, till Loin pulls it straight
       const lift = win(t, 6.9, 7.3) * (1 - win(t, 8.1, 8.3))
       const back = { x: SHEET.x + 134, y: SHEET.y + 4 }
-      const pull = win(t, 14.6, 15.4)
+      const pull = win(t, PULL[0], PULL[1])
       sheetOver(f, lift > 0.02 ? { x: SHEET.x + 116, y: SHEET.y - 6 - lift * 14 } : t > 8.3 && pull < 1 ? { x: back.x - pull * 18, y: back.y - Math.sin(pull * Math.PI) * 10 } : null)
-      // Loin: sat at the head of it, a hand on it; he looks up once at Coyle, and after him as he goes; up on his knees
-      // and along it to its foot, the corner pulled straight, a while there; and back along it to its head
+      // Loin: sat at the head of it, a hand on it; he looks up once at Coyle, and after him as he goes; then up off the
+      // grass and along the near side of it on his feet, round its foot, down on his knees there to pull the corner
+      // straight over their feet, a while there; and up, and back along it to its head, and down beside it again
+      // (film round 8: never a glide in one crouch, never on top of them: on his feet beside the sheet, then sat by it)
       const look = win(t, 8.6, 9.2) * (1 - win(t, 10.4, 11.0)) + win(t, 11.0, 11.6) * (1 - win(t, 12.0, 12.4)) * 0.6
-      const along = win(t, 13.0, 14.6) * (1 - win(t, 17.4, 19.2))
-      if (t < 12.8 || t > 19.4) loinBySheet(f, { head: 0.3 - look * 0.35, hand: { x: SHEET.x + 8, y: SHEET.y - 8 } })
-      else {
-        const x = SHEET.x - 32 + along * 112
-        const going = (t > 13.0 && t < 14.6) || (t > 17.4 && t < 19.2)
-        const shuffle = going && !RM ? Math.abs(Math.sin(t * 7)) : 0
+      const marks = ['mouth', 'ribs', 'brand']
+      if (t < LOIN_UP[0] || t > LOIN_UP[5]) loinBySheet(f, { head: 0.3 - look * 0.35, hand: { x: SHEET.x + 8, y: SHEET.y - 8 } })
+      else if (t < LOIN_UP[1] || t > LOIN_UP[4]) {
+        // getting up off the grass, or down again: the hips rising from sat to stood (or back), a hand on his knee
+        const k = t < LOIN_UP[1] ? win(t, LOIN_UP[0], LOIN_UP[1]) : 1 - win(t, LOIN_UP[4], LOIN_UP[5])
         f.fig('loin', 'loin', {
-          x, y: SHEET.y + 4, view: 'side', face: 1, kneel: true, sink: 2.8 + shuffle * 0.6, lean: 0.34 + (pull > 0 && pull < 1 ? 0.12 : 0) + Math.sin(lw * 1.2) * 0.02,
-          head: 0.28 + (t > 15.4 && t < 17.4 ? 0.12 + Math.sin(lw * 0.9) * 0.04 : 0), legs: [{ a: 0, b: 0 }, { a: 0.05, b: 0 }],
-          reach: [pull > 0 && pull < 1 ? { x: back.x - pull * 18, y: back.y - Math.sin(pull * Math.PI) * 10 - 2 } : { x: x + 20, y: SHEET.y - 8 }, null],
-          marks: ['mouth', 'ribs', 'brand'], eyes: 'shut',
-        }, SHEET.y + 4)
+          x: SHEET.x - 32 + k * 6, y: SHEET.y + 2 + k * 4, view: 'side', face: 1, sink: 5.4 * (1 - k), lean: 0.18 + Math.sin(k * Math.PI) * 0.3,
+          head: 0.3, legs: [{ a: 1.45 * (1 - k), b: 0.15 + Math.sin(k * Math.PI) * 0.5 }, { a: 1.35 * (1 - k), b: 0.3 * (1 - k) }],
+          arms: [{ a: 0.7 * (1 - k) + 0.3, b: 0.3 }, { a: 0.2, b: 0.3 }], reach: [k < 0.6 ? { x: SHEET.x - 14 + k * 10, y: SHEET.y - 6 - k * 10 } : null, null], marks, eyes: 'shut',
+        }, SHEET.y + 2 + k * 4)
+      } else {
+        // on his feet along the near side of it to past its foot, down on his knees there facing back along it, the
+        // corner pulled straight; up, and back along it the way he came
+        const FOOT = SHEET.x + 146
+        const keys = [[LOIN_UP[1], SHEET.x - 26, SHEET.y + 6], [LOIN_UP[2], FOOT, SHEET.y + 6], [LOIN_UP[3], FOOT, SHEET.y + 6], [LOIN_UP[4], SHEET.x - 26, SHEET.y + 6]] as const
+        const kneel = win(t, LOIN_UP[2], LOIN_UP[2] + 0.4) * (1 - win(t, LOIN_UP[3] - 0.4, LOIN_UP[3]))
+        if (kneel > 0) {
+          f.fig('loin', 'loin', {
+            x: FOOT, y: SHEET.y + 6, view: 'side', face: -1, kneel: kneel > 0.5, sink: 2.8 * kneel + (pull > 0 && pull < 1 ? 0.4 : 0), lean: 0.34 * kneel + (pull > 0 && pull < 1 ? 0.12 : 0) + Math.sin(lw * 1.2) * 0.02,
+            head: 0.28 + (t > PULL[1] && t < LOIN_UP[3] - 0.5 ? 0.12 + Math.sin(lw * 0.9) * 0.04 : 0), legs: kneel > 0.5 ? [{ a: 0, b: 0 }, { a: 0.05, b: 0 }] : undefined,
+            reach: [pull > 0 && pull < 1 ? { x: back.x - pull * 18, y: back.y - Math.sin(pull * Math.PI) * 10 - 2 } : kneel > 0.6 ? { x: FOOT - 24, y: SHEET.y - 4 } : null, null],
+            marks, eyes: 'shut',
+          }, SHEET.y + 6)
+        } else walker(f, 'loin', 'loin', keys, { head: 0.3, lean: 0.06, marks, eyes: 'shut' }, 1, 0.42, 24)
       }
       // Coyle: in at the gate, slowing; crouched at the foot of it and the corner lifted and dropped; backing off, his
       // hand to his mouth; away across the yard to the hedge, bent double and sick; up, a sleeve across his mouth, and
@@ -747,49 +780,57 @@ export const ACTS_3: Record<string, Act> = {
   },
 
   'dawn.yard': {
-    // Loin and the sheet, and Coyle back up the yard with his handcart past the plough; Bracken across the barn door,
-    // lifting her head at the cart and putting it down again; Coyle round behind Loin, a hand on his shoulder. In the
-    // barn, the hooks empty and Pip on the last one, where Hester was, and not coming down; then down she comes, out
-    // over the yard to him, onto the grass by his hand and up onto his knee, and Coyle back to the cart
-    // (film round 7: each Pip line over its own picture, and no long held two-shot; Coyle half a step back, his hand on
-    // the shoulder, the heads apart; the cart whole in frame where its shafts are; the cart on the near side of the plough)
+    // Loin and the sheet, his hand going over it; Coyle back up the yard with his handcart, Bracken lifting her head at
+    // the cart and putting it down again; Coyle leaves the cart by the sheet's foot and comes round behind it, and down
+    // on his heels beside Loin, his hand on the sheet by Loin's. In the barn, the hooks empty and Pip on the last one,
+    // where Hester was, and not coming down, the camera going up the barn to her; then down she comes, out over the yard
+    // to him, onto the grass by his hand and up onto his knee, and Coyle up and back to the cart, backing it in
+    // (film round 8: Coyle on the yard's ground the whole way, never behind Loin's head; the barn's last hook close)
     shots: [
-      S('yard', 3.6, 348, 1.15, 354, 1.15, 206), S('yard', 2.8, 566, 0.8, 520, 0.8, 198), S('yard', 7.6, 205, 0.9, 210, 0.9, 204),
-      S('barn', 8.4, 690, 0.8, 708, 0.88, 214), S('yard', 5.6, 352, 1.0, 362, 1.0, 206),
+      S('yard', 3.6, 340, 1.12, 356, 1.18, 206), S('yard', 2.8, 566, 0.8, 520, 0.8, 198), S('yard', 7.6, 236, 0.9, 252, 0.92, 204),
+      UP('barn', HOOK_SHOT, 690, 0.8, 698, 1.95, -126, 0.3), S('yard', 28 - 14 - HOOK_SHOT, 360, 1.0, 368, 1.0, 206),
     ],
     owns: ['bracken', 'tusker', 'marjoram', 'small'],
     cue: 0.9,
-    // Coyle going by behind him, there and back, as far back as the yard goes (stood at his back, a hand on his
-    // shoulder, the heads are apart: film round 7)
-    contact: [[7.9, 10.4, 'coyle', 'loin'], [24.8, 26.1, 'coyle', 'loin']],
-    under: [[0.4, 6.4], [6.4, 14.0], [14.0, 22.4], [22.4, 28.0]],
+    under: [[0.4, 6.4], [6.4, 14.0], [14.0, 14 + HOOK_SHOT], [14 + HOOK_SHOT, 28.0]],
     world: (f) => {
       const t = f.t, lw = loopT(f)
       if (f.set === 'barn') { lastHook(f, t); return }
       sheetOver(f, null)
-      // Bracken: her head up at the cart's creak, and down again; once more as Coyle goes by her; her tail, once
-      const head = win(t, 7.4, 7.9) * (1 - win(t, 9.4, 10.0)) + win(t, 11.0, 11.4) * (1 - win(t, 12.6, 13.2)) * 0.6
-      brackenAt(f, Y.door + 29, -2, head, RM ? 0 : win(t, 12.0, 12.4) * (1 - win(t, 12.4, 12.8)))
-      // Loin: as he was; his head goes down a little further when Coyle's hand is on him; he lets Pip onto his knee
-      const pat = win(t, 11.0, 11.6) * (1 - win(t, 24.8, 25.4))
-      loinBySheet(f, { head: 0.32 + pat * 0.1 + Math.sin(lw * 0.8) * 0.03, hand: { x: SHEET.x + 8, y: SHEET.y - 8 } })
-      // Coyle pulling the cart up the yard by its shafts, low in the yard on the near side of the plough, leaving it
-      // by them, round behind them to stand at Loin's back, a hand on his shoulder; then back to the shafts, and the
-      // cart backed in close
-      const keys = [[0, 800, 18], [4.6, 560, 18], [6.0, CART_AT - 74, 8], [7.0, CART_AT - 74, 8], [8.0, 400, -16], [9.9, 270, -16], [10.4, COYLE_BACK, 0], [24.8, COYLE_BACK, 0], [25.3, 270, -16], [26.0, 400, -16], [26.4, CART_AT - 74, 8], [28.0, CART_AT - 116, 8]] as const
-      const pulling = t < 6.4 || t > 26.4
+      // Bracken: her head up at the cart's creak, and down again; once more as Coyle goes down by Loin; her tail, once
+      const head = win(t, 4.4, 4.9) * (1 - win(t, 6.6, 7.2)) + win(t, 8.8, 9.2) * (1 - win(t, 10.6, 11.2)) * 0.6
+      brackenAt(f, Y.door + 29, -2, head, RM ? 0 : win(t, 10.0, 10.4) * (1 - win(t, 10.4, 10.8)))
+      // Loin: his hand going over the sheet, twice, then still; his head up at the cart's creak and down again; a
+      // little further down when Coyle's hand comes by his; he lets Pip onto his knee
+      const pat = win(t, CY.hand, CY.hand + 0.6) * (1 - win(t, CY.up - 0.4, CY.up))
+      const stroke = RM ? 0 : 0.5 - 0.5 * Math.cos(win(t, 0.4, 3.0) * Math.PI * 4)
+      const hear = win(t, 2.8, 3.3) * (1 - win(t, 5.0, 5.6))
+      loinBySheet(f, { head: 0.32 + pat * 0.1 - hear * 0.22 + Math.sin(lw * 0.8) * 0.03, hand: { x: SHEET.x + 8 + (t < 3.0 ? stroke * 18 : 0), y: SHEET.y - 8 - (t < 3.0 ? stroke : 0) } })
+      // Coyle pulling the cart up the yard by its shafts, low in the yard, and leaving it by the sheet's foot; round
+      // behind the sheet (on the yard's ground, the sheet between them) and down on his heels beside Loin, a hand on
+      // the sheet by his; then up, back to the shafts, and the cart backed in close
+      const keys = [
+        [0, 700, 18], [4.4, 470, 18], [5.6, CART_AT - 74, 8], [CY.go, CART_AT - 74, 8], [CY.at, CY.x, 0], [CY.up + 0.4, CY.x, 0],
+        [CY.back, CART_AT - 80, 8], [CY.shafts, CART_AT - 74, 8], [28.0, CART_AT - 116, 8],
+      ] as const
+      const pulling = t < 6.0 || t > CY.shafts
       const cp = path(t, keys, (k) => k)
-      const cartX = t < 7.0 || t > 26.4 ? cp.x + 74 : CART_AT
-      const cartY = t < 7.0 ? cp.y : 8
+      const cartX = t < 6.0 || t > CY.shafts ? cp.x + 74 : CART_AT
+      const cartY = t < 6.0 ? cp.y : 8
       const roll = cartX / 13
       f.draw(cartY - 0.5, () => cartAt(f.v, cartX, cartY, -1, roll))
+      // down on his heels and up again
+      const down = win(t, CY.at, CY.at + 0.5) * (1 - win(t, CY.up, CY.up + 0.4))
+      const hand = { x: COYLE_HAND.x, y: COYLE_HAND.y + Math.sin(lw * 1.2) * 0.4 }
       walker(f, 'coyle', 'coyle', keys, {
-        face: t > 7.0 && t < 10.4 ? -1 : t >= 10.4 && t < 26.4 ? 1 : -1, lean: pat * 0.06 + (pulling ? 0.22 : 0),
-        reach: pulling ? [{ x: cp.x + 8, y: cp.y - 24 }, { x: cp.x + 4, y: cp.y - 25 }] : pat > 0.05 ? [{ x: LOIN_SHOULDER.x, y: LOIN_SHOULDER.y + Math.sin(lw * 1.2) * 0.6 }, null] : [null, null],
+        // (backing the cart in he faces the way it goes, pulling it by the shafts; turned at them, not walking)
+        face: t > CY.shafts - 0.25 && t <= CY.shafts + 0.05 ? -1 : undefined,
+        sink: down * 3.4, lean: down * 0.28 + (pulling ? 0.22 : 0),
+        reach: pulling ? [{ x: cp.x + 8, y: cp.y - 24 }, { x: cp.x + 4, y: cp.y - 25 }] : pat > 0.05 ? [hand, null] : [null, null],
         eyes: pat > 0.5 ? 'shut' : null,
       }, -1, 0.45, 26)
       // Pip: down from the barn's roof in a glide, onto the grass by his hand, a hop nearer, and up onto his knee
-      pip(f, t)
+      pip(f, t, 14 + HOOK_SHOT)
     },
   },
 
@@ -798,7 +839,8 @@ export const ACTS_3: Record<string, Act> = {
     // Brother Ebb shutting his book; one at a time they come forward and put something on a grave and go off down the
     // field to the gate; Coyle last, a hand on Loin's shoulder at the end of the row, and gone; Loin doesn't move, and
     // Pip doesn't leave him
-    shots: [S('yard', 12.4, 1100, 0.86, 1110, 0.84, 200)],
+    // (film round 8: the camera going slowly in to Loin and Pip as the village goes, ending on the closer drawing)
+    shots: [S('yard', 12.4, 1096, 0.86, 1150, 1.0, 200)],
     owns: [],
     cue: 0.8,
     under: [[0.4, 12.4]],
@@ -809,18 +851,19 @@ export const ACTS_3: Record<string, Act> = {
       f.fig('loin', 'loin', { x: 1216, y: 12, view: 'side', face: -1, head: 0.34 + Math.sin(lw * 0.7) * 0.03, lean: 0.06, marks: ['mouth', 'ribs', 'brand'], eyes: 'shut', legs: [{ a: 0.04, b: 0 }, { a: -0.04, b: 0 }], arms: [{ a: 0.1, b: 0.1 }, { a: -0.05, b: 0.1 }] }, 12)
       f.draw(14, () => pigeon(f.v, 1192, 14, -1, null, RM ? 0 : Math.max(0, Math.sin(lw * 1.7)) * 0.5))
       // Ebb at the head of the row, shutting his book, and the first away down the field
-      walker(f, 'ebb', 'ebb', [[0, 930, -12], [0.6, 930, -12], [3.4, 790, -4], [6.0, 640, 0]], { arms: t < 0.6 ? [{ a: 1.2 - win(t, 0, 0.6) * 0.6, b: 1.4 }, { a: 1.1 - win(t, 0, 0.6) * 0.6, b: 1.5 }] : undefined }, -1)
+      walker(f, 'ebb', 'ebb', [[0, 930, -2], [0.6, 930, -2], [3.4, 790, 0], [6.0, 640, 2]], { arms: t < 0.6 ? [{ a: 1.2 - win(t, 0, 0.6) * 0.6, b: 1.4 }, { a: 1.1 - win(t, 0, 0.6) * 0.6, b: 1.5 }] : undefined }, -1)
       // the three of them, one at a time: forward to a grave, down to it, up, and away down the field
       for (const [i, who] of ['jory', 'mags', 'pell'].entries()) {
         const t0 = 1.0 + i * 2.1, gx = GRAVES[i]!
         const home = 990 + i * 58
-        const keys = [[0, home, -12], [t0, home, -12], [t0 + 0.5, gx + 20, -2], [t0 + 1.5, gx + 20, -2], [t0 + 2.4, gx - 40, -4], [t0 + 2.4 + (gx - 40 - 760) / 50, 760, 0]] as const
+        // (film round 8: on the field's ground, not up in the hedge, and facing the way they walk)
+        const keys = [[0, home, -2], [t0, home, -2], [t0 + 0.5, gx + 20, 0], [t0 + 1.5, gx + 20, 0], [t0 + 2.4, gx - 40, 0], [t0 + 2.4 + (gx - 40 - 760) / 50, 760, 2]] as const
         const down = win(t, t0 + 0.5, t0 + 0.8) * (1 - win(t, t0 + 1.2, t0 + 1.5))
         walker(f, who, who, keys, { lean: down * 0.55, reach: down > 0.1 ? [{ x: gx + 4, y: -4 }, null] : [null, null], face: t > t0 && t < t0 + 1.5 ? -1 : undefined }, -1)
       }
       // Coyle: past the far end of the row, in to Loin's back, a hand on his shoulder, then away round the end of it
       // (film round 7: from behind him, the hand on the shoulder and the two heads apart, never a hand over his face)
-      const ck = [[0, 1290, -12], [7.6, 1290, -12], [8.4, 1278, 4], [10.6, 1278, 4], [12.4, 1350, 0], [15.0, 1470, 0]] as const
+      const ck = [[0, 1290, -2], [7.6, 1290, -2], [8.4, 1278, 4], [10.6, 1278, 4], [12.4, 1350, 0], [15.0, 1470, 0]] as const
       const pat = win(t, 8.4, 8.8) * (1 - win(t, 10.2, 10.6))
       walker(f, 'coyle', 'coyle', ck, { reach: pat > 0.05 ? [{ x: 1240, y: -18 }, null] : [null, null], face: t > 7.6 && t < 10.6 ? -1 : undefined }, -1)
     },
@@ -829,11 +872,16 @@ export const ACTS_3: Record<string, Act> = {
 
 /** Where the sheet off the line lies over them in the morning, in the grass by the barn. */
 const SHEET = { x: 330, y: 12 } as const
+/** Loin in the dawn act: up off the grass, at the sheet's foot, down on his knees there, up, back, sat again (seconds). */
+const LOIN_UP = [12.6, 13.1, 15.0, 17.8, 19.4, 19.9] as const
+/** The corner pulled straight over their feet. */
+const PULL = [15.5, 16.3] as const
 /** Where Coyle leaves his cart (its wheel) in the yard, clear of the sheet and whole in the two-shot. */
 const CART_AT = 504
-/** Where Coyle stands at Loin's back, half a step off, and where his hand goes: on Loin's shoulder. */
-const COYLE_BACK = 246
-const LOIN_SHOULDER = { x: SHEET.x - 46, y: -20 } as const
+/** Coyle in the yard act: off the shafts, beside Loin (behind the sheet, clear of Loin's head), up, back at the cart. */
+const CY = { go: 7.0, at: 8.4, hand: 9.0, x: 398, up: 24.4, back: 25.9, shafts: 26.3 } as const
+/** Where his hand goes: on the sheet by Loin's, past Loin's fingers (never on his face). */
+const COYLE_HAND = { x: SHEET.x + 22, y: SHEET.y - 18 } as const
 /** Where the graves are in the top field, in a row, the last with nobody in it. */
 const GRAVES = [960, 1010, 1060, 1110] as const
 
@@ -966,18 +1014,19 @@ function pigeon(v: View, x: number, y: number, face: 1 | -1, flap: number | null
   }
 }
 
-/** Pip's way down off the barn's roof to Loin: a glide down, the grass by his hand, a hop, his knee. */
-function pip(f: F, t: number): void {
-  if (t < 22.6) return
+/** Pip's way down off the barn's roof to Loin, from `at`: a glide down, the grass by his hand, a hop, his knee. */
+function pip(f: F, t: number, at: number): void {
+  if (t < at + 0.2) return
   const v = f.v
-  const fly = win(t, 22.6, 24.6)
+  const fly = win(t, at + 0.2, at + 2.2)
   if (fly < 1) {
-    const x = 160 + fly * 156, y = -150 + Math.pow(fly, 1.6) * 166
+    // (film round 8: in from the barn's roof under the letterbox, not half behind it)
+    const x = 200 + fly * 116, y = -112 + Math.pow(fly, 1.6) * 128
     f.draw(30, () => pigeon(v, x, y, 1, RM ? 0 : (f.T * 6) % 1))
     return
   }
   // landed by his hand; a hop nearer; up onto his knee (he lets her)
-  const hop1 = win(t, 25.2, 25.5), hop2 = win(t, 26.4, 26.9)
+  const hop1 = win(t, at + 2.8, at + 3.1), hop2 = win(t, at + 4.0, at + 4.5)
   const x = 316 - hop1 * 6 - hop2 * 4
   const y = 16 - Math.sin(hop1 * Math.PI) * 4 - hop2 * 14 - Math.sin(hop2 * Math.PI) * 6
   const bob = RM ? 0 : Math.max(0, Math.sin(loopT(f) * 2.3)) * 0.6
@@ -986,17 +1035,17 @@ function pip(f: F, t: number): void {
 
 /**
  * The barn in the morning, from inside: the hooks empty (he's taken them all down), the basins under them, the door
- * grey with the day; and Pip on the last hook, where the bundle hung, small and grey, settling, looking to the door and
- * back, and not coming down.
+ * grey with the day; and Pip on the last hook, where the bundle hung, small and grey, settling, fluffing up, looking to
+ * the door and back, and to the door again at the end, and not coming down.
  */
 function lastHook(f: F, t: number): void {
   const v = f.v
   const hx = B.hooks[2]
   const lw = loopT(f)
-  // she shifts her feet on the iron, turns her head to the door's light and back, and fluffs up once
-  const look = win(t, 16.4, 16.9) * (1 - win(t, 18.6, 19.1))
+  // she shifts her feet on the iron, fluffs up once, turns her head to the door's light and back, and to it again
+  const look = win(t, 15.6, 16.0) * (1 - win(t, 17.0, 17.4)) + win(t, 19.6, 20.0)
   const shuffle = RM ? 0 : Math.round(Math.sin(lw * 0.9) * 1.2)
-  const fluff = RM ? 0 : win(t, 19.8, 20.2) * (1 - win(t, 20.6, 21.0))
+  const fluff = RM ? 0 : win(t, 17.8, 18.2) * (1 - win(t, 18.6, 19.0))
   const bob = RM ? 0 : Math.max(0, Math.sin(lw * 1.9)) * 0.6
   f.draw(-4, () => {
     // on the hook's crook, her feet on the iron

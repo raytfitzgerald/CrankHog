@@ -420,7 +420,10 @@ const YARD_BOX: Script = [
     { camera: 'bracken.after' },
     YARD_LINES[1]!,
     { camera: null },
+    // (film round 8) Pip up on the last hook in the barn through her line, off Loin's heel, and down to him on the next
+    { set: 'c4.pip.hook' },
     YARD_LINES[2]!,
+    { unset: 'c4.pip.hook' },
     YARD_LINES[3]!,
     // the cart's been: the sheet goes back on the line over the dark
     { fade: 'out' },

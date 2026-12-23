@@ -13,7 +13,7 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
-import { BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
+import { BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, palPastHandoff, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
@@ -1034,7 +1034,8 @@ export class Game {
     // Pip answers for nobody: with someone just by the tile he faces, a Z meant for them gets the hint, not her
     const meant = this.actors.some((a) => Math.abs(a.w.x - ax) + Math.abs(a.w.y - ay) <= 1)
     const off = p ? Math.abs(p.w.x - this.player.x) + Math.abs(p.w.y - this.player.y) : 9
-    if (p && !meant && off <= 1) {
+    // (and not straight after the picture changes hands: a Z still pressed from the film is for nobody)
+    if (p && !meant && off <= 1 && palPastHandoff(this.time, this.handAt)) {
       const said = pick(p.c.talk, this.flags)
       if (said) { this.talkToPal(said.script); return }
     }

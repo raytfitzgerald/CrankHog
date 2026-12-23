@@ -63,6 +63,15 @@ export function lineGoesOn(film: Pick<NightFilm, 'busy'> | null, up: number, rea
  */
 export const HANDOFF_GUARD = 0.6
 
+/**
+ * How long Pip at his side waits after the picture changes hands before a Z with nothing ahead of Loin is for her (film
+ * round 8: Z still mashed out of the film opened her box from beside him, facing away from her).
+ */
+export const PAL_HANDOFF_GUARD = 1.2
+/** Whether a Z with nothing ahead may go to Pip at his side yet. */
+export function palPastHandoff(now: number, handAt: number): boolean {
+  return now - handAt >= PAL_HANDOFF_GUARD - 1e-9
+}
 /** Whether a Z pressed now counts, `handAt` the moment the picture last changed hands. */
 export function pastHandoff(now: number, handAt: number): boolean {
   return now - handAt >= HANDOFF_GUARD - 1e-9

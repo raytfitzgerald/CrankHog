@@ -23,6 +23,27 @@ export function S(set: SetId, dur: number, x0: number, z0: number, x1 = x0, z1 =
 }
 
 /**
+ * A shot up at something off the floor (film round 8: the last hook in the morning): the set wide on its floor, held
+ * for `hold` of the shot, then the camera going in and up to frame world height `look` in the middle of the picture at
+ * the zoom `z1` names, the floor below the frame. Nobody stands in it (`up`, a test checks); never a face close-up.
+ */
+export function UP(set: SetId, dur: number, x0: number, z0: number, x1: number, z1: number, look: number, hold: number): Shot {
+  const za = z0 * CLOSE, zb = z1 * CLOSE
+  const g0 = ground(196, za), g1 = Math.round((H - BAR * 2) / 2 + BAR - look * zb)
+  const [a, b] = spanOf(set)
+  return {
+    set, dur, up: true,
+    cam: (k) => {
+      const e = ease(clamp((k - hold) / (1 - hold)))
+      const q = RM ? (e < 0.5 ? 0 : 1) : e
+      const z = zStep(za + (zb - za) * q)
+      const x = x0 + (x1 - x0) * q
+      return { x: Math.max(a + 240 / z, Math.min(b - 240 / z, x)), z, gy: Math.round(g0 + (g1 - g0) * q) }
+    },
+  }
+}
+
+/**
  * The coverage at the post (film round 5: one front two-shot used eleven times read as the still again). The front shot
  * itself; the same set wider, the room round them; from the leader's side, his back big in the near corner; from the
  * holder's side; and Loin's eyeline from the post down the barn (the 'pov' set, film-frame.ts `fromPost`).
@@ -63,7 +84,9 @@ export function walker(f: F, id: string, who: string | CastDef, keys: K3, o: Par
   const w = walkLimbs(p.dist / pace, stride)
   const st = standLimbs(f.T + id.length, RM)
   const face = o.face ?? faceAlong(f.t, keys, rest)
-  f.fig(id, who, { x: p.x, y: p.y, view: 'side', face, legs: p.moving ? w.legs : st.legs, arms: p.moving ? w.arms : st.arms, ...o }, o.y ?? p.y)
+  // (film round 8: the face worked out last, so an act's `face: undefined` never turns someone round to the default)
+  f.fig(id, who, { x: p.x, y: p.y, view: 'side', legs: p.moving ? w.legs : st.legs, arms: p.moving ? w.arms : st.arms, ...o, face }, o.y ?? p.y)
+  f.walks.add(id)
   return { x: p.x, y: p.y, moving: p.moving, face }
 }
 
@@ -74,9 +97,10 @@ export function runner(f: F, id: string, who: string | CastDef, keys: K3, o: Par
   const face = o.face ?? faceAlong(f.t, keys, rest)
   const st = standLimbs(f.T + id.length, RM)
   f.fig(id, who, {
-    x: p.x, y: p.y, view: 'side', face, lean: p.moving ? 0.22 : 0.05, legs: p.moving ? w.legs : st.legs,
-    arms: p.moving ? [{ a: w.arms[0].a * 1.4, b: 1.3 }, { a: w.arms[1].a * 1.4, b: 1.3 }] : st.arms, ...o,
+    x: p.x, y: p.y, view: 'side', lean: p.moving ? 0.22 : 0.05, legs: p.moving ? w.legs : st.legs,
+    arms: p.moving ? [{ a: w.arms[0].a * 1.4, b: 1.3 }, { a: w.arms[1].a * 1.4, b: 1.3 }] : st.arms, ...o, face,
   }, o.y ?? p.y)
+  f.walks.add(id)
   return { x: p.x, y: p.y, moving: p.moving, face }
 }
 

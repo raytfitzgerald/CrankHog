@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
 import { BAR } from './art/film-kit'
 import { cam, LOIN } from './art/film-frame'
-import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, HANDOFF_GUARD, lineGoesOn, NightFilm, pastHandoff, readSeconds, REST, shotAt } from './art/night-film'
+import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, HANDOFF_GUARD, lineGoesOn, NightFilm, PAL_HANDOFF_GUARD, palPastHandoff, pastHandoff, readSeconds, REST, shotAt } from './art/night-film'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
 function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
@@ -341,9 +341,10 @@ describe('the night as a film', () => {
           const c = s.cam(k, k * s.dur)
           // the leader, the tallest of them, fits standing between the bars; nobody is drawn bigger than the stills'
           // closer view (film round 1: medium-full at the stills' scale, never nearer)
-          expect(c.z, `${id} zoom`).toBeLessThanOrEqual(1.7)
-          expect(c.gy - 108 * c.z, `${id} head room`).toBeGreaterThanOrEqual(BAR)
-          expect(c.gy, `${id} feet`).toBeLessThanOrEqual(270 - BAR - 4)
+          // (film round 8: a shot up at the beam, nobody in it, goes nearer, and its floor goes under the frame)
+          expect(c.z, `${id} zoom`).toBeLessThanOrEqual(s.up ? 2.6 : 1.7)
+          if (!s.up) expect(c.gy - 108 * c.z, `${id} head room`).toBeGreaterThanOrEqual(BAR)
+          if (!s.up) expect(c.gy, `${id} feet`).toBeLessThanOrEqual(270 - BAR - 4)
           const [a, b] = SPAN[s.set]!
           expect(c.x - 240 / c.z, `${id} left`).toBeGreaterThanOrEqual(a - 1)
           expect(c.x + 240 / c.z, `${id} right`).toBeLessThanOrEqual(b + 1)
@@ -678,5 +679,99 @@ describe('film round 7', () => {
       }
     }
     expect(bad).toEqual([])
+  })
+})
+
+describe('film round 8', () => {
+  /** How far up off a set's ground anyone may stand (world y of their feet; nearer is lower): the yard's ground starts at
+   * 0, with the parked bikes standing just behind it; the barn's back wall stands on its floor further back. */
+  const GROUND: Record<string, number> = { yard: -6, barn: -16, river: -16, lane: -16 }
+
+  it('walks everyone on their set\u2019s ground, facing the way they go, but where the act lifts them or backs them off', () => {
+    const bad: string[] = []
+    for (const [idx, id] of ACT_ORDER.entries()) {
+      const act = ACTS[id]!
+      const lifts = act.lifts ?? [], backs = act.backs ?? []
+      const seen = new Set<string>()
+      const at = (t: number) => NightFilm.cast(idx, t)
+      for (let t = 0.25; t <= actSeconds(id) + 1; t += 0.05) {
+        const b = at(t)
+        if (!b || b.set === 'post' || b.set === 'pov') continue
+        // the ground: everyone standing (not lying, hung, in the water) on it
+        for (const [pid, p] of b.f.people) {
+          if (Math.abs(p.pose.rot ?? 0) >= 0.3 || p.pose.cut !== undefined) continue
+          if (lifts.some(([x, y, w]) => w === pid && t >= x && t <= y)) continue
+          if (p.pose.y < (GROUND[b.set] ?? -16) && !seen.has(`g${pid}`)) { seen.add(`g${pid}`); bad.push(`${id} ${t.toFixed(2)}: ${pid} off the ground at ${p.pose.y.toFixed(0)}`) }
+        }
+        // the way they face: anyone walking a path, going more than a few pixels, faces the way they go
+        const near = [at(t - 0.25), at(t - 0.05), b, at(t + 0.05), at(t + 0.25)]
+        if (near.some((q) => !q || q.set !== b.set)) continue
+        for (const pid of b.f.walks) {
+          const ps = near.map((q) => q!.f.people.get(pid))
+          if (!near.every((q) => q!.f.walks.has(pid)) || ps.some((q) => !q)) continue
+          const dx = ps[3]!.pose.x - ps[1]!.pose.x, wide = ps[4]!.pose.x - ps[0]!.pose.x
+          if (Math.abs(dx) <= 1.5 || Math.abs(wide) <= 8 || Math.sign(dx) !== Math.sign(wide)) continue
+          // (a turn on the spot, a step back in a fight, is a frame or two: someone walking backwards is all three)
+          if ([ps[1], ps[2], ps[3]].some((q) => q!.pose.face === Math.sign(dx))) continue
+          if (backs.some(([x, y, w]) => w === pid && t >= x && t <= y)) continue
+          if (!seen.has(`f${pid}${Math.round(t)}`)) { seen.add(`f${pid}${Math.round(t)}`); bad.push(`${id} ${t.toFixed(2)}: ${pid} walks backwards`) }
+        }
+      }
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('keeps Coyle off the air and his head out of Loin\u2019s in the morning, with no contact to excuse it', () => {
+    for (const id of ['dawn', 'dawn.yard', 'dawn.graves']) {
+      expect((ACTS[id]!.contact ?? []).filter(([, , a, b]) => a === 'coyle' || b === 'coyle'), id).toEqual([])
+      const idx = ACT_ORDER.indexOf(id)
+      for (let t = 0; t <= actSeconds(id) + 2; t += 0.05) {
+        const c = NightFilm.cast(idx, t)
+        const k = c?.f.people.get('coyle'), l = c?.f.people.get('loin')
+        if (!c || !k?.head || !l?.head) continue
+        expect(k.pose.y, `${id} ${t.toFixed(2)}`).toBeGreaterThanOrEqual(-6)
+        const ox = Math.min(l.head.r, k.head.r) - Math.max(l.head.l, k.head.l)
+        expect(ox, `${id} ${t.toFixed(2)}: Coyle's head over Loin's`).toBeLessThanOrEqual(0)
+      }
+    }
+  })
+
+  it('has Loin beside the sheet in the dawn, never on it, and on his feet between', () => {
+    const idx = ACT_ORDER.indexOf('dawn')
+    for (let t = 0; t <= actSeconds('dawn') + 2; t += 0.05) {
+      const c = NightFilm.cast(idx, t)!
+      const l = c.f.people.get('loin')
+      if (!l || c.set !== 'yard') continue
+      // sat at its head, stood or knelt past its foot, or on his feet along its near side: never knelt or sat over it
+      const over = l.pose.x > 336 && l.pose.x < 470
+      if (over) expect((l.pose.sink ?? 0) < 1 && !l.pose.kneel, `dawn ${t.toFixed(2)}`).toBe(true)
+    }
+  })
+
+  it('goes up the barn to Pip on the last hook, and brings someone in at the door in the night', () => {
+    const shots = ACTS['dawn.yard']!.shots
+    const up = shots.find((s) => s.up)!
+    expect(up.set).toBe('barn')
+    expect(up.cam(1, up.dur).z).toBeGreaterThan(up.cam(0, 0).z * 1.6)
+    expect(up.dur).toBeLessThan(8)
+    // nobody in the shot up at the beam
+    const idx = ACT_ORDER.indexOf('dawn.yard')
+    let at = 0
+    for (const s of shots) { if (s === up) break; at += s.dur }
+    for (let t = at; t < at + up.dur; t += 0.25) expect([...NightFilm.cast(idx, t)!.f.people.keys()]).toEqual([])
+    // "They bring someone else in": Marjoram at the door by the act's end, in a lantern's light
+    const li = ACT_ORDER.indexOf('leader.listens')
+    const end = NightFilm.cast(li, actSeconds('leader.listens'))!
+    expect(end.f.people.get('marjoram')?.pose.x).toBeLessThan(1060)
+    expect(end.f.lamps.length).toBeGreaterThan(0)
+    // and the next act walks her on in from there
+    const m0 = NightFilm.cast(ACT_ORDER.indexOf('marjoram.in'), 0)!.f.people.get('marjoram')
+    expect(m0?.pose.x).toBe(end.f.people.get('marjoram')?.pose.x)
+  })
+
+  it('waits longer before a Z with nothing ahead goes to Pip after the film', () => {
+    expect(PAL_HANDOFF_GUARD).toBeGreaterThanOrEqual(1.2)
+    expect(palPastHandoff(10.9, 10)).toBe(false)
+    expect(palPastHandoff(11.2, 10)).toBe(true)
   })
 })

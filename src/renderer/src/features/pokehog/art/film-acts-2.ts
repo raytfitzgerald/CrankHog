@@ -43,6 +43,9 @@ function guards(f: F, o: { a?: Partial<Pose>; b?: Partial<Pose> } = {}): void {
   f.fig('r12', 'rider', { x: R12, y: -10, view: 'side', face: -1, ...standLimbs(f.T + 7, RM), ...o.b }, o.b?.y ?? -10)
 }
 
+/** Where Marjoram is when she's brought in at the door, and walks on in from (film round 8). */
+const MARJORAM_IN = 1022
+
 export const ACTS_2: Record<string, Act> = {
   'hours': {
     // up off the stool to look at what's on the first hook, and back, hour on hour; then the gloves, a finger at a time,
@@ -91,7 +94,9 @@ export const ACTS_2: Record<string, Act> = {
     // he listens to all of it, as if it's interesting, tapping his gloves on his knee, and nods; a hand over his
     // shoulder, and the two at the door go out, the last looking back in (film round 3: the door never left empty)
     // (film round 5: the line on his eyeline, the leader's head with his father hanging behind it, then the side on)
-    shots: [EYE(3.6), S('barn', 3.8, 488, 0.98, 500, 1.02, 200), S('barn', 4.0, 800, 0.85, 830, 0.85, 200)],
+    // (film round 8: "They bring someone else in" over someone brought: the two sent out into the moonlit yard, and a
+    // lantern coming back across it, Marjoram walking in at the door in its light, a rider behind her)
+    shots: [EYE(3.6), S('barn', 3.8, 488, 0.98, 500, 1.02, 200), S('barn', 4.0, 800, 0.85, 870, 0.88, 200)],
     owns: ['leader', 'extras'],
     cue: 1.0,
     world: (f) => {
@@ -105,10 +110,16 @@ export const ACTS_2: Record<string, Act> = {
       }
       leaderSat(f, { head: -0.1 + nod * 0.3 + (RM ? 0 : Math.sin(t * 0.9) * 0.05), arms: [{ a: 0.7 + tap * 0.35, b: 0.6 - tap * 0.2 }, { a: 0.6 - point * 2.2, b: 0.7 - point * 0.6 }], hold: [null, 'gloves'] })
       // the one at the door, and the knife man with him, out into the yard; the last turns in the door to look back
-      const back = win(t, 10.4, 10.8)
-      if (t < 8.0) f.fig('r9', 'rider', { x: B.door + 50, y: -4, view: 'side', face: -1, ...standLimbs(f.T + 3, RM) }, -4)
-      else walker(f, 'r9', 'rider', [[8.0, B.door + 50, -4], [11.6, 1090, -4]], {}, 1, 0.5, 30)
-      walker(f, 'r10', 'rider', [[8.4, B.rack + 26, -6], [10.4, B.door + 24, -6], [11.0, B.door + 24, -6], [12.4, 1090, -6]], { hold: ['knife', null], face: back > 0.5 && t < 11.0 ? -1 : undefined }, 1, 0.5, 30)
+      if (t < 7.8) f.fig('r9', 'rider', { x: B.door + 50, y: -4, view: 'side', face: -1, ...standLimbs(f.T + 3, RM) }, -4)
+      else walker(f, 'r9', 'rider', [[7.8, B.door + 50, -4], [9.4, 1100, -4]], {}, 1, 0.5, 30)
+      walker(f, 'r10', 'rider', [[8.2, B.rack + 26, -6], [9.0, B.door + 24, -6], [9.4, B.door + 24, -6], [10.2, 1100, -6]], { hold: ['knife', null], face: t > 9.0 && t < 9.38 ? -1 : undefined }, 1, 0.5, 36)
+      // a lantern coming back across the yard to the door, and Marjoram in its light, a rider behind her with it
+      const lamp = win(t, 9.8, 10.6)
+      if (lamp > 0) {
+        const lx = 1150 - win(t, 10.2, 11.4) * 64
+        f.lamps.push({ x: lx, y: -40, r: 150, tint: [1.1, 0.84, 0.5], power: 1.3 * lamp })
+      }
+      if (t > 10.2) walker(f, 'marjoram', M, [[10.2, 1110, 8], [11.4, MARJORAM_IN, 8]], { head: -0.08 }, -1, 0.42, 26)
     },
     loin: (f) => (f.t < 3.4 ? { mouth: f.t < 1.4 ? 'open' : null, head: -0.1, eyes: 'wide' } : null),
   },
@@ -124,7 +135,7 @@ export const ACTS_2: Record<string, Act> = {
       const t = f.t
       const wipe = win(t, 7.4, 7.7) * (1 - win(t, 8.7, 9.0))
       const rub = RM ? 0.5 : (Math.sin((t - 7.4) * 9) + 1) / 2
-      if (t > 0.6) walker(f, 'marjoram', M, [[0.6, 1040, 8], [7.0, MARJORAM_AT, 8]], {
+      walker(f, 'marjoram', M, [[0.6, MARJORAM_IN, 8], [7.0, MARJORAM_AT, 8]], {
         head: -0.08 + wipe * 0.12, arms: wipe > 0 ? [{ a: 0.25 + rub * 0.25 * wipe, b: 0.5 + wipe * 0.4 }, { a: 0.2 + (1 - rub) * 0.25 * wipe, b: 0.5 + wipe * 0.4 }] : undefined,
       }, -1, 0.42, 26)
       // r11 to the tub: (film round 5) he kicks a log in under it, the sparks going up round the tub, the heat for her
@@ -477,7 +488,12 @@ export const ACTS_2: Record<string, Act> = {
       const t = f.t
       const yank = blow(t, 9.5, 0.15, 3.0)
       if (f.set === 'barn') {
-        if (t < 2.6) walker(f, 'r9', 'rider', [[0.3, B.door + 50, -4], [0.8, B.door + 46, -4], [2.4, 1090, -4]], { hold: [null, t > 0.6 ? 'lamp' : null] }, 1)
+        // (film round 8: the lamp lit off the one by the door as he takes it, its light on him and the doorway, and
+        // going out with him across the yard)
+        if (t < 2.6) {
+          const w = walker(f, 'r9', 'rider', [[0.3, B.door + 50, -4], [0.8, B.door + 46, -4], [2.4, 1090, -4]], { hold: [null, t > 0.6 ? 'lamp' : null], head: t < 0.8 ? -0.1 : 0 }, 1)
+          if (t > 0.6) f.lamps.push({ x: w.x + 12, y: -34, r: 130, tint: [1.1, 0.86, 0.5], power: Math.min(1.2, (t - 0.6) * 4) })
+        }
         // the holder's fist turning Loin's head to the door when the sound comes, and holding it there
         holder(f, yank, -0.3 * yank)
         // the leader by the hooks: he looks up at it, turns round to Loin, and pulls his glove down tight
@@ -489,7 +505,8 @@ export const ACTS_2: Record<string, Act> = {
         }, 10)
         return
       }
-      if (f.set === 'post') { postHolder(f, -0.2); return }
+      // (film round 8: on the post's wide he's still fighting it, and the holder wrenches his head round again)
+      if (f.set === 'post') { postHolder(f, -0.2 + blow(t, 15.6, 0.15, 1.2) * 0.6 - blow(t, 17.0, 0.15, 1.0) * 0.4); return }
       if (f.set !== 'lane') return
       // down the lane on his bike with a lamp, fast, round the bend; the light stops there, and goes out
       const x = kf(t, [[2.6, L.gate + 10], [8.4, L.bend + 10]], (k) => k * k * (3 - 2 * k) * 0.3 + k * 0.7)
@@ -502,8 +519,9 @@ export const ACTS_2: Record<string, Act> = {
       const t = f.t, lw = loopT(f)
       if (t < 9.2) return null
       // screaming at the door, pulling at the rope; then, face on, done screaming, his breath going
-      const k = t < 14.6 ? 1 : 0.4
-      return { eyes: 'wide', mouth: t < 14.6 || Math.sin(t * 5) > 0 ? 'scream' : 'open', head: -0.2 - blow(t, 9.5, 0.15, 3.0) * 0.2 + wobble(lw, 3, 2.4) * 0.12 * k, lean: 0.12 + wobble(lw, 5, 2.8) * 0.12 * k, legs: [{ a: 0.1 + wobble(lw, 6, 2) * 0.3 * k, b: 0.2 * k }, { a: -0.1 + wobble(lw, 7, 2.2) * 0.3 * k, b: 0.1 }] }
+      const k = t < 14.6 ? 1 : 0.75
+      const wrench = blow(t, 15.6, 0.15, 1.2) - blow(t, 17.0, 0.15, 1.0) * 0.6
+      return { eyes: 'wide', mouth: t < 14.6 || Math.sin(t * 5) > 0 ? 'scream' : 'open', head: -0.2 - blow(t, 9.5, 0.15, 3.0) * 0.2 + wrench * 0.25 + wobble(lw, 3, 2.4) * 0.12 * k, lean: 0.12 + wobble(lw, 5, 2.8) * 0.12 * k, legs: [{ a: 0.1 + wobble(lw, 6, 2) * 0.3 * k, b: 0.2 * k }, { a: -0.1 + wobble(lw, 7, 2.2) * 0.3 * k, b: 0.1 }] }
     },
   },
 

@@ -18,6 +18,8 @@ export interface Shot {
   dur: number
   /** The camera, `k` the shot's eased progress (0 to 1) and `t` its seconds. */
   cam: (k: number, t: number) => Cam
+  /** Looking up off the floor at something hung (film-moves.ts `UP`): the floor below the frame, nobody standing in it. */
+  up?: boolean
 }
 
 export interface Pool { set: SetId; t: number; x: number; y: number; r: number; grow?: number }
@@ -49,6 +51,11 @@ export interface Act {
   contact?: readonly (readonly [number, number, string, string])[]
   /** Who is off the floor on purpose, [from, to, who]: lifted, carried, hung (a test checks everyone else stands on it). */
   lifts?: readonly (readonly [number, number, string])[]
+  /**
+   * Who walks a path backwards on purpose, [from, to, who]: backing away, hauling, dragging something (film round 8: a
+   * test checks everyone else walking faces the way they go).
+   */
+  backs?: readonly (readonly [number, number, string])[]
 }
 
 /** A camera that holds, or moves from one framing to another over the shot (cut halfway under Reduce Motion). */
@@ -150,6 +157,9 @@ export const HOLDER = { x: LOIN.x - 68, y: -14 } as const
 /** Where the holder's glove is: a fist in the bristles at the back of Loin's head. */
 export const GRIP = { x: LOIN.x - 12, y: -64 } as const
 
+/** The night outside the barn door, moonlit: the sky, and the yard under it. */
+const MOON_SKY = '#2c3a5e', MOON_YARD = '#232e2c'
+
 /** How grey the light is, from the night (0) through the grey (about 0.5) to the sun up (1), at an act's start. */
 // (film round 3: the grey all there as the leader walks in, under the line that names it, as in round 2)
 const DAWN: Readonly<Record<string, number>> = { 'barnaby.free': 0.12, 'barnaby.fights': 0.22, 'barnaby.river': 0.3, 'river.after': 0.38, 'iron.walk': 0.49, 'iron': 0.49, 'iron.hold': 0.5, 'branded': 0.52, 'handkerchief': 0.55, 'riders.go': 0.62, 'crate': 0.95, 'dawn': 1 }
@@ -173,6 +183,8 @@ export class F {
   readonly people = new Map<string, { who: string; pose: Pose; z: number; head: ReturnType<typeof headBox> }>()
   /** Bodies hauled up by the heels this frame, from the feet to the head (world pixels), by id: for the tests. */
   readonly hoisted = new Map<string, { x0: number; y0: number; x1: number; y1: number }>()
+  /** Who was put in the frame walking or running a path (film-moves.ts `walker`, `runner`): for the tests. */
+  readonly walks = new Set<string>()
   /** Seconds for what moves on its own (flicker, breath, water): held still under Reduce Motion. */
   readonly T: number
   /** The people again, on a canvas of their own, for the light's rim on their edges (none for the tests). */
@@ -230,6 +242,8 @@ function loinMarks(f: F): string[] {
 /** Loin at the post: tied, held, hurt, as the night has him, moved by the act. */
 function loinAtPost(f: F): void {
   if (!f.done('loin.tied') && f.act !== 'loin.tied') return
+  // (film round 8: in the morning he's out in the yard with them; the barn has nobody at the post)
+  if (f.since('dawn')) return
   // (film round 3: at the post from the moment he's shoved back into it, never an empty post under the line)
   if (f.act === 'loin.tied' && f.t < 0.9) return
   const tying = f.act === 'loin.tied' && f.t < 4.6
@@ -541,6 +555,8 @@ function barnLamps(f: F): Lamp[] {
   const forge = f.act === 'iron.walk' ? kf(f.t, [[4.2, 0.45], [4.8, 1.2], [6, 0.9]]) : f.act === 'iron' ? 0.9 : 0.55
   ls.push({ x: B.forge, y: -48, r: 100, tint: [0.75, 0.38, 0.16], power: forge })
   if (f.dawn > 0.12) ls.push({ x: B.door + B.doorW / 2, y: -40, r: 300, tint: [0.5, 0.54, 0.66], power: clamp((f.dawn - 0.12) * 3) })
+  // the moon in at the door at night: a cool edge on whoever is in the doorway
+  else ls.push({ x: B.door + B.doorW / 2, y: -50, r: 90, tint: [0.55, 0.62, 0.86], power: 0.7 })
   return ls
 }
 
@@ -573,10 +589,11 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
   }
   if (setId === 'barn') {
     // the door out to the yard, grey and then light as the morning comes
-    if (dawn > 0.05 && !dry) {
+    // (film round 8: moonlit at night, a shade over the barn's dark, so whoever stands in it or comes through it reads)
+    if (!dry) {
       const k = clamp(dawn * 1.4)
-      v.rect(B.door, -104, B.doorW, 70, mix('#141c34', '#a8a8b0', k))
-      v.rect(B.door, -34, B.doorW, 34, mix('#18221e', '#4a5444', k))
+      v.rect(B.door, -104, B.doorW, 70, mix(MOON_SKY, '#a8a8b0', k))
+      v.rect(B.door, -34, B.doorW, 34, mix(MOON_YARD, '#4a5444', k))
     }
     // the rack loses its knives as they're taken
     if (f.done('barn.in') || (f.act === 'barn.in' && t > 0.95)) f.draw(-9, () => { v.rect(B.rack - 2, -100, 46, 70, WOOD.base); for (let x = B.rack; x < B.rack + 44; x += 12) v.rect(x - 2, -100, 1, 70, WOOD.seam); rackAt(v, B.rack, -96, 2) })
@@ -617,7 +634,11 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
   const grey = greyAt(dawn)
   if (setId === 'barn') {
     const dx = v.X(B.door), dx1 = v.X(B.door + B.doorW), dy = v.Y(-104), dy1 = v.Y(0)
-    lightPass(v, barnLamps(f), inside(grey), clamp(dawn * 2.5), dawn > 0.05 ? (x, y) => x >= dx && x < dx1 && y >= dy && y < dy1 : undefined, rim)
+    // the doorway keeps its own light (the moon, the grey, the day), but not whoever stands in it: they're lit as the
+    // barn is, the door's light on their edge (film round 8: never black shapes on a black door)
+    const fig = rim ? rim.getContext('2d')!.getImageData(0, 0, rim.width, rim.height).data : null
+    const rw = rim?.width ?? 0
+    lightPass(v, [...barnLamps(f), ...f.lamps], inside(grey), clamp(dawn * 2.5), (x, y) => x >= dx && x < dx1 && y >= dy && y < dy1 && !(fig && (fig[(y * rw + x) * 4 + 3] ?? 0) > 128), rim)
   } else if (setId === 'post') {
     const fl = RM ? 1 : 0.94 + 0.06 * Math.sin(t * 7.3)
     const low = (f.since('hours') ? 0.85 : 1) * (1 - 0.55 * grey)
@@ -725,8 +746,10 @@ function yardScenery(f: F): void {
   })
   // the dead rider's bike, on its side by the hedge
   if (f.done('barnaby.free')) f.draw(-11, () => {
-    // flat in the grass, seen from above as much as from the side: squashed down, its wheels two long ovals
-    const bk = bikePic(v.cam.z, true), h = Math.max(4, Math.round(bk.height * 0.32))
+    // (film round 8: one bike, on its side in the foot of the hedge, its frame between its wheels: squashed flatter,
+    // its two wheels read as two bikes)
+    const bk = bikePic(v.cam.z, true), h = Math.max(6, Math.round(bk.height * 0.62))
+    v.oval(DEAD_BIKE.x, DEAD_BIKE.y, bk.width / v.cam.z / 2 + 2, 2, '#1a2014')
     v.g.drawImage(bk, Math.round(v.X(DEAD_BIKE.x) - bk.width / 2), Math.round(v.Y(DEAD_BIKE.y) - h), bk.width, h)
   })
   // the dead rider, where he fell, till they take him

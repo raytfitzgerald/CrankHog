@@ -7,7 +7,7 @@ import { B } from './film-sets'
 import { BLOOD, FLESH, kf, lerp, type Pose, RM, standLimbs, walkLimbs, wobble } from './film-kit'
 import { type Act, type F, GRIP, holder, HOLDER, LOIN, onHook, placePic, postHolder, ropeOff, seated, sitting, stoolAt } from './film-frame'
 import {
-  blow, bodyPic, byHeels, DEF, haulers, hauled, loopT, pumps, S, smear, struggleArms, struggleLegs, swingArm, walker, win, POST_FRONT, POST_HOLDER, POST_LEADER, POST_WIDE,
+  blow, bodyPic, byHeels, DEF, haulers, hauled, loopT, pumps, S, smear, struggleArms, struggleLegs, swingArm, walker, win, POST_FRONT, POST_LEADER, POST_WIDE,
 } from './film-moves'
 
 const T = DEF.tusker!
@@ -95,6 +95,8 @@ export const ACTS_1: Record<string, Act> = {
     owns: ['r1', 'r2'],
     cue: 0.6,
     contact: [[4.7, 5.5, 'r2', 'loin'], [4.9, 5.4, 'loin', 'r1']],
+    // the puncher stepping in and back off him between the blows, facing him
+    backs: [[0, 10, 'r2']],
     world: (f) => {
       const t = f.t, lw = loopT(f)
       const HIT = 5.0, GUT = [6.55, 7.45] as const
@@ -388,8 +390,10 @@ export const ACTS_1: Record<string, Act> = {
     // the bristles and talking on; his bound hands working at the rope behind him; the knife man trying the edge on his
     // thumb in front of him; Loin pulling at the post, his head hauled up to watch (film round 3: cut between them, and
     // something happening in every shot)
+    // (film round 8: "Loin does." over the two of them, Loin's head coming up at the post and his father at the block
+    // in the same frame, not the forge side with Tusker out of it)
     shots: [
-      POST_HOLDER(2.4), S('barn', 3.6, 520, 1.2, 516, 1.25, 206), LOIN_MED(2.2, 1.2, 352, 356),
+      S('barn', 2.4, 430, 0.95, 442, 1.0, 202), S('barn', 3.6, 520, 1.2, 516, 1.25, 206), LOIN_MED(2.2, 1.2, 352, 356),
       S('barn', 2.8, 500, 1.15, 494, 1.18, 206), TWO(2.8, 470, 450),
     ],
     owns: ['holder'],
