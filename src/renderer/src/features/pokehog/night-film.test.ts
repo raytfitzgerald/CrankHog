@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
-import { BAR } from './art/film-kit'
+import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start, warpAhead } from '@core/campaign'
+import { BAR, lerp, lightPass, type Lamp, View } from './art/film-kit'
+import { bayer } from './art/stills'
 import { cam, LOIN } from './art/film-frame'
 import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, HANDOFF_GUARD, lineGoesOn, NightFilm, PAL_HANDOFF_GUARD, PAL_PAUSE, palPastHandoff, palSettles, pastHandoff, readSeconds, REST, shotAt } from './art/night-film'
 import { DAWN_CUT, LOIN_UP, SHEET } from './art/film-acts-3'
 import { LANE_END, LANE_GO, laneShot, laneX } from './art/film-acts-2'
-import { roomKept, roomShows } from './phone-room'
+import { objectiveInCanvas, roomKept, roomShows } from './phone-room'
 import { B } from './art/film-sets'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
@@ -977,5 +978,122 @@ describe('film round 10', () => {
     expect(roomShows({ film: true, riding: false, today: 'x' })).toBe('subtitle')
     expect(roomShows({ film: false, riding: true, today: 'x' })).toBe('ride')
     expect(roomShows({ film: false, riding: false, today: null })).toBe('empty')
+  })
+})
+
+describe('film round 11', () => {
+  it('keeps the riders off Tusker on his hook as he is opened: his head and body read between them from the first frame', () => {
+    const idx = ACT_ORDER.indexOf('tusker.open')
+    const hx = B.hooks[0]
+    for (let t = 0; t < 4.4; t += 0.1) {
+      const c = NightFilm.cast(idx, t)!
+      // his head hangs at about hx +- 14, head down above the floor: the cutter's head left of it, the other's right
+      const cutter = c.f.people.get('r7')!.head!, other = c.f.people.get('r5')!.head!
+      expect(cutter.r, `${t.toFixed(1)}`).toBeLessThan(hx - 14)
+      expect(other.l, `${t.toFixed(1)}`).toBeGreaterThan(hx + 16)
+    }
+  })
+})
+
+/** The light as round 10 worked it out, pixel by pixel over every lamp: the round 11 pass must give the same bytes. */
+function oldLight(a: Uint8ClampedArray, m: Uint8ClampedArray | null, w: number, h: number, v: View, lamps: readonly Lamp[], amb: readonly [number, number, number], smooth: number, keep?: (x: number, y: number) => boolean): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(a.length)
+  const isFig = (i: number): boolean => !!m && (m[i + 3] ?? 0) > 128 && m[i] === a[i] && m[i + 1] === a[i + 1] && m[i + 2] === a[i + 2]
+  const ls = lamps.map((l) => ({ x: v.X(l.x), y: v.Y(l.y), r: Math.max(1, l.r * v.cam.z), t: l.tint, p: l.power ?? 1, dn: l.down ?? 1 }))
+  const ox = Math.round(v.X(0)), oy = Math.round(v.Y(0))
+  const box = ls.map((l) => ({ ...l, y0: l.y - (l.dn === 1 ? l.r : l.r / 1.6), y1: l.y + (l.dn === 1 ? l.r : l.r * l.dn), x0: l.x - l.r, x1: l.x + l.r }))
+  for (let y = 0; y < h; y++) {
+    const row = box.filter((l) => y >= l.y0 && y <= l.y1)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4
+      if (keep?.(x, y)) { out[i] = a[i]!; out[i + 1] = a[i + 1]!; out[i + 2] = a[i + 2]!; out[i + 3] = 255; continue }
+      let r = amb[0], gg = amb[1], b = amb[2]
+      let best = 0, bdx = 0, bdy = 0, bt: readonly number[] = [1, 1, 1]
+      const d = bayer(x - ox, y - oy)
+      for (const l of row) {
+        if (x < l.x0 || x > l.x1) continue
+        const dx = x - l.x, dy = y - l.y
+        const ey = l.dn === 1 ? dy : dy > 0 ? dy / l.dn : dy * 1.6
+        const f = (1 - Math.sqrt(dx * dx + ey * ey) / l.r) * l.p
+        if (f <= 0) continue
+        const t5 = f * 5, k = Math.floor(t5)
+        const q = lerp((k + (t5 - k > d ? 1 : 0)) / 5, f, smooth)
+        r += l.t[0] * q; gg += l.t[1] * q; b += l.t[2] * q
+        if (f > best) { best = f; bdx = dx; bdy = dy; bt = l.t }
+      }
+      let R = a[i]! * r, Gc = a[i + 1]! * gg, Bc = a[i + 2]! * b
+      if (m && best > 0.06 && isFig(i)) {
+        const sx = Math.abs(bdx) > Math.abs(bdy) * 0.45 ? -Math.sign(bdx) : 0
+        const sy = Math.abs(bdy) > Math.abs(bdx) * 0.45 ? -Math.sign(bdy) : 0
+        const nx = x + sx, ny = y + sy
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && m[(ny * w + nx) * 4 + 3]! <= 128) { const k = Math.min(1, best * 2) * 210; R += k * bt[0]!; Gc += k * bt[1]!; Bc += k * bt[2]! }
+      }
+      out[i] = R; out[i + 1] = Gc; out[i + 2] = Bc; out[i + 3] = 255
+    }
+  }
+  return out
+}
+
+describe('film round 11 (the light, a lamp at a time)', () => {
+  it('lights a frame to the same bytes as the pixel-by-pixel pass, door kept, rim lit, below-nothing power and all', () => {
+    const w = 96, h = 54
+    let seed = 7
+    const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff }
+    for (let trial = 0; trial < 6; trial++) {
+      const src = new Uint8ClampedArray(w * h * 4).map((_, i) => (i % 4 === 3 ? 255 : Math.floor(rnd() * 256)))
+      // the people: a few boxes of the picture's own pixels, the rest clear
+      const rim = new Uint8ClampedArray(w * h * 4)
+      for (let k = 0; k < 4; k++) {
+        const bx = Math.floor(rnd() * (w - 20)), by = Math.floor(rnd() * (h - 20))
+        for (let y = by; y < by + 16; y++) for (let x = bx; x < bx + 12; x++) { const i = (y * w + x) * 4; rim[i] = src[i]!; rim[i + 1] = src[i + 1]!; rim[i + 2] = src[i + 2]!; rim[i + 3] = 255 }
+      }
+      let put: Uint8ClampedArray | null = null
+      const canvas = { width: w, height: h }
+      const g = { canvas, getImageData: () => ({ data: new Uint8ClampedArray(src) }), putImageData: (img: { data: Uint8ClampedArray }) => { put = img.data } }
+      const rimC = { width: w, height: h, getContext: () => ({ getImageData: () => ({ data: rim }) }) }
+      const v = new View(g as unknown as CanvasRenderingContext2D, { x: 40 + rnd() * 30, z: 0.6 + rnd() * 1.2, gy: 40 })
+      const lamps: Lamp[] = [
+        { x: 30, y: -20, r: 40, tint: [1, 0.8, 0.6], power: 1.7, down: 2 },
+        { x: 50 + rnd() * 20, y: -10, r: 26, tint: [1, 0.84, 0.6], power: 0.9 },
+        { x: 70, y: -30, r: 300, tint: [0.5, 0.54, 0.66], power: rnd() },
+        { x: 20, y: 0, r: 30, tint: [0.75, 0.38, 0.16], power: trial === 3 ? -0.3 : 0.6 },
+      ]
+      const smooth = trial % 2 ? rnd() : 0
+      const keep = trial > 2 ? { x0: 10.4, x1: 30.7, y0: 5.2, y1: 40.9 } : null
+      lightPass(v, lamps, [0.13, 0.12, 0.22], smooth, keep, rimC as unknown as HTMLCanvasElement)
+      const want = oldLight(src, rim, w, h, v, lamps, [0.13, 0.12, 0.22], smooth, keep ? (x, y) => x >= keep.x0 && x < keep.x1 && y >= keep.y0 && y < keep.y1 && !(rim[(y * w + x) * 4 + 3]! > 128) : undefined)
+      expect(put, `${trial}`).not.toBeNull()
+      const got = put as unknown as Uint8ClampedArray
+      let off = 0
+      for (let i = 0; i < want.length; i++) if (got[i] !== want[i]) off++
+      expect(off, `${trial}`).toBe(0)
+    }
+  })
+
+  it('makes no gradient and no filter in the film\'s drawing, and reads the frame only for the light', async () => {
+    const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as { readFileSync(path: string, enc: 'utf8'): string; readdirSync(path: string): string[] }
+    const dir = `${(globalThis as unknown as { process: { cwd(): string } }).process.cwd()}/src/renderer/src/features/pokehog/art`
+    const files = fs.readdirSync(dir).filter((f) => /^(film-|night-film)/.test(f) && f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    expect(files.length).toBeGreaterThan(6)
+    let reads = 0
+    for (const f of files) {
+      const src = fs.readFileSync(`${dir}/${f}`, 'utf8')
+      expect(src, f).not.toMatch(/create(Radial|Linear|Conic)Gradient|\.filter\s*=|ctx\.filter/)
+      reads += (src.match(/getImageData\(0, 0, (w, h|W, H)\)/g) ?? []).length
+    }
+    // the light's own read of the frame and of the people (lightPass), `grade` where the light can't do it, and the
+    // outline put round a cut puppet's part once, as it's made and kept (partsOf)
+    expect(reads).toBe(4)
+  })
+
+  it('finds the map a run warps to next, for painting it before the hand-off', () => {
+    const run = start(SCRIPTS['c4.dawn.graves']!, new Set())
+    expect(warpAhead(run)).toBe('lowfield.yard')
+    expect(warpAhead(start([{ narrate: 'x' }], new Set()))).toBeNull()
+  })
+
+  it('leaves where to go next out of the picture on a phone, where the room under it says it', () => {
+    expect(objectiveInCanvas(true)).toBe(false)
+    expect(objectiveInCanvas(false)).toBe(true)
   })
 })

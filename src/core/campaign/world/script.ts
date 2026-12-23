@@ -222,3 +222,12 @@ export function answer(run: Run, index: number): Run {
   const branch = run.pending[index] ?? []
   return { stack: [...run.stack, branch], flags: run.flags }
 }
+
+/**
+ * The map a run warps to next, if a warp is still to come in it (its own steps, innermost block first, never inside a
+ * branch it may not take): so the game can paint that map's picture before the warp (film round 11).
+ */
+export function warpAhead(run: Run): string | null {
+  for (let i = run.stack.length - 1; i >= 0; i--) for (const s of run.stack[i]!) if ('warp' in s) return s.warp.map
+  return null
+}

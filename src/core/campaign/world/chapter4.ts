@@ -530,6 +530,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       // one of their bikes, left lying in the grass by the fence: its rider never got up again (Barnaby and the plough)
       // (round 25: by the hedge on the left, where it lay all night on the stage, not over by the right-hand fence)
       { who: 'bike.rider.down', x: 7, y: 13, dir: 'left', when: ['c4.dawn'], block: true, dy: 4 },
+      // (film round 11) the plough beside it, where the film's dawn leaves them: Barnaby killed him with it
+      { who: 'plough', x: 5, y: 13, when: ['c4.dawn'], block: true },
       { who: 'tubtipped', x: 3, y: 7, when: ['c4.dawn'] },
       // Pip on the handlebars of the bike against the barn, from the tenth day: she won't get off
       { who: 'pip', x: 10, y: 6, dir: 'right', when: ['c4.ny.3', '!c4.road'], dx: 3, dy: -14 },

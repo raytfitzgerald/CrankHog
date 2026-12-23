@@ -8,7 +8,7 @@ import { canvas, FIRE, hanging, IRON, somethingSmall, TUSKER, WOOD } from './sti
 import { prop } from './props'
 import {
   BAR, BLOOD, clamp, drawDrops, headBox, floorPool, kf, type Lamp, lerp, lightPass, NIGHT, type Placed, type Pose, puppet, RM, run, type Spray, standLimbs, U0, View,
-  wisps, wobble, zStep, type Cam, grade, type G,
+  wisps, wobble, zStep, type Cam, grade, gradeData, trim, used, type G,
 } from './film-kit'
 import { B, bikePic, chain, drawSet, fieldGate, R, rackAt, type SetId, tubAt, Y } from './film-sets'
 
@@ -74,9 +74,9 @@ const hungCache = new Map<string, HTMLCanvasElement>()
 export function hungPic(who: 'tusker' | 'marjoram', z: number, o: { opened?: boolean; scalded?: boolean }): HTMLCanvasElement {
   const u = uAt(z)
   const key = `${who}|${u}|${o.opened ? 1 : 0}|${o.scalded ? 1 : 0}`
-  const hit = hungCache.get(key)
+  const hit = used(hungCache, key)
   if (hit) return hit
-  if (hungCache.size > 40) hungCache.clear()
+  trim(hungCache, 64)
   const def = who === 'tusker' ? TUSKER : (C.marjoram as CastDef)
   const c = longer(hanging(def, { u, opened: o.opened, scalded: o.scalded, seed: who === 'tusker' ? 3 : 5 }))
   hungCache.set(key, c)
@@ -105,7 +105,7 @@ function longer(c: HTMLCanvasElement): HTMLCanvasElement {
 export function smallPic(z: number): HTMLCanvasElement {
   const u = uAt(z * 0.58)
   const key = `small|${u}`
-  const hit = hungCache.get(key)
+  const hit = used(hungCache, key)
   if (hit) return hit
   const c = somethingSmall(u)
   hungCache.set(key, c)
@@ -565,7 +565,7 @@ let rimC: HTMLCanvasElement | null = null
 function rimCanvas(w: number, h: number): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null
   if (!rimC || rimC.width !== w || rimC.height !== h) { rimC = document.createElement('canvas'); rimC.width = w; rimC.height = h }
-  const g = rimC.getContext('2d')
+  const g = rimC.getContext('2d', { willReadFrequently: true })
   if (!g) return null
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, w, h)
@@ -632,13 +632,15 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
   // the light: lanterns in pools with a lit edge on whoever's in them, graded by the hour (night, the grey, the sun)
   const rim = f.rimView ? (f.rimView.g.canvas as HTMLCanvasElement) : null
   const grey = greyAt(dawn)
+  // the grade by the hour, done on the light's own pixels (film round 11: one read and write of the frame, not two)
+  const gk = dawn > 0.08 && setId !== 'barn' && setId !== 'post' ? clamp(1 - Math.abs(dawn - 0.4) * 2.4) * 0.8 : grey > 0 ? grey * 0.75 : 0
+  const gw = dawn > 0.08 && setId !== 'barn' && setId !== 'post' && dawn > 0.6 ? (dawn - 0.6) * 1.4 : 0
+  const whole = g.canvas.width === W && g.canvas.height === H
+  const post = whole && (gk > 0 || gw > 0) ? (a: Uint8ClampedArray) => gradeData(a, gk, gw) : null
   if (setId === 'barn') {
-    const dx = v.X(B.door), dx1 = v.X(B.door + B.doorW), dy = v.Y(-104), dy1 = v.Y(0)
     // the doorway keeps its own light (the moon, the grey, the day), but not whoever stands in it: they're lit as the
     // barn is, the door's light on their edge (film round 8: never black shapes on a black door)
-    const fig = rim ? rim.getContext('2d')!.getImageData(0, 0, rim.width, rim.height).data : null
-    const rw = rim?.width ?? 0
-    lightPass(v, [...barnLamps(f), ...f.lamps], inside(grey), clamp(dawn * 2.5), (x, y) => x >= dx && x < dx1 && y >= dy && y < dy1 && !(fig && (fig[(y * rw + x) * 4 + 3] ?? 0) > 128), rim)
+    lightPass(v, [...barnLamps(f), ...f.lamps], inside(grey), clamp(dawn * 2.5), { x0: v.X(B.door), x1: v.X(B.door + B.doorW), y0: v.Y(-104), y1: v.Y(0) }, rim, post)
   } else if (setId === 'post') {
     const fl = RM ? 1 : 0.94 + 0.06 * Math.sin(t * 7.3)
     const low = (f.since('hours') ? 0.85 : 1) * (1 - 0.55 * grey)
@@ -646,9 +648,9 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
       { x: 20, y: -110, r: 140, down: 1.5, tint: [1.0, 0.76, 0.48], power: 1.25 * low * fl },
       { x: -170, y: -48, r: 130, tint: [0.9, 0.4, 0.14], power: f.act === 'iron.walk' || f.act === 'iron' || f.act === 'iron.hold' ? 1.2 : 0.6 },
       ...(dawn > 0.3 ? [{ x: 200, y: -60, r: 420, tint: [0.42, 0.45, 0.55] as const, power: clamp((dawn - 0.3) * 3) }] : []),
-    ], inside(grey), clamp(dawn * 2.5), undefined, rim)
+    ], inside(grey), clamp(dawn * 2.5), undefined, rim, post)
   } else if (setId === 'pov') {
-    lightPass(v, [{ x: -60, y: -150, r: 200, tint: [1.0, 0.8, 0.56], power: 0.7 }, POST_LAMP], [0.3 + dawn * 0.5, 0.3 + dawn * 0.5, 0.4 + dawn * 0.5], 1, undefined, rim)
+    lightPass(v, [{ x: -60, y: -150, r: 200, tint: [1.0, 0.8, 0.56], power: 0.7 }, POST_LAMP], [0.3 + dawn * 0.5, 0.3 + dawn * 0.5, 0.4 + dawn * 0.5], 1, undefined, rim, post)
   } else {
     const lamps: Lamp[] = []
     if (setId === 'lane' || setId === 'yard') for (const l of f.lamps) lamps.push(l)
@@ -658,10 +660,9 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
     const sun: readonly [number, number, number] = [1.06, 0.98, 0.88]
     const k1 = clamp(dawn / 0.45), k2 = clamp((dawn - 0.55) / 0.4)
     const amb: [number, number, number] = [0, 1, 2].map((i) => lerp(lerp(night[i]!, cool[i]!, k1), sun[i]!, k2)) as [number, number, number]
-    lightPass(v, lamps, amb, clamp(dawn * 3), undefined, rim)
+    lightPass(v, lamps, amb, clamp(dawn * 3), undefined, rim, post)
   }
-  if (dawn > 0.08 && setId !== 'barn' && setId !== 'post') grade(g, clamp(1 - Math.abs(dawn - 0.4) * 2.4) * 0.8, dawn > 0.6 ? (dawn - 0.6) * 1.4 : 0)
-  else if (grey > 0) grade(g, grey * 0.75)
+  if (!whole) grade(g, gk, gw)
   // the film's bars
   g.fillStyle = '#000'
   g.fillRect(0, 0, W, BAR)
@@ -677,9 +678,16 @@ export function dawnSky(v: View, dawn: number, x0: number, x1: number, top = -26
   for (let y = top; y < low; y += 2) v.rect(x0, y, x1 - x0, 2, mix(a, b, Math.pow((y - top) / (low - top), 1.4)))
 }
 
+const rgbs = new Map<string, readonly number[]>()
+const rgbOf = (h: string): readonly number[] => {
+  let c = rgbs.get(h)
+  if (!c) { c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); rgbs.set(h, c) }
+  return c
+}
+const hex2 = (n: number): string => (n < 16 ? '0' : '') + n.toString(16)
 function mix(a: string, b: string, k: number): string {
-  const A = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)), Bc = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16))
-  return '#' + A.map((x, i) => Math.round(lerp(x, Bc[i] ?? x, k)).toString(16).padStart(2, '0')).join('')
+  const A = rgbOf(a), Bc = rgbOf(b)
+  return '#' + hex2(Math.round(lerp(A[0]!, Bc[0] ?? A[0]!, k))) + hex2(Math.round(lerp(A[1]!, Bc[1] ?? A[1]!, k))) + hex2(Math.round(lerp(A[2]!, Bc[2] ?? A[2]!, k)))
 }
 
 /**

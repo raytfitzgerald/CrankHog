@@ -557,13 +557,15 @@ export const ACTS_1: Record<string, Act> = {
         }
       })
       const cut = k > 0 && k < 1
+      // (film round 11: the cutter a step off to the left and nearer, the other a step off to the right, so the hung body
+      // and its head read whole between them from the first frame)
       if (t < 7.4) f.fig('r7', 'rider', {
-        x: hx - 34, y: 6, view: 'side', face: 1, lean: 0.05, legs: standLimbs(f.T, RM).legs,
+        x: hx - 70, y: 16, view: 'side', face: 1, lean: 0.05, legs: standLimbs(f.T, RM).legs,
         reach: [cut ? { x: hx - 2, y: B.hookY + 28 + k * 44 } : { x: hx - 18, y: -52 }, cut ? { x: hx - 4, y: B.hookY + 20 } : null], hold: ['knife.wet', null], grip: 2.8,
         marks: k > 0.3 ? ['gore'] : [],
-      }, 6)
-      else walker(f, 'r7', 'rider', [[7.4, hx - 34, 6], [11, TK.x - 50, -10]], { hold: ['knife.wet', null], marks: ['gore'] }, -1)
-      f.fig('r5', 'rider', { x: hx + 56, y: -4, view: 'side', face: -1, ...standLimbs(f.T + 1, RM) }, -4)
+      }, 16)
+      else walker(f, 'r7', 'rider', [[7.4, hx - 70, 16], [11, TK.x - 50, -10]], { hold: ['knife.wet', null], marks: ['gore'] }, -1)
+      f.fig('r5', 'rider', { x: hx + 84, y: -4, view: 'side', face: -1, ...standLimbs(f.T + 1, RM) }, -4)
     },
     loin: (f) => (f.t > 3.4 ? { eyes: 'shut', head: 0.1 + wobble(loopT(f), 9, 1.4) * 0.06, mouth: 'open', lean: 0.12 + wobble(loopT(f), 4, 2) * 0.04 } : null),
     sprays: [{ set: 'barn', t0: 1.0, x: B.hooks[0], y: -80, a: Math.PI / 2, spread: 0.6, v: 30, n: 40, seed: 41, floor: -18, dur: 2 }],

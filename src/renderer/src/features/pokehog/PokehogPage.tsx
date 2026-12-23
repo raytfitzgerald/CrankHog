@@ -154,7 +154,8 @@ export function PokehogPage() {
     const worldCanvas = document.createElement('canvas')
     worldCanvas.width = W
     worldCanvas.height = H
-    const world = worldCanvas.getContext('2d')
+    // (film round 11: the film's light reads the frame back every frame, so it's kept where reading it is cheap)
+    const world = worldCanvas.getContext('2d', { willReadFrequently: true })
     if (!g || !world) return
     g.imageSmoothingEnabled = false
     const gm = new Game()

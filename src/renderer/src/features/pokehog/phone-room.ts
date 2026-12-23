@@ -19,3 +19,11 @@ export function roomShows(o: { film: boolean; riding: boolean; today: string | n
   if (o.riding) return 'ride'
   return o.today ? 'next' : 'empty'
 }
+
+/**
+ * Whether where to go next is shown in the picture's own corner: not where the room under it is kept, which says it in
+ * full already (film round 11: on a phone it showed twice at once, tiny on the barn roof and again under the picture).
+ */
+export function objectiveInCanvas(narrow: boolean): boolean {
+  return !roomKept(narrow)
+}

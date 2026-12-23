@@ -6,7 +6,7 @@
 
 import { bike, withGrid } from './cast'
 import { canvas, FIRE, IRON, WOOD } from './stills'
-import { type Cam, NIGHT, U0, View, zStep, type G } from './film-kit'
+import { type Cam, NIGHT, sdith, trim, U0, used, View, zStep, type G } from './film-kit'
 
 export type SetId = 'barn' | 'post' | 'yard' | 'river' | 'lane' | 'pov'
 
@@ -332,8 +332,27 @@ function lane(v: View): void {
   v.rect(561, -8, 6, 1, '#2a2e36')
   // the hedge closing over the lane at the bend: a mass of leaves, lit a little at its edges, the lane going into it
   v.oval(L.bend + 60, -40, 110, 52, '#0c180c')
-  v.dith(L.bend + 10, -88, 120, 40, '#1a2c1a', 0.35)
+  // (film round 11: its lit leaves kept inside the dome, a row at a time, never a square patch over its round top)
+  dithInOval(v, L.bend + 66, -66, 88, 24, '#1a2c1a', 0.35, L.bend + 60, -40, 110, 52)
   v.oval(L.bend + 70, -4, 40, 16, '#020402')
+}
+
+/** An oval of dither (cx, cy, rx, ry) cut to another oval it lies in (ox, oy, orx, ory), in world pixels, screen row by
+ * screen row: rounded all round, never a box's edge. */
+function dithInOval(v: View, cx: number, cy: number, rx: number, ry: number, col: string, lvl: number, ox: number, oy: number, orx: number, ory: number): void {
+  const span = (Y: number, x: number, y: number, a: number, b: number): [number, number] | null => {
+    const sx = v.X(x), sy = v.Y(y), sa = a * v.cam.z, sb = b * v.cam.z
+    const dy = (Y + 0.5 - sy) / sb
+    if (dy * dy >= 1) return null
+    const half = sa * Math.sqrt(1 - dy * dy)
+    return [Math.ceil(sx - half - 0.5), Math.floor(sx + half - 0.5) + 1]
+  }
+  for (let Y = Math.floor(v.Y(cy - ry)); Y <= Math.ceil(v.Y(cy + ry)); Y++) {
+    const p = span(Y, cx, cy, rx, ry), q = span(Y, ox, oy, orx, ory)
+    if (!p || !q) continue
+    const a = Math.max(p[0], q[0]), b = Math.min(p[1], q[1])
+    if (b > a) sdith(v.g, a, Y, b - a, 1, col, lvl)
+  }
 }
 
 function pov(v: View): void {
@@ -372,9 +391,9 @@ const cache = new Map<string, HTMLCanvasElement>()
 export function setPicture(id: SetId, z: number): HTMLCanvasElement {
   const zq = zStep(z)
   const key = `${id}|${zq}`
-  const hit = cache.get(key)
+  const hit = used(cache, key)
   if (hit) return hit
-  if (cache.size > 40) cache.clear()
+  trim(cache, 48)
   const s = SETS[id]
   const [c, g] = canvas(Math.ceil(s.w * zq), Math.ceil((s.bottom - s.top) * zq))
   const cam: Cam = { x: X0[id] + 240 / zq, z: zq, gy: -s.top * zq }

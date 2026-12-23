@@ -18,6 +18,18 @@ export const BAR = 30
 
 export const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** A cached thing by its key, the most recently used kept last (so `trim` lets the oldest go first). */
+export function used<K, V>(m: Map<K, V>, key: K): V | undefined {
+  const v = m.get(key)
+  if (v !== undefined) { m.delete(key); m.set(key, v) }
+  return v
+}
+/** A cache held to `max` things, the least recently used let go (film round 11: never all at once, which made the next
+ * shot build every picture again in one frame). */
+export function trim<K, V>(m: Map<K, V>, max: number): void {
+  for (const k of m.keys()) { if (m.size <= max) break; m.delete(k) }
+}
+
 export const clamp = (v: number, a = 0, b = 1): number => Math.max(a, Math.min(b, v))
 export const lerp = (a: number, b: number, k: number): number => a + (b - a) * k
 export const ease = (k: number): number => { const c = clamp(k); return c * c * (3 - 2 * c) }
@@ -186,70 +198,98 @@ export interface Lamp {
   down?: number
 }
 
+/** A box of the screen left as drawn by the light (the night through a door), except where a person is in it. */
+export interface Keep { x0: number; y0: number; x1: number; y1: number }
+
 /**
  * The light over the frame: each pixel times the light reaching it, stepped in fifths and dithered between at night
  * (`smooth` 0), smoothly in the grey (1). The lamps are in world pixels; the dither keeps to the world as the camera
- * moves, so the bands never crawl over the faces. `keep` leaves a screen pixel as drawn (the night through a door).
+ * moves, so the bands never crawl over the faces. `keep` leaves a screen box as drawn (the night through a door), but
+ * not whoever is in it (a person on the rim's canvas), who is lit as the rest is.
+ *
+ * (film round 11: done a lamp at a time over each row's reach, into buffers kept from frame to frame, rather than every
+ * lamp asked at every pixel; the sums are made in the same order, so the picture is the same to the bit. The barn's
+ * dozen lamps, zoomed in, had made it 20 ms a frame.)
  */
-export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0, keep?: (x: number, y: number) => boolean, rim?: HTMLCanvasElement | null): void {
+export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0, keep?: Keep | null, rim?: HTMLCanvasElement | null, post?: ((a: Uint8ClampedArray) => void) | null): void {
   const g = v.g
   const w = g.canvas.width, h = g.canvas.height
   const img = g.getImageData(0, 0, w, h)
   const a = img.data
   // the people as drawn (their own copy): where one is still in sight, its edge toward the light is lit, as in the stills
-  const m = rim && rim.width === w && rim.height === h ? rim.getContext('2d')!.getImageData(0, 0, w, h).data : null
-  const isFig = (i: number): boolean => !!m && (m[i + 3] ?? 0) > 128 && m[i] === a[i] && m[i + 1] === a[i + 1] && m[i + 2] === a[i + 2]
-  const ls = lamps.map((l) => ({ x: v.X(l.x), y: v.Y(l.y), r: Math.max(1, l.r * v.cam.z), t: l.tint, p: l.power ?? 1, dn: l.down ?? 1 }))
+  const m = rim && rim.width === w && rim.height === h ? rim.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data : null
   const ox = Math.round(v.X(0)), oy = Math.round(v.Y(0))
-  // (one buffer kept from frame to frame: a fresh 500 KB array every frame made the odd frame slow)
-  if (!lightBuf || lightBuf.data.length !== a.length) lightBuf = new ImageData(w, h)
-  const out = lightBuf.data
-  // each lamp's reach as a box, and per row only the lamps whose box crosses it (film round 3: the odd slow frame)
-  const box = ls.map((l) => ({ ...l, y0: l.y - (l.dn === 1 ? l.r : l.r / 1.6), y1: l.y + (l.dn === 1 ? l.r : l.r * l.dn), x0: l.x - l.r, x1: l.x + l.r }))
-  const row: typeof box = []
+  const n = lamps.length
+  if (!lampF || lampF.length < n * 12) lampF = new Float64Array(Math.max(64, n * 12) * 2)
+  const L = lampF
+  // per lamp: x, y, r, tint r g b, power, down, and its box y0 y1 x0 x1
+  for (let j = 0; j < n; j++) {
+    const l = lamps[j]!, o = j * 12
+    const x = v.X(l.x), y = v.Y(l.y), r = Math.max(1, l.r * v.cam.z), dn = l.down ?? 1
+    L[o] = x; L[o + 1] = y; L[o + 2] = r; L[o + 3] = l.tint[0]; L[o + 4] = l.tint[1]; L[o + 5] = l.tint[2]; L[o + 6] = l.power ?? 1; L[o + 7] = dn
+    L[o + 8] = y - (dn === 1 ? r : r / 1.6); L[o + 9] = y + (dn === 1 ? r : r * dn); L[o + 10] = x - r; L[o + 11] = x + r
+  }
+  if (!rowR || rowR.length !== w) { rowR = new Float64Array(w); rowG = new Float64Array(w); rowB = new Float64Array(w); rowBest = new Float64Array(w); rowDx = new Float64Array(w); rowDy = new Float64Array(w); rowT = new Int32Array(w) }
+  const RR = rowR!, GG = rowG!, BB = rowB!, BEST = rowBest!, DX = rowDx!, DY = rowDy!, TT = rowT!
+  const kx0 = keep ? keep.x0 : 0, kx1 = keep ? keep.x1 : 0, ky0 = keep ? keep.y0 : 0, ky1 = keep ? keep.y1 : 0
   for (let y = 0; y < h; y++) {
-    row.length = 0
-    for (const l of box) if (y >= l.y0 && y <= l.y1) row.push(l)
-    const n = row.length
+    RR.fill(amb[0]); GG.fill(amb[1]); BB.fill(amb[2]); BEST.fill(0); TT.fill(-1)
+    const by = (y - oy) & 3
+    for (let j = 0; j < n; j++) {
+      const o = j * 12
+      if (!(y >= L[o + 8]! && y <= L[o + 9]!)) continue
+      const lx = L[o]!, ly = L[o + 1]!, r = L[o + 2]!, p = L[o + 6]!, dn = L[o + 7]!
+      const t0 = L[o + 3]!, t1 = L[o + 4]!, t2 = L[o + 5]!
+      const dy = y - ly
+      const ey = dn === 1 ? dy : dy > 0 ? dy / dn : dy * 1.6
+      // only the pixels in the lamp's box and its circle on this row (a pixel either side of it, for the rounding; a
+      // power below nothing lights outside the circle instead, so it keeps the whole box)
+      let xa = Math.max(0, Math.ceil(L[o + 10]!)), xb = Math.min(w - 1, Math.floor(L[o + 11]!))
+      if (p >= 0) {
+        if (ey * ey >= r * r) continue
+        const half = Math.sqrt(r * r - ey * ey)
+        xa = Math.max(xa, Math.floor(lx - half) - 1)
+        xb = Math.min(xb, Math.ceil(lx + half) + 1)
+      }
+      for (let x = xa; x <= xb; x++) {
+        const dx = x - lx
+        const f = (1 - Math.sqrt(dx * dx + ey * ey) / r) * p
+        if (f <= 0) continue
+        const t5 = f * 5, k = Math.floor(t5)
+        const qs = (k + (t5 - k > BAYER4[by * 4 + ((x - ox) & 3)]! ? 1 : 0)) / 5
+        const q = qs + (f - qs) * smooth
+        RR[x] = RR[x]! + t0 * q; GG[x] = GG[x]! + t1 * q; BB[x] = BB[x]! + t2 * q
+        if (f > BEST[x]!) { BEST[x] = f; DX[x] = dx; DY[x] = dy; TT[x] = j }
+      }
+    }
+    const inKeep = !!keep && y >= ky0 && y < ky1
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4
-      if (keep?.(x, y)) { out[i] = a[i]!; out[i + 1] = a[i + 1]!; out[i + 2] = a[i + 2]!; out[i + 3] = 255; continue }
-      let r = amb[0], gg = amb[1], b = amb[2]
-      let best = 0, bdx = 0, bdy = 0, bt: Tint = WHITE
-      if (n > 0) {
-        const d = bayer(x - ox, y - oy)
-        for (let j = 0; j < n; j++) {
-          const l = row[j]!
-          if (x < l.x0 || x > l.x1) continue
-          const dx = x - l.x, dy = y - l.y
-          // a cone: further down than up (`dn`), so a lantern makes a pool on the floor under it
-          const ey = l.dn === 1 ? dy : dy > 0 ? dy / l.dn : dy * 1.6
-          const f = (1 - Math.sqrt(dx * dx + ey * ey) / l.r) * l.p
-          if (f <= 0) continue
-          const t5 = f * 5, k = Math.floor(t5)
-          const q = lerp((k + (t5 - k > d ? 1 : 0)) / 5, f, smooth)
-          r += l.t[0] * q; gg += l.t[1] * q; b += l.t[2] * q
-          if (f > best) { best = f; bdx = dx; bdy = dy; bt = l.t }
-        }
-      }
-      let R = (a[i] ?? 0) * r, Gc = (a[i + 1] ?? 0) * gg, Bc = (a[i + 2] ?? 0) * b
-      if (m && best > 0.06 && isFig(i)) {
+      if (inKeep && x >= kx0 && x < kx1 && !(m && m[i + 3]! > 128)) { a[i + 3] = 255; continue }
+      let R = a[i]! * RR[x]!, Gc = a[i + 1]! * GG[x]!, Bc = a[i + 2]! * BB[x]!
+      const best = BEST[x]!
+      if (m && best > 0.06 && m[i + 3]! > 128 && m[i] === a[i] && m[i + 1] === a[i + 1] && m[i + 2] === a[i + 2]) {
         // one pixel toward the lamp: off the figure there, this is its lit edge
+        const bdx = DX[x]!, bdy = DY[x]!
         const sx = Math.abs(bdx) > Math.abs(bdy) * 0.45 ? -Math.sign(bdx) : 0
         const sy = Math.abs(bdy) > Math.abs(bdx) * 0.45 ? -Math.sign(bdy) : 0
         const nx = x + sx, ny = y + sy
-        if (nx >= 0 && ny >= 0 && nx < w && ny < h && (m[(ny * w + nx) * 4 + 3] ?? 0) <= 128) {
-          const k = Math.min(1, best * 2) * 210
-          R += k * bt[0]; Gc += k * bt[1]; Bc += k * bt[2]
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && m[(ny * w + nx) * 4 + 3]! <= 128) {
+          const k = Math.min(1, best * 2) * 210, o = TT[x]! * 12
+          R += k * L[o + 3]!; Gc += k * L[o + 4]!; Bc += k * L[o + 5]!
         }
       }
-      out[i] = R; out[i + 1] = Gc; out[i + 2] = Bc; out[i + 3] = 255
+      a[i] = R; a[i + 1] = Gc; a[i + 2] = Bc; a[i + 3] = 255
     }
   }
-  g.putImageData(lightBuf, 0, 0)
+  post?.(a)
+  g.putImageData(img, 0, 0)
 }
-let lightBuf: ImageData | null = null
-const WHITE: Tint = [1, 1, 1]
+let lampF: Float64Array | null = null
+let rowR: Float64Array | null = null, rowG: Float64Array | null = null, rowB: Float64Array | null = null
+let rowBest: Float64Array | null = null, rowDx: Float64Array | null = null, rowDy: Float64Array | null = null, rowT: Int32Array | null = null
+/** The stills' 4 x 4 dither (stills.ts `bayer`) as a table, for the light's inner loop. */
+const BAYER4 = Float64Array.from({ length: 16 }, (_, i) => bayer(i & 3, i >> 2))
 
 // ---------------- the cast as puppets ----------------
 
@@ -359,9 +399,9 @@ function outlined(c: HTMLCanvasElement, y0 = 0, y1 = c.height): void {
 export function partsOf(who: string | CastDef, view: View3, u: number, marks: readonly string[]): Parts {
   const d = defOf(who)
   const key = `${typeof who === 'string' ? who : d.name}|${view}|${u.toFixed(2)}|${marks.join(',')}`
-  const hit = partsCache.get(key)
+  const hit = used(partsCache, key)
   if (hit) return hit
-  if (partsCache.size > 1600) partsCache.clear()
+  trim(partsCache, 1600)
   const rig = rigOf(d)
   const dir: SpriteDir = view === 'front' ? 0 : view === 'back' ? 2 : 1
   let base = withGrid(u, () => sprite(d, dir, 0))
@@ -1076,7 +1116,12 @@ export function wisps(v: View, x: number, y: number, w: number, high: number, t:
 export function grade(g: G, k: number, warm = 0): void {
   if (k <= 0 && warm <= 0) return
   const img = g.getImageData(0, 0, W, H)
-  const a = img.data
+  gradeData(img.data, k, warm)
+  g.putImageData(img, 0, 0)
+}
+/** `grade` on a screen's pixels already in hand (the light's own, so the frame is read and written once). */
+export function gradeData(a: Uint8ClampedArray, k: number, warm = 0): void {
+  if (k <= 0 && warm <= 0) return
   for (let i = 0; i < a.length; i += 4) {
     const r = a[i] ?? 0, gg = a[i + 1] ?? 0, b = a[i + 2] ?? 0
     const l = r * 0.3 + gg * 0.55 + b * 0.15
@@ -1084,7 +1129,6 @@ export function grade(g: G, k: number, warm = 0): void {
     a[i + 1] = lerp(gg, l * 1.0, k * 0.55) + warm * 12
     a[i + 2] = lerp(b, l * 1.08, k * 0.55) - warm * 6
   }
-  g.putImageData(img, 0, 0)
 }
 
 export { BLOOD, FLESH, GLOVE }

@@ -599,23 +599,41 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
 
 /** Draws a whole map once onto its own canvas; the bike and other wide things go on top. */
 export function drawMap(map: GameMap): HTMLCanvasElement {
+  const p = mapPainter(map)
+  while (!p.step(Infinity));
+  return p.canvas
+}
+
+/**
+ * A map's picture painted a few rows at a time (`step`, true once it's whole), in the same order as all at once, so the
+ * picture is the same: for painting the next map over the frames before it's needed (film round 11: the yard's first
+ * frame after the night's film took 70 ms painting it).
+ */
+export function mapPainter(map: GameMap): { canvas: HTMLCanvasElement; step: (rows: number) => boolean } {
   const { w, h } = mapSize(map)
   const c = document.createElement('canvas')
   c.width = w * TP
   c.height = h * TP
   const g = c.getContext('2d')!
   g.imageSmoothingEnabled = false
-  for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
-    const t = tileAt(map, tx, ty)
-    paintTile(g, t?.art ?? 'grass', tx * TILE, ty * TILE, tx, ty, map)
-  }
-  for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++)
-    // the bike leans on two tiles, both in the way; it's drawn once, from the left one
-    if (tileAt(map, tx, ty)?.art === 'bike' && tileAt(map, tx - 1, ty)?.art !== 'bike') {
-      const wide = tileAt(map, tx + 1, ty)?.art === 'bike'
-      const x0 = wide ? tx * TILE - 2 : tx * TILE - 10
-      dith(g, x0 + 4, ty * TILE + 13, 28, 3, '#0a140a', 0.5)
-      g.drawImage(bike(), at(x0), at(ty * TILE - 8))
+  let row = 0
+  const step = (rows: number): boolean => {
+    if (row > h) return true
+    for (let n = 0; n < rows && row < h; n++, row++) for (let tx = 0; tx < w; tx++) {
+      const t = tileAt(map, tx, row)
+      paintTile(g, t?.art ?? 'grass', tx * TILE, row * TILE, tx, row, map)
     }
-  return c
+    if (row < h) return false
+    for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++)
+      // the bike leans on two tiles, both in the way; it's drawn once, from the left one
+      if (tileAt(map, tx, ty)?.art === 'bike' && tileAt(map, tx - 1, ty)?.art !== 'bike') {
+        const wide = tileAt(map, tx + 1, ty)?.art === 'bike'
+        const x0 = wide ? tx * TILE - 2 : tx * TILE - 10
+        dith(g, x0 + 4, ty * TILE + 13, 28, 3, '#0a140a', 0.5)
+        g.drawImage(bike(), at(x0), at(ty * TILE - 8))
+      }
+    row = h + 1
+    return true
+  }
+  return { canvas: c, step }
 }

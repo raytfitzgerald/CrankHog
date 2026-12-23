@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  FILM_RUNS_ON, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -13,9 +13,10 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
-import { BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, palPastHandoff, palSettles, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
+import { ACT_ORDER, BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, palPastHandoff, palSettles, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
-import { drawMap } from './art/tiles'
+import { drawMap, mapPainter } from './art/tiles'
+import { objectiveInCanvas } from './phone-room'
 import { FightScreen } from './fight'
 import { ART_K, PICTURE_H, RIDER_ART_X, RideView } from './ride-view'
 import { chip, cockpit, eyebrow, glass, gradeTok, gradeWords, roadAhead, tok, type PowerPod, type Progress, type Readout } from './ride-hud'
@@ -357,6 +358,8 @@ export class Game {
   private time = 0
   private lastDt = 0
   private art = new Map<string, HTMLCanvasElement>()
+  /** The map the film hands over to, painted a few rows a frame while the film's last act plays (film round 11). */
+  private painting: { id: string; p: ReturnType<typeof mapPainter> } | null = null
   private sprites = new Map<string, HTMLCanvasElement>()
   private light: HTMLCanvasElement | null = null
   private lightKey = ''
@@ -1076,6 +1079,7 @@ export class Game {
     this.shakeFor = Math.max(0, this.shakeFor - dt)
     this.savedFor = Math.max(0, this.savedFor - dt)
     if (this.hint) { this.hint.for -= dt; if (this.hint.for <= 0 || this.beat) this.hint = null }
+    this.paintAhead()
     for (const l of this.leaving) l.for -= dt
     for (const a of this.actors) if (a.appear) a.appear = Math.max(0, a.appear - dt)
     this.leaving = this.leaving.filter((l) => l.for > 0)
@@ -1929,6 +1933,21 @@ export class Game {
   private frameOf(w: Walker, seed: number): number {
     if (isWalking(w)) return w.t < 0.5 ? (w.steps % 2 ? 1 : 3) : 0
     return Math.floor(this.time * 2 + seed) % 11 === 0 ? 5 : 0
+  }
+
+  /**
+   * While a film plays its last act, the map it warps to next painted a couple of rows a frame, so the first frame
+   * after the hand-off doesn't paint it all at once (film round 11: 70 to 117 ms).
+   */
+  private paintAhead(): void {
+    if (!this.stage || !this.run || this.stage.where.act !== ACT_ORDER[ACT_ORDER.length - 1]) { this.painting = null; return }
+    if (!this.painting) {
+      const id = warpAhead(this.run)
+      const map = id ? MAPS[id] : undefined
+      if (!id || !map || this.art.has(id)) return
+      this.painting = { id, p: mapPainter(map) }
+    }
+    if (this.painting.p.step(2)) { this.art.set(this.painting.id, this.painting.p.canvas); this.painting = null }
   }
 
   private drawWorld(g: CanvasRenderingContext2D): void {
@@ -3027,7 +3046,9 @@ export class Game {
     else if (this.fight) this.fight.drawUi(g)
     else if (this.stage) { this.drawBars(g); if (this.beat && !this.subOutside && !this.breakGone) this.drawSubtitle(g) }
     else if (this.beat) this.drawBeat(g)
-    else if (this.hint) this.drawHint(g)
+    // (a note of its own, such as a ride the page closed on, always; where to go next only where the room under the
+    // picture doesn't say it already)
+    else if (this.hint && (this.hint.of !== undefined || objectiveInCanvas(this.subOutside))) this.drawHint(g)
     if (this.card) this.drawCard(g)
     if (this.ended) this.drawEnd(g)
     // the Saved chip keeps off the cards, which fill the screen
