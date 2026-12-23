@@ -7,6 +7,7 @@ import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
+import { MOVE_LINE, MoveList } from './MoveList'
 import { roomKept, roomShows } from './phone-room'
 import { TouchPad, type Pad } from './TouchPad'
 import { useCoarsePointer } from './use-coarse-pointer'
@@ -446,22 +447,12 @@ export function CampaignPage() {
             <div ref={subBox} className="mt-2 h-[10.5em] cursor-pointer select-none overflow-y-auto text-base leading-snug text-ink" aria-live="polite">
               {shows === 'ride' && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
               {shows === 'fight' && fightNote && (
-                <div className="text-sm">
-                  {fightNote.filter((l) => !/^[>-] /.test(l)).slice(0, 2).map((l, i) => <p key={i} className="font-display text-ink">{l}</p>)}
-                  {/* (Chapter 6 round 3) the moves, two across, the one picked in bold */}
-                  {fightNote.some((l) => /^[>-] /.test(l)) && (
-                    <ul className="mt-1 grid grid-cols-2 gap-x-3 text-xs leading-tight">
-                      {fightNote.filter((l) => /^[>-] /.test(l)).map((l, i) => (
-                        <li key={i} data-picked={l.startsWith('> ') ? '' : undefined} className={`flex whitespace-nowrap ${l.startsWith('> ') ? 'font-semibold text-ink' : 'text-ink-dim'}`}>
-                          <span aria-hidden className="w-3 shrink-0">{l.startsWith('> ') ? '>' : ''}</span>
-                          {/* the name gives way before its type and cost, which are what's compared */}
-                          <span className="min-w-0 truncate">{l.slice(2).split(' \u00b7 ')[0]}</span>
-                          <span className="shrink-0">{l.slice(2).split(' \u00b7 ').slice(1).map((w) => `\u00a0\u00b7 ${w}`).join('')}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {fightNote.filter((l) => !/^[>-] /.test(l)).slice(2).map((l, i) => <p key={i} className="mt-1 text-ink-dim">{l}</p>)}
+                // (Chapter 6 round 4) the box doesn't scroll in a fight: Legs, the picked move's help and the foe's tell stay
+                // at the top, and the moves under them scroll by themselves, one column as the canvas and the pad have them
+                <div className="flex h-full flex-col text-sm">
+                  {fightNote.filter((l) => !MOVE_LINE.test(l)).slice(0, 2).map((l, i) => <p key={i} className="shrink-0 font-display text-ink">{l}</p>)}
+                  {fightNote.filter((l) => !MOVE_LINE.test(l)).slice(2).map((l, i) => <p key={i} className="mt-0.5 shrink-0 text-xs text-ink-dim">{l}</p>)}
+                  {fightNote.some((l) => MOVE_LINE.test(l)) && <MoveList lines={fightNote.filter((l) => MOVE_LINE.test(l))} />}
                 </div>
               )}
               {shows === 'line' && phoneLine && (

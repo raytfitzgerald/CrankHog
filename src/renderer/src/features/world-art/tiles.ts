@@ -232,6 +232,25 @@ function scree(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
       for (let k = 0; k < d; k++) { const [a, b] = along(i, k); g.fillStyle = k === d - 1 && hash(i, k, side) > 0.5 ? '#4a7530' : '#5b8a3c'; g.fillRect(a, b, 1, 1) }
     }
   }
+  // (Chapter 6 round 4) a corner of a plot let go to the scree (grass on two sides that meet, and on the diagonal
+  // between them, and not on the other two): the grass comes round in a quarter circle a tile across, its rim ragged,
+  // so the plot is one rounded shape rather than a plus sign with square notches
+  for (const [cx, cy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    if (!(grassy(cx, 0) && grassy(0, cy) && grassy(cx, cy) && !grassy(-cx, 0) && !grassy(0, -cy))) continue
+    const ox = cx > 0 ? TP : 0, oy = cy > 0 ? TP : 0
+    for (let j = 0; j < TP; j++)
+      for (let i = 0; i < TP; i++) {
+        const dx = i + 0.5 - ox, dy = j + 0.5 - oy
+        const ang = Math.floor((Math.atan2(Math.abs(dy), Math.abs(dx)) / (Math.PI / 2)) * TP)
+        const r = TP - 1 - Math.floor(hash(tx * TP + ang, ty * TP + 9, 78) * 3) - (hash(tx, ty, ang + 80) > 0.85 ? 2 : 0)
+        const d = Math.hypot(dx, dy)
+        if (d > r) continue
+        const v = hash(tx * TP + i, ty * TP + j, 1)
+        g.fillStyle = (d > r - 1 && hash(i, j, 79) > 0.5) || v < 0.07 ? '#4a7530' : v > 0.95 ? '#78a854' : '#5b8a3c'
+        g.fillRect(X + i, Y + j, 1, 1)
+      }
+    return
+  }
   if (grassy(-1, 0)) edge(1, (i, k) => [X + k, Y + i])
   if (grassy(1, 0)) edge(2, (i, k) => [X + TP - 1 - k, Y + i])
   if (grassy(0, -1)) edge(3, (i, k) => [X + i, Y + k])

@@ -23,6 +23,8 @@ const FACE_GRID = 0.9
 
 interface Option {
   readonly label: string
+  /** (Chapter 6 round 4) the label in the phone's list, where it differs (a swap by the pet's own name). */
+  readonly short?: string
   /** (Chapter 6 round 2) the move's type, or the pet's for a swap, tagged beside the name in the list. */
   readonly tag?: string
   readonly detail: string
@@ -357,7 +359,7 @@ export class FightScreen {
         return { label: m?.name ?? id, tag: TYPE_WORD[m?.type ?? ''], detail: `${TYPE_WORD[m?.type ?? ''] ?? 'A'} move. ${m?.does ?? ''}`, cost, ok, why: ok ? undefined : `Needs ${cost ?? 0} Grit. ${pet.name} has ${side.grit}; Grit comes back 2 a round.`, act: () => this.play(id) }
       })
       side.pets.forEach((p, i) => {
-        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, tag: TYPE_WORD[p.type], detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
+        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, short: `Swap to ${p.name.replace(/^The (.)/, (_, c: string) => c.toUpperCase())}`, tag: TYPE_WORD[p.type], detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
       })
       return out
     }
@@ -562,6 +564,17 @@ export class FightScreen {
     // the scroll arrows sit in a column of their own inside the box, beside the first and last rows, clear of its edge
     if (this.top > 0) tri(g, [[451.5, y0 + 9], [455.25, y0 + 4.5], [459, y0 + 9]], '#9a9a9a')
     if (this.top + rows < opts.length) { const yb = y0 + (rows - 1) * ROW; tri(g, [[451.5, yb + 6], [455.25, yb + 10.5], [459, yb + 6]], '#9a9a9a') }
+    // (round 4) one type size for the whole list: the size the longest name needs to keep its tag, so no one name
+    // ("Smooth operator") comes out smaller than the rest
+    let px = 12.75
+    const crowds = (o: Option, size: number): boolean => {
+      if (!o.tag) return false
+      g.font = '600 9.75px "Saira Condensed", system-ui, sans-serif'
+      const tagW = g.measureText(o.tag.toUpperCase()).width
+      g.font = `${size}px "Atkinson Hyperlegible", system-ui, sans-serif`
+      return 286.5 + g.measureText(o.label).width + 6 >= (o.cost !== null ? 447 - 39 : 447) - tagW
+    }
+    while (px > 10.5 && opts.some((o) => crowds(o, px))) px -= 0.75
     opts.slice(this.top, this.top + rows).forEach((o, k) => {
       const i = k + this.top
       const y = y0 + k * ROW
@@ -572,9 +585,7 @@ export class FightScreen {
       const tx = o.cost !== null ? 447 - 39 : 447
       g.font = '600 9.75px "Saira Condensed", system-ui, sans-serif'
       const tagW = o.tag ? g.measureText(o.tag.toUpperCase()).width : 0
-      let px = 12.75
       g.font = `${px}px "Atkinson Hyperlegible", system-ui, sans-serif`
-      while (o.tag && px > 10.5 && 286.5 + g.measureText(o.label).width + 6 >= tx - tagW) { px -= 0.75; g.font = `${px}px "Atkinson Hyperlegible", system-ui, sans-serif` }
       const lw = g.measureText(o.label).width
       g.fillText(o.label, 286.5, y + 1.5 + (12.75 - px) / 2)
       g.font = '12.75px "Atkinson Hyperlegible", system-ui, sans-serif'
@@ -668,7 +679,9 @@ export class FightScreen {
     const opts = this.options()
     // (Chapter 6 round 3) the moves listed under the copy, as the canvas list has them but readable on a phone: '> ' for
     // the one picked, '- ' for the rest, each with its type and what it costs, so they can be compared without scrolling
-    opts.forEach((o, i) => out.push(`${i === this.choice ? '> ' : '- '}${[o.label, o.tag?.toLowerCase(), o.cost ? `${o.cost} Grit` : null].filter(Boolean).join(' \u00b7 ')}`))
+    // (round 4) '>' or '-', then ' ' for a move that can be played now or '~' for one it can't (greyed, as the canvas
+    // greys it); a swap by the pet's own name ("Swap to Field mouse"), and "free" written as the canvas writes it
+    opts.forEach((o, i) => out.push(`${i === this.choice ? '>' : '-'}${o.ok ? ' ' : '~'}${[o.short ?? o.label, o.tag?.toLowerCase(), o.cost === null ? null : o.cost ? `${o.cost} Grit` : 'free'].filter(Boolean).join(' \u00b7 ')}`))
     const sel = opts[this.choice]
     if (sel) out.push(`${sel.label}: ${sel.why ? `${sel.detail} ${sel.why}` : sel.detail}`)
     const next = foeAction(this.f.bout, 'b')

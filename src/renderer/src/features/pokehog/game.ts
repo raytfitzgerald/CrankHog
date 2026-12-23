@@ -557,9 +557,20 @@ export class Game {
       // (Chapter 6 round 3) never put down on a scene's tile (the farm gate's gap), nor on the mat inside a door
       const onTrigger = (x: number, y: number) => (this.map.triggers ?? []).some((t) => t.x === x && t.y === y)
       const byWarp = (x: number, y: number) => this.map.warps.some((w) => Math.abs(w.x - x) + Math.abs(w.y - y) <= 1)
+      // (Chapter 6 round 4) a tile to his side, where the length off to that side isn't free: better there than put
+      // down ahead of him, in the way he's going
+      let near: [number, number] | null = null
       for (const d of tries) {
         const [ax, ay] = ahead(this.player.x, this.player.y, d)
         const [bx, by] = ahead(ax, ay, d)
+        if (d === this.player.dir && near) { this.pal = { c, w: standing(near[0], near[1], this.player.dir) }; return }
+        // (Chapter 6 round 4) indoors, a length behind him would be just inside the door (the counting house, where Loin
+        // comes in two tiles from it): beside him instead, clear of the door
+        if (d === behind && this.map.indoors && byWarp(bx, by)) {
+          const beside = side[this.player.dir].map((k) => ahead(this.player.x, this.player.y, k)).find(([cx, cy]) => free(cx, cy) && !byWarp(cx, cy))
+          if (beside) { this.pal = { c, w: standing(beside[0], beside[1], this.player.dir) }; this.palHeld = true; return }
+        }
+        if (d !== behind && d !== this.player.dir && !near && free(ax, ay) && !byWarp(ax, ay)) near = [ax, ay]
         // indoors, the door straight behind him a tile back: he's come in on Loin's heels and stands just inside it,
         // straight behind him and clear of the door, until Loin moves off (he never stands in a door in the wall)
         // a corner behind him, inside the door's twin, where there's one: straight behind, his head and mane would be
@@ -1287,6 +1298,7 @@ export class Game {
 
   private walkOn(b: Extract<Beat, { kind: 'walk' }>, dt: number): void {
     if (b.who === 'loin') { this.walkLoin(b, dt); return }
+    if (b.who === 'pal') { this.walkPal(b, dt); return }
     const a = this.actors.find((x) => x.npc.id === b.who)
     if (!a) { this.walkLeft = null; this.step(); return }
     if (!this.walkLeft) {
@@ -1318,6 +1330,28 @@ export class Game {
     }
     const [nx, ny] = ahead(a.w.x, a.w.y, d)
     a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: d, steps: a.w.steps + 1 }
+  }
+
+  /**
+   * (Chapter 6 round 4) whoever walks with Loin, walked by the scene along its path (Gristle making way at the crosses),
+   * at a walk, turning as it says at the end; nobody walks with him: nothing.
+   */
+  private walkPal(b: Extract<Beat, { kind: 'walk' }>, dt: number): void {
+    const p = this.pal
+    if (!p) { this.walkLeft = null; this.step(); return }
+    if (!this.walkLeft) this.walkLeft = [...b.path]
+    p.w = advance(p.w, dt, SCENE_WALK)
+    if (isWalking(p.w)) return
+    const d = this.walkLeft.shift()
+    if (!d) {
+      this.walkLeft = null
+      if (b.facing) p.w = { ...p.w, dir: b.facing }
+      this.palTrail = []; this.palRoute = []; this.palHeld = false
+      this.step()
+      return
+    }
+    const [nx, ny] = ahead(p.w.x, p.w.y, d)
+    p.w = { x: nx, y: ny, fromX: p.w.x, fromY: p.w.y, t: 0, dir: d, steps: p.w.steps + 1 }
   }
 
   /**

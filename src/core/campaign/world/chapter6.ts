@@ -459,7 +459,7 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
     ] },
     { say: 'agathe', text: 'Fell’s lot sent you, didn’t they. The Family’s big money, up the mountain to Mother Agathe.', mood: 0 },
     { say: 'agathe', text: 'It comes up. Most of it goes back down in soup. You’re not the first stupid boy I’ve fed, and you won’t be the last.', mood: 1 },
-    { narrate: 'Loin learns Supper First: 3:00 easy, at 65 %, and it sharpens him up: he’s quicker for the next two rounds. It’s on the bike from now on.' },
+    { narrate: 'Loin learns Supper First (3:00 easy, at 65 %). It sharpens him up, so he’s quicker for the next two rounds. It’s on the bike from now on.' },
     { set: 'c6.supper' },
     { set: 'dusk' },
     { say: 'agathe', text: 'Coat. You’ll walk that down or you’ll be sick on my floor.', mood: 0 },
@@ -492,11 +492,18 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
     // (round 2) she picks the lantern up from by the crosses, and goes off up the road with it, before the fade
     // (round 3) to the lantern's side (Loin's on the tile above it), where she bends for it, and carries it off lit
     { camera: null },
+    // (round 4) Gristle makes way for her a step, so the lantern in her hand is clear of his head as she bends for it
+    { walk: 'pal', path: ['right'], facing: 'left' },
     { walk: 'agathe.hairpin', to: [[11, 9]], facing: 'left' },
     { set: 'c6.lantern.up' },
     { look: 'agathe.hairpin', as: 'agathe.lantern' },
-    { walk: 'agathe.hairpin', to: [[14, 6]], path: ['up', 'up', 'up'], together: true, off: true },
-    { narrate: 'She takes the lantern back up the road ahead of him, slowly. He follows the light.' },
+    // (round 4) she goes on up the road and stops a little way up the path with the light, in the picture; Loin (and
+    // Gristle after him) follow her a few steps, the camera with him
+    { walk: 'agathe.hairpin', to: [[14, 6]], path: ['up', 'up'], together: true, facing: 'up' },
+    { narrate: 'She takes the lantern back up the road ahead of him, slowly.' },
+    { wait: 0.6 },
+    { walk: 'loin', path: ['up', 'right', 'right', 'up'], facing: 'up' },
+    { narrate: 'He follows the light.' },
     { wait: 0.4, walks: true },
     { set: 'c6.crosses' },
     { fade: 'out' },
@@ -692,8 +699,9 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
         { narrate: 'Hollis looks at her for a long time, and at Loin, and unlocks the back room of the post.' },
         { if: ['c5.brannock.wardens'], then: [{ narrate: 'In the back room, Brannock looks up from his bench. At his hands, and then at her.' }] },
         { walk: 'agathe.post', path: ['up'], facing: 'up' },
-        { narrate: 'At the door she turns round.' },
+        // (round 4) she turns as the line says she does, not a beat after
         { face: 'agathe.post', dir: 'down' },
+        { narrate: 'At the door she turns round.' },
         { say: 'agathe', text: 'Somebody feed my dogs. Twice a day. Moss bites.', mood: 0 },
         { walk: 'agathe.post', path: ['up'], off: true },
       ],
@@ -703,7 +711,9 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
         { say: 'agathe', text: 'Go on, then. Soup’s on, whenever. Bring the pig.', mood: 1 },
         // (round 3) she takes the bike off the stone and goes with it, along to the foot of the Sawtooth and up it
         { walk: 'agathe.foot', path: ['up'], facing: 'right' },
-        { walk: 'bike.foot', path: ['down', 'right', 'right', 'right', 'up', 'up', 'up'], together: true, off: true },
+        // (round 4) the bike ahead of her along the road, then at her right hand up the path, in the same row, so it's
+        // never drawn over her head as they go up
+        { walk: 'bike.foot', path: ['down', 'right', 'right', 'right', 'right', 'up', 'up'], together: true, off: true },
         { walk: 'agathe.foot', path: ['right', 'down', 'right', 'right', 'right', 'up', 'up'], together: true, off: true },
         { narrate: 'She takes her bike off the waystone, and wheels it to the foot of the Sawtooth, and rides back up it slowly, the way you’d ride home.' },
         { wait: 0.5, walks: true },
@@ -816,7 +826,7 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
   'c6.gristle.with.town': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle looks east over the roofs, where the mountain is, and then at the crate, where the knife is.' }],
   'c6.gristle.with.town.twice': [{ narrate: 'Gristle snorts, and keeps his length back.' }],
   'c6.gristle.with.in': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle lies down by the door, where he can see out of it, and keeps one eye on the crate.' }],
-  'c6.gristle.with.in.twice': [{ narrate: 'Gristle sighs through his nose and doesn’t get up.' }],
+  'c6.gristle.with.in.twice': [{ narrate: 'Gristle sighs through his nose.' }],
   'c6.gristle.with.twice': [{ narrate: 'Gristle snorts at the mountain, and keeps his length back.' }],
   'c6.gristle.with.hairpin': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle goes to the rail and looks over it, a long way down. He doesn’t like it, and he keeps looking.' }],
   'c6.gristle.with.hairpin.twice': [{ narrate: 'Gristle sniffs at the crosses, and then leaves them alone.' }],
@@ -839,10 +849,10 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
   ] }],
   // (round 2) where he is after: indoors, at the bend, in her kitchen, before supper with the pot on
   'c6.gristle.with.done.in': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle lies down by the door, where he can see out of it, and keeps his length back from everyone.' }],
-  'c6.gristle.with.done.in.twice': [{ narrate: 'Gristle sighs through his nose and doesn’t get up.' }],
+  'c6.gristle.with.done.in.twice': [{ narrate: 'Gristle sighs through his nose.' }],
   'c6.gristle.with.done.hairpin': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle stops by the crosses, and looks at Loin, and then up the road toward the farm.' }],
   'c6.gristle.with.done.hairpin.twice': [{ narrate: 'Gristle keeps well back from the rail.' }],
-  'c6.gristle.with.done.house': [{ say: 'gristle', text: '...', mood: 0 }, { if: ['c6.agathe.free'], then: [{ narrate: 'Gristle lies down by the range, where it’s warm, as if he lived here.' }], else: [
+  'c6.gristle.with.done.house': [{ say: 'gristle', text: '...', mood: 0 }, { if: ['c6.agathe.free'], then: [{ narrate: 'Gristle lies down by the cold range, as if he lived here.' }], else: [
     { narrate: 'Gristle sniffs at the cold range, and at the cot, and lies down by the door.' },
   ] }],
   'c6.gristle.with.done.house.twice': [{ narrate: 'Gristle watches the door.' }],
