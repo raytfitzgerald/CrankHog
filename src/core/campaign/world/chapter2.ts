@@ -3,8 +3,8 @@
 // Flag names and map ids are save keys: never rename one.
 
 import { type MapAdds } from './extend'
-import { Painter } from './paint'
-import { type GameMap, type Script, type TileDef } from './types'
+import { Painter } from '../../world/paint'
+import { type GameMap, type Script, type TileDef } from '../../world/types'
 
 const T = (art: string, walk: boolean): TileDef => ({ art, walk })
 

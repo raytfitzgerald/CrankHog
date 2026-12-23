@@ -4,8 +4,8 @@
 // can walk, drag, strike, stab, haul, thrash and fall. Everything is placed in world pixels on a set (the ground at
 // y 0, up negative) and drawn through the camera at whole pixels at any zoom, so a push-in stays crisp.
 
-import { C, sprite, withGrid, type CastDef, type SpriteDir } from './cast'
-import { H, W } from './grid'
+import { C, sprite, withGrid, type CastDef, type SpriteDir } from '../../world-art/cast'
+import { H, W } from '../../world-art/grid'
 import { bayer, BLOOD, BURN, canvas, FLESH, GLOVE, IRON, MITT, rnd, SCALD, scald, stained, WOOD } from './stills'
 
 export type G = CanvasRenderingContext2D

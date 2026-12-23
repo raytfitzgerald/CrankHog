@@ -5,14 +5,23 @@
 // in (the database's job), and off the bike every move plays at Clean 1.00
 // from a banked charge, so how hard someone presses a button never matters.
 
-import { activePet, canUse, newBout, petForBout, playRound, swapIn, type Bout, type BoutEvent, type SideId } from './bout'
+import { activePet, canUse, drainFloor, newBout, petForBout, playRound, swapIn, type Bout, type BoutEvent, type SideId } from './bout'
+import { MAX_CLEAN, MIN_CLEAN } from './clean'
 import { charges, type Bank } from './bank'
 import { moveById } from './moves'
 import { petDef } from './pets'
 import { clampLevel, RANKED_LEVEL } from './stats'
 
 /** A turn: a move, a rest (Grit back), or a swap (the pet coming in rests that round). */
-export type Turn = { readonly kind: 'move'; readonly moveId: string } | { readonly kind: 'rest' } | { readonly kind: 'swap'; readonly to: number }
+/**
+ * A side's turn. A move ridden on the bike, in the live hall, carries how it was ridden (live.ts): its Clean,
+ * whether it was Overcooked, and the seconds spent under the floor while riding it. Off the bike none of these are
+ * there and a move plays at Clean 1.00.
+ */
+export type Turn =
+  | { readonly kind: 'move'; readonly moveId: string; readonly clean?: number; readonly overcooked?: boolean; readonly under?: number }
+  | { readonly kind: 'rest' }
+  | { readonly kind: 'swap'; readonly to: number }
 
 export interface TeamPick {
   readonly id: string
@@ -28,11 +37,24 @@ export interface MatchSetup {
 
 export const OFF_BIKE_CLEAN = 1
 /**
+ * The version of the battle rules a bout is replayed with: what a move does, a pet's stats, how a round plays. Both
+ * apps must have the same, or they'd find different winners, so an ask carries it and an app with another can't take the
+ * bout (*_pet_bouts_ready.sql). Bump it with any change that makes the same turns play out differently.
+ */
+export const BATTLE_RULES = 1
+/**
+ * A turn on the bike, in the live hall: 30 s easy after the round before, 15 s to pick, up to two minutes to ride the
+ * move, and room to spare (live.ts). Every move in a live bout is ridden there and then, so nothing is spent.
+ */
+export const LIVE_TURN_S = 210
+/** Seconds under the floor a turn may claim: no ask is longer. */
+export const MAX_UNDER_S = 120
+/**
  * The clocks a bout can be on, a turn's seconds (Ray, 17 December 2026): the
  * asker picks. Past it, whoever went wins. Relaxed is the default while
  * friends are rarely on at once; Quick is for when both are in the app.
  */
-export const TURN_CLOCKS = { quick: 60, sameDay: 3600, relaxed: 86400 } as const
+export const TURN_CLOCKS = { quick: 60, sameDay: 3600, relaxed: 86400, live: LIVE_TURN_S } as const
 export type TurnClock = keyof typeof TURN_CLOCKS
 export const DEFAULT_CLOCK: TurnClock = 'relaxed'
 const CLOCK_SECONDS: readonly number[] = Object.values(TURN_CLOCKS)
@@ -84,8 +106,14 @@ export function playTurns(bout: Bout, ta: Turn | null, tb: Turn | null): { bout:
       b = swapIn(b, side, t.to)
       return null
     }
-    return t.kind === 'move' ? { moveId: t.moveId, clean: OFF_BIKE_CLEAN } : null
+    return t.kind === 'move' ? { moveId: t.moveId, clean: t.clean === undefined ? OFF_BIKE_CLEAN : clampClean(t.clean), overcooked: t.overcooked === true } : null
   }
+  // on the bike, the seconds each side spent under the floor drain their pet first, as they did while riding
+  for (const [side, t] of [['a', ta], ['b', tb]] as const) {
+    const under = t?.kind === 'move' ? Math.min(MAX_UNDER_S, Math.max(0, Math.floor(t.under ?? 0))) : 0
+    if (under > 0 && !b.winner) b = drainFloor(b, side, under).bout
+  }
+  if (b.winner) return { bout: { ...b, round: b.round + 1 }, log: [{ k: 'win', side: b.winner }] }
   const aAct = act('a', ta)
   const bAct = act('b', tb)
   const played = playRound(b, aAct, bAct)
@@ -120,7 +148,18 @@ export function readTurn(value: unknown): Turn | null {
   if (typeof value !== 'object' || value === null) return null
   const v = value as { kind?: unknown; moveId?: unknown; to?: unknown }
   if (v.kind === 'rest') return { kind: 'rest' }
-  if (v.kind === 'move' && typeof v.moveId === 'string') return { kind: 'move', moveId: v.moveId }
+  if (v.kind === 'move' && typeof v.moveId === 'string') {
+    const r = value as { clean?: unknown; overcooked?: unknown; under?: unknown }
+    const clean = typeof r.clean === 'number' && Number.isFinite(r.clean) ? clampClean(r.clean) : undefined
+    const under = typeof r.under === 'number' && Number.isFinite(r.under) ? Math.min(MAX_UNDER_S, Math.max(0, Math.floor(r.under))) : undefined
+    return {
+      kind: 'move',
+      moveId: v.moveId,
+      ...(clean === undefined ? {} : { clean }),
+      ...(r.overcooked === true ? { overcooked: true } : {}),
+      ...(under ? { under } : {}),
+    }
+  }
   if (v.kind === 'swap' && Number.isInteger(v.to)) return { kind: 'swap', to: v.to as number }
   return null
 }
@@ -135,18 +174,22 @@ export interface BoutRow {
   readonly ranked: boolean
   /** Seconds a turn. */
   readonly turnS: number
-  readonly status: 'asked' | 'on' | 'over' | 'declined' | 'disputed' | 'gone'
+  readonly status: 'asked' | 'on' | 'over' | 'declined' | 'disputed' | 'gone' | 'cancelled'
   readonly round: number
   readonly dueAt: number
   readonly winner: SideId | null
-  readonly ended: 'won' | 'timeout' | null
+  readonly ended: 'won' | 'timeout' | 'resigned' | null
   readonly rounds: readonly (readonly [Turn | null, Turn | null])[]
   /** My turn for the round under way, once I've gone. */
   readonly mine: Turn | null
   readonly theirsIn: boolean
+  /** The rules it's fought by (BATTLE_RULES); 1 from a database that doesn't say. */
+  readonly rules: number
+  /** The side whose app has said it won, waiting for the other to agree. */
+  readonly claim: SideId | null
 }
 
-const STATUSES = ['asked', 'on', 'over', 'declined', 'disputed', 'gone'] as const
+const STATUSES = ['asked', 'on', 'over', 'declined', 'disputed', 'gone', 'cancelled'] as const
 
 function readTeam(v: unknown): TeamPick[] | null {
   if (!Array.isArray(v)) return null
@@ -157,8 +200,11 @@ function readTeam(v: unknown): TeamPick[] | null {
   return team.length === v.length ? team : null
 }
 
-/** The database's rows read back: a row it can't read is left out. */
-export function readBoutRows(value: unknown): BoutRow[] {
+/**
+ * The database's rows read back: a row it can't read is left out. Clocks are the database's, put on this device's
+ * (`now`), so a device with the wrong time still counts down right.
+ */
+export function readBoutRows(value: unknown, now = Date.now()): BoutRow[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((r: Record<string, unknown>): BoutRow[] => {
     const aTeam = readTeam(r?.a_team)
@@ -175,12 +221,14 @@ export function readBoutRows(value: unknown): BoutRow[] {
       turnS: typeof r.turn_s === 'number' && CLOCK_SECONDS.includes(r.turn_s) ? r.turn_s : TURN_CLOCKS.relaxed,
       status,
       round: typeof r.round === 'number' ? r.round : 1,
-      dueAt: typeof r.due_at === 'string' ? Date.parse(r.due_at) : 0,
+      dueAt: typeof r.due_at === 'string' ? Date.parse(r.due_at) + (typeof r.now_at === 'string' ? now - Date.parse(r.now_at) : 0) : 0,
       winner: r.winner === 'a' || r.winner === 'b' ? r.winner : null,
-      ended: r.ended === 'won' || r.ended === 'timeout' ? r.ended : null,
+      ended: r.ended === 'won' || r.ended === 'timeout' || r.ended === 'resigned' ? r.ended : null,
       rounds,
       mine: readTurn(r.mine),
       theirsIn: r.theirs_in === true,
+      rules: typeof r.rules === 'number' ? r.rules : 1,
+      claim: r.claim === 'a' || r.claim === 'b' ? r.claim : null,
     }]
   })
 }
@@ -190,17 +238,28 @@ export interface BoutView {
   readonly side: SideId
   readonly bout: Bout | null
   readonly logs: BoutEvent[][]
-  /** 'answer': a friend asked me; 'wait': on them; 'go': my turn; 'report': my replay has a winner to tell the database; 'done'. */
-  readonly next: 'answer' | 'wait' | 'go' | 'report' | 'done'
+  /**
+   * 'answer': a friend asked me; 'wait': on them; 'go': my turn; 'report': my replay has a winner to tell the
+   * database; 'settling': I've said I won, and it stands once they agree or the clock runs out; 'update': fought by rules
+   * this build doesn't have; 'done'.
+   */
+  readonly next: 'answer' | 'wait' | 'go' | 'report' | 'settling' | 'update' | 'done'
 }
 
 export function boutView(row: BoutRow, me: string): BoutView | null {
   const side: SideId | null = row.a === me ? 'a' : row.b === me ? 'b' : null
   if (!side) return null
+  const newer = row.rules !== BATTLE_RULES || teamProblem(row.aTeam) !== null || (row.bTeam !== null && teamProblem(row.bTeam) !== null)
+  if (newer) return { side, bout: null, logs: [], next: row.status === 'on' || (row.status === 'asked' && side === 'b') ? 'update' : row.status === 'asked' ? 'wait' : 'done' }
   if (row.status === 'asked') return { side, bout: null, logs: [], next: side === 'b' ? 'answer' : 'wait' }
-  if (!row.bTeam || teamProblem(row.aTeam) || teamProblem(row.bTeam)) return { side, bout: null, logs: [], next: row.status === 'on' ? 'wait' : 'done' }
+  if (!row.bTeam) return { side, bout: null, logs: [], next: row.status === 'on' ? 'wait' : 'done' }
   const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked }, row.rounds)
   if (row.status !== 'on') return { side, bout, logs, next: 'done' }
-  if (bout.winner) return { side, bout, logs, next: 'report' }
+  if (bout.winner) return { side, bout, logs, next: row.claim === side ? 'settling' : 'report' }
   return { side, bout, logs, next: row.mine ? 'wait' : 'go' }
 }
+
+const clampClean = (c: number): number => Math.min(MAX_CLEAN, Math.max(MIN_CLEAN, c))
+
+/** Whether a bout is fought on the bike, in the live hall. */
+export const isLiveBout = (row: { readonly turnS: number }): boolean => row.turnS === LIVE_TURN_S

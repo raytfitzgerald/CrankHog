@@ -18,6 +18,63 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.11.2',
+    title: 'Flat courses on the Routes page.',
+    points: [
+      'The Routes page lists the Flat courses. Open one to go straight to a free ride, a ride for time or a workout round it.',
+      'The ride picker names the Flat course you will ride when no journey is picked.',
+    ],
+  },
+  {
+    version: '2.11.1',
+    title: 'One more Flat course.',
+    points: [
+      'The Flat group in the route chooser has an eighth course in CrankHogLandia, on the Mac and in the web app.',
+    ],
+  },
+  {
+    version: '2.11.0',
+    title: 'Your shield for dares, a map on Strava for Flat rides, and the KICKR CLIMB.',
+    points: [
+      'Friends can send boars and dares without waiting for a wave. Put your shield up before or during a ride to stop anything that changes your resistance.',
+      'Flat rides go round a flat course in CrankHogLandia, so Strava draws a map. Pick one of seven under Flat, or Flat road for none.',
+      'The KICKR CLIMB pairs with your KICKR, so it is no longer offered as a trainer, and the Devices page says how to set it up.',
+    ],
+  },
+  {
+    version: '2.10.0',
+    title: 'WHOOP on the readiness card, warnings about your load, and a fuel log.',
+    points: [
+      'Connect WHOOP in Settings → Connections: recovery, sleep and strain on Home, with a morning note once your recovery is in.',
+      'Home warns you when a long run, a week of running or your load jumps well past what you have done lately.',
+      'Plan around my calendar: Google says when you are busy, so the Calendar and your coach know which days have room.',
+      'Log what you ate and drank on a session over 75 minutes, and see how much an hour has sat well.',
+    ],
+  },
+  {
+    version: '2.9.2',
+    title: 'PokéHog moves to a Play corner of its own.',
+    points: [
+      'PokéHog is now a small card near the foot of the sidebar, apart from your training, in the Mac and web apps.',
+      'It opens on a choice: the Hogfather campaign or Hoggeymon battles against other riders. Both are coming soon.',
+    ],
+  },
+  {
+    version: '2.9.1',
+    title: 'PokéHog: a first look at the Hogfather campaign.',
+    points: [
+      'A new PokéHog tab under Home, in the Mac and web apps, shows the title screen of Sir Loin’s coming campaign.',
+    ],
+  },
+  {
+    version: '2.9.0',
+    title: 'A secret mission, for riders who look closely.',
+    points: [
+      'Something new is hidden off the bike. Find it, and ride it as a workout with its own footage.',
+      'How hard you pedal sets the pace of the story. Finish it on a real ride for a new kit in your Locker.',
+    ],
+  },
+  {
     version: '2.8.0',
     title: 'Shift from your phone, and lay out the phone remote your way.',
     points: [

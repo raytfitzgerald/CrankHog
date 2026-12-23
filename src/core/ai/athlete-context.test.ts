@@ -242,6 +242,13 @@ describe('athleteContext', () => {
   })
 })
 
+describe('recovery from WHOOP', () => {
+  it('names WHOOP, with its recovery and strain', () => {
+    const c = JSON.parse(athleteContext(input({ recovery: { source: 'whoop', readiness: null, days: [{ day: '2026-11-17', recovery: 0, strain: 12.4, hrv: 60 }] } }))) as AthleteContextJson
+    expect(c.recovery).toEqual({ source: 'WHOOP', nights: [{ date: '2026-11-17', whoopRecovery: 0, whoopStrain: 12.4, hrv: 60 }] })
+  })
+})
+
 describe('recovery from Garmin', () => {
   it('gives the coach the whole day Garmin sent, credited, and leaves out what it didn’t measure', () => {
     const day = {
@@ -296,5 +303,16 @@ describe('recovery from Garmin', () => {
     const short = JSON.parse(athleteContext(input({ recovery: { readiness: null, days } }), 2_000)) as AthleteContextJson
     expect(short.recovery!.nights.length).toBeLessThan(14)
     expect(short.recovery!.nights.at(-1)!.date).toBe('2026-11-17')
+  })
+})
+
+describe('fuel', () => {
+  it('goes with the session it was logged for, an hour’s worth', () => {
+    const base = input({})
+    const r = base.rides.at(-1)!
+    const c = JSON.parse(athleteContext(input({ fuel: new Map([[r.id, { carbsG: Math.round((r.movingS / 3600) * 60), gut: 'good' as const }]]) }))) as AthleteContextJson
+    expect(c.rides.at(-1)!.fuel).toMatchObject({ stomach: 'good' })
+    expect(c.rides.at(-1)!.fuel!.carbsGPerH).toBeCloseTo(60, -1)
+    expect(c.rides.slice(0, -1).every((x) => x.fuel === undefined)).toBe(true)
   })
 })

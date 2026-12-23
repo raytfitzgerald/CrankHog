@@ -3,8 +3,8 @@
 // cast's sprite size (24 x 30 units, on the game's grid), outlined in Night like the rest; the tile sits in columns 4
 // to 19, rows 13 to 28.
 
-import { bike, trike, withGrid, type SpriteDir } from './cast'
-import { S } from './grid'
+import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
+import { S } from '../../world-art/grid'
 
 export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough'])
 

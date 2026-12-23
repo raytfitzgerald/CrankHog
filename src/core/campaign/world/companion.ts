@@ -1,8 +1,8 @@
 // Gristle walking with Loin (Act II): where he goes to rest clear of people, and how he makes way when Loin walks back
 // into him. Pure, so the game and the tests agree.
 
-import { ahead } from './map'
-import { type Dir } from './types'
+import { ahead } from '../../world/map'
+import { type Dir } from '../../world/types'
 
 type At = { readonly x: number; readonly y: number }
 type Tile = readonly [number, number]

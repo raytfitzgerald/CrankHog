@@ -3,9 +3,10 @@
 // database keeps the turns and the clock, hiding each side's turn until both
 // are in; the bout itself is replayed on the phone (core/battles/match.ts).
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { DEFAULT_CLOCK, readBoutRows, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
+import { BATTLE_RULES, DEFAULT_CLOCK, readBoutRows, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import type { SideId } from '@core/battles/bout'
 import { readBoardRows, type PetBoardRow } from '@core/battles/board'
+import { readHallRows, type HallFriend } from '@core/battles/hub/hall'
 
 export class PetBoutsApi {
   constructor(
@@ -19,12 +20,22 @@ export class PetBoutsApi {
 
   /** Ask a friend for a bout with these three, on a clock. Returns the bout's id. */
   ask(friendId: string, team: readonly TeamPick[], opts: { ranked?: boolean; clock?: TurnClock } = {}): Promise<string> {
-    return this.rpc<string>('pet_bout_ask', { p_friend: friendId, p_team: team, p_ranked: opts.ranked ?? false, p_turn_s: TURN_CLOCKS[opts.clock ?? DEFAULT_CLOCK] })
+    return this.rpc<string>('pet_bout_ask', { p_friend: friendId, p_team: team, p_ranked: opts.ranked ?? false, p_turn_s: TURN_CLOCKS[opts.clock ?? DEFAULT_CLOCK], p_rules: BATTLE_RULES })
   }
 
   /** Take a bout with your three, or turn it down with none. */
   async answer(boutId: string, team: readonly TeamPick[] | null): Promise<void> {
-    await this.rpc('pet_bout_answer', { p_id: boutId, p_team: team })
+    await this.rpc('pet_bout_answer', { p_id: boutId, p_team: team, p_rules: BATTLE_RULES })
+  }
+
+  /** Take back an ask nobody has answered. */
+  async cancel(boutId: string): Promise<void> {
+    await this.rpc('pet_bout_cancel', { p_id: boutId })
+  }
+
+  /** Give up a bout under way: they win it. */
+  async resign(boutId: string): Promise<void> {
+    await this.rpc('pet_bout_resign', { p_id: boutId })
   }
 
   /** Your turn for this round. */
@@ -32,7 +43,7 @@ export class PetBoutsApi {
     await this.rpc('pet_bout_turn', { p_id: boutId, p_round: round, p_turn: turn })
   }
 
-  /** Who won, as this phone's replay has it. Returns the bout's status: over once both agree. */
+  /** Who won, as this phone's replay has it. Returns the bout's status: over once the loser agrees, or the clock runs out on them. */
   result(boutId: string, winner: SideId): Promise<string> {
     return this.rpc<string>('pet_bout_result', { p_id: boutId, p_winner: winner })
   }
@@ -50,6 +61,16 @@ export class PetBoutsApi {
   /** The rider and their friends: rating, wins, badges, pets caught. */
   async board(): Promise<PetBoardRow[]> {
     return readBoardRows(await this.rpc<unknown>('pet_board', {}))
+  }
+
+  /** In the live hall, or gone from it (*_pet_hall.sql). */
+  async hallHere(on: boolean): Promise<void> {
+    await this.rpc('pet_hall_here', { p_on: on })
+  }
+
+  /** Friends standing in the live hall now. */
+  async hallNow(): Promise<HallFriend[]> {
+    return readHallRows(await this.rpc<unknown>('pet_hall_now', {}))
   }
 
   /** Put up what this rider's pen holds, for the boards. */

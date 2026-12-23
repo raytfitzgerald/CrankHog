@@ -77,6 +77,10 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 
 <p align="center"><img src="docs/screenshots/fitness.png" alt="The Fitness page: fitness, fatigue and form, training levels from endurance to sprint, and power skills as a ring of twelve durations from 15 seconds to an hour" width="900"></p>
 
+**WHOOP too.** Connect your WHOOP and the readiness card goes by its recovery score, HRV and sleep. In the red, one tap makes today's hard session easier. Let your coach see it, and it plans around your recovery.
+
+**It speaks up before you overdo it.** Plan a long run well past anything you've run this month, or let your load climb while your recovery slides, and Home says so, with the numbers. **Got it** puts it away for a week.
+
 **Workouts you can see before they hurt you.** Bike, Run and Swim each get a tab, and Bike has three shelves: CrankHog's own workouts, your Custom ones, and your Training plans.
 
 <p align="center">
@@ -95,6 +99,8 @@ The sixteen characters are drawn in the same pixel style as your rider, each wit
 **Runs and swims get a builder too.** Sections and repeats, lengths in time or distance, and targets in heart rate, pace, or a percent of your threshold pace or CSS, with the time and load worked out as you go. Or type it as text and watch it turn into steps, or describe it and let the AI write it.
 
 <p align="center"><img src="docs/screenshots/builder-run.png" alt="The run builder: Threshold 5x5 in warm-up, main set and cool-down sections, each step with its length and a heart-rate or threshold-pace target, and the session's time and load beside it" width="900"></p>
+
+**Find out what you can race on.** After a long session, log what you ate and drank and how your stomach was. CrankHog reads it as so much an hour, remembers the most that's sat well, and tells your coach.
 
 **Real roads, real gradients.** Import a GPX or TCX and the trainer climbs when the road does. A real road gets the 3D view and the map too. CrankHog reads the map along it once for its bridges, the towns on the way and any heights the file left out, so a bridge is a deck under your wheels and not a dip. Race a ghost of your last attempt if you're feeling brave, or send the route to your Garmin as a course.
 
@@ -391,7 +397,7 @@ If pairing doesn't work in Bluefy, report a bug from **Settings → About**: the
 
 1. **Free your trainer.** A KICKR accepts several Bluetooth connections but only one controller. Quit Zwift and the Wahoo app, and unpair any head unit that controls it. If something else grabs control, CrankHog says so.
 2. **Heart rate from a Garmin watch.** Turn on heart-rate broadcast: on most models it's **Settings → Health & Wellness (or Wrist Heart Rate) → Broadcast Heart Rate**. A chest strap needs no setup.
-3. **Connect.** Open **Devices**, then **Connect trainer** and **Connect heart rate**, and pick each from the list. macOS asks for Bluetooth permission the first time. CrankHog remembers your devices and reconnects them at launch.
+3. **Connect.** Open **Devices**, then **Connect trainer** and **Connect heart rate**, and pick each from the list. macOS asks for Bluetooth permission the first time. CrankHog remembers your devices and reconnects them at launch. A KICKR CLIMB pairs with the KICKR, not with CrankHog: see the note on the **Devices** page.
 4. **Tell it about you.** In **Settings → Athlete & FTP**, enter your weight and your FTP if you know it. If you don't, open **Workouts → FTP tests** and take the ramp test (about 20 minutes).
 5. **Ride.** Press the big **Ride** button, pick a kind of ride and set it up. Press **Finish** when you're done; the ride is saved, and so is its FIT file.
 
@@ -428,8 +434,16 @@ CrankHog only uploads. It never reads your Strava data. Without connecting, use 
 - **And the AI.** Activities and planned workouts from intervals.icu go to your AI provider with your coach chat, like everything else kept in CrankHog. Nothing from Strava ever does, since intervals.icu never passes Strava activities on.
 - **Planned sessions to your watch.** Open a planned run or swim on the Calendar and press **Send to intervals.icu**. intervals.icu reads the steps and puts the workout on your Garmin, if your Garmin connection there allows planned workouts. Moving or removing the session in CrankHog changes it there too. **Import from intervals.icu** brings the runs and swims you plan there onto CrankHog's calendar.
 
+**WHOOP.** Sign in to your CrankHog account, then press **Connect WHOOP** on the WHOOP card in **Settings → Connections** and allow it on WHOOP's own page. It works in the Mac app and the web app alike.
+- **What comes in.** Each morning's recovery score, HRV and resting heart rate, the night's sleep and its stages, and the day's strain: a few numbers a day, never your workouts. CrankHog never changes anything in WHOOP.
+- **Readiness.** The card on Home goes by WHOOP whenever it has last night, and by Garmin when it doesn't, each against its own week. A recovery in the red (under 34 %) is an easy day. Strain is shown to the coach but never counts as training load, which your rides, runs and swims already do.
+- **Morning check-in.** Turn it on on the WHOOP card, and once WHOOP has scored your night you get one note between 5 and 11 AM, as a notification or a text. Tap it to make today's session easier, or press **Keep it as planned**. Neither says anything about your health, so nothing shows on your lock screen.
+- **Who sees it.** Your coach, and Claude if you've turned it on, only with **Let my coach see WHOOP data** on (it starts off). Friends and crews never do.
+- **Disconnecting** deletes everything CrankHog got from WHOOP.
+
 **Google Calendar.** Open **Settings → Connections** and press **Sign in with Google**.
 - **What you get.** CrankHog makes a calendar named CrankHog in your Google account and keeps it matching your plan: every planned workout and session from 30 days ago onward, as an all-day event with its length, TSS or load, and notes. A ride's event lists its steps, so a workout the coach changes shows its new steps there too. Runs, swims and other sessions carry their whole `.txt` file, header lines and steps. Add, move, rename or remove one in CrankHog and Google follows within seconds, plans and intervals.icu imports included. Changes made while offline go across the next time CrankHog can reach Google.
+- **Plan around my calendar.** Off until you turn it on, in **Settings → Connections**: Google asks once more, and then tells CrankHog when your main calendar has you busy over the next two weeks, never what an event is. The Calendar says when a planned session has no gap long enough, and your coach, and Claude if you've turned it on, sees each day's longest gap, so "I'm travelling Thursday" goes without saying.
 - **Only its own calendar.** CrankHog asks for permission to manage calendars it created, nothing else. Your other calendars and events are never read or touched. Events you add to the CrankHog calendar yourself are left alone.
 - **CrankHog is the plan.** Drag an event to another day in Google and it goes back to its day in CrankHog. Move it in CrankHog instead.
 - **Your own Google app.** Official builds carry CrankHog's own Google app, so you just sign in. A build without it (a local build, or a fork) shows a short setup: make a free Google Cloud project, enable the Calendar API, create a *Desktop app* OAuth client, and paste its client ID and secret.
@@ -519,6 +533,8 @@ Ad-hoc signatures change on every build, so macOS forgets permission grants such
    ```
 
    `CRANKHOG_GOOGLE_CLIENT_ID` and `CRANKHOG_GOOGLE_CLIENT_SECRET` override them. Without the app, the DMG would send every rider off to make their own Google Cloud project, so the script refuses to build, and it checks the built app really carries it.
+
+   The Google app's consent screen (Google Cloud Console → **Google Auth Platform → Data Access**) needs both scopes riders are asked for: `calendar.app.created`, and `calendar.freebusy` for Plan around my calendar. Google counts `calendar.freebusy` as sensitive: add it, and have the app verified again if Google asks, before a release that carries it. Until then a rider who turns it on may be warned that the app isn't verified, or refused; the rest of Google Calendar is as it was.
 
 The script checks all three before it builds. Then it signs, notarizes and staples the app and the DMG, builds the zip and `latest-mac.yml` that the in-app updater installs from, and runs `spctl` the way Gatekeeper will. Notarization usually takes a few minutes. CI keeps building the ad-hoc DMG, because the certificate never leaves your Mac. To release:
 

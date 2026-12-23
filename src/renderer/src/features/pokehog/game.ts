@@ -9,13 +9,13 @@ import {
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
 } from '@core/campaign'
-import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, trike as drawTrike, withGrid, type CastDef, type SpriteDir } from './art/cast'
-import { grid, H, S, UI, W } from './art/grid'
+import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, trike as drawTrike, withGrid, type CastDef, type SpriteDir } from '../world-art/cast'
+import { grid, H, S, UI, W } from '../world-art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
 import { ACT_ORDER, BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, palPastHandoff, palSettles, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
-import { drawMap, mapPainter } from './art/tiles'
+import { drawMap, mapPainter } from '../world-art/tiles'
 import { objectiveInCanvas } from './phone-room'
 import { FightScreen } from './fight'
 import { ART_K, PICTURE_H, RIDER_ART_X, RideView } from './ride-view'

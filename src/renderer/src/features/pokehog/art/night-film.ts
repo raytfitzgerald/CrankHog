@@ -4,7 +4,7 @@
 // rest. Everything on screen is worked out from where the night is (the act and the seconds into it), so a reload
 // rebuilds the frame exactly: `set` puts the film at the end of an act, as the checkpoints do.
 
-import { H, W } from './grid'
+import { H, W } from '../../world-art/grid'
 import { BAR, clamp, RM, wobble } from './film-kit'
 export { BAR }
 import { type Act, ACT_ORDER, drawFrame, type F, type Shot } from './film-frame'

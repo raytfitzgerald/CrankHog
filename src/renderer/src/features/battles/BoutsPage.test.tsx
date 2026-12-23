@@ -13,20 +13,23 @@ const rows = readBoutRows([
   { ...base, id: 'asked', a: 'sam', b: 'me', b_team: null, status: 'asked' },
 ])
 const turn = vi.fn(async () => undefined)
-const spendCharge = vi.fn(async (_id: string) => true)
+const resign = vi.fn(async (_id: string) => undefined)
 vi.mock('../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: { signedIn: boolean } }) => T) => pick({ status: { signedIn: true } }) }))
 vi.mock('../../community/runtime', () => ({
   useCommunity: <T,>(pick: (s: unknown) => T) => pick({ profile: { userId: 'me' }, friends: [{ userId: 'sam', name: 'Sam', direction: 'friend' }] }),
 }))
 const team = ['pet.dragon', 'pet.ufo', 'pet.dog'].map((id) => ({ uid: id, id, name: id, kindName: id, type: 'climb', level: 50, tired: false }))
 vi.mock('../../battles/team', () => ({ useTeam: () => ({ members: team, team }), setTeam: vi.fn(), picksOf: (t: typeof team) => t.map((m) => ({ id: m.id, level: m.level })) }))
+vi.mock('./town/LiveBout', () => ({ LiveBout: () => null }))
 vi.mock('./PenCard', () => ({ PenCard: () => null }))
 vi.mock('./GymsCard', () => ({ GymsCard: () => null }))
 vi.mock('./BoardCard', () => ({ BoardCard: () => null }))
-vi.mock('../../battles/bank', () => ({ useCharges: () => ({ root: 1 }), spendCharge: (id: string) => spendCharge(id) }))
+vi.mock('@tanstack/react-router', () => ({ useSearch: () => ({}), Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a> }))
+vi.mock('../../battles/bank', () => ({ useCharges: () => ({ root: 1 }) }))
 vi.mock('../../battles/bouts', () => ({
   useBouts: () => ({ rows, error: null, refresh: async () => undefined }),
-  petBouts: { turn: (...a: unknown[]) => turn(...(a as [])), ask: vi.fn(), answer: vi.fn() },
+  petBouts: { ask: vi.fn(), answer: vi.fn(), resign: (id: string) => resign(id), cancel: vi.fn() },
+  takeTurn: (...a: unknown[]) => turn(...(a as [])),
 }))
 
 const { BoutsPage } = await import('./BoutsPage')
@@ -46,7 +49,13 @@ describe('the pet bouts page', () => {
     await act(async () => {
       fireEvent.click(root)
     })
-    expect(spendCharge).toHaveBeenCalledWith('root')
-    expect(turn).toHaveBeenCalledWith('on', 1, { kind: 'move', moveId: 'root' })
+    expect(turn).toHaveBeenCalledWith(rows[0], { kind: 'move', moveId: 'root' })
+    // giving up asks first
+    fireEvent.click(screen.getByRole('button', { name: 'Give up' }))
+    expect(resign).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Give up' }))
+    })
+    expect(resign).toHaveBeenCalledWith('on')
   })
 })

@@ -7,9 +7,10 @@
 // stays out (it never goes to an AI provider). Cut to a budget by dropping detail
 // (laps, steps, far days) before anything else.
 import { refOf } from '../coach-actions/refs'
+import { fuelFacts, type FuelLog } from '../metrics/fuel'
 import { computePmc, projectPmc, type PmcDay } from '../metrics/pmc'
 import { CATEGORIES, type Levels } from '../progression/bands'
-import { intensityMinutes, type HealthDay, type Readiness } from '../health/readiness'
+import { intensityMinutes, type HealthDay, type HealthSource, type Readiness } from '../health/readiness'
 import type { HrZones } from '../metrics/hr-zones5'
 import { storedHrZones } from '../ride/hr-zones'
 import type { RideSummary } from '../ride/types'
@@ -18,6 +19,7 @@ import { activityLoad, type Effort } from '../sport/load'
 import { formatPace } from '../sport/session-input'
 import { isCrewRaceMark, weekdayOf, type DayMark, type TrainingPlan } from '../workout/plan'
 import { addDays, completions, dateKey, dateKeyToMs, entrySport, scheduleStatus, type DateKey, type ScheduledWorkout } from '../workout/schedule'
+import type { DayRoom } from '../calendar-busy/busy'
 
 /** The rider's profile as of today. */
 export interface ContextProfile {
@@ -103,6 +105,8 @@ export interface AthleteContextInput {
   rides: readonly RideSummary[]
   /** Other sports over the same span, oldest first. */
   activities: readonly ContextActivity[]
+  /** What the rider logged eating and drinking, by ride or activity id (core/metrics/fuel.ts). */
+  fuel?: ReadonlyMap<string, FuelLog>
   /** Each day's load from every sport, all time: for fitness now and on race day. */
   loadHistory: readonly PmcDay[]
   plans: readonly TrainingPlan[]
@@ -121,12 +125,16 @@ export interface AthleteContextInput {
    * weeks' nights, only with Settings → Coach → Let my coach see Garmin data on, never for Claude over MCP.
    */
   recovery?: ContextRecovery | null
+  /** What Home warns about in the rider's training load now (core/metrics/load-watch.ts), from the same data as the rest. */
+  loadWarnings?: readonly string[]
   /**
    * The rider's Hogbucks (core/hogbucks): the piggy bank, the lifetime meter, what's staked on dares, and today's dares
    * (the bolts beaten, the walls lost), so the coach can roast or cheer. Only the coach chat gives it (the balance is
    * private: never a crew race note friends read, never Claude for now). Never a friend's name.
    */
   hogbucks?: ContextHogbucks | null
+  /** How much room the rider's own calendar leaves each day ahead (core/calendar-busy/busy.ts), when they plan around it. */
+  rooms?: readonly DayRoom[] | null
   /** The rider's heart-rate zones now: Garmin's five, from the best source there is (core/metrics/hr-zones5.ts). */
   hrZones?: HrZones | null
 }
@@ -141,6 +149,8 @@ export interface ContextHogbucks {
 }
 
 export interface ContextRecovery {
+  /** Whose numbers they are (Garmin's unless said): the coach is told, as Garmin's brand rules ask. */
+  source?: HealthSource
   readiness: Readiness | null
   /** Oldest first. */
   days: readonly HealthDay[]
@@ -434,6 +444,10 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
   const plans = [...input.plans].sort((a, b) => Number(b.onCalendar) - Number(a.onCalendar) || b.updatedAt - a.updatedAt).slice(0, d.plans)
   const from = addDays(today, -d.pastDays)
   const to = addDays(today, d.aheadDays)
+  const fuelOf = (s: { id: string; movingS: number }) => {
+    const log = input.fuel?.get(s.id)
+    return log ? fuelFacts(log, s.movingS) : undefined
+  }
   return {
     today: day(today),
     riderUnits: input.units,
@@ -441,6 +455,7 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
     ftpHistory: input.ftpHistory.slice(-8).map((f) => ({ date: dateKey(f.date), ftpW: f.ftpW, source: f.source })),
     fitness: { now: pmcFacts(fitness.at(-1)), sixWeeksAgo: pmcFacts(fitness[0]) },
     weeks: input.weeks.map((w) => ({ from: dateKey(w.weekStart), load: Math.round(w.tss), hours: r1(w.hours), rides: w.rides, otherSessions: w.others })),
+    loadWarnings: input.loadWarnings?.length ? input.loadWarnings : undefined,
     bestPower: { last90d: best(input.bestPower.last90), last365d: best(input.bestPower.last365) },
     plans: plans.map((p) => planFacts(p, input, prep)),
     events: eventFacts(prep, d),
@@ -449,12 +464,14 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 30)
       .map((m) => ({ ref: refOf('m', m.id), date: day(m.date), kind: m.kind, note: clip(m.note, 120) })),
+    // the longest stretch free in one go each day, from the rider's own calendar: a session needs about 20 minutes more
+    roomToTrain: input.rooms?.length ? input.rooms.map((r) => ({ date: day(r.date), longestGapMin: r.longestFreeMin, from: r.freeFrom ?? undefined })) : undefined,
     calendar: calendarFacts(input, prep, d),
-    rides: rides.map((r, i) => rideFacts(r, i >= rides.length - d.laps ? 30 : 0)),
+    rides: rides.map((r, i) => ({ ...rideFacts(r, i >= rides.length - d.laps ? 30 : 0), fuel: fuelOf(r) })),
     otherActivities: input.activities
       .filter((a) => a.startedAt >= recent)
       .slice(-d.activities)
-      .map(activityFacts),
+      .map((a) => ({ ...activityFacts(a), fuel: fuelOf(a) })),
     trainingLevels: input.progression ? progressionFacts(input.progression) : undefined,
     hogbucks: input.hogbucks
       ? {
@@ -468,14 +485,17 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
           boarsCaughtThem: input.hogbucks.boars?.caught,
         }
       : undefined,
-    // from the rider's Garmin, credited as Garmin's brand rules ask for anything an AI is given
+    // from the rider's Garmin, credited as Garmin's brand rules ask for anything an AI is given, or their WHOOP
     recovery: input.recovery
       ? {
-          source: 'Garmin',
+          source: input.recovery.source === 'whoop' ? 'WHOOP' : 'Garmin',
           today: input.recovery.readiness ? { level: input.recovery.readiness.level, reasons: input.recovery.readiness.reasons, baseline: input.recovery.readiness.baseline } : undefined,
           // missing is not zero: a 0 Garmin sent for a night it didn't measure is left out, as readiness() leaves it
           nights: input.recovery.days.slice(-d.nights).map((h) => ({
             date: h.day,
+            // WHOOP's own: recovery 0 to 100 (red under 34, green from 67), strain 0 to 21. Strain isn't training load
+            whoopRecovery: h.recovery ?? undefined,
+            whoopStrain: h.strain ?? undefined,
             sleepH: hours(h.sleepS),
             sleepScore: pos(h.sleepScore),
             deepH: hours(h.deepS),

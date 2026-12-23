@@ -2,8 +2,8 @@
 // scenery: whoever is on the hooks, the blood on the boards, Loin at the post, the tub, the fire, the lanterns), all
 // worked out from where the night is (the act and the seconds into it), so a reload at any act draws the same frame.
 
-import { C, type CastDef } from './cast'
-import { H, W } from './grid'
+import { C, type CastDef } from '../../world-art/cast'
+import { H, W } from '../../world-art/grid'
 import { canvas, FIRE, hanging, IRON, somethingSmall, TUSKER, WOOD } from './stills'
 import { prop } from './props'
 import {

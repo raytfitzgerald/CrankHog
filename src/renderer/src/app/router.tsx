@@ -28,6 +28,7 @@ import { YouPage, type YouTab } from '../features/you/YouPage'
 import { TroughPage } from '../features/wardrobe/WardrobePage'
 import { parseTroughSearch, type TroughPart } from '../features/wardrobe/trough-search'
 import { isNative } from '../platform/native'
+import { CAMPAIGN_OPEN } from '../features/pokehog/campaign-open'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -170,24 +171,46 @@ const adminRoute = createRoute({
   component: lazyRouteComponent(() => import('../features/admin/AdminPage'), 'AdminPage'),
 })
 
-// pokeHog, the campaign's 18+ story game: work in progress on the pet-battles branch, never in the iPhone app
+// PokéHog (fetched only when opened; not in the iPhone app): first the choice of campaign or multiplayer (Ray, December
+// 2026); the Hogfather's Debt campaign is the game or its title screen, coming soon (campaign-open.ts)
 const pokehogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pokehog',
   beforeLoad: () => {
     if (isNative()) throw redirect({ to: '/' })
   },
-  component: lazyRouteComponent(() => import('../features/pokehog/PokehogPage'), 'PokehogPage'),
+  component: lazyRouteComponent(() => import('../features/pokehog/PokeHogHome'), 'PokeHogHome'),
+})
+
+const pokehogCampaignRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pokehog/campaign',
+  beforeLoad: () => {
+    if (isNative()) throw redirect({ to: '/' })
+  },
+  component: CAMPAIGN_OPEN ? lazyRouteComponent(() => import('../features/pokehog/CampaignPage'), 'CampaignPage') : lazyRouteComponent(() => import('../features/pokehog/PokeHogPage'), 'PokeHogPage'),
 })
 
 // pet bouts with friends, turn by turn (pet-battles branch): PokéHog's Multiplayer, never in the iPhone app for now
 const petBoutsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pokehog/bouts',
+  // the bout to open there (the Inbox's lines)
+  validateSearch: (s: Record<string, unknown>): { bout?: string } => (typeof s.bout === 'string' ? { bout: s.bout } : {}),
   beforeLoad: () => {
     if (isNative()) throw redirect({ to: '/' })
   },
   component: lazyRouteComponent(() => import('../features/battles/BoutsPage'), 'BoutsPage'),
+})
+
+// the town you walk round for pet bouts: trainers, the gyms, the Pen and the live hall (pet-battles branch)
+const petTownRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pokehog/town',
+  beforeLoad: () => {
+    if (isNative()) throw redirect({ to: '/' })
+  },
+  component: lazyRouteComponent(() => import('../features/battles/town/TownPage'), 'TownPage'),
 })
 
 const routeTree = rootRoute.addChildren([
@@ -218,7 +241,9 @@ const routeTree = rootRoute.addChildren([
   routesRoute,
   adminRoute,
   pokehogRoute,
+  pokehogCampaignRoute,
   petBoutsRoute,
+  petTownRoute,
 ])
 
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false, defaultErrorComponent: RouteError })

@@ -192,7 +192,7 @@ function WildFight({ e, bank, run, onClose }: { e: Encounter; bank: Bank; run: (
         </Button>
       </div>
       {lost && <p className="text-sm text-bad">It beat your team. They’re worn out: ride {TIRED_RIDE_MIN} minutes to rest them (or bring three others), then try again before it wanders off.</p>}
-      <Arena bout={replay.bout} side="a" theirs="The wild" />
+      <Arena bout={replay.bout} logs={replay.logs} side="a" theirs="The wild pet’s" theme="forest" ribbon="WILD PET  ·  BEAT IT TO KEEP IT  ·  " />
       <Moves
         bout={replay.bout}
         side="a"

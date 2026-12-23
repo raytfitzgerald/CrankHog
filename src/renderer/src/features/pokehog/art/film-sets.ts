@@ -4,7 +4,7 @@
 // drawn once at a zoom into a picture of its own and kept; what moves (the fire, the lanterns, the water) is drawn over
 // it each frame.
 
-import { bike, withGrid } from './cast'
+import { bike, withGrid } from '../../world-art/cast'
 import { canvas, FIRE, IRON, WOOD } from './stills'
 import { type Cam, NIGHT, sdith, trim, U0, used, View, zStep, type G } from './film-kit'
 

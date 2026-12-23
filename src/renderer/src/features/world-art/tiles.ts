@@ -1,14 +1,16 @@
-// pokeHog's tiles, drawn in code at 16 x 16 units (24 x 24 pixels on the game's grid), at the cast's richer level:
+// The walking world's tiles, drawn in code at 16 x 16 units (24 x 24 pixels on the game's grid), at the cast's richer level:
 // textures, a light top-left, dithered shade, and edges that know their neighbours (a roof's eaves, a wall's top, a
 // path's verge). Shapes are placed in units and land on whole pixels; textures and dither are drawn pixel by pixel,
 // so they come out finer than the shapes. One canvas per map, drawn once.
 
-import { TILE, tileAt, mapSize, type GameMap } from '@core/campaign'
-import { bike } from './cast'
-import { S } from './grid'
+import { TILE, tileAt, mapSize, type GameMap } from '@core/world'
+import { bike, withGrid } from './cast'
+import { S as GRID_S } from './grid'
 
 /** A tile, in pixels. */
-const TP = TILE * S
+// art pixels to the unit, and to the tile, while a map is drawn: the game's own, or finer for a closer view (drawMap's `s`)
+let S = GRID_S
+let TP = TILE * S
 /** A place in units, in pixels. */
 const at = (v: number): number => Math.round(v * S)
 
@@ -597,19 +599,37 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
   }
 }
 
-/** Draws a whole map once onto its own canvas; the bike and other wide things go on top. */
-export function drawMap(map: GameMap): HTMLCanvasElement {
-  const p = mapPainter(map)
+/** Draws a whole map once onto its own canvas, `s` art pixels to the unit (the game's 1.5 unless asked); the bike and other wide things go on top. */
+export function drawMap(map: GameMap, s = GRID_S): HTMLCanvasElement {
+  const p = mapPainter(map, s)
   while (!p.step(Infinity));
   return p.canvas
+}
+
+/** Runs `f` with the grid at `s` art pixels to the unit, putting it back after. */
+function atScale<T>(s: number, f: () => T): T {
+  const was = S
+  S = s
+  TP = TILE * s
+  try {
+    return withGrid(s, f)
+  } finally {
+    S = was
+    TP = TILE * was
+  }
 }
 
 /**
  * A map's picture painted a few rows at a time (`step`, true once it's whole), in the same order as all at once, so the
  * picture is the same: for painting the next map over the frames before it's needed (film round 11: the yard's first
- * frame after the night's film took 70 ms painting it).
+ * frame after the night's film took 70 ms painting it). Each step paints at the painter's own scale.
  */
-export function mapPainter(map: GameMap): { canvas: HTMLCanvasElement; step: (rows: number) => boolean } {
+export function mapPainter(map: GameMap, s = GRID_S): { canvas: HTMLCanvasElement; step: (rows: number) => boolean } {
+  const inner = atScale(s, () => rowPainter(map))
+  return { canvas: inner.canvas, step: (rows) => atScale(s, () => inner.step(rows)) }
+}
+
+function rowPainter(map: GameMap): { canvas: HTMLCanvasElement; step: (rows: number) => boolean } {
   const { w, h } = mapSize(map)
   const c = document.createElement('canvas')
   c.width = w * TP

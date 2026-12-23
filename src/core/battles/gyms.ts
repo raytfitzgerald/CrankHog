@@ -24,17 +24,19 @@ export interface Gym {
   readonly team: readonly [string, string, string]
   /** What the leader says before the fight. */
   readonly says: string
+  /** The arena it's fought in (the bout arena's themes). */
+  readonly arena: string
 }
 
 export const GYMS: readonly Gym[] = [
-  { id: 'gym.yard', leader: 'Nell', place: 'The farm yard', type: 'spin', level: 5, team: ['pet.pigeon', 'pet.pigeon', 'pet.dog'], says: 'Everyone starts here. Most leave in a hurry.' },
-  { id: 'gym.quay', leader: 'Rook', place: 'The harbour wall', type: 'climb', level: 10, team: ['pet.crab', 'pet.crab', 'pet.pigeon'], says: 'My crabs don’t move. You’ll have to move them.' },
-  { id: 'gym.green', leader: 'Mags', place: 'The village green', type: 'sprint', level: 16, team: ['pet.goose', 'pet.dog', 'pet.goose'], says: 'The geese are not mine. They just follow me.' },
-  { id: 'gym.mill', leader: 'Otto', place: 'The old mill', type: 'diesel', level: 22, team: ['pet.ducks', 'pet.ghost', 'pet.ducks'], says: 'Slow and steady. Then slower. Then you lose.' },
-  { id: 'gym.mast', leader: 'Iris', place: 'The radio mast', type: 'spin', level: 30, team: ['pet.drone', 'pet.ufo', 'pet.drone'], says: 'I’ve been filming you since you turned in.' },
-  { id: 'gym.quarry', leader: 'Brannock', place: 'The quarry', type: 'climb', level: 40, team: ['pet.hatchling', 'pet.drake', 'pet.crab'], says: 'Everything here is uphill. Including me.' },
-  { id: 'gym.flats', leader: 'Wren', place: 'The salt flats', type: 'sprint', level: 52, team: ['pet.geese', 'pet.dog', 'pet.goose'], says: 'Blink and it’s over. I never blink.' },
-  { id: 'gym.peak', leader: 'The Warden', place: 'The summit hut', type: 'climb', level: 65, team: ['pet.drake', 'pet.ghost', 'pet.dragon'], says: 'Nobody rides up here by accident.' },
+  { id: 'gym.yard', leader: 'Nell', place: 'The farm yard', type: 'spin', level: 5, team: ['pet.pigeon', 'pet.pigeon', 'pet.dog'], says: 'Everyone starts here. Most leave in a hurry.', arena: 'canyon' },
+  { id: 'gym.quay', leader: 'Rook', place: 'The harbour wall', type: 'climb', level: 10, team: ['pet.crab', 'pet.crab', 'pet.pigeon'], says: 'My crabs don’t move. You’ll have to move them.', arena: 'reef' },
+  { id: 'gym.green', leader: 'Mags', place: 'The village green', type: 'sprint', level: 16, team: ['pet.goose', 'pet.dog', 'pet.goose'], says: 'The geese are not mine. They just follow me.', arena: 'velodrome' },
+  { id: 'gym.mill', leader: 'Otto', place: 'The old mill', type: 'diesel', level: 22, team: ['pet.ducks', 'pet.ghost', 'pet.ducks'], says: 'Slow and steady. Then slower. Then you lose.', arena: 'scrap' },
+  { id: 'gym.mast', leader: 'Iris', place: 'The radio mast', type: 'spin', level: 30, team: ['pet.drone', 'pet.ufo', 'pet.drone'], says: 'I’ve been filming you since you turned in.', arena: 'neon' },
+  { id: 'gym.quarry', leader: 'Brannock', place: 'The quarry', type: 'climb', level: 40, team: ['pet.hatchling', 'pet.drake', 'pet.crab'], says: 'Everything here is uphill. Including me.', arena: 'volcano' },
+  { id: 'gym.flats', leader: 'Wren', place: 'The salt flats', type: 'sprint', level: 52, team: ['pet.geese', 'pet.dog', 'pet.goose'], says: 'Blink and it’s over. I never blink.', arena: 'ice' },
+  { id: 'gym.peak', leader: 'The Warden', place: 'The summit hut', type: 'climb', level: 65, team: ['pet.drake', 'pet.ghost', 'pet.dragon'], says: 'Nobody rides up here by accident.', arena: 'summit' },
 ]
 
 export const gymById = (id: string): Gym | undefined => GYMS.find((g) => g.id === id)

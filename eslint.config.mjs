@@ -66,6 +66,32 @@ export default defineConfig(
       }],
     },
   },
+  // Pet battles and the walking world under them stand on their own: the campaign is built on them, never the other way
+  // round, so either can ship without it. Each repeats its folder's own rule above, which it would otherwise replace.
+  {
+    files: ['src/core/battles/**/*.ts', 'src/core/world/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['electron', 'electron/*', 'react', 'react-dom', 'react/*', 'dexie', '@renderer/*', '@main/*', ...NODE_BUILTINS], message: 'src/core and src/shared must stay pure TypeScript: no DOM, Node, Electron, React or Dexie.' },
+          { group: ['**/campaign', '**/campaign/**'], message: 'Pet battles never import the campaign, which is built on them.' },
+        ],
+      }],
+    },
+  },
+  {
+    files: ['src/renderer/src/battles/**/*.{ts,tsx}', 'src/renderer/src/features/battles/**/*.{ts,tsx}', 'src/renderer/src/features/world-art/**/*.{ts,js}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['electron', 'electron/*', '@main/*', ...NODE_BUILTINS], message: 'The renderer must not import Node or Electron. Call main through window.crankhog.' },
+          { group: ['**/campaign', '**/campaign/**', '**/pokehog/**'], message: 'Pet battles never import the campaign, which is built on them.' },
+        ],
+      }],
+    },
+  },
   {
     files: ['src/cloud/**/*.ts'],
     ignores: ['**/*.test.ts'],

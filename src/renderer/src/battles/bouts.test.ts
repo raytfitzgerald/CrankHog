@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { readBoutRows } from '@core/battles/match'
 
 vi.mock('../hogbucks/client', () => ({ call: vi.fn() }))
+vi.mock('../cloud/runtime', () => ({ cloudStore: {}, afterEachSync: vi.fn() }))
+vi.mock('../community/runtime', () => ({ communityStore: {} }))
 const { pollMs, settleDue } = await import('./bouts')
-const { readTeam, membersOf } = await import('./team')
+const { waitingOnMe } = await import('./bouts-store')
+const { askWords, newAsks, readEvery } = await import('./runtime')
+const { readTeam, membersOf, withLoaners } = await import('./team')
 
 const base = {
   id: 'x', a: 'me', b: 'sam', ranked: false, turn_s: 86400, status: 'on', round: 1, due_at: '2026-12-18T12:00:00Z', winner: null, ended: null, rounds: [], mine: null, theirs_in: false,
@@ -36,5 +40,38 @@ describe('pet bouts at runtime', () => {
     expect(dev).toHaveLength(14)
     expect(dev[0]!.level).toBe(50)
     expect(readTeam(['dev:pet.ufo'], membersOf(null, false))).toEqual([])
+  })
+  it('says I won once, then waits for them or the clock', () => {
+    const rounds = Array.from({ length: 70 }, () => [{ kind: 'move', moveId: 'push-on' }, { kind: 'rest' }])
+    expect(settleDue(row({ rounds, round: 71, claim: 'a' }), 'me', due - 1000)).toBeNull()
+    expect(settleDue(row({ rounds, round: 71, claim: 'a' }), 'me', due + 1000)).toEqual({ k: 'timeout' })
+    expect(settleDue(row({ rounds, round: 71, claim: 'a' }), 'sam', due - 1000)).toEqual({ k: 'result', winner: 'a' })
+  })
+  it('counts what waits on me: an ask, my turn, never theirs or one that ran out', () => {
+    const rows = [row({ id: 'go' }), row({ id: 'gone', mine: { kind: 'rest' } }), row({ id: 'ask', status: 'asked', a: 'sam', b: 'me', b_team: null }), row({ id: 'mine', status: 'asked', b_team: null })]
+    expect(waitingOnMe(rows, 'me', due - 1000).map((r) => r.id)).toEqual(['go', 'ask'])
+    expect(waitingOnMe(rows, 'me', due + 1000)).toEqual([])
+  })
+  it('reads often on the bike or on its page, once a minute for a rider with a pet, and says a new ask once', () => {
+    const s = { onBike: false, watching: false, rows: [], around: false, failed: false }
+    expect(readEvery(s)).toBeNull()
+    expect(readEvery({ ...s, onBike: true })).toBe(1_500)
+    expect(readEvery({ ...s, watching: true })).toBe(15_000)
+    expect(readEvery({ ...s, around: true })).toBe(60_000)
+    expect(readEvery({ ...s, around: true, failed: true })).toBe(300_000)
+    const ask = row({ id: 'ask', status: 'asked', a: 'sam', b: 'me', b_team: null, turn_s: 210 })
+    expect(newAsks(null, [ask], 'me', due - 1)).toEqual([])
+    expect(newAsks([], [ask], 'me', due - 1)).toEqual([ask])
+    expect(newAsks([ask], [ask], 'me', due - 1)).toEqual([])
+    expect(askWords(ask, 'Sam').title).toBe('Sam wants a pet bout')
+  })
+  it('lends the Pen’s pets until there are three of the rider’s own', () => {
+    const pen = (...kinds: string[]) => membersOf({ pets: kinds.map((kind, i) => ({ uid: `p${i}`, kind, name: kind, look: 'plain', xp: 500, caughtAt: i })), encounters: [], rides: [] }, false)
+    expect(withLoaners([], pen())).toEqual([])
+    const one = pen('pet.dog')
+    expect(withLoaners([], one).map((m) => [m.id, !!m.loan])).toEqual([['pet.dog', false], ['pet.pigeon', true], ['pet.crab', true]])
+    const three = pen('pet.dog', 'pet.ghost', 'pet.goose')
+    expect(withLoaners([], three)).toEqual([])
+    expect(withLoaners(three, three)).toEqual(three)
   })
 })

@@ -23,6 +23,7 @@ import { runSettingsUpgrades } from './stores/settings-upgrades'
 import { startCommunity } from './community/runtime'
 import { startFriendAlerts } from './community/friend-alerts'
 import { startUsage } from './usage/track'
+import { startPetBattles } from './battles/runtime'
 import { startHogbucks } from './hogbucks/runtime'
 import { startWatchHost } from './community/watch-host'
 import { startRideWithFriends } from './community/ride-with-friends'
@@ -67,6 +68,7 @@ startCommunity({ simulated: info.sim })
 startFriendAlerts((path) => void router.navigate({ to: path }))
 startUsage(router, { simulated: info.sim })
 startHogbucks({ simulated: info.sim })
+startPetBattles()
 startWatchHost({ simulated: info.sim })
 startRideWithFriends({ simulated: info.sim })
 startRot()

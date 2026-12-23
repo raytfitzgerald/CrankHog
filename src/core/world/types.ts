@@ -1,5 +1,5 @@
-// pokeHog's overworld: tile maps, the people on them, and the scripts they run.
-// Pure data and rules; the renderer draws it (features/pokehog).
+// The walking world: tile maps, the people on them, and the scripts they run.
+// Pure data and rules; the renderer draws it (features/world-art).
 
 export type Dir = 'down' | 'left' | 'up' | 'right'
 

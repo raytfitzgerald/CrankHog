@@ -2,9 +2,9 @@
 // riding a bike, and the dead handled as bodies (dragged by the heels, hoisted, carried, laid down). All of it worked
 // out from the act's seconds, so any moment of an act can be drawn again exactly.
 
-import { C, type CastDef } from './cast'
+import { C, type CastDef } from '../../world-art/cast'
 import { B, bikePic, type SetId, spanOf } from './film-sets'
-import { H } from './grid'
+import { H } from '../../world-art/grid'
 import {
   BAR, clamp, ease, kf, type Limb, path, type Pose, RM, standLimbs, U0, type View, walkLimbs, wobble, zStep,
 } from './film-kit'
