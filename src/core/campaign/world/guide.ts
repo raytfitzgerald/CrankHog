@@ -11,6 +11,7 @@ import { type TalkRule } from '../../world/types'
  */
 export function objective(flags: Flags, map?: string): string | null {
   const has = (f: string) => flags.has(f)
+  if (has('c6')) return chapterSix(has, map)
   if (has('c5')) return chapterFive(has, map)
   if (has('act1.done')) return null
   if (has('c4.dawn')) return 'The bike\u2019s against the barn. When you\u2019re ready.'
@@ -43,6 +44,20 @@ export function objective(flags: Flags, map?: string): string | null {
   return null
 }
 
+/** Chapter 6's lines: the climb, the gate, supper, the crosses, the cot, the morning, the descent. */
+function chapterSix(has: (f: string) => boolean, map?: string): string | null {
+  if (has('c6.done')) return 'That\u2019s Chapter 6. Gloamwood is east along the Sawtooth road, when the next chapter\u2019s built.'
+  if (has('c6-agathe.won')) return null
+  if (has('c6.morning')) return map === 'sawtooth.farm' ? 'Agathe\u2019s waiting in the yard. The price of supper.' : 'Agathe\u2019s out in the yard, waiting.'
+  if (has('c6.crosses')) return map === 'sawtooth.house' ? 'Bed. The cot by the stove.' : 'Bed. The cot by Agathe\u2019s stove.'
+  if (has('c6.supper')) return null
+  if (has('c6.gate')) return map === 'sawtooth.house' ? 'Agathe\u2019s at the stove. Supper.' : 'Agathe\u2019s pot is on. In the house.'
+  if (has('c6.top')) return null
+  if (has('c6.half')) return map === 'sawtooth.hairpin' ? 'The rest of the Sawtooth, up from the bend.' : 'Up the Sawtooth, past the hairpin.'
+  if (map === 'sawtooth.road') return 'Up the Sawtooth. The switchbacks start past the waystone.'
+  return 'The Sawtooth road, out of the east end of town.'
+}
+
 /** Chapter 5's lines: the dogs, the bridge, the ditch, the counting house, the inn. */
 function chapterFive(has: (f: string) => boolean, map?: string): string | null {
   if (has('c5.done')) return 'That\u2019s Chapter 5. The Sawtooth road goes east out of town, when the next chapter\u2019s built.'
@@ -68,6 +83,7 @@ export function timeOfDay(flags: Flags): 'day' | 'dusk' | 'night' {
   if (has('dusk')) return 'dusk'
   // the evening Loin goes to the Toll Gate
   if (has('c5.ledgers') && !has('c5.done')) return 'dusk'
+  // the evening on the Sawtooth: supper, then the hairpin in the dark (the scripts set dusk and night themselves)
   // the first evening: home from Bramblecross, supper, then bed
   if (has('c1.slice') && !has('c2')) return 'dusk'
   // the evening before the Fair: both of Chapter 2's afternoons done, the stalls going up on the green (the window says so)
@@ -125,7 +141,7 @@ export const COMPANIONS: readonly Companion[] = [
   // (film round 8: not while the short version's line has her up on the last hook in the barn)
   { id: 'pip.after', who: 'pip', when: ['c4.dawn', '!c4.road', '!c4.ny.3', '!c4.pip.hook'], talk: [{ script: 'c4.pip' }] },
   // Act II: Gristle a length behind once he's chosen to come; Pip until then (she rides on Loin's shoulder after that)
-  { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c5.done'], script: 'c5.gristle.with.morning' }, { when: ['c5.stew'], script: 'c5.gristle.with.stew' }, { when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { when: ['c5.gristle.with.1'], script: 'c5.gristle.with.again' }, { script: 'c5.gristle.with' }] },
+  { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c6.done'], script: 'c6.gristle.with.done' }, { when: ['c6.morning'], script: 'c6.gristle.with.morning' }, { when: ['c6.crosses'], script: 'c6.gristle.with.night' }, { when: ['c6.top'], script: 'c6.gristle.with.farm' }, { when: ['c6'], script: 'c6.gristle.with' }, { when: ['c5.done'], script: 'c5.gristle.with.morning' }, { when: ['c5.stew'], script: 'c5.gristle.with.stew' }, { when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { when: ['c5.gristle.with.1'], script: 'c5.gristle.with.again' }, { script: 'c5.gristle.with' }] },
   { id: 'pip.act2', who: 'pip', when: ['c5', '!gristle'], talk: [{ when: ['c5-brannock.won'], script: 'c5.pip.after' }, { script: 'c5.pip' }] },
 ]
 
