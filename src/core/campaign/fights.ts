@@ -70,7 +70,7 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c5-counting-house', chapter: 5, kind: 'man', name: 'The counting house', man: { name: 'Door guard', legs: 110, grade: 1, called: 'the door guard' } },
   { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [b('Kidlet', 'climb', 13)] },
   { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },
-  { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 17), b('Moss', 'diesel', 17)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },
+  { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 14), b('Moss', 'diesel', 14)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },
   { id: 'c7-ambush', chapter: 7, kind: 'man', name: 'Night ambushes', man: { name: 'Family night rider', legs: 80, grade: 2 } },
   { id: 'c7-hootlet', chapter: 7, kind: 'wild', name: 'Hootlets in the canopy', beasts: [b('Hootlet', 'spin', 16)] },
   { id: 'c7-moth', chapter: 7, kind: 'beast', name: 'The lamp moth', beasts: [b('Lamp moth', 'spin', 16)], joins: ['moth'] },

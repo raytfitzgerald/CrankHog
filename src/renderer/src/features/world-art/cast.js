@@ -90,6 +90,7 @@ const NPCS=[
  ['pim','Pim','Bramblecross','A market kid who follows the toll-riders round and wants to be one. Not for much longer.','"Is that the Family\'s?"',{hide:'#e8b49a',sh:'#c69078',dk:'#a06e58',snout:'#f4c6ae',shirt:'#5a8ac8',shirt2:'#3e6aa0',pants:'#6a5a3a',tusk:0,hair:'tuft',hairC:'#6a3a1a',freckles:true,size:.8,legs:true}],
  ['wenna','Wenna Hale','Bramblecross','Keeps the Toll Gate inn. Has heard every story in the valley twice and believes about half.','"Stew\'s a penny."',{hide:'#d0a090',sh:'#ac7c6c',dk:'#865c4e',snout:'#dcb2a2',shirt:'#6a3a5a',shirt2:'#4a2840',pants:'#3a3040',tusk:1,hair:'bun',hairC:'#3a2a2a',kerchief:'#e8c95a',apron:true,apronC:'#e8e2d2'}],
  ['jem','Jem Coker','On the road','A drover. Has walked cattle past every farm in the valley for twenty years, and drinks at the Toll Gate in between.','"Best beans in the valley."',{hide:'#b8907a',sh:'#946e5a',dk:'#6e5040',snout:'#c8a08a',shirt:'#6a5a3a',shirt2:'#4a3e26',pants:'#4a4030',tusk:3,whisk:true,hat:'brim',hatC:'#5a4a30',band:'#3a2a1a',heavy:true}],
+ ['agathe','Mother Agathe','The Sawtooth','Keeps a farm at the top of the Sawtooth with two old dogs. Everyone in the valley says the Family\'s money goes up the mountain to her.','"Sit down before you fall down."',{hide:'#c8a08a',sh:'#a07a66',dk:'#7a5a4a',snout:'#d8b4a0',shirt:'#5a6a4a',shirt2:'#3e4a32',pants:'#3a3a32',tusk:2,hair:'bun',hairC:'#b8b4ac',apron:true,apronC:'#d8d0bc',size:1.28,heavy:true}],
 ];
 C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
@@ -122,6 +123,8 @@ const STAGES=[
  ['loin5','Act V','The one who came back','Huge now. Mended leather, and Hester\'s red ribbon tied round his arm.',{bulk:4,tusk:5,shirt:'#3a2a22',shirt2:'#24180f',ribbonArm:true,brand:true,scars:true,browA:1,hair:'short',hairC:'#a86470',scarf:null}],
  ['loin6','Act VI','What it costs','The title screen\'s Sir Loin: massive, bloodied, black and red, with the Legendary blade.',{bulk:5,tusk:6,shirt:'#1a1a22',shirt2:'#0e0e14',trim:'#be222a',brand:true,scars:true,blood:true,blade:true,browA:2,hair:'shag',hairC:'#a86470',scarf:null,pants:'#1a1a22'}]];
 for(const [id,,,,ov] of STAGES)if(ov)C[id]=Object.assign({},L0,{name:'Loin'},ov);
+/* Mother Agathe's dogs (Chapter 6), drawn as Bracken is: body, white, shade */
+const DOGC={bell:['#b07a3e','#f0e6d0','#7e5428'],moss:['#5e625a','#a4a89a','#3e423c']};
 const ANIMALS={
  hens:{name:'The hens',role:'Lowfield. Everyone\'s and no one\'s. Chased daily by Tam and Tibb; never caught.'},
  nettle:{name:'Nettle',role:'Lowfield. Nan Briar\'s goat. Eats washing, hats and, once, a letter from Halden.'},
@@ -129,6 +132,9 @@ const ANIMALS={
  pip:{name:'Pip',role:'Hester\'s racing pigeon. Practical, blunt, reads maps, disapproves of almost everything. Loin\'s only family for most of the game.'},
  mouse:{name:'The field mouse',role:'Moves into the crate on Loin\'s bike in Chapter 2 and refuses to leave. Spin type. Still unnamed.'},
  gristle:{name:'Gristle',role:'Brannock\'s razorback, on a chain in Act I. Silent, proud. Joins Loin in Act II because he wants to.'},
+ kidlet:{name:'A kidlet',role:'The Sawtooth. A wild goat kid off the switchback rocks. All legs, no sense, and it headbutts bikes.'},
+ bell:{name:'Bell',role:'The Sawtooth. Mother Agathe\'s old ginger sheepdog. Meets every rider at the gate and walks them in like stock.'},
+ moss:{name:'Moss',role:'The Sawtooth. Agathe\'s grey dog, shaggy, half blind, and he bites. Runs down the mountain beside her every morning.'},
  yarddog:{name:'Yard dog',role:'Bramblecross. One of Brannock\'s toll dogs: brindle, heavy in the jaw, a brass ring on its collar. Taught not to bark.'},
  bracken:{name:'Bracken',role:'Barnaby\'s sheepdog. Follows him everywhere on the farm. Goes missing on midsummer night.'},
 };
@@ -331,15 +337,15 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   /* the feet go up with her on a hop, so she never floats off them */
   r(10,26-hop,1,2,'#e88a8a');r(13,26-hop,1,2,'#e88a8a');outline(c);return c}
  if(id==='hens'){const pk=fr%2;for(const [hx,hy,c1] of [[6,20,'#c8783a'],[15,24,'#efe9dc'],[9,27,'#8a5a2a']]){e(hx+2,hy+1,3,2.2,c1);e(hx+(dir===1?0:3),hy-1-(dir===2?0:pk),1.6,1.6,c1);p(hx+(dir===1?0:3),hy-3-(dir===2?0:pk),'#d82a2a');if(dir!==2)p(hx+(dir===1?-1:4),hy-1-pk,'#e8a82a');r(hx+1,hy+3,1,1.5,'#e8a82a');r(hx+3,hy+3,1,1.5,'#e8a82a')}outline(c);return c}
- if(id==='nettle'){const B2='#e8e2d2',S2='#c8bfa8';if(dir===1){r(7+st,23,1.6,5,S2);r(16-st,23,1.6,5,S2);r(9-st,23,1.6,5,B2);r(14+st,23,1.6,5,B2);K.s(13,20+bob*.5,6.5,3.6,B2,S2,null,.3);e(6,16+bob*.5,3,2.6,B2);r(3,17+bob*.5,2,1.6,B2);r(4,19+bob*.5,1,2.5,'#c8bfa8');t([[6,13],[8,9],[8,14]],'#8a7a5a');if(!blink)p(5,15+bob*.5,'#8a6a2a');r(19,18,2,1.4,B2)}
+ if(id==='nettle'||id==='kidlet'){const kid=id==='kidlet',B2=kid?'#c89a62':'#e8e2d2',S2=kid?'#8a6238':'#c8bfa8';if(dir===1){r(7+st,23,1.6,5,S2);r(16-st,23,1.6,5,S2);r(9-st,23,1.6,5,B2);r(14+st,23,1.6,5,B2);K.s(13,20+bob*.5,6.5,3.6,B2,S2,null,.3);e(6,16+bob*.5,3,2.6,B2);r(3,17+bob*.5,2,1.6,B2);if(!kid)r(4,19+bob*.5,1,2.5,'#c8bfa8');t([[6,13],[8,9],[8,14]],'#8a7a5a');if(!blink)p(5,15+bob*.5,'#8a6a2a');r(19,18,2,1.4,B2)}
   else{r(9,23-(st>0?1:0),1.6,5,B2);r(13.4,23-(st<0?1:0),1.6,5,B2);K.s(12,20+bob*.5,5,5,B2,S2,null,.3);if(dir!==2){e(12,14+bob*.5,3.4,3.6,B2);t([[9,12],[8,7],[11,11]],'#8a7a5a');t([[13,11],[16,7],[15,12]],'#8a7a5a');r(11.5,17+bob*.5,1,3,S2);if(!blink){p(10,13+bob*.5,'#8a6a2a');p(14,13+bob*.5,'#8a6a2a')}}else r(11.5,25,1,2,S2)}outline(c);return c}
  if(id==='soot'){const B2='#26262e';if(dir===1){r(8,24,1.4,3,B2);r(14,24,1.4,3,B2);K.s(12,22+bob*.3,5,2.6,B2,'#16161c',null,.3);e(7,19,2.6,2.4,B2);t([[5,17],[6,14],[7.5,17]],B2);t([[7.5,17],[9,14],[9.5,17.5]],B2);if(!blink)p(6,19,'#c8e84a');for(let i=0;i<6;i++)p(17+i*.6,21-i*.9+Math.sin(i+fr)*.5,B2)}
   else{K.s(12,23,4,4,B2,'#16161c',null,.3);e(12,17,3,2.8,B2);t([[9,16],[9.5,12.5],[11.5,15]],B2);t([[12.5,15],[14.5,12.5],[15,16]],B2);if(dir!==2&&!blink){p(10.5,17,'#c8e84a');p(13.5,17,'#c8e84a')}r(15,23,4,1,B2)}outline(c);return c}
  if(id==='mouse'){const [c2,g2]=cv(24,30);const M=kit(g2);
   M.e(12,25,3,2,'#b08a6a');M.d(13,26,2,1.5,'#8a6a4a',.5);if(dir!==2){M.e(dir===1?9:12,23,2,1.8,'#b08a6a');M.e(dir===1?10:10.5,21.5,1,1,'#e8b0a8');M.e(dir===1?10:13.5,21.5,1,1,'#e8b0a8');M.p(dir===1?8:11,23,NIGHT);if(dir===0)M.p(13,23,NIGHT);M.p(dir===1?7:12,24,'#e88a8a')}
   M.r(dir===1?15:12,26,dir===1?4:1,1,'#d8a0a0');if(dir===2)M.r(12,27,1,3,'#d8a0a0');outline(c2);return c2}
- if(id==='gristle'||id==='bracken'||id==='yarddog'){const dog=id!=='gristle',yd=id==='yarddog',WH=yd?'#a8865a':'#efe9dc';
-  const body=yd?'#7a5a34':dog?'#2a2a32':'#5a4436',belly=yd?'#a8865a':dog?WH:'#4a3628',sh2=yd?'#5a3e22':dog?'#1a1a22':'#3e2e24';
+ if(id==='gristle'||id==='bracken'||id==='yarddog'||DOGC[id]){const dog=id!=='gristle',yd=id==='yarddog',ag=DOGC[id],WH=yd?'#a8865a':ag?ag[1]:'#efe9dc';
+  const body=yd?'#7a5a34':ag?ag[0]:dog?'#2a2a32':'#5a4436',belly=yd?'#a8865a':dog?WH:'#4a3628',sh2=yd?'#5a3e22':ag?ag[2]:dog?'#1a1a22':'#3e2e24';
   if(dir===1){ // side
    /* Gristle and the yard dogs trot: each diagonal pair of legs lifts in turn as it swings, so they never glide */
    const tr=!dog||yd,la=tr&&st>0?1:0,lb=tr&&st<0?1:0;
@@ -524,9 +530,10 @@ function leaderFace(g,K,m,t){const {r,e,p}=K;const tilt=m===2?1:0;
  light(g,K,10,5,35,'rgba(255,230,190,.18)')}
 function animalPortrait(id,m,t){const blink=!RM&&t>0&&(Math.floor(t*10)%41===0);return keep('a|'+id+'|'+m+'|'+(blink?1:0)+'|'+SC,()=>drawAnimalPortrait(id,m,blink))}
 function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,p}=K;
- if(id==='hens'||id==='nettle'||id==='soot'){r(0,0,40,40,'#2e4a3a');d(20,14,26,18,'#3e6a4a',.5);
+ if(id==='hens'||id==='nettle'||id==='soot'||id==='kidlet'){r(0,0,40,40,'#2e4a3a');d(20,14,26,18,'#3e6a4a',.5);
   if(id==='hens'){K.s(20,30,13,9,'#c8783a','#a05a2a',null,.3);K.s(17,15,7,7,'#c8783a','#a05a2a',null,.3);K.t([[13,9],[15,4],[17,8],[19,3],[21,8]],'#d82a2a');K.t([[10,15],[5,17],[10,18]],'#e8a82a');e(11,20,1.6,2.6,'#d82a2a');if(!blink){e(14,13,1.6,1.6,'#f4efe4');r(14,13,1,1,NIGHT)}}
   if(id==='nettle'){K.s(20,24,10,12,'#e8e2d2','#c8bfa8',null,.3);K.t([[12,14],[8,2],[15,11]],'#8a7a5a');K.t([[25,11],[32,2],[28,14]],'#8a7a5a');e(8,16,4,2,'#e8e2d2');e(32,16,4,2,'#e8e2d2');if(!blink){r(13,18,3,1.6,'#8a6a2a');r(24,18,3,1.6,'#8a6a2a');r(13.5,18,2,1,NIGHT);r(24.5,18,2,1,NIGHT)}r(17,30,6,1.4,'#6a5a4a');r(19,33,2,6,'#c8bfa8');K.t([[22,30],[33,26],[34,30],[24,33]],'#be222a');r(30,25,3,1,'#e8c95a')}
+  if(id==='kidlet'){K.s(20,25,9,11,'#c89a62','#8a6238',null,.3);K.t([[14,15],[12,9],[16,13]],'#6a5a40');K.t([[24,13],[28,9],[26,15]],'#6a5a40');e(9,18,4,2,'#c89a62');e(31,18,4,2,'#c89a62');r(17,14,6,3,'#efe9dc');if(!blink){r(14,20,3,1.6,'#8a6a2a');r(23,20,3,1.6,'#8a6a2a');r(14.5,20,2,1,NIGHT);r(23.5,20,2,1,NIGHT)}r(18,31,4,1.4,'#5a4030')}
   if(id==='soot'){K.s(20,24,12,11,'#26262e','#16161c',null,.3);K.t([[9,17],[10,4],[17,13]],'#26262e');K.t([[23,13],[30,4],[31,17]],'#26262e');K.t([[11,14],[11.5,8],[15,13]],'#6a4a5a');K.t([[25,13],[28.5,8],[29,14]],'#6a4a5a');
    if(!blink){e(14.5,21,2.6,2.2,'#c8e84a');e(25.5,21,2.6,2.2,'#c8e84a');r(14,19.5,1,3,NIGHT);r(25,19.5,1,3,NIGHT)}else{r(12,21,5,1,NIGHT);r(23,21,5,1,NIGHT)}K.t([[18.5,26],[21.5,26],[20,27.5]],'#d88a9a');for(const y of [27,29]){r(5,y,9,.5,'#d8d8e0');r(26,y,9,.5,'#d8d8e0')}}
   frame(g,n);return c}
@@ -549,10 +556,10 @@ function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2
   if(!blink){e(14,18,1.7,1.5,'#2a1e16');e(26,18,1.7,1.5,'#2a1e16');p(13.4,17.3,'#fff');p(25.4,17.3,'#fff')}else{r(12,18,4,1,'#2a1e16');r(24,18,4,1,'#2a1e16')}
   r(12,23,16,9,M);r(12,30,16,4,D);e(20,24.5,3.6,2.4,'#2a1e16');p(18.6,24.6,'#4a3a30');p(21.4,24.6,'#4a3a30');r(15,29.4,10,1,'#2a1e16');
   r(5,34,30,3.4,'#5a3a20');e(20,37.6,2.6,2.6,'#d8b84a');e(20,37.6,1.1,1.1,'#5a3a20')}
- else if(id==='gristle'||id==='bracken'){const dog=id!=='gristle',yd=false,WH='#efe9dc';const B=dog?'#2a2a32':'#5a4436';
+ else if(id==='gristle'||id==='bracken'||DOGC[id]){const dog=id!=='gristle',yd=false,ag=DOGC[id],WH=ag?ag[1]:'#efe9dc';const B=ag?ag[0]:dog?'#2a2a32':'#5a4436';
   e(20,38,16,7,B);if(dog)e(20,38,8,5,WH);
   K.t([[6,16],[7,3],[15,9]],B);K.t([[25,9],[33,3],[34,16]],B);if(dog){K.t([[6,16],[4,8],[12,11]],B)}
-  K.s(20,21,14,13,B,yd?'#5a3e22':dog?'#1a1a22':'#3e2e24',null,.3);if(dog){e(20,22,4,12,WH);e(20,31,9,5,WH)}
+  K.s(20,21,14,13,B,yd?'#5a3e22':ag?ag[2]:dog?'#1a1a22':'#3e2e24',null,.3);if(dog){e(20,22,4,12,WH);e(20,31,9,5,WH)}
   if(yd){for(const [x,y] of [[9,14],[11,20],[29,13],[30,19],[8,26],[31,25]])r(x,y,1.2,4,'#4a3218')}
   if(!dog){for(let x=10;x<31;x+=2.5)r(x,6+(x%5<2?0:1),1.2,5,'#2a1e16')}
   e(20,28,7,5,yd?'#4a3218':dog?'#2a2a32':'#7a6454');r(16,26,2,2,'#1a0a10');r(22,26,2,2,'#1a0a10');
@@ -561,7 +568,7 @@ function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2
   if(dog&&m===1){r(18,32,4,4,'#e86a7a')}if(yd){r(8,40,24,2.4,'#5a3a20');e(20,42,2.4,2.4,'#d8b84a')}if(m===0&&!dog){K.t([[9,14],[17,16],[17,17],[9,15.6]],'#1a0e08');K.t([[23,16],[31,14],[31,15.6],[23,17]],'#1a0e08')}}
  light(g,K,4,4,35,'rgba(255,240,200,.22)');
  frame(g,n);return c}
-const AMOODS={hens:['Scratching'],nettle:['Chewing a hat'],soot:['Watching the loft'],pip:['Disapproving','Head on one side','Carrying a note'],mouse:['Curious','With cheese','In the crate'],gristle:['Glaring','Calm','On the chain'],bracken:['Alert','Happy','Waiting'],yarddog:['Guarding']};
+const AMOODS={hens:['Scratching'],nettle:['Chewing a hat'],soot:['Watching the loft'],pip:['Disapproving','Head on one side','Carrying a note'],mouse:['Curious','With cheese','In the crate'],gristle:['Glaring','Calm','On the chain'],bracken:['Alert','Happy','Waiting'],yarddog:['Guarding'],bell:['Watching'],moss:['Growling'],kidlet:['Butting']};
 /* the portrait's frame: Night round the edge and a gold line inside it, top and left, as thick as the grid allows */
 function frame(g,n){n=g.canvas.width;const b=Math.max(1,Math.round(SC*1.4)),l=Math.max(1,Math.round(SC*.7));g.fillStyle=NIGHT;g.fillRect(0,0,n,b);g.fillRect(0,n-b,n,b);g.fillRect(0,0,b,n);g.fillRect(n-b,0,b,n);g.fillStyle='#c9a86a';g.fillRect(b,b,n-2*b,l);g.fillRect(b,b,l,n-2*b)}
 /* daylight from the top left, a soft spot over the whole portrait (the one smooth thing in it, as before) */

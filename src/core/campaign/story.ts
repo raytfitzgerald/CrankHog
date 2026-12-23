@@ -20,8 +20,11 @@ export const STORY_PETS: Readonly<Record<string, PetDef>> = {
   gristle: { id: 'gristle', name: 'Gristle', type: 'climb', base: { legs: 110, punch: 105, guard: 115, snap: 70 }, unlockMin: 2000, level: 13, moves: ['root', 'grind-down', 'dig-in', 'switchback'] },
 }
 
-/** Levels a story pet gains from the fights it wins: Pip learns what a badger's for; both learn Brannock's dogs. */
-const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = { pip: ['c2-badger.won', 'c5-toll-dogs.won'], mouse: ['c5-toll-dogs.won'] }
+/**
+ * Levels a story pet gains from the fights it wins: Pip learns what a badger's for; both learn Brannock's dogs; all
+ * three learn the kidlet on the Sawtooth's switchbacks, if they stop for it.
+ */
+const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = { pip: ['c2-badger.won', 'c5-toll-dogs.won', 'c6-kidlet.won'], mouse: ['c5-toll-dogs.won', 'c6-kidlet.won'], gristle: ['c6-kidlet.won'] }
 
 /** The pets with Loin now, in the order they joined, at the levels their fights have earned. */
 export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
@@ -66,6 +69,10 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   // Brannock's own, taken off him in the ditch
   { id: 'the-ditch', name: 'The Ditch', moveId: 'breakaway', ask: '30 s at 140 %. Fury', lo: 1.35, hi: null, seconds: 30, from: 'c5-brannock.won' },
   { id: 'toll-chain', name: 'Toll Chain', moveId: 'grind-down', ask: '3 \u00d7 1:00 at 115 %', lo: 1.1, hi: 1.2, seconds: 180, from: 'c5-brannock.won' },
+  // Agathe's: her supper, her mountain, her bends
+  { id: 'supper-first', name: 'Supper First', moveId: 'spin-up', ask: '3:00 at 65 %', lo: 0.6, hi: 0.7, seconds: 180, from: 'c6.supper' },
+  { id: 'sawtooth-grind', name: 'Sawtooth Grind', moveId: 'threshold-blast', ask: '3:00 at 95 %, under 75 rpm', lo: 0.92, hi: 0.98, seconds: 180, from: 'c6.choice' },
+  { id: 'hairpin', name: 'Hairpin', moveId: 'breakthrough', ask: '40 s at 120 %', lo: 1.15, hi: 1.25, seconds: 40, from: 'c6.choice' },
 ]
 
 /** The far rows picked fast: Bean Carry's band is wider either side, so it rides clean more often. */
@@ -94,6 +101,8 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   Brannock: { moves: ['grind-down', 'root', 'dig-in', PUSH_ON], type: 'climb', who: 'brannock' },
   // big and slow, but a Long pull that hurts: ridden at nothing, Keep going loses to him
   'Door guard': { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'doorguard' },
+  // she climbs like a diesel and comes down like a sprinter: every hairpin a Root, then a long grind back to the wheel
+  'Mother Agathe': { moves: ['root', 'grind-down', 'long-pull', PUSH_ON], type: 'climb', who: 'agathe' },
 }
 
 /** The cast id that draws a man. */

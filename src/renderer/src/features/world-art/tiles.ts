@@ -504,6 +504,41 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       }
       return
     }
+    case 'rock': {
+      // the Sawtooth's bare rock: a rounded boulder on scree, lit from the top left, each one its own shape
+      grass(g, x, y, tx, ty)
+      dith(g, x, y, TILE, TILE, '#8a8478', 0.35)
+      const h = Math.floor(hash(tx, ty) * 1000)
+      const rx = 6 + (h % 2), ry = 5 + ((h >> 2) % 2), cx = x + 8 + ((h >> 4) % 2), cy = y + 9
+      dith(g, x + 1, y + 12, 14, 4, '#1a1a14', 0.45)
+      oval(g, cx, cy, rx, ry, '#6a645a')
+      oval(g, cx - 1, cy - 1, rx - 1, ry - 1, '#8a8478')
+      oval(g, cx - 2, cy - 2, rx - 3, ry - 3, '#a8a296')
+      dith(g, cx - 4, cy - 4, 4, 2, '#c4beb2', 0.6)
+      px(g, cx + 2, cy + 1, '#5a564e'); px(g, cx + 3, cy, '#5a564e'); px(g, cx - 3, cy + 2, '#5a564e')
+      if (h % 3 === 0) { oval(g, x + 3, y + 13, 2, 1, '#7a746a'); px(g, x + 2, y + 12, '#a8a296') }
+      return
+    }
+    case 'cross': {
+      // a grave's wooden cross, its name cut in the bar
+      grass(g, x, y, tx, ty)
+      dith(g, x + 3, y + 13, 10, 3, '#0a140a', 0.5)
+      rect(g, x + 7, y + 2, 2, 13, '#7a5a3a'); rect(g, x + 7, y + 2, 1, 13, '#9a7a52')
+      rect(g, x + 3, y + 5, 10, 2, '#7a5a3a'); rect(g, x + 3, y + 5, 10, 1, '#9a7a52')
+      rect(g, x + 5, y + 6, 6, 1, '#4a3420')
+      px(g, x + 4, y + 14, '#d8b84a'); px(g, x + 11, y + 13, '#e8e2d2')
+      return
+    }
+    case 'photos': {
+      // a wall of photographs: two boys, the same two boys, older
+      wall(g, x, y, tx, ty, false)
+      for (const [fx, fy] of [[2, 2], [9, 4]] as const) {
+        rect(g, x + fx, y + fy, 5, 6, '#4a3020')
+        rect(g, x + fx + 1, y + fy + 1, 3, 4, '#c8bca0')
+        rect(g, x + fx + 2, y + fy + 2, 1, 2, '#6a5a48')
+      }
+      return
+    }
     case 'stonewall': {
       grass(g, x, y, tx, ty)
       rect(g, x, y + 4, TILE, 10, '#8a8a92')

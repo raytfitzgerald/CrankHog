@@ -34,6 +34,9 @@ const C2_DONE = [...C1_DONE, 'c2', 'seen:lowfield.lane:9,8', 'c2.lane', 'c2.lane
 const A1_DONE = [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn', 'c4.road', 'act1.done']
 const C5_DITCH = ['c5', 'c5-toll-dogs.won', 'c5-toll-riders.won', 'c5-brannock.won', 'c5.choice', 'c5.brannock.wardens', 'c5.unclipped', 'gristle']
 
+const C5_DONE = [...A1_DONE, ...C5_DITCH, 'c5-counting-house.won', 'c5.fell', 'c5.shelf.halden', 'c5.shelf.pan', 'c5.shelf.sawtooth', 'c5.shelf.valley', 'c5.ledgers', 'c5.stew', 'c5.done']
+const C6_TOP = [...C5_DONE, 'c6', 'c6.climb.1', 'c6.half', 'c6.climb.2', 'c6.climb.3', 'c6.top']
+
 const C4_NIGHT = [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.full', 'night', 'c4.sat', 'c4.hester.in', 'c4.lights']
 
 /** Places in the story the dev panel can jump to, with the flags the story would have set by then. */
@@ -59,6 +62,12 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The ditch, the choice', save: { v: 1, chapter: 5, map: 'bramblecross.ditch', x: 12, y: 11, dir: 'down', flags: [...A1_DONE, 'c5', 'c5-toll-dogs.won', 'c5-toll-riders.won', 'c5-brannock.won'], at: 0, resume: 'c5.ditch' } },
   { label: 'Bramblecross, the counting house', save: { v: 1, chapter: 5, map: 'bramblecross.town', x: 13, y: 8, dir: 'up', flags: [...A1_DONE, ...C5_DITCH], at: 0 } },
   { label: 'The Toll Gate inn, after the ledgers', save: { v: 1, chapter: 5, map: 'bramblecross.inn', x: 6, y: 6, dir: 'up', flags: [...A1_DONE, ...C5_DITCH, 'c5-counting-house.won', 'c5.fell', 'c5.shelf.halden', 'c5.shelf.pan', 'c5.shelf.sawtooth', 'c5.shelf.valley', 'c5.ledgers', 'dusk'], at: 0 } },
+  { label: 'Chapter 6, the Sawtooth road', save: { v: 1, chapter: 6, map: 'sawtooth.road', x: 3, y: 6, dir: 'right', flags: [...C5_DONE, 'c6'], at: 0 } },
+  { label: 'The hairpin, halfway up', save: { v: 1, chapter: 6, map: 'sawtooth.hairpin', x: 4, y: 11, dir: 'up', flags: [...C5_DONE, 'c6', 'c6.climb.1', 'c6.half'], at: 0 } },
+  { label: 'Agathe’s gate, at the top', save: { v: 1, chapter: 6, map: 'sawtooth.farm', x: 10, y: 12, dir: 'up', flags: C6_TOP, at: 0, resume: 'c6.gate' } },
+  { label: 'Agathe’s kitchen, at night', save: { v: 1, chapter: 6, map: 'sawtooth.house', x: 12, y: 3, dir: 'up', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'night'], at: 0 } },
+  { label: 'Agathe in the morning (a boss fight)', save: { v: 1, chapter: 6, map: 'sawtooth.farm', x: 10, y: 10, dir: 'up', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'c6.morning'], at: 0 } },
+  { label: 'The foot of the Sawtooth, the choice', save: { v: 1, chapter: 6, map: 'sawtooth.road', x: 12, y: 6, dir: 'right', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'c6.morning', 'c6-agathe.p1.won', 'c6-agathe.won', 'c6-agathe.done'], at: 0, resume: 'c6.foot' } },
 ]
 
 /** What the dev panel shows, copied out of the game whenever it changes. */
@@ -376,7 +385,7 @@ export function CampaignPage() {
   const shows = roomShows({ film: filmUp, riding: view.riding, today: view.today })
   return (
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
-      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapter 5 of Act II. Work in progress." />
+      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 and 6 of Act II. Work in progress." />
       <div className="flex flex-col gap-4">
         {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
             stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}

@@ -608,7 +608,8 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   /* the town */
   'c5.east': [{ narrate: 'The road out east, up toward the Sawtooth. Not yet. Whatever’s in the counting house first.' }, { back: true }],
   'c5.east.dusk': [{ narrate: 'The Sawtooth road, going up into the dark. Not tonight. Fell said bed, and for once Loin’s legs agree with somebody.' }, { back: true }],
-  'c5.east.later': [{ narrate: 'The Sawtooth road. Chapter 6 isn’t built yet; this is as far as the story goes for now.' }, { back: true }],
+  // the Sawtooth road: Chapter 6 the first time, then just the way out of town
+  'c5.east.later': [{ if: ['c6'], then: [{ run: 'c6.into' }], else: [{ run: 'c6.open' }] }],
   'c5.post.sign': [{ narrate: 'THE WARDENS’ POST, BRAMBLECROSS. Under it, in chalk: CLOSED FOR DINNER. Under that, older chalk: CLOSED.' }],
   'c5.counting.sign': [{ narrate: 'THE FAMILY. COUNTING HOUSE. Under it their seal, in gold leaf: a hog in a ring, his tail curled round inside it. Somebody has spat on it, and somebody has wiped it off.' }],
   'c5.inn.sign': [{ narrate: 'THE TOLL GATE. ROOMS. STEW. A painted bridge, a painted gate across it, and a painted hog in Family gold with his hand out.' }],

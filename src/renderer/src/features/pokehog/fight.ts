@@ -103,7 +103,8 @@ function beastArt(name: string): string {
   const n = name.toLowerCase()
   if (PROPS.has(n)) return n
   if (n.startsWith('yard dog')) return 'yarddog'
-  return ['bracken', 'gristle', 'pip', 'mouse'].includes(n) ? n : 'badger'
+  if (n.startsWith('kidlet')) return 'kidlet'
+  return ['bracken', 'gristle', 'pip', 'mouse', 'bell', 'moss'].includes(n) ? n : 'badger'
 }
 
 /** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
