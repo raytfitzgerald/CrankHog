@@ -88,6 +88,8 @@ interface Actor {
   toward?: string
   /** Seconds left of coming into sight (out of a door mid-scene). */
   appear?: number
+  /** The way they were facing (or going) before the step they're on, on a walk the scene didn't wait for. */
+  was?: Dir
 }
 
 interface RideState {
@@ -148,6 +150,9 @@ const CHAIN_HAND: readonly [number, number] = [12, 22]
 const CHAIN_COLLAR: Readonly<Record<Dir, readonly [number, number]>> = { left: [5, 22], right: [19, 22], down: [10, 20.5], up: [9, 18.5] }
 /** Lying in a ditch: how much lower than his tile's foot someone lies, in grid pixels, so he lies in it, not on its bank. */
 // (Chapter 6 round 3) and the kidlet stands up on its slab, hooves on the rock's lit top, not on the scree in front of it
+/** (Chapter 6 round 7) Agathe's bike wheeled the free way, behind her on the road: this far ahead of her middle and up its far side, in units. */
+const WHEEL_LEAD = 9
+const WHEEL_RISE = 6
 const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9, kidlet: -15 }
 /**
  * Pip perched on Loin's shoulder in Act II: drawn a size down (units to the art pixel), her feet this far below the top
@@ -1457,6 +1462,7 @@ export class Game {
       const d = a.route.shift()
       if (!d) { this.arrive(a); continue }
       const [nx, ny] = ahead(a.w.x, a.w.y, d)
+      a.was = a.w.dir
       a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: d, steps: a.w.steps + 1 }
     }
   }
@@ -2241,11 +2247,23 @@ export class Game {
       a.w.x === me.x && a.w.y === me.y - 1)
     const upBy = Math.round(this.nudges.ease('wheel.gristle', 0, upOn ? -WHEEL_GRISTLE_UP : 0, dt).y)
     const wheelUp = (a: Actor) => a.npc.id === 'gristle' ? upBy : 0
+    // (Chapter 6 round 7) Agathe's bike wheeled the free way goes a tile behind its own: lifted down off the waystone
+    // into her tile, side on behind her along the road (its bars at her hand, her legs over it), and out to her right
+    // hand on the first step up the path, where it goes on end on in the column beside her
+    const wheelBack = (a: Actor): number => {
+      if (a.as !== 'bike.agathe.wheel' || !isWalking(a.w)) return 0
+      const t = a.w.t
+      return a.w.dir === 'right' ? 1 : a.w.dir === 'down' ? t : a.w.dir === 'up' && a.was === 'right' ? 1 - t : 0
+    }
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
       const who = a.as ?? a.npc.who, onGround = who.endsWith('.sat') && !isWalking(a.w)
-      put(who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, (shifts.get(a) ?? 0) + standOff(a), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a), onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
-        lift ? position(a.w).y : wheeled(a) ? position(a.w).y - 0.05 : undefined)
+      const back = wheelBack(a)
+      // (on the road it's also a little ahead and up the road's far side, so it's the far side of her, its bars at her
+      // hands, rather than round her legs)
+      const lead = back * (TP - grid(WHEEL_LEAD)), rise = Math.round(back * grid(WHEEL_RISE))
+      put(who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, (shifts.get(a) ?? 0) + standOff(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
+        lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : undefined)
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
     const bn = this.actors.find((a) => a.npc.id === 'brannock'), gs = this.actors.find((a) => a.npc.id === 'gristle')

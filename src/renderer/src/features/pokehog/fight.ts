@@ -83,6 +83,8 @@ interface Riding {
 const ROWS = 4
 /** A row of the move list, on the grid. */
 const MENU_ROW = 16.5
+/** The move list box's frame, drawn round it, on the grid. */
+const MENU_FRAME = 3
 /** Where the list's scroll arrows' column starts, on the grid (they're drawn from 451.5). */
 const ARROW_X = 448
 /**
@@ -532,11 +534,12 @@ export class FightScreen {
     if (!this.menuOpen) return null
     const r = this.rowsAt.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
     if (!r) return 'off'
-    // the arrows' own column, beside the first and last rows, only while there's more that way
+    // the arrows' own column, beside the first and last rows of a list that scrolls: (round 7) theirs even once the
+    // list can't go further that way, so tapping an arrow until the list stops never picks or takes the end row
     if (x >= ARROW_X) {
       const n = this.options().length, rows = Math.min(ROWS, n)
-      if (r.i === this.top && this.top > 0) return 'up'
-      if (r.i === this.top + rows - 1 && this.top + rows < n) return 'down'
+      if (n > rows && r.i === this.top) return 'up'
+      if (n > rows && r.i === this.top + rows - 1) return 'down'
     }
     return r.i
   }
@@ -556,11 +559,14 @@ export class FightScreen {
     return true
   }
 
-  /** (Chapter 6 round 6) Whether a point on the grid is over the move list's box, while the menu's up. */
+  /**
+   * (Chapter 6 round 6) Whether a point on the grid is over the move list's box, while the menu's up: (round 7) its
+   * 3-unit frame too, as drawn, so the wheel there scrolls the list rather than the page.
+   */
   overMenu(x: number, y: number): boolean {
     if (!this.menuOpen) return false
     const rows = Math.min(ROWS, this.options().length)
-    return x >= 270 && x < 462 && y >= 255 - rows * MENU_ROW && y < 258
+    return x >= 270 - MENU_FRAME && x < 462 + MENU_FRAME && y >= 255 - rows * MENU_ROW - MENU_FRAME && y < 258 + MENU_FRAME
   }
 
   /**

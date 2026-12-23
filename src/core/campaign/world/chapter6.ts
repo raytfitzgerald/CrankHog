@@ -717,20 +717,19 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
         // (round 3) she takes the bike off the stone and goes with it, along to the foot of the Sawtooth and up it
         { walk: 'agathe.foot', path: ['up'], facing: 'right' },
         // (round 5) the camera on the whole path up, Loin at its foot, so she's seen going all the way up it and off the
-        // top of the map; she takes the bike from beside it and goes along the road and up the path with it at her right
-        // hand, never in front of her. (Round 6) The bike is end on the whole way, so it keeps to its own tile: off the
-        // stone into the road's far side, along it a row under her (her right hand, going east), turned up the path into
-        // the column beside her, and up it side by side, as before
+        // top of the map. (Round 7) The line comes up as she lifts the bike off the stone, and the two of them go in step:
+        // back down into the road with it, along it with the bike side on behind her (bike.agathe.wheel: drawn a tile
+        // back, on her far side, its bars at her hand), and up the path with it end on at her right hand. She stops part
+        // way up until the line is passed, then goes on up and off the top
         { camera: '15,3' },
-        { look: 'bike.foot', as: 'bike.agathe.end' },
-        { walk: 'bike.foot', path: ['down'] },
-        { walk: 'bike.foot', path: ['down', 'right', 'right', 'right', 'right'], together: true },
-        { walk: 'agathe.foot', path: ['down', 'right', 'right', 'right', 'right'], together: true },
+        { look: 'bike.foot', as: 'bike.agathe.wheel' },
+        { face: 'bike.foot', dir: 'down' },
+        { walk: 'bike.foot', path: ['down', 'right', 'right', 'right', 'right', 'up', 'up', 'up'], together: true },
+        { walk: 'agathe.foot', path: ['down', 'right', 'right', 'right', 'right', 'up', 'up', 'up'], together: true },
+        { narrate: 'She takes her bike off the waystone and pushes it back up the Sawtooth, slowly, the way you’d walk home.' },
         { wait: 0, walks: true },
-        { walk: 'bike.foot', path: ['up'] },
-        { walk: 'bike.foot', path: ['up', 'up', 'up', 'up', 'up', 'up', 'up', 'up'], together: true, off: true },
-        { walk: 'agathe.foot', path: ['up', 'up', 'up', 'up', 'up', 'up', 'up', 'up'], together: true, off: true },
-        { narrate: 'She takes her bike off the waystone, and wheels it to the foot of the Sawtooth, and pushes it back up, slowly, the way you’d walk home.' },
+        { walk: 'bike.foot', path: ['up', 'up', 'up', 'up', 'up'], together: true, off: true },
+        { walk: 'agathe.foot', path: ['up', 'up', 'up', 'up', 'up'], together: true, off: true },
         { wait: 0.5, walks: true },
         { fade: 'out' }, { leave: 'agathe.foot' }, { leave: 'bike.foot' }, { fade: 'in' },
         { narrate: 'By the time he looks round, she’s a long way up the first switchbacks, not hurrying.' },

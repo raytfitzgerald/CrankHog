@@ -23,6 +23,18 @@ const SAVE_KEY = profileKey('pokehog.save')
 const CUT_KEY = profileKey('pokehog.rideCut')
 /** The app's top strip, where the piggy bank and the devices chip float over the page (AppShell's h-11), and a little room. */
 const CHIP_STRIP = 48
+/** A window this tall or shorter is a short one (the page's gaps close up, and on a phone it opens on the picture). */
+const SHORT_WINDOW = 740
+/** On a short phone the picture's top goes this close under the app's top bar (no chip over its corner there). */
+const SHORT_STRIP = 2
+/** Whether the game is up on a short phone: a short window, the picture narrower than the game's grid. */
+function shortPhone(view: HTMLCanvasElement | null): boolean {
+  return !!view && window.innerHeight <= SHORT_WINDOW && view.getBoundingClientRect().width < W
+}
+/** How far under the scroller's top the picture's top is kept clear (of the devices chip, or on a short phone the bar). */
+function stripFor(view: HTMLCanvasElement | null): number {
+  return shortPhone(view) ? SHORT_STRIP : CHIP_STRIP
+}
 /** How long after the player last scrolled the page before a scene's next line or act may bring the picture back. */
 const SCROLL_REST_MS = 1500
 /** How far the mouse wheel goes (in pixels) to scroll a fight's move list one row (a mouse's notch is 100). */
@@ -412,16 +424,31 @@ export function CampaignPage() {
     if (!el || !scroller) return
     const box = el.getBoundingClientRect(), port = scroller.getBoundingClientRect()
     const top = box.top - port.top, bottom = box.bottom - port.top
+    const strip = stripFor(canvas.current)
     // (only with most of the picture in view: scrolled on down to the panel under it, it's left where it is)
     // (a jump from the panel under it brings it all the way back up)
     let by = 0
-    if (top < CHIP_STRIP && (bring || top > -box.height / 3)) by = top - CHIP_STRIP
-    else if (top >= CHIP_STRIP && bottom > scroller.clientHeight) by = Math.min(bottom - scroller.clientHeight + 8, top - CHIP_STRIP)
+    if (top < strip && (bring || top > -box.height / 3)) by = top - strip
+    else if (top >= strip && bottom > scroller.clientHeight) by = Math.min(bottom - scroller.clientHeight + 8, top - strip)
     if (Math.abs(by) < 1) return
     weScrolled.current = performance.now()
     scroller.scrollBy({ top: by })
   })
   useEffect(() => { bringBack.current = () => clearChip(true) })
+  // (Chapter 6 round 7) on a short phone the page opens with the picture's top just under the app's top bar, so the
+  // whole picture and the pad under it show without nudging the page (the heading goes up out of the way)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const el = room.current, view = canvas.current
+      const scroller = el?.closest('.overflow-auto')
+      if (!el || !view || !scroller || !shortPhone(view)) return
+      const by = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - SHORT_STRIP
+      if (by < 1) return
+      weScrolled.current = performance.now()
+      scroller.scrollBy({ top: by })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [])
   const playing = view.riding || view.busy
   useEffect(() => {
     if (!playing) return
