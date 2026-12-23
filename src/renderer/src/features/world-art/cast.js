@@ -90,7 +90,7 @@ const NPCS=[
  ['pim','Pim','Bramblecross','A market kid who follows the toll-riders round and wants to be one. Not for much longer.','"Is that the Family\'s?"',{hide:'#e8b49a',sh:'#c69078',dk:'#a06e58',snout:'#f4c6ae',shirt:'#5a8ac8',shirt2:'#3e6aa0',pants:'#6a5a3a',tusk:0,hair:'tuft',hairC:'#6a3a1a',freckles:true,size:.8,legs:true}],
  ['wenna','Wenna Hale','Bramblecross','Keeps the Toll Gate inn. Has heard every story in the valley twice and believes about half.','"Stew\'s a penny."',{hide:'#d0a090',sh:'#ac7c6c',dk:'#865c4e',snout:'#dcb2a2',shirt:'#6a3a5a',shirt2:'#4a2840',pants:'#3a3040',tusk:1,hair:'bun',hairC:'#3a2a2a',kerchief:'#e8c95a',apron:true,apronC:'#e8e2d2'}],
  ['jem','Jem Coker','On the road','A drover. Has walked cattle past every farm in the valley for twenty years, and drinks at the Toll Gate in between.','"Best beans in the valley."',{hide:'#b8907a',sh:'#946e5a',dk:'#6e5040',snout:'#c8a08a',shirt:'#6a5a3a',shirt2:'#4a3e26',pants:'#4a4030',tusk:3,whisk:true,hat:'brim',hatC:'#5a4a30',band:'#3a2a1a',heavy:true}],
- ['agathe','Mother Agathe','The Sawtooth','Keeps a farm at the top of the Sawtooth with two old dogs. Everyone in the valley says the Family\'s money goes up the mountain to her.','"Sit down before you fall down."',{hide:'#c8a08a',sh:'#a07a66',dk:'#7a5a4a',snout:'#d8b4a0',shirt:'#5a6a4a',shirt2:'#3e4a32',pants:'#3a3a32',tusk:2,hair:'bun',hairC:'#b8b4ac',apron:true,apronC:'#d8d0bc',size:1.28,heavy:true}],
+ ['agathe','Mother Agathe','The Sawtooth','Keeps a farm at the top of the Sawtooth with two old dogs. Everyone in the valley says the Family\'s money goes up the mountain to her.','"Sit down before you fall down."',{hide:'#c8a08a',sh:'#a07a66',dk:'#7a5a4a',snout:'#d8b4a0',shirt:'#5a6a4a',shirt2:'#3e4a32',pants:'#3a3a32',tusk:2,hair:'bun',hairC:'#b8b4ac',apron:true,apronC:'#d8d0bc',item:'spoon',size:1.28,heavy:true,big:true}],
 ];
 C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
@@ -145,7 +145,8 @@ function sprite(o,dir,fr){
   const [c,g]=cv(32,40);const K=kit(g,1.3);const step=[0,1,0,-1][fr%4],bob=fr%2?1:0;
   K.r(8,25,3,4,'#0c0f18');K.r(13,25,3,4,'#0c0f18');K.r(8+(step>0?0:0),28,3,1.6,'#1a1a22');K.r(13,28,3,1.6,'#1a1a22');
   leaderBody(K,dir,step,bob);outline(c,'#05070c');return c}
- const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p}=K;
+ /* someone the story calls enormous (Mother Agathe) is drawn on a finer grid, a fifth bigger all over, like the leader */
+ const BIG=o.big?1.2:1;const [c,g]=cv(24*BIG,30*BIG);const K=kit(g,BIG);const {r,e,d,t,p}=K;
  const step=[0,1,0,-1][fr%4],bob=fr%2?1:0,breathe=0;
  const B=o.bulk||0;const by=(o.tall?-1:0)+(o.hunch?1:0)+(o.size<.9?(o.legs?1:3):0)-Math.round(B*.4); // base offset: shorter people sit lower
  const W=o.heavy?1:0,TH=o.thin?-1:0;
@@ -172,7 +173,8 @@ function sprite(o,dir,fr){
  if(o.scars&&dir!==2){p(9,ty+3,'#d88a90');p(10,ty+4,'#d88a90');p(15,ty+5,'#d88a90');p(14,ty+6,'#d88a90')}
  if(o.blood&&dir!==2){r(13,ty+2,2,2,'#b5161f');p(10,ty+6,'#8a0f16')}
  if(o.robe){r(12-bw,ty+4,bw*2,6,o.shirt);r(12-bw,ty+9,bw*2,1,o.shirt2);r(11.5,ty,1,9,'#d8b84a')}
- if(o.apron&&dir!==2){const ac=o.apronC||'#e8e2d2';r(9,ty+1,6,8,ac);r(9,ty+1,6,1,shade(ac.length===7?ac:'#e8e2d2'));if(o.stripes)for(let x=9.5;x<15;x+=2)r(x,ty+2,.6,7,'#e8e2d2')}
+ /* the apron goes on the front: from the side that's the leading edge, clear of the arm that swings over the middle */
+ if(o.apron&&dir!==2){const ac=o.apronC||'#e8e2d2',ax=dir===1?12-bw+.5:9,aw=dir===1?3.5:6;r(ax,ty+1,aw,8,ac);r(ax,ty+1,aw,1,shade(ac.length===7?ac:'#e8e2d2'));if(o.stripes)for(let x=ax+.5;x<ax+aw;x+=2)r(x,ty+2,.6,7,'#e8e2d2')}
  if(o.dust&&dir!==2){p(9,ty+2,'#f4efe4');p(14,ty+4,'#f4efe4');p(11,ty+6,'#f4efe4')}
  if(o.dungarees&&dir!==2){r(9,ty+2,6,7,o.dungarees);r(9,ty,1,3,o.dungarees);r(14,ty,1,3,o.dungarees)}
  if(o.braces&&dir!==2){r(9,ty,1,8,o.braces);r(14,ty,1,8,o.braces)}
@@ -214,6 +216,7 @@ function carried(K,dir,ay){const {r,e,p}=K;const H=C.hester,gown=H.dungarees,gow
 function item(K,it,x,y){const {r,p,e}=K;
  const I={sack:()=>{e(x+2,y+2,2.6,3,'#c8a86a');r(x+1,y-1,2,1,'#8a6a3a')},bread:()=>{e(x+2,y+1,3,1.6,'#c8843a');p(x+1,y,'#e8a85a');p(x+3,y,'#e8a85a')},
   hammer:()=>{r(x+1,y-2,1,6,'#6a4a2a');r(x,y-3,3,2,'#6a6e78')},jar:()=>{r(x,y,3,4,'#e8a82a');r(x,y-1,3,1,'#e8e2d2')},book:()=>{r(x,y,4,3,'#5a2a6a');r(x,y,4,.8,'#e8e2d2')},
+  spoon:()=>{r(x+1,y-4,1,7,'#a8804a');e(x+1.5,y-5,1.4,1.8,'#c8a06a');p(x+1,y-5.6,'#e0c088')},
   mug:()=>{r(x,y,3,3,'#c8a86a');r(x,y-1,3,1,'#f4efe4');p(x+3,y+1,'#c8a86a')},bottle:()=>{r(x+1,y-1,1,2,'#3a6a3a');r(x,y+1,3,3,'#3a6a3a')},
   cheese:()=>{e(x+2,y+1,3,2,'#e8c95a');p(x+1,y,'#c8a83a')},rod:()=>{for(let i=0;i<10;i++)p(x+1+i*.3,y+2-i,'#8a6a4a');p(x+4,y-8,'#d8dee8')},
   bell:()=>{e(x+1.5,y+1.5,1.8,2,'#d8b84a');p(x+1,y-1,'#6a4a2a')},satchel:()=>{r(x,y,4,3,'#6a4a2a');r(x,y,4,1,'#8a6a3a')},
@@ -337,7 +340,7 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   /* the feet go up with her on a hop, so she never floats off them */
   r(10,26-hop,1,2,'#e88a8a');r(13,26-hop,1,2,'#e88a8a');outline(c);return c}
  if(id==='hens'){const pk=fr%2;for(const [hx,hy,c1] of [[6,20,'#c8783a'],[15,24,'#efe9dc'],[9,27,'#8a5a2a']]){e(hx+2,hy+1,3,2.2,c1);e(hx+(dir===1?0:3),hy-1-(dir===2?0:pk),1.6,1.6,c1);p(hx+(dir===1?0:3),hy-3-(dir===2?0:pk),'#d82a2a');if(dir!==2)p(hx+(dir===1?-1:4),hy-1-pk,'#e8a82a');r(hx+1,hy+3,1,1.5,'#e8a82a');r(hx+3,hy+3,1,1.5,'#e8a82a')}outline(c);return c}
- if(id==='nettle'||id==='kidlet'){const kid=id==='kidlet',B2=kid?'#c89a62':'#e8e2d2',S2=kid?'#8a6238':'#c8bfa8';if(dir===1){r(7+st,23,1.6,5,S2);r(16-st,23,1.6,5,S2);r(9-st,23,1.6,5,B2);r(14+st,23,1.6,5,B2);K.s(13,20+bob*.5,6.5,3.6,B2,S2,null,.3);e(6,16+bob*.5,3,2.6,B2);r(3,17+bob*.5,2,1.6,B2);if(!kid)r(4,19+bob*.5,1,2.5,'#c8bfa8');t([[6,13],[8,9],[8,14]],'#8a7a5a');if(!blink)p(5,15+bob*.5,'#8a6a2a');r(19,18,2,1.4,B2)}
+ if(id==='nettle'||id==='kidlet'){const kid=id==='kidlet',B2=kid?'#c89a62':'#e8e2d2',S2=kid?'#8a6238':'#c8bfa8';if(dir===1){r(7+st,23,1.6,5,S2);r(16-st,23,1.6,5,S2);r(9-st,23,1.6,5,B2);r(14+st,23,1.6,5,B2);K.s(13,20+bob*.5,6.5,3.6,B2,S2,null,.3);e(6,16+bob*.5,3,2.6,B2);r(3,17+bob*.5,2,1.6,B2);if(!kid)r(4,19+bob*.5,1,2.5,'#c8bfa8');if(kid)t([[7.4,13.4],[9.8,9.4],[9.6,14.2]],'#6a5a40');t([[6,13],[8,9],[8,14]],'#8a7a5a');if(!blink)p(5,15+bob*.5,'#8a6a2a');r(19,18,2,1.4,B2)}
   else{r(9,23-(st>0?1:0),1.6,5,B2);r(13.4,23-(st<0?1:0),1.6,5,B2);K.s(12,20+bob*.5,5,5,B2,S2,null,.3);if(dir!==2){e(12,14+bob*.5,3.4,3.6,B2);t([[9,12],[8,7],[11,11]],'#8a7a5a');t([[13,11],[16,7],[15,12]],'#8a7a5a');r(11.5,17+bob*.5,1,3,S2);if(!blink){p(10,13+bob*.5,'#8a6a2a');p(14,13+bob*.5,'#8a6a2a')}}else r(11.5,25,1,2,S2)}outline(c);return c}
  if(id==='soot'){const B2='#26262e';if(dir===1){r(8,24,1.4,3,B2);r(14,24,1.4,3,B2);K.s(12,22+bob*.3,5,2.6,B2,'#16161c',null,.3);e(7,19,2.6,2.4,B2);t([[5,17],[6,14],[7.5,17]],B2);t([[7.5,17],[9,14],[9.5,17.5]],B2);if(!blink)p(6,19,'#c8e84a');for(let i=0;i<6;i++)p(17+i*.6,21-i*.9+Math.sin(i+fr)*.5,B2)}
   else{K.s(12,23,4,4,B2,'#16161c',null,.3);e(12,17,3,2.8,B2);t([[9,16],[9.5,12.5],[11.5,15]],B2);t([[12.5,15],[14.5,12.5],[15,16]],B2);if(dir!==2&&!blink){p(10.5,17,'#c8e84a');p(13.5,17,'#c8e84a')}r(15,23,4,1,B2)}outline(c);return c}

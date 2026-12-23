@@ -63,7 +63,11 @@ export interface StoryRide {
    * How the road lies: short descents with level recoveries (the lane), one long climb (the Fair's hill), runs up the
    * rows and back down (the beans), or gentle hills ridden steady (the haul). Flat when left out.
    */
-  readonly grade?: 'descents' | 'climb' | 'rows' | 'rolling'
+  readonly grade?: 'descents' | 'climb' | 'rows' | 'rolling' | 'switchbacks' | 'switchbacks.steeper' | 'switchbacks.top'
+  /** Where it's ridden, when not the valley's farmland: up the Sawtooth, the Pixel Road's mountains. */
+  readonly world?: 'mountains'
+  /** A cadence the ride asks to stay under, rpm: shown with the cadence, and the stand-in's legs turn under it. */
+  readonly cadenceUnder?: number
   /** A second rider, further back on your wheel. */
   readonly also?: string
   /** For a ghost ahead: how far up the road it rides while you're in the band, in grid pixels (330 when left out). */
@@ -316,13 +320,15 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     minutes: 10,
     low: 0.88,
     high: 0.95,
-    grade: 'climb',
+    grade: 'switchbacks',
+    world: 'mountains',
+    cadenceUnder: 75,
     fury: 0.96,
     lines: [
-      { at: 0.1, who: 'loin', text: 'A farm at the top. Fell said. A farm at the top.' },
+      { at: 0.1, who: 'loin', text: 'A farm at the top. They said. A farm at the top.' },
       { at: 0.5, who: 'loin', text: '...' },
       { at: 0.6, who: 'loin', text: 'Slower. Barnaby said. Breathe out.', when: 'hard' },
-      { at: 0.9, who: 'loin', text: 'That\u2019s not halfway. That can\u2019t be halfway.', when: 'easy' },
+      { at: 0.9, who: 'loin', text: 'That\u2019s not the top. That\u2019s not even nearly the top.', when: 'easy' },
     ],
     goodShare: 0.7,
     goodLine: { at: 1, who: 'loin', text: '...' },
@@ -336,7 +342,9 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     minutes: 10,
     low: 0.88,
     high: 0.95,
-    grade: 'climb',
+    grade: 'switchbacks.steeper',
+    world: 'mountains',
+    cadenceUnder: 75,
     fury: 0.96,
     lines: [
       { at: 0.2, who: 'loin', text: '...' },
@@ -355,7 +363,9 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     minutes: 10,
     low: 0.88,
     high: 0.95,
-    grade: 'climb',
+    grade: 'switchbacks.top',
+    world: 'mountains',
+    cadenceUnder: 75,
     fury: 0.96,
     lines: [
       { at: 0.3, who: 'loin', text: '...' },

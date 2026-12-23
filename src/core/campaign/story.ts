@@ -199,7 +199,7 @@ export function playStoryRound(f: StoryFight, mine: Action | null, deflected = 0
 
 /**
  * The flags a finished fight leaves: `<id>.won` or `<id>.lost` (phase 1: `<id>.p1.won` / `.p1.lost`, and
- * `<id>.down.<i>` for each beast down); for a man who can't be dropped, `<id>.done` and `<id>.close` when Loin got
+ * `<id>.down.<i>` for each beast down; a ride lost after taking half his Legs, `<id>.close` too); for a man who can't be dropped, `<id>.done` and `<id>.close` when Loin got
  * within CLOSE_AT of him, `<id>.dropped` when he didn't last.
  */
 export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set: string[]; unset: string[] } {
@@ -214,8 +214,15 @@ export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set
     else if (f.dealt >= CLOSE_AT) set.push(`${id}.close`)
     return { set, unset: over === 'lost' ? [`${id}.close`] : [`${id}.dropped`] }
   }
-  return over === 'won' ? { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`] } : { set: [`${id}.lost`, `${id}.done`], unset: [] }
+  if (over === 'won') return { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`] }
+  // (lost on the bike after taking half his Legs or more: close, so the line after can say so, or not)
+  const legs = f.phase === 2 ? f.fight.man?.legs : null
+  const close = !!legs && f.dealt >= legs * CLOSE_SHARE
+  return close ? { set: [`${id}.lost`, `${id}.done`, `${id}.close`], unset: [] } : { set: [`${id}.lost`, `${id}.done`], unset: [`${id}.close`] }
 }
+
+/** The share of a man's Legs taken in a lost ride that counts as close. */
+export const CLOSE_SHARE = 0.5
 
 /** Every story pet in a fight's flags, for the join line: `joins` on a won fight. */
 export function joinsOn(f: StoryFight, over: 'won' | 'lost' | 'ended'): readonly string[] {

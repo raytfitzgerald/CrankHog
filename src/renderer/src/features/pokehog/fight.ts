@@ -107,6 +107,45 @@ function beastArt(name: string): string {
   return ['bracken', 'gristle', 'pip', 'mouse', 'bell', 'moss'].includes(n) ? n : 'badger'
 }
 
+/** Where a fight is fought: Chapter 6's are up the Sawtooth (the switchbacks, and the ride down), its dogs in Agathe's yard. */
+type FightPlace = 'hills' | 'mountain' | 'yard'
+export function fightPlace(id: string, phase: 1 | 2): FightPlace {
+  if (id === 'c6-agathe') return phase === 1 ? 'yard' : 'mountain'
+  if (id === 'c6-kidlet') return 'mountain'
+  return 'hills'
+}
+
+/** The Sawtooth behind a fight: grey peaks with snow on them, and scree for the ground; the yard adds the fence and the house. */
+function mountainBack(g: CanvasRenderingContext2D, place: 'mountain' | 'yard', night: boolean): void {
+  const far = night ? '#2a3450' : '#8a94a8', snow = night ? '#8a94b0' : '#eef2f6', near = night ? '#3a3a48' : '#7a7470'
+  // the far peaks: a saw's teeth, a few of them tall enough to hold snow
+  const peak = (x: number) => { const u = x / S, k = (u % 46) / 46, tooth = k < 0.5 ? k * 2 : (1 - k) * 2; return S * (78 - tooth * (22 + ((Math.floor(u / 46) * 7) % 13))) }
+  hills(g, far, W, H, peak)
+  g.fillStyle = snow
+  for (let x = 0; x < W; x++) { const y = Math.round(peak(x)); if (y < S * 62) g.fillRect(x, y, 1, Math.round(S * 62) - y) }
+  // the near slope, scree with a dither of stones; the yard's is packed earth
+  const ground = place === 'yard' ? (night ? '#4a3e34' : '#9a8464') : near
+  hills(g, ground, W, H, (x) => S * (96 + Math.sin(x / S / 30) * 4 - x / W * 10))
+  g.fillStyle = place === 'yard' ? (night ? '#3a3028' : '#7a6448') : (night ? '#2a2a34' : '#5a5450')
+  for (let y = Math.round(S * 92); y < H; y += 5) for (let x = (y * 7) % 11; x < W; x += 13) g.fillRect(x, y, 2, 1)
+  if (place !== 'yard') return
+  // the farmhouse and its lit window, back on the left, and the yard's fence across the back
+  const wall = night ? '#4a4038' : '#c8b494', roof = night ? '#2a2228' : '#6a3a30'
+  g.fillStyle = wall
+  g.fillRect(Math.round(S * 14), Math.round(S * 70), Math.round(S * 46), Math.round(S * 26))
+  tri(g, [[S * 10, S * 71], [S * 37, S * 54], [S * 64, S * 71]], roof)
+  g.fillStyle = night ? '#e8c060' : '#4a6a8a'
+  g.fillRect(Math.round(S * 22), Math.round(S * 78), Math.round(S * 8), Math.round(S * 7))
+  g.fillRect(Math.round(S * 44), Math.round(S * 78), Math.round(S * 8), Math.round(S * 7))
+  g.fillStyle = night ? '#2a2018' : '#5a3e28'
+  g.fillRect(Math.round(S * 33), Math.round(S * 82), Math.round(S * 7), Math.round(S * 14))
+  const post = night ? '#3a2e24' : '#6a4a2a'
+  g.fillStyle = post
+  for (let x = Math.round(S * 70); x < W; x += Math.round(S * 14)) g.fillRect(x, Math.round(S * 84), Math.round(S * 1.5), Math.round(S * 12))
+  g.fillRect(Math.round(S * 70), Math.round(S * 87), W, Math.round(S * 1.2))
+  g.fillRect(Math.round(S * 70), Math.round(S * 92), W, Math.round(S * 1.2))
+}
+
 /** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
 const LINE_MAX = 104
 
@@ -328,7 +367,8 @@ export class FightScreen {
       const ok = canUse(side, m.moveId)
       return {
         label: m.name,
-        detail: `${m.ask}. ${LOIN_DOES[m.id] ?? mv?.does ?? ''}`,
+        // the type first, as a pet's moves have it, so the fight's talk of what works on whom can be acted on
+        detail: `${TYPE_WORD[mv?.type ?? ''] ? `${TYPE_WORD[mv?.type ?? '']} move. ` : ''}${m.ask}. ${LOIN_DOES[m.id] ?? mv?.does ?? ''}`,
         cost,
         ok,
         why: ok ? undefined : `Needs ${cost ?? 0} Grit. You have ${side.grit}; Grit comes back 2 a round.`,
@@ -430,13 +470,16 @@ export class FightScreen {
     // the light where it's fought: Act I's midsummer night is dark, Chapter 5's market day isn't
     const night = this.f.fight.chapter === 4 || timeOfDay(this.game.flags) === 'night'
     sky(g, night ? '#0c1428' : '#8ac8e8', night ? '#1e2a48' : '#d8ecf4', 150, W, H)
-    for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
+    const place = fightPlace(this.f.fight.id, this.f.phase)
+    if (place === 'hills') for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
+    else mountainBack(g, place, night)
     // the two patches of ground they stand on
     // in a race Loin's patch sits higher, so the move menu's box (taller than the telling's) never cuts into his wheels
     const race = this.f.phase === 2
     const ay = race ? RACE_LIFT : 0
-    oval(g, 348, 122, 60, 13.5, '#4a7530')
-    oval(g, 132, 189 - ay, 72, 15, '#4a7530')
+    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#7a6448' : '#6a6460'
+    oval(g, 348, 122, 60, 13.5, patch)
+    oval(g, 132, 189 - ay, 72, 15, patch)
     const a = this.onField('a'), b = this.onField('b')
     // people breathe on frame 5; for the animals that's a blink, so they bob on frame 1 instead
     const beat = Math.floor(t * 3) % 2
@@ -573,6 +616,33 @@ export class FightScreen {
     g.font = '9px "Atkinson Hyperlegible", system-ui, sans-serif'
     g.fillStyle = '#3a3f4a'
     g.fillText(`Legs ${Math.round(legs)}/${Math.round(p.stats.legs)}  \u00b7  Grit ${grit}`, x + 45, y + 30)
+  }
+
+  /**
+   * (Chapter 6 round 1) what the small type in the picture says, for the room under it on a phone held upright, where
+   * the boxes' 9 px lines come out at 5 px: both sides' Legs and Grit, the move under the cursor and what the foe looks
+   * ready to do, or the effort being ridden. Words only; the bars and the menu stay in the picture.
+   */
+  phoneNote(): readonly string[] {
+    const a = this.onField('a'), b = this.onField('b')
+    const legsOf = (p: BoutPet, side: 'a' | 'b') => Math.round(this.shownLegs.get(`${side}:${p.id}`) ?? p.legs)
+    const endless = this.f.phase === 2 && this.f.fight.man?.legs === null
+    const foeLine = endless ? `${b.name}: how close you are, ${Math.round(Math.min(1, this.f.dealt / CLOSE_AT) * 100)} %`
+      : `${b.name}: Legs ${legsOf(b, 'b')}/${Math.round(b.stats.legs)} · Grit ${this.shownGrit.get('b') ?? this.f.bout.b.grit}`
+    const out = [foeLine, `${a.name}: Legs ${legsOf(a, 'a')}/${Math.round(a.stats.legs)} · Grit ${this.shownGrit.get('a') ?? this.f.bout.a.grit}`]
+    if (this.lines.length || this.over) return out
+    const r = this.riding
+    if (r) {
+      const left = Math.max(0, r.move.seconds - r.done)
+      const now = r.samples.at(-1) ?? (this.game.auto ? r.move.lo : this.game.power)
+      out.push(`${r.move.name}: ${r.move.ask}. ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} to go, ${Math.round(now * 100)} % FTP now.`)
+      return out
+    }
+    const sel = this.options()[this.choice]
+    if (sel) out.push(`${sel.label}: ${sel.why ? `${sel.detail} ${sel.why}` : sel.detail}`)
+    const next = foeAction(this.f.bout, 'b')
+    if (next) out.push(`${activePet(this.f.bout.b).name} looks ready to: ${this.moveName('b', next.moveId)}`)
+    return out
   }
 
   private drawRiding(g: CanvasRenderingContext2D): void {

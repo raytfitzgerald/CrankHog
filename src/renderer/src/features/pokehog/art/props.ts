@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
 import { S } from '../../world-art/grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bowl', 'lamp.cup'])
 
 const NIGHT = '#111d36'
 
@@ -299,6 +299,17 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(6, 22, 12, 3, '#7a2a2a'); r(6, 22, 12, 1, '#9a4a3a'); r(11, 21, 2, 4, '#5a1a1a')
       r(7, 25, 10, 1, '#e8e2d2')
       break
+    case 'bowl':
+      // Moss's tin bowl by the door, his name painted on it
+      o(12, 24, 5.5, 2.4, '#7a7e88'); o(12, 23.4, 4.6, 1.7, '#3a3e46'); r(8, 24, 8, 1.2, '#9aa0ac')
+      r(10, 25, 4, 0.6, '#c8b45a')
+      break
+    case 'lamp.cup':
+      // on the table through the night: an oil lamp turned low, its glass lit, and her cup beside it
+      r(7, 22, 8, 1.2, '#5a3a20'); r(8.5, 16, 5, 6, '#f2c060'); r(9.5, 16.6, 3, 4.6, '#ffe8a0'); r(10.5, 13.6, 1, 2.4, '#3a3a46')
+      r(8.5, 15.4, 5, 0.8, '#3a3a46'); r(8, 21.4, 6, 1, '#3a3a46')
+      r(15, 19, 3.4, 3.4, '#e8e2d2'); r(15, 19, 3.4, 0.8, '#ffffff'); r(18.4, 19.8, 1, 1.6, '#e8e2d2')
+      break
     case 'cart':
       // Coyle's handcart, back from the village for them (film round 6): side on, its two shafts out to the left where
       // he holds them, the bed of rough boards, one big spoked wheel, a sack folded in it
@@ -396,7 +407,10 @@ function grave(u: number, empty = false): HTMLCanvasElement {
 function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
   if (id === 'bike.rider' && (dir === 0 || dir === 2)) return endOn(dir, u)
   if (id === 'bike.rider.near') return endOn(dir === 0 ? 0 : 2, u, true)
-  const art = withGrid(u, () => id === 'bike.rider' || id === 'bike.rider.down'
+  const art = withGrid(u, () => id === 'bike.agathe'
+    // Agathe's: a big heavy frame painted a long time ago, the green gone dull
+    ? bike({ frame: '#3a5a3a', dark: '#22381f', light: '#5e805a', crate: false })
+    : id === 'bike.rider' || id === 'bike.rider.down'
     ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
     : trike({ bits: id === 'trike.bits' }))
   const [c, g] = canvas(36, 30, u)
@@ -493,7 +507,7 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   let c = cache.get(key)
   if (!c) {
     c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u)
-      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') ? onTile(id, dir, u) : dressing(id, u)
+      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id === 'bike.agathe' ? onTile(id, dir, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c

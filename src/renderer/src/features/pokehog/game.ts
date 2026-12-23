@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -131,7 +131,7 @@ const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith(
  */
 const OWN_LIGHT = new Set(['hat.dropped'])
 const OWN_LIGHT_TINT = (night: boolean, people: string) => (night ? people : 'rgba(40,30,48,.2)')
-const FLAT = new Set(['startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden', 'hat.dropped'])
+const FLAT = new Set(['bowl', 'startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden', 'hat.dropped'])
 /** How fast someone walks in a scene, in tiles a second. */
 const SCENE_WALK = 3.5
 /**
@@ -568,13 +568,16 @@ export class Game {
         // (the tile between them his trail, as if Loin had just come that way; out of a door in a wall, never on its
         // step, parked in the doorway: a length off to Loin's side instead)
         const onStep = d === behind && !this.map.indoors && this.map.warps.some((w) => !this.onEdge(w.x, w.y) && Math.abs(w.x - bx) + Math.abs(w.y - by) === 1)
+        // (never parked on a way off the map's edge: Loin turning straight round would walk into him there, with nowhere
+        // for him to make way to; a tile behind instead)
+        if (!onStep && d === behind && free(ax, ay) && doorway(bx, by) && this.onEdge(bx, by)) { this.pal = { c, w: standing(ax, ay, this.player.dir) }; return }
         if (!onStep && free(ax, ay) && (free(bx, by) || (d === behind && doorway(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
         if (d !== behind) continue
         // the door straight behind him: in its twin, or on the road beside it before the grass, a corner off him
         const art = tileAt(this.map, ax, ay)?.art
         const twin = side[this.player.dir].map((k) => ahead(ax, ay, k)).filter(([dx, dy]) => doorway(dx, dy))
           .sort((p, q) => Number(tileAt(this.map, q[0], q[1])?.art === art) - Number(tileAt(this.map, p[0], p[1])?.art === art))[0]
-        if (doorway(ax, ay) && twin) { this.pal = { c, w: standing(twin[0], twin[1], this.player.dir) }; return }
+        if (doorway(ax, ay) && twin && !this.onEdge(twin[0], twin[1])) { this.pal = { c, w: standing(twin[0], twin[1], this.player.dir) }; return }
       }
     }
     for (const d of tries) {
@@ -1013,7 +1016,7 @@ export class Game {
       return
     }
     if (this.pal && this.pal.w.x === ax && this.pal.w.y === ay && !(ax === this.player.x && ay === this.player.y)) {
-      const rule = pick(this.pal.c.talk, this.flags)
+      const rule = pick(this.pal.c.talk, withPlace(this.flags, this.map.id))
       if (rule) this.talkToPal(rule.script)
       return
     }
@@ -1029,7 +1032,7 @@ export class Game {
     // (on his way somewhere, where he's going counts too: a Z as he comes round to where Loin faces still reaches him)
     const bound = this.palRoute[this.palRoute.length - 1]
     if (g && (this.facesGristleAt(g.w.x, g.w.y) || (!!bound && this.facesGristleAt(bound[0], bound[1])))) {
-      const rule = pick(g.c.talk, this.flags)
+      const rule = pick(g.c.talk, withPlace(this.flags, this.map.id))
       if (rule) { this.talkToPal(rule.script); return }
     }
     // nothing ahead: what he's standing on (the marigolds), then Pip beside him, then where to go
@@ -1044,7 +1047,7 @@ export class Game {
     // (and not straight after the picture changes hands, nor one of a mash: a Z still pressed from the film, or kept on
     // after her box closed, is for nobody; film round 9)
     if (p && !meant && off <= 1 && palPastHandoff(this.time, this.handAt, this.zGap, this.palSettled)) {
-      const said = pick(p.c.talk, this.flags)
+      const said = pick(p.c.talk, withPlace(this.flags, this.map.id))
       if (said) { this.talkToPal(said.script); return }
     }
     this.showHint()
@@ -1202,10 +1205,14 @@ export class Game {
         // walking back into Gristle: he makes way, a step aside while Loin waits for him, or backing off ahead as Loin
         // comes on; nowhere to go, Loin stays (never through each other)
         const [ix, iy] = ahead(before.x, before.y, input.dir)
-        const gWay = pal && pal.c.who === 'gristle' && !isWalking(pal.w) && pal.w.x === ix && pal.w.y === iy && !palAt(ix, iy) &&
+        let gWay = pal && pal.c.who === 'gristle' && !isWalking(pal.w) && pal.w.x === ix && pal.w.y === iy && !palAt(ix, iy) &&
           !(input.fresh && before.dir !== input.dir) && free(this.map, ix, iy, (x, y) => this.taken(x, y)) ? this.gristleWay(input.dir) : undefined
         if (gWay?.aside) this.gristleGo(gWay.to, input.dir)
-        const blocked = (x: number, y: number) => leaving(x, y) || (gWay !== undefined && (gWay === null || gWay.aside) && x === ix && y === iy)
+        // (on a way off the map or a scene's tile with nowhere to make way to, he and Loin swap: Loin steps through and
+        // Gristle takes the tile Loin left, so turning straight round at an edge never meets an invisible wall)
+        const swap = gWay === null && !!pal && [...this.map.warps, ...(this.map.triggers ?? [])].some((t) => t.x === ix && t.y === iy)
+        if (swap && pal) { this.gristleGo([before.x, before.y], input.dir); gWay = undefined }
+        const blocked = (x: number, y: number) => (!swap && leaving(x, y)) || (gWay !== undefined && (gWay === null || gWay.aside) && x === ix && y === iy)
         this.player = tryStep(this.player, input.dir, this.map, (x, y) => this.taken(x, y) || palAt(x, y) || blocked(x, y), input.fresh)
         if (input.fresh && !isWalking(this.player) && this.player.dir !== before.dir) this.turnedAt = this.time
         if (isWalking(this.player)) {
@@ -1955,7 +1962,9 @@ export class Game {
     if (!art) { art = drawMap(this.map); this.art.set(this.map.id, art) }
     const { w, h } = mapSize(this.map)
     // the camera on someone, or on the middle of several (`a+b`)
-    const held = this.camOn ? this.camOn.split('+').flatMap((id) => this.actors.filter((a) => a.npc.id === id).map((a) => position(a.w))) : []
+    // (someone by their id, or a tile by its "x,y": the farm up the yard as it's named, with nobody stood there)
+    const tileOf = (id: string) => { const m = /^(\d+),(\d+)$/.exec(id); return m ? [{ x: Number(m[1]), y: Number(m[2]) }] : null }
+    const held = this.camOn ? this.camOn.split('+').flatMap((id) => tileOf(id) ?? this.actors.filter((a) => a.npc.id === id).map((a) => position(a.w))) : []
     const p = held.length ? { x: held.reduce((t, q) => t + q.x, 0) / held.length, y: held.reduce((t, q) => t + q.y, 0) / held.length } : position(this.player)
     // with a box up, Loin sits in the middle of what the box leaves, and the map may slide up under the box
     // (a fade between lines keeps the lift: out, as the line before had it; in, as the line after will, so the fade is
@@ -2208,7 +2217,11 @@ export class Game {
         people.push({ y: me.y + 1, draw: () => this.drawHand(pg, shoulder, hand, typeof def.shirt === 'string' ? def.shirt : '#4a6a3a', typeof def.hide === 'string' ? def.hide : '#c9a080') })
       }
     }
-    else put(this.lookOf('loin'), this.player, 0, 1, true, lx, ly, 0, ly ? mp.y : undefined)
+    else {
+      // at a chair the scene walked him to (supper across from Agathe), he sits in it as she does
+      const onChair = !isWalking(me) && chairs.some((c) => c.x === me.x && c.y === me.y)
+      put(this.lookOf('loin'), this.player, 0, 1, true, lx, ly, onChair ? 5 : 0, ly ? mp.y : undefined)
+    }
     const bob = grid(Math.sin(this.time * 5) * 1.5)
     // Gristle in Pip's place, his own size, as on the bridge: he walks a length behind (palFollow), never hops or bobs,
     // and he's never on anyone's shoulder. Closer than a length (Loin turned back to him), he stands off: back off
@@ -2349,7 +2362,9 @@ export class Game {
     pg.clearRect(0, 0, W, H)
     people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
     this.drawLight(g)
-    if (!this.map.indoors && timeOfDay(this.flags) === 'dusk') this.drawLitWindows(g, offX + sx, offY)
+    if (!this.map.indoors && (timeOfDay(this.flags) === 'dusk' || (this.map.nightLamps && timeOfDay(this.flags) === 'night'))) this.drawLitWindows(g, offX + sx, offY)
+    if (this.map.indoors && timeOfDay(this.flags) === 'night') this.drawDarkWindows(g, offX + sx, offY)
+    if (this.flags.has('night')) this.drawGlows(g, offX + sx, offY)
     ownLight.forEach((d) => d())
     pg.globalCompositeOperation = 'source-atop'
     pg.fillStyle = tint
@@ -2466,6 +2481,39 @@ export class Game {
         g.fillRect(x + u(4), y + u(4), u(8), u(2))
         g.fillStyle = '#6a4a2a'
         g.fillRect(x + u(7), y + u(4), u(1), u(7))
+      }
+    })
+  }
+
+  /** At night a lantern or a lamp set down makes its own ring of warm light round it, dithered like the rest. */
+  private drawGlows(g: CanvasRenderingContext2D, ox: number, oy: number): void {
+    for (const d of this.decorShown()) {
+      if (d.who !== 'lantern' && d.who !== 'lamp.cup') continue
+      const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2, R = TP * (d.who === 'lantern' ? 2.6 : 2)
+      g.fillStyle = 'rgba(255,196,110,.22)'
+      for (let y = Math.floor(cy - R); y < cy + R; y++) for (let x = Math.floor(cx - R); x < cx + R; x++) {
+        const k = Math.hypot(x - cx, y - cy) / R
+        if (k < 1 && (BAYER[(y & 3) * 4 + (x & 3)] ?? 1) < (1 - k) * 0.9) g.fillRect(x, y, 1, 1)
+      }
+    }
+  }
+
+  /** A room's windows at night, from inside: the panes dark, a star or two in them, never the day's blue. */
+  private drawDarkWindows(g: CanvasRenderingContext2D, ox: number, oy: number): void {
+    const u = (v: number) => Math.round(v * S)
+    this.map.rows.forEach((row, ty) => {
+      for (let tx = 0; tx < row.length; tx++) {
+        if (tileAt(this.map, tx, ty)?.art !== 'window') continue
+        const x = ox + tx * TP, y = oy + ty * TP
+        if (x < -TP || x > W || y < -TP || y > H) continue
+        g.fillStyle = '#16203a'
+        g.fillRect(x + u(4), y + u(3), u(8), u(6))
+        g.fillStyle = '#2a3658'
+        g.fillRect(x + u(4), y + u(3), u(8), u(1))
+        g.fillStyle = '#7a5a3a'
+        g.fillRect(x + u(7), y + u(3), u(1), u(6))
+        g.fillStyle = '#c8d0e0'
+        g.fillRect(x + u(5) + ((tx * 3) % 2) * u(4), y + u(5), 1, 1)
       }
     })
   }
@@ -3429,7 +3477,7 @@ export class Game {
 
   /** Where a ride goes, in the corner as the app names a ride's world and weather. */
   private rideWhere(ride: StoryRide): string {
-    const place = ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
+    const place = ride.world === 'mountains' ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
       : ride.grade === 'climb' ? 'The long hill' : ride.scene === 'fair' || ride.title.startsWith('The Fair') ? 'The Fair' : ride.arrive === 'bridge' ? 'The Bramblecross road'
         : ride.open ? 'Up the valley' : ride.ghost === 'coyle' ? 'The valley loop' : 'The valley road'
     const l = this.rideLight()
@@ -3513,7 +3561,10 @@ export class Game {
     const speed: Readout = { label: 'Speed', value: (imperial ? speedKmh / 1.609344 : speedKmh).toFixed(1), unit: imperial ? 'mph' : 'km/h', accent: tok('speed') }
     const dist: Readout = { label: 'Distance', value: (v.distM / (imperial ? 1609.344 : 1000)).toFixed(2), unit: imperial ? 'mi' : 'km', accent: tok('line') }
     const climbed: Readout = { label: 'Climbed', value: String(Math.round(imperial ? v.climbedM * 3.28084 : v.climbedM)), unit: imperial ? 'ft' : 'm', accent: tok('line') }
-    const cadence: Readout = { label: 'Cadence', value: v.cadence ? String(v.cadence) : null, unit: 'rpm', accent: tok('cadence') }
+    // a ride that asks for a low cadence says so under it, and the number goes to a warning over it
+    const under = ride.cadenceUnder
+    const cadence: Readout = { label: 'Cadence', value: v.cadence ? String(v.cadence) : null, unit: 'rpm', accent: tok('cadence'),
+      ...(under ? { sub: `Under ${under}`, tone: v.cadence > under ? tok('warn') : v.cadence ? tok('good') : undefined } : {}) }
     // the rider's own heart rate, where a strap is on (the app's devices chip shows the same); a dash otherwise
     const hr: Readout = { label: 'Heart rate', value: this.heartRate !== null && this.heartRate > 0 ? String(Math.round(this.heartRate)) : null, unit: 'bpm', accent: tok('hr') }
     const gNow = v.gradeNow()

@@ -126,6 +126,15 @@ export function withRidden(flags: Flags, seconds: number, fury = 0): Set<string>
   return out
 }
 
+/** Where Loin is, as a flag his companion's talk can hold to: `at:<map id>`, and `at:sawtooth.top` on Agathe's farm or in her kitchen. */
+const AT_TOP = 'at:sawtooth.top'
+export function withPlace(flags: Flags, map: string): Set<string> {
+  const out = new Set(flags)
+  out.add(`at:${map}`)
+  if (map === 'sawtooth.farm' || map === 'sawtooth.house') out.add(AT_TOP)
+  return out
+}
+
 /** Someone who walks at Loin's heel on every map while their flags hold, and what they say. */
 export interface Companion {
   readonly id: string
@@ -141,7 +150,7 @@ export const COMPANIONS: readonly Companion[] = [
   // (film round 8: not while the short version's line has her up on the last hook in the barn)
   { id: 'pip.after', who: 'pip', when: ['c4.dawn', '!c4.road', '!c4.ny.3', '!c4.pip.hook'], talk: [{ script: 'c4.pip' }] },
   // Act II: Gristle a length behind once he's chosen to come; Pip until then (she rides on Loin's shoulder after that)
-  { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c6.done'], script: 'c6.gristle.with.done' }, { when: ['c6.morning'], script: 'c6.gristle.with.morning' }, { when: ['c6.crosses'], script: 'c6.gristle.with.night' }, { when: ['c6.top'], script: 'c6.gristle.with.farm' }, { when: ['c6'], script: 'c6.gristle.with' }, { when: ['c5.done'], script: 'c5.gristle.with.morning' }, { when: ['c5.stew'], script: 'c5.gristle.with.stew' }, { when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { when: ['c5.gristle.with.1'], script: 'c5.gristle.with.again' }, { script: 'c5.gristle.with' }] },
+  { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c6.done', AT_TOP], script: 'c6.gristle.with.done.top' }, { when: ['c6.done'], script: 'c6.gristle.with.done' }, { when: ['c6.morning', AT_TOP], script: 'c6.gristle.with.morning' }, { when: ['c6.crosses', AT_TOP], script: 'c6.gristle.with.night' }, { when: ['c6.top', AT_TOP], script: 'c6.gristle.with.farm' }, { when: ['c6', 'at:sawtooth.hairpin'], script: 'c6.gristle.with.hairpin' }, { when: ['c6'], script: 'c6.gristle.with' }, { when: ['c5.done'], script: 'c5.gristle.with.morning' }, { when: ['c5.stew'], script: 'c5.gristle.with.stew' }, { when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { when: ['c5.gristle.with.1'], script: 'c5.gristle.with.again' }, { script: 'c5.gristle.with' }] },
   { id: 'pip.act2', who: 'pip', when: ['c5', '!gristle'], talk: [{ when: ['c5-brannock.won'], script: 'c5.pip.after' }, { script: 'c5.pip' }] },
 ]
 

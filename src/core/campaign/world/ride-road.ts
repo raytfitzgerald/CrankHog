@@ -35,13 +35,23 @@ export const ROLLING: readonly Leg[] = [
 
 const mod = (a: number, n: number): number => ((a % n) + n) % n
 
-/** A world of the valley's farmland all the way: one long meadow, so the scenery never turns to canyon or city. */
-export function valleyWorld(seed: number): World {
+/**
+ * A world of the valley's farmland all the way: one long meadow, so the scenery never turns to canyon or city. Up the
+ * Sawtooth (`mountains`), the Pixel Road's mountains the same way, all the way.
+ */
+export function valleyWorld(seed: number, biome: 'meadow' | 'mountains' = 'meadow'): World {
   // segments as long as any ride could go (a whole day at 15 m/s is under 1,300 km), each the meadow
   const LONG = 2_000_000
-  const segment = (index: number): Segment => ({ index, biome: 'meadow', startM: index * LONG, lengthM: LONG })
+  const segment = (index: number): Segment => ({ index, biome, startM: index * LONG, lengthM: LONG })
   return { seed, segment, segmentAt: (m) => segment(Math.floor(Math.max(0, m) / LONG)) }
 }
+
+/** The Sawtooth's switchbacks, set by set: a straight and a steeper turn, over and over, never level. */
+export const SWITCHBACKS: readonly (readonly Leg[])[] = [
+  [{ m: 260, pct: 5 }, { m: 90, pct: 7.5 }, { m: 200, pct: 5.5 }, { m: 90, pct: 8 }],
+  [{ m: 240, pct: 6.5 }, { m: 90, pct: 9 }, { m: 180, pct: 7 }, { m: 90, pct: 9.5 }],
+  [{ m: 220, pct: 7.5 }, { m: 90, pct: 10 }, { m: 160, pct: 8 }, { m: 90, pct: 10.5 }],
+]
 
 /** A stretch of a profile: this many metres at this grade, %. */
 export interface Leg {
@@ -53,6 +63,10 @@ export interface Leg {
 export type RideGrade = NonNullable<StoryRide['grade']>
 const LEGS: Readonly<Record<RideGrade, readonly Leg[]>> = {
   climb: [{ m: 1000, pct: HILL_GRADE }],
+  // the Sawtooth's three sets of switchbacks: up all the way, steeper in the turns, each set steeper than the last
+  switchbacks: SWITCHBACKS[0]!,
+  'switchbacks.steeper': SWITCHBACKS[1]!,
+  'switchbacks.top': SWITCHBACKS[2]!,
   descents: [{ m: DIP_DOWN_M, pct: DIP_DOWN_PCT }, { m: DIP_EVERY_M - DIP_DOWN_M, pct: 0 }],
   rows: [{ m: ROWS_M, pct: ROWS_PCT }, { m: ROWS_M, pct: -ROWS_PCT }],
   rolling: ROLLING,
@@ -174,8 +188,10 @@ export function speedFor(share: number, gradePct: number): number {
 }
 
 /** The stand-in's cadence at a share of FTP, rpm: easy spinning in the 80s, quicker the harder it's ridden. */
-export function cadenceFor(share: number): number {
+export function cadenceFor(share: number, under?: number): number {
   if (!(share > 0)) return 0
+  // a climb ridden in a low gear: under the ask in the band, and over it only ridden too hard
+  if (under) return Math.round(Math.max(48, Math.min(under + 15, under - 30 + share * 30)))
   return Math.round(Math.max(60, Math.min(112, 72 + share * 22)))
 }
 
