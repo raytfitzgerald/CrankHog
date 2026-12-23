@@ -698,7 +698,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c4.nothing': [{ narrate: 'Iron. No eyes behind it you can see.' }],
   'c4.riderbike': [{ narrate: 'One of their black bikes, lying in the grass by the fence where it went down. Its rider didn\u2019t ride away with the others. They took their dead with them and left the bike. Nobody in Lowfield will touch it.' }],
-  'c4.plough': [{ narrate: 'The plough, dragged out of line. Barnaby\u2019s rope is still round the frame where he sawed through it on the edge. The edge is dark.' }],
+  'c4.plough': [{ narrate: 'The plough, dragged out of line. The share\u2019s gone off the front of it. Barnaby took it with him.' }],
   'c4.hooks': [{ narrate: 'The hooks.' }],
   'c4.block': [{ narrate: 'The block.' }],
   'c4.coyle.twice': [{ narrate: 'Coyle sits with you a while. Neither of you says anything.' }],
