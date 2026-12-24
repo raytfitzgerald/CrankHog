@@ -70,7 +70,7 @@ describe('a live bout on the bike', () => {
     await go(20_000)
     expect(turn).toHaveBeenCalledTimes(1)
     expect(turn.mock.calls[0]![2]).toMatchObject({ kind: 'move', moveId: 'snap' })
-    expect((turn.mock.calls[0]![2] as { clean: number }).clean).toBeGreaterThan(1)
+    expect((turn.mock.calls[0]![2] as { clean: number }).clean).toBe(1)
     expect(liveBoutStore.getState().round?.sent).toBe('in')
     expect(desired).toEqual({ mode: 'erg', watts: 138 })
   })

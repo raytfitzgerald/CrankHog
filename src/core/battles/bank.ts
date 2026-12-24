@@ -23,7 +23,7 @@ export interface Banked {
 export const charges = (bank: Bank, moveId: string): number => Math.max(0, Math.min(MAX_CHARGES, bank[moveId] ?? 0))
 
 /** Every time the ride rode the move's ask well enough, one after another, never overlapping. */
-export function effortsIn(move: Move, ride: readonly Sample[], ftp: number, opts: { erg?: boolean } = {}): Banked[] {
+export function effortsIn(move: Move, ride: readonly Sample[], ftp: number): Banked[] {
   const len = askSeconds(move)
   const first = move.ask[0]
   const out: Banked[] = []
@@ -32,7 +32,7 @@ export function effortsIn(move: Move, ride: readonly Sample[], ftp: number, opts
   for (let t = 0; t + len <= ride.length; t++) {
     const w = ride[t]?.watts
     if (w === null || w === undefined || w < floor) continue // a quick no before judging the whole ask
-    const j = judgeAsk(move, ride.slice(t, t + len), ftp, opts)
+    const j = judgeAsk(move, ride.slice(t, t + len), ftp)
     if (j.judged && j.clean >= PASS_CLEAN) {
       out.push({ moveId: move.id, atS: t, clean: j.clean })
       t += len - 1
@@ -47,7 +47,6 @@ export function bankRide(
   ride: readonly Sample[],
   ftp: number,
   moveIds: readonly string[],
-  opts: { erg?: boolean } = {},
 ): { bank: Bank; banked: Banked[] } {
   const next: Record<string, number> = { ...bank }
   const banked: Banked[] = []
@@ -56,7 +55,7 @@ export function bankRide(
     if (!move || move.free) continue
     const room = MAX_CHARGES - charges(next, id)
     if (room <= 0) continue
-    const found = effortsIn(move, ride, ftp, opts).slice(0, room)
+    const found = effortsIn(move, ride, ftp).slice(0, room)
     if (found.length) next[id] = charges(next, id) + found.length
     banked.push(...found)
   }

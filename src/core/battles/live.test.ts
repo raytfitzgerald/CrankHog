@@ -68,7 +68,7 @@ describe('turns ridden on the bike', () => {
     expect(readTurn({ kind: 'move', moveId: 'snap', clean: 3, under: 9.7, overcooked: true })).toEqual({
       kind: 'move',
       moveId: 'snap',
-      clean: 1.15,
+      clean: 1,
       under: 9,
       overcooked: true,
     })
@@ -77,7 +77,7 @@ describe('turns ridden on the bike', () => {
   it('hits harder ridden clean than ridden badly, and the floor drains the pet', () => {
     const b0 = startMatch(setup)
     const moveId = b0.a.pets[0]!.moves.find((id) => !moveById(id)!.free && moveById(id)!.power > 0)!
-    const clean = playTurns(b0, { kind: 'move', moveId, clean: 1.15 }, { kind: 'rest' }).bout
+    const clean = playTurns(b0, { kind: 'move', moveId, clean: 1 }, { kind: 'rest' }).bout
     const sloppy = playTurns(b0, { kind: 'move', moveId, clean: 0.5 }, { kind: 'rest' }).bout
     expect(clean.b.pets[0]!.legs).toBeLessThan(sloppy.b.pets[0]!.legs)
     const drained = playTurns(b0, { kind: 'move', moveId, under: 10 }, { kind: 'rest' }).bout

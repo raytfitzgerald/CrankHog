@@ -7,11 +7,10 @@
 // whole round, whoever goes first; then the faster pet acts (a "goes first"
 // move, else the higher Snap), then the other, unless it bonked (a dead heat on Snap takes turns,
 // side A on odd rounds).
-// Each side gets 2 Grit after the round, and one more for a Clean of 1.05 or
-// better. A pet with no Legs left has bonked and the next comes in; a side
+// Each side gets 2 Grit after the round. A pet with no Legs left has bonked and the next comes in; a side
 // with all three bonked has lost.
 
-import { CLEAN_BONUS_AT, MIN_CLEAN } from './clean'
+import { MAX_CLEAN, MIN_CLEAN } from './clean'
 import { moveById, PUSH_ON, type Effect, type Move } from './moves'
 import { statsAt, type Stats } from './stats'
 import { effectiveness, type BattleType } from './types'
@@ -188,7 +187,6 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
   const log: BoutEvent[] = []
   const live: Live = { a: thaw(bout.a), b: thaw(bout.b) }
   const acts: Record<SideId, { move: Move; clean: number; overcooked: boolean } | null> = { a: null, b: null }
-  const cleanOf: Record<SideId, number> = { a: 0, b: 0 }
   const said: Record<SideId, BoutEvent | null> = { a: null, b: null } // each move is told as it acts
 
   for (const side of ['a', 'b'] as const) {
@@ -205,11 +203,10 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
       log.push({ k: 'rest', side, pet: pet.id, why: 'grit' })
       continue
     }
-    const clean = Math.min(1.15, Math.max(MIN_CLEAN, Number.isFinite(act.clean) ? act.clean : MIN_CLEAN))
+    const clean = Math.min(MAX_CLEAN, Math.max(MIN_CLEAN, Number.isFinite(act.clean) ? act.clean : MIN_CLEAN))
     live[side].grit -= costOf(s, move)
     live[side].mods.gritTax = act.overcooked ? 1 : 0
     acts[side] = { move, clean, overcooked: !!act.overcooked }
-    cleanOf[side] = clean
     said[side] = { k: 'move', side, pet: pet.id, move: move.id, clean }
   }
 
@@ -313,7 +310,7 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
   // end of round: Grit, mods tick down, bonked pets replaced
   for (const side of ['a', 'b'] as const) {
     const s = live[side]
-    s.grit = Math.min(MAX_GRIT, s.grit + GRIT_A_ROUND + (acts[side] && cleanOf[side] >= CLEAN_BONUS_AT ? 1 : 0))
+    s.grit = Math.min(MAX_GRIT, s.grit + GRIT_A_ROUND)
     for (const k of ['guardUp', 'snapUp', 'snapDown', 'blockAll'] as const) s.mods[k] = Math.max(0, s.mods[k] - 1)
   }
   let winner: SideId | null = null
