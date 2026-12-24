@@ -8,7 +8,8 @@ import { mapSize } from '@core/world/map'
 import { advance, free, isWalking, position, standing, tryStep, type Walker } from '@core/world/move'
 import { ROAM_JUMP_TILES, stepToward } from '@core/battles/hub/roam'
 import { feelOf } from '@core/battles/hub/feel'
-import { doorAt, facing, HUB, HUB_START, inGrass, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
+import type { Habitat } from '@core/battles/habitats'
+import { doorAt, facing, HUB, HUB_START, hideAt, inGrass, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
 import { drawMap } from '../../world-art/tiles'
 import { sprite, withGrid, type SpriteDir } from '../../world-art/cast'
 import type { Look } from '@core/wardrobe/look'
@@ -94,7 +95,7 @@ export class HubGame {
     private readonly onPlace?: (mapId: string, name: string) => void,
     private readonly opts: {
       start?: HubSpot
-      onStep?: (mapId: string, x: number, y: number, grass: boolean) => void
+      onStep?: (mapId: string, x: number, y: number, hide: Habitat | null) => void
       /** Whether a road guard's door is open to the rider yet. */
       gateOpen?: (trainerId: string) => boolean
       /** Reduce Motion: what's in the air holds still. */
@@ -274,7 +275,7 @@ export class HubGame {
         this.enter(door.to.map, door.to.x, door.to.y, door.to.dir)
         return
       }
-      this.opts.onStep?.(this.place.map.id, this.me.x, this.me.y, inGrass(this.place, this.me.x, this.me.y))
+      this.opts.onStep?.(this.place.map.id, this.me.x, this.me.y, hideAt(this.place, this.me.x, this.me.y))
       // a step can open something (a pet out of the grass): stop here if it did
       if (this.paused) return
     }

@@ -2,6 +2,7 @@
 // walks around... with like maybe a menu the user can bring up", "very much like pokemon please"). You walk the world;
 // people, signs and doors open what they're for; the start menu (Esc or M) has your pets, your bouts, the badge case,
 // the board and the map; and every fight opens over the world in the same window and closes back onto it.
+import type { Habitat } from '@core/battles/habitats'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { Dir } from '@core/world/types'
@@ -86,6 +87,19 @@ const writeKept = (k: Kept): void => {
 
 /** The chance a step finds a pet that followed the rider home, where one waits. */
 const GRASS_CHANCE = 0.18
+
+/** How a Hoggeymon comes out of where it was hiding. */
+const OUT_OF: Readonly<Record<Habitat, string>> = {
+  grass: 'jumps out of the grass',
+  water: 'splashes up out of the water',
+  mud: 'heaves itself out of the mud',
+  cave: 'comes out of the dark of the cave',
+  sand: 'bursts up out of the dunes',
+  rock: 'scrambles out from the rocks',
+  snow: 'digs its way out of the snow',
+  wood: 'crashes out of the bracken',
+  town: 'pops up out of the vegetable patch',
+}
 
 export function TownPage() {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -172,7 +186,7 @@ export function TownPage() {
 
   // the world
   const talkRef = useRef<(t: HubTalk) => void>(() => undefined)
-  const stepRef = useRef<(map: string, x: number, y: number, grass: boolean) => void>(() => undefined)
+  const stepRef = useRef<(map: string, x: number, y: number, hide: Habitat | null) => void>(() => undefined)
   useEffect(() => {
     const cv = canvas.current
     if (!cv || !cv.getContext('2d')) return
@@ -194,7 +208,7 @@ export function TownPage() {
       },
       {
         start: first.at ?? undefined,
-        onStep: (m, x, y, grass) => stepRef.current(m, x, y, grass),
+        onStep: (m, x, y, hide) => stepRef.current(m, x, y, hide),
         gateOpen: (id) => guardsRef.current.includes(id),
         still: matchMedia('(prefers-reduced-motion: reduce)').matches,
       },
@@ -521,8 +535,8 @@ export function TownPage() {
       if (t.action) onAction(t, t.action)
       else say(t.name || undefined, [t.says])
     }
-    stepRef.current = (m, _x, _y, grass) => {
-      if (!grass || over || finding.current) return
+    stepRef.current = (m, _x, _y, hide) => {
+      if (!hide || over || finding.current) return
       // a pet that followed you home from a ride waits in the grass where it lives; any other step may find one that
       // lives here, once the road guards on the way are beaten
       const w = waitingWild.filter((e) => !e.grass && homeOf(e.kind).map === m)
@@ -538,10 +552,10 @@ export function TownPage() {
           ],
         )
       }
-      if (w.length && Math.random() < GRASS_CHANCE) return jump(w[0]!, 'A wild {pet} jumps out of the grass. It followed you home from your ride.')
+      if (hide === 'grass' && w.length && Math.random() < GRASS_CHANCE) return jump(w[0]!, 'A wild {pet} jumps out of the grass. It followed you home from your ride.')
       finding.current = true
-      void foundInGrass(m)
-        .then((e) => e && !overRef.current && jump(e, `A wild {pet} jumps out of the grass. Level ${e.level}.`))
+      void foundInGrass(m, hide)
+        .then((e) => e && !overRef.current && jump(e, `A wild {pet} ${OUT_OF[hide]}. Level ${e.level}.`))
         .finally(() => (finding.current = false))
     }
   })

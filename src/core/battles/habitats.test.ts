@@ -49,3 +49,20 @@ describe('habitats', () => {
     expect(e.habitat).toBe('water')
   })
 })
+
+describe('hiding places in the world', () => {
+  it('paints every habitat a map has somewhere on it, walkable', async () => {
+    const { HUB, hideAt } = await import('./hub/town')
+    for (const [map, habitats] of Object.entries(MAP_HABITATS)) {
+      const place = HUB[map]!
+      const found = new Set<string>()
+      place.map.rows.forEach((row, y) =>
+        [...row].forEach((_, x) => {
+          const h = hideAt(place, x, y)
+          if (h) found.add(h)
+        }),
+      )
+      for (const h of habitats) expect(found.has(h), `${map} ${h}`).toBe(true)
+    }
+  })
+})

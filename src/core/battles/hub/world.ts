@@ -11,6 +11,8 @@
 //                                         Spoke Lane   |                            Saltpan
 //                                                   Millbrook   (north of Pen Town)
 
+import { MAP_HABITATS } from '../habitats'
+import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
@@ -607,6 +609,9 @@ for (const l of LANDMARKS) {
   d.p.rect(l.x, l.y, l.w, l.h, 'X')
   d.thing(l.x + Math.floor(l.w / 2), l.y + l.h - 1, l.says)
 }
+
+// where Hoggeymon hide besides the long grass: a patch of each habitat the map has
+for (const d of OUTDOORS) paintHiding(d, MAP_HABITATS[d.id] ?? [])
 
 /** Every place: the towns, the roads, and every room you can walk into. */
 export const PLACES: readonly HubPlace[] = [...OUTDOORS, ...ROOMS].map((d) => d.place())

@@ -4,6 +4,7 @@
 // chapter or a save of the campaign's (Ray, 21 December 2026: a world to walk around to people and gyms). Map ids are
 // save keys: never rename one.
 
+import type { Habitat } from '../habitats'
 import { ahead, mapSize, tileAt } from '../../world/map'
 import { DIRS, type Dir } from '../../world/types'
 import { TRAINERS } from '../trainers'
@@ -32,6 +33,22 @@ export function outdoorOf(id: string): string {
 
 /** Long grass under (x, y), where pets that followed the rider home hide. */
 export const inGrass = (place: HubPlace, x: number, y: number): boolean => tileAt(place.map, x, y)?.art === 'tallgrass'
+
+/** Each hiding tile's habitat (habitats.ts): the ground a Hoggeymon can be found in. */
+export const HIDING: Readonly<Record<string, Habitat>> = {
+  tallgrass: 'grass',
+  shallows: 'water',
+  mud: 'mud',
+  cavefloor: 'cave',
+  dunes: 'sand',
+  rubble: 'rock',
+  drift: 'snow',
+  bracken: 'wood',
+  veg: 'town',
+}
+
+/** The habitat under the rider, or null where nothing hides. */
+export const hideAt = (place: HubPlace, x: number, y: number): Habitat | null => HIDING[tileAt(place.map, x, y)?.art ?? ''] ?? null
 
 export const hubPlace = (id: string): HubPlace | undefined => HUB[id]
 

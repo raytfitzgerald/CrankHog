@@ -4,6 +4,7 @@
 // rider's has the same pen). After each real ride past 10 km a possible pet
 // may turn up (core/battles/catching.ts); the rider has a day to beat it off
 // the bike and a Hog ball from the Trough keeps it.
+import type { Habitat } from '@core/battles/habitats'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   EMPTY_PEN,
@@ -156,13 +157,13 @@ export async function keepPet(rideId: string, name: string, spendBall: (key: str
 }
 
 /** A step in the long grass of `map`: now and then a pet that lives there jumps out (grassEncounter). Never throws. */
-export async function foundInGrass(map: string): Promise<Encounter | null> {
+export async function foundInGrass(map: string, habitat: Habitat = 'grass'): Promise<Encounter | null> {
   try {
     if (Math.random() >= GRASS_STEP_CHANCE) return null
     const beaten = readGuards((await db().kv.get(GUARDS_KEY))?.value)
     const now = Date.now()
     return await changePen((pen) => {
-      const e = grassEncounter(map, beaten, new Set(pen.pets.map((p) => p.kind)), now, now)
+      const e = grassEncounter(map, beaten, new Set(pen.pets.map((p) => p.kind)), now, now, habitat)
       return { pen: e ? penWithFound(pen, e, now) : pen, out: e }
     })
   } catch {

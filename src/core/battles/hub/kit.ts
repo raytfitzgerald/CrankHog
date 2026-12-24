@@ -102,6 +102,15 @@ export const OUTSIDE: Record<string, TileDef> = {
   e: T('woodpile', false),
   /** Under a town's landmark (landmarks.ts): its ground, drawn over by the landmark. */
   X: T('mark', false),
+  // where Hoggeymon hide besides the long grass (habitats.ts; town.ts hideAt)
+  q: T('shallows', true),
+  m: T('mud', true),
+  v: T('cavefloor', true),
+  u: T('dunes', true),
+  n: T('rubble', true),
+  y: T('drift', true),
+  j: T('bracken', true),
+  V: T('veg', true),
 }
 export const INSIDE: Record<string, TileDef> = {
   '#': T('wall', false),
