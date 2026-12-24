@@ -1,5 +1,5 @@
 // Makes the frames tests/screenshots/capture.spec.ts records with CRANKHOG_CLIPS=1 into crankhog.app's moving
-// pictures: each docs/screenshots/clips/<name>/ becomes <out>/<name>.mp4 (H.264, 1280 wide, no sound, starts at once
+// pictures: each docs/screenshots/clips/<name>/ becomes <out>/<name>.mp4 (H.264, 1280 wide or CLIP_WIDTH, no sound, starts at once
 // for the web) and <name>.jpg, its first frame, as the poster. Needs ffmpeg on the PATH (or FFMPEG=/path/to/ffmpeg).
 //   node scripts/site/encode-clips.mjs [out dir, default docs/screenshots/clips/out]
 import { execFileSync } from 'node:child_process'
@@ -33,7 +33,7 @@ for (const name of readdirSync(src)) {
   // an element's clip is cut from the page's frames, which come at the window's device pixels
   const filters = []
   if (box) filters.push(`crop=iw*${(box.width / view.width).toFixed(5)}:ih*${(box.height / view.height).toFixed(5)}:iw*${(box.x / view.width).toFixed(5)}:ih*${(box.y / view.height).toFixed(5)}`)
-  filters.push('scale=1280:-2:flags=lanczos', 'fps=30', 'format=yuv420p')
+  filters.push(`scale=${Number(process.env.CLIP_WIDTH) || 1280}:-2:flags=lanczos`, 'fps=30', 'format=yuv420p')
   const mp4 = join(out, `${name}.mp4`)
   execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-vf', filters.join(','), '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '25', '-movflags', '+faststart', mp4])
   execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', mp4, '-frames:v', '1', '-q:v', '3', join(out, `${name}.jpg`)])
