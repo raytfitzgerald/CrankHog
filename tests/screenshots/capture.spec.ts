@@ -253,6 +253,46 @@ async function shot(page: Page, name: string, opts: { fullPage?: boolean; jpeg?:
   await page.waitForTimeout(600)
   const file = opts.jpeg ? { path: join(OUT, `${name}.jpg`), type: 'jpeg' as const, quality: 85 } : { path: join(OUT, `${name}.png`) }
   await page.screenshot({ ...file, fullPage: opts.fullPage ?? false })
+  const seconds = CLIPS[name]
+  if (CLIPPING && seconds) await clip(page, name, seconds)
+}
+
+/**
+ * Moving pictures for crankhog.app (CRANKHOG_CLIPS=1): the pictures that move in the app get a few seconds of the same
+ * view as frames, from the page's own screencast, into docs/screenshots/clips/<name>/ with each frame's time, for
+ * scripts/site/encode-clips.mjs to make into a clip. Off by default, so a normal run takes the stills alone.
+ */
+const CLIPPING = process.env.CRANKHOG_CLIPS === '1'
+const CLIPS: Record<string, number> = {
+  home: 10,
+  'home-light': 10,
+  coach: 8,
+  'coach-picker': 8,
+  route: 10,
+  wardrobe: 8,
+  'wardrobe-ladder': 10,
+  'ride-3d': 12,
+  'ride-map': 10,
+  'group-ride': 12,
+}
+
+async function clip(page: Page, name: string, seconds: number, box?: { x: number; y: number; width: number; height: number }): Promise<void> {
+  const dir = join(OUT, 'clips', name)
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  const cdp = await page.context().newCDPSession(page)
+  const frames: { file: string; t: number }[] = []
+  cdp.on('Page.screencastFrame', (f: { data: string; sessionId: number; metadata: { timestamp?: number } }) => {
+    const file = `${String(frames.length).padStart(5, '0')}.jpg`
+    writeFileSync(join(dir, file), Buffer.from(f.data, 'base64'))
+    frames.push({ file, t: f.metadata.timestamp ?? Date.now() / 1000 })
+    void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => undefined)
+  })
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: WIDTH * 2, maxHeight: HEIGHT * 2, everyNthFrame: 1 })
+  await page.waitForTimeout(seconds * 1000)
+  await cdp.send('Page.stopScreencast').catch(() => undefined)
+  await cdp.detach().catch(() => undefined)
+  writeFileSync(join(dir, 'frames.json'), JSON.stringify({ name, seconds, box: box ?? null, view: { width: WIDTH, height: HEIGHT }, frames }, null, 2))
 }
 
 const nav = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).click()
@@ -597,6 +637,8 @@ test('coach settings, and the coach picker', async () => {
   await page.mouse.move(WIDTH - 10, HEIGHT - 10)
   await page.waitForTimeout(800)
   await picker.screenshot({ path: join(OUT, 'coach-picker.png') })
+  const pickerBox = await picker.boundingBox()
+  if (CLIPPING && pickerBox) await clip(page, 'coach-picker', CLIPS['coach-picker']!, pickerBox)
   await page.keyboard.press('Escape')
   await expect(picker).toHaveCount(0)
 })
