@@ -7,6 +7,7 @@ import type { PetDef } from './bout'
 import { coreFor, loadout } from './learnset'
 import type { Stats } from './stats'
 import type { BattleType } from './types'
+import { LADDER, type LadderPet } from './dex/text-ladder'
 
 export interface PetKind {
   readonly id: string
@@ -47,7 +48,40 @@ export const PET_KINDS: readonly PetKind[] = [
   kind('pet.hatchling', 'Hatchling', 'climb', [75, 80, 70, 75], 30000),
 ]
 
-export const petKind = (id: string): PetKind | undefined => PET_KINDS.find((k) => k.id === id)
+/** How each type spreads its strength: Legs, Punch, Guard, Snap. */
+const SPREAD: Record<BattleType, readonly [number, number, number, number]> = {
+  sprint: [0.22, 0.28, 0.2, 0.3],
+  climb: [0.3, 0.26, 0.28, 0.16],
+  diesel: [0.3, 0.22, 0.28, 0.2],
+  spin: [0.22, 0.24, 0.24, 0.3],
+}
+
+/** A small, fixed lean of its own from its id, so two pets of a type and a rung aren't twins. */
+function lean(id: string, i: number): number {
+  let h = 2166136261
+  for (const c of `${id}:${i}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  return 0.95 + ((h >>> 0) % 1000) / 10000
+}
+
+/**
+ * A new pet's base stats from where it is on the ladder: the more minutes it takes, the more it has in all (from
+ * about the Pigeon's 360 at the bottom to about the Dragon's 470 near the top), spread by its type. A big one has a
+ * little more.
+ */
+export function ladderBase(p: Pick<LadderPet, 'id' | 'type' | 'min' | 'f'>): [number, number, number, number] {
+  const total = (340 + 38 * Math.log10(Math.max(30, p.min) / 30)) * (p.f?.includes('big') ? 1.04 : 1)
+  const s = SPREAD[p.type]
+  return [0, 1, 2, 3].map((i) => Math.round(total * s[i]! * lean(p.id, i))) as [number, number, number, number]
+}
+
+/** The ladder's new pets (the Locker's own are already above, at their own minutes). */
+export const LADDER_KINDS: readonly PetKind[] = LADDER.filter((p) => p.body).map((p) => kind(p.id, p.name, p.type, ladderBase(p), p.min))
+
+/** Every pet that fights: the Locker's fourteen and the ladder's new hundred. */
+export const ALL_KINDS: readonly PetKind[] = [...PET_KINDS, ...LADDER_KINDS]
+
+const BY_ID = new Map(ALL_KINDS.map((k) => [k.id, k]))
+export const petKind = (id: string): PetKind | undefined => BY_ID.get(id)
 
 /** A type's core moves and its power skill: what every pet of it knows at level 1. */
 export const movesForType = (type: BattleType): readonly string[] => coreFor(type)

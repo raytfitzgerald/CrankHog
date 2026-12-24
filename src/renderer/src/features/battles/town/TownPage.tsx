@@ -38,6 +38,7 @@ import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
 import { pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
 import { trackWorkout } from '@core/battles/track'
+import { homeOf } from '@core/battles/areas'
 import { startWorkout } from '../../workouts/start'
 import { LiveBout } from './LiveBout'
 import { BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
@@ -513,9 +514,10 @@ export function TownPage() {
       if (t.action) onAction(t, t.action)
       else say(t.name || undefined, [t.says])
     }
-    stepRef.current = (_m, _x, _y, grass) => {
+    stepRef.current = (m, _x, _y, grass) => {
       if (!grass || over) return
-      const w = waitingWild
+      // a pet waits in the grass where it lives
+      const w = waitingWild.filter((e) => homeOf(e.kind).map === m)
       if (!w.length || Math.random() > GRASS_CHANCE) return
       const e = w[0]!
       const kn = petKind(e.kind)?.name ?? 'pet'

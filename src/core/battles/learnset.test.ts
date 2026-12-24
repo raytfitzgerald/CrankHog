@@ -115,8 +115,8 @@ describe('picked moves in every kind of fight', () => {
 describe('a spread of moves', () => {
   it('teaches every pet hits, guards, heals, moves that weaken the foe and moves that build itself up', async () => {
     const { roleOf } = await import('./learnset')
-    const { PET_KINDS } = await import('./pets')
-    for (const k of PET_KINDS) {
+    const { ALL_KINDS } = await import('./pets')
+    for (const k of ALL_KINDS) {
       const roles = new Set(
         learnset(k.id, k.type)
           .filter((l) => l.level > 1)

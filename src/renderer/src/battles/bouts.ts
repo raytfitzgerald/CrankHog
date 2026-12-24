@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SideId } from '@core/battles/bout'
 import type { PetBoardRow } from '@core/battles/board'
 import { HALL_BEAT_MS, HALL_READ_MS, type HallFriend } from '@core/battles/hub/hall'
-import { ROAM_BEAT_MS, ROAM_READ_MS, ROAM_SEND_MS, type RoamFriend } from '@core/battles/hub/roam'
+import { ROAM_BEAT_MS, ROAM_READ_MS, ROAM_SEND_MS, sharedHere, type RoamFriend } from '@core/battles/hub/roam'
 import type { HubSpot } from '../features/battles/town/hub-game'
 import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import { cloudStore } from '../cloud/runtime'
@@ -164,7 +164,14 @@ export function useRoam(on: boolean, where: () => HubSpot | null): RoamFriend[] 
       if (busy || stop || document.hidden) return
       busy = true
       const now = Date.now()
-      const at = whereRef.current()
+      // outdoors nobody's seen and nothing is sent: walking out of a building drops you from it at once
+      const was = whereRef.current()
+      const at = was && sharedHere(was.map) ? was : null
+      if (!at && sent) {
+        sent = ''
+        setOut([])
+        await petBouts.worldHere(null).catch(() => undefined)
+      }
       const key = at ? `${at.map}:${at.x}:${at.y}:${at.dir}` : ''
       if (at && ((key !== sent && now - sentAt >= ROAM_SEND_MS) || now - sentAt >= ROAM_BEAT_MS)) {
         sent = key

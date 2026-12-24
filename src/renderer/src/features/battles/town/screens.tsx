@@ -10,6 +10,7 @@ import { liveRow, type HallFriend } from '@core/battles/hub/hall'
 import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_MAX, waitingMoves, type LearnChoice } from '@core/battles/learnset'
 import { askSeconds, effectWords, moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
+import { homeOf } from '@core/battles/areas'
 import { onTrack, repsFor, trackProblem, trackSeconds, TRACK_MAX_MOVES } from '@core/battles/track'
 import { charges, MAX_CHARGES } from '@core/battles/bank'
 import type { BattleType } from '@core/battles/types'
@@ -78,7 +79,7 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
       hint:
         e.state === 'won'
           ? 'Beaten. Keep it with a Hog ball.'
-          : `Followed you home from ${e.atKm} km. Hiding in long grass. ${hoursLeft(e.endsAt - now)} left.`,
+          : `Followed you home from ${e.atKm} km. Hiding in the long grass at ${homeOf(e.kind).name}. ${hoursLeft(e.endsAt - now)} left.`,
       right: 'wild',
     })),
   ]

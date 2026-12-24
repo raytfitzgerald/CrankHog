@@ -46,10 +46,16 @@ export function readRoamRows(value: unknown, map: string): RoamFriend[] {
   })
 }
 
+/**
+ * Other riders are seen only indoors (Ray, 24 December 2026): in a gym, the Pen, the post office, the café, you see
+ * everyone who's in there; out on the roads the world is yours alone, and where you are isn't sent.
+ */
+export const sharedHere = (map: string): boolean => HUB[map]?.map.indoors === true
+
 /** Whether a friend's place is somewhere this build can draw them: a map it has, on floor that can be walked. */
 export function roamOpen(f: Pick<RoamFriend, 'map' | 'x' | 'y'>): boolean {
   const place = HUB[f.map]
-  return !!place && tileAt(place.map, f.x, f.y)?.walk === true
+  return !!place && sharedHere(f.map) && tileAt(place.map, f.x, f.y)?.walk === true
 }
 
 /** The riders on one map, as people where they stand, to walk up to; a friend by the name you know them by. */

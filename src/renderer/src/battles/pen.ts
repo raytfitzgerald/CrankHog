@@ -15,6 +15,7 @@ import { hasBlockedWords } from '@core/community/filter'
 import { db } from '../db/db'
 import { readBank, spendCharge } from './bank'
 import { readTeamMembers, readTeamPicks, readTeamUids } from './team'
+import { GUARDS_KEY, readGuards } from './guards'
 
 export const PEN_KEY = 'battles.pen'
 export const HOG_BALL = 'hog-ball'
@@ -62,9 +63,9 @@ async function minutesRidden(): Promise<number> {
 export async function catchFromRide(ride: { rideId: string; simulated: boolean; distanceM: number; movingS: number; endedAt: number }): Promise<Encounter | null> {
   try {
     if (ride.simulated) return null
-    const [minutes, team] = await Promise.all([minutesRidden(), readTeamPicks()])
+    const [minutes, team, beaten] = await Promise.all([minutesRidden(), readTeamPicks(), db().kv.get(GUARDS_KEY).then((r) => readGuards(r?.value))])
     return await changePen((pen) => {
-      const r = penAfterRide(pen, { id: ride.rideId, km: ride.distanceM / 1000, endedAt: ride.endedAt, real: true, movingMin: ride.movingS / 60 }, minutes, team, Date.now())
+      const r = penAfterRide(pen, { id: ride.rideId, km: ride.distanceM / 1000, endedAt: ride.endedAt, real: true, movingMin: ride.movingS / 60 }, minutes, team, Date.now(), beaten)
       return { pen: r.pen, out: r.met }
     })
   } catch {

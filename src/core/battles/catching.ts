@@ -13,7 +13,8 @@ import { activePet, canUse, costOf, newBout, petForBout, type Bout, type BoutEve
 import { charges, type Bank } from './bank'
 import { playTurns, readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { moveById } from './moves'
-import { PET_KINDS, petDef, petKind, type PetKind } from './pets'
+import { canMeet } from './areas'
+import { ALL_KINDS, petDef, petKind, type PetKind } from './pets'
 import { clampLevel, MAX_LEVEL, type Stats } from './stats'
 import { effectiveness } from './types'
 import { levelForXp, xpForLevel } from './xp'
@@ -115,7 +116,7 @@ export function streamOf(seed: string): () => number {
 // --- who turns up ------------------------------------------------------------
 
 /** Every kind the rider's minutes make possible. */
-export const possibleKinds = (minutes: number): PetKind[] => PET_KINDS.filter((k) => k.unlockMin <= minutes)
+export const possibleKinds = (minutes: number): PetKind[] => ALL_KINDS.filter((k) => k.unlockMin <= minutes)
 
 /** The chance a ride brings a pet, from how many possible kinds aren't in the pen yet. */
 export function encounterChance(possible: readonly PetKind[], owned: ReadonlySet<string>): number {
@@ -141,9 +142,16 @@ const topLevel = (team: readonly TeamPick[]): number => team.reduce((a, p) => Ma
  * What a ride brings, or null. Pure in the ride's id: every device of the
  * rider's comes to the same answer. `minutes` is the rider's minutes trained.
  */
-export function encounterFor(ride: RideForCatching, minutes: number, owned: ReadonlySet<string>, team: readonly TeamPick[]): Encounter | null {
+export function encounterFor(
+  ride: RideForCatching,
+  minutes: number,
+  owned: ReadonlySet<string>,
+  team: readonly TeamPick[],
+  beaten?: readonly string[],
+): Encounter | null {
   if (!ride.real || !(ride.km >= ENCOUNTER_FROM_KM)) return null
-  const possible = possibleKinds(minutes)
+  // with the road guards known, only pets whose home the rider can reach (areas.ts)
+  const possible = possibleKinds(minutes).filter((k) => !beaten || canMeet(k, beaten))
   const r = streamOf(`catch:${ride.id}`)
   if (r() >= encounterChance(possible, owned)) return null
   const weights = possible.map((k) => (owned.has(k.id) ? OWNED_WEIGHT : 1))
@@ -173,12 +181,19 @@ export function encounterFor(ride: RideForCatching, minutes: number, owned: Read
 export const isOpen = (e: Encounter, now: number): boolean => (e.state === 'open' || e.state === 'won') && now < e.endsAt
 
 /** The pen with a saved ride looked at: a ride is looked at once, and brings one at most. */
-export function penAfterRide(pen: Pen, ride: RideForCatching, minutes: number, team: readonly TeamPick[], now: number): { pen: Pen; met: Encounter | null } {
+export function penAfterRide(
+  pen: Pen,
+  ride: RideForCatching,
+  minutes: number,
+  team: readonly TeamPick[],
+  now: number,
+  beaten?: readonly string[],
+): { pen: Pen; met: Encounter | null } {
   if (pen.rides.includes(ride.id)) return { pen, met: null }
   const rides = [...pen.rides, ride.id].slice(-PEN_KEPT_RIDES)
   const waiting = pen.encounters.filter((e) => isOpen(e, now)).length
   const owned = new Set(pen.pets.map((p) => p.kind))
-  const met = waiting < MAX_OPEN ? encounterFor(ride, minutes, owned, team) : null
+  const met = waiting < MAX_OPEN ? encounterFor(ride, minutes, owned, team, beaten) : null
   const rested = ride.real ? restAfterRide(pen, ride.endedAt, ride.movingMin ?? 0) : pen
   return { pen: { ...rested, rides, encounters: met ? [...pen.encounters, met] : pen.encounters }, met }
 }

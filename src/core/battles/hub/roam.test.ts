@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { readRoamRows, roamGuests, roamOpen, stepToward } from './roam'
-import { HUB_START } from './town'
+import { readRoamRows, roamGuests, roamOpen, sharedHere, stepToward } from './roam'
+import { HUB, HUB_START } from './town'
 
 const at = new Date().toISOString()
-const start = { map: HUB_START.map, x: HUB_START.x, y: HUB_START.y }
+// a spot on the post office's floor: riders are only seen indoors
+const post = HUB['hub.post']!
+const start = (() => {
+  for (let y = 0; y < post.map.rows.length; y++)
+    for (let x = 0; x < post.map.rows[0]!.length; x++) if (post.map.legend[post.map.rows[y]![x]!]?.walk) return { map: 'hub.post', x, y }
+  throw new Error('no floor')
+})()
 
 describe('everyone out in the town', () => {
   it('reads the rows with care', () => {
@@ -25,6 +31,9 @@ describe('everyone out in the town', () => {
   it('draws only riders on floor this build knows, friends by the name you know them by', () => {
     expect(roamOpen(start)).toBe(true)
     expect(roamOpen({ map: 'nowhere', x: 1, y: 1 })).toBe(false)
+    // out on the roads nobody is seen
+    expect(sharedHere(HUB_START.map)).toBe(false)
+    expect(roamOpen({ map: HUB_START.map, x: HUB_START.x, y: HUB_START.y })).toBe(false)
     const base = { map: start.map, x: start.x, y: start.y, dir: 'down' as const, at: 0 }
     const people = roamGuests(
       [

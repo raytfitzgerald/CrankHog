@@ -573,9 +573,13 @@ const peak = outdoors('hub.peak', 'The Summit', 30, 22, 'z', 'k')
 {
   const p = peak.p
   p.rect(14, 7, 2, 14, 'p').rect(3, 12, 3, 4, 'Z').rect(24, 3, 3, 3, 'Z').set(22, 9, 'Y')
+  // tussock grass in the lee of the rocks, where the Summit's pets keep out of the wind
+  p.rect(18, 16, 7, 3, ':').rect(4, 17, 6, 2, ':')
 }
 gym(peak, 'gym.peak', house(peak, 11, 3, 8, 3), [19, 7])
 peak.thing(22, 9, 'A cairn at the very top. Someone has balanced a water bottle on it.')
+peak.p.set(17, 15, 's')
+peak.thing(17, 15, 'Tussock grass. The pets that live up here hide in it out of the wind.')
 mapSign(peak, 7, 10, 'THE SUMMIT. On a clear day you can see Pen Town, the sea at the Quay, and the salt shining at Saltpan.')
 folk(peak, 'Summit hiker', 20, 13, 'left', 'The Warden’s pets have never lost up here. Neither has the wind.', 1)
 joinNS(peak, 14, pass, 10)

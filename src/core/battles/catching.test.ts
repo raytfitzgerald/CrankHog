@@ -51,7 +51,10 @@ describe('who turns up', () => {
     expect(encounterFor(ride('a', ENCOUNTER_FROM_KM - 0.1), ALL, new Set(), team)).toBeNull()
     expect(encounterFor(ride('a', 50, false), ALL, new Set(), team)).toBeNull()
     expect(encounterFor(ride('a', 50), 0, new Set(), team)).toBeNull()
-    expect(possibleKinds(600).map((k) => k.id)).toEqual(['pet.pigeon'])
+    // the ladder starts at half an hour, the Dust Bunny first
+    expect(possibleKinds(29)).toEqual([])
+    expect(possibleKinds(30).map((k) => k.id)).toEqual(['pet.dustbunny'])
+    expect(possibleKinds(600).map((k) => k.id)).toContain('pet.pigeon')
   })
 
   it('is the same on every device, out past 10 km, and gone a day after the ride', () => {
@@ -69,7 +72,8 @@ describe('who turns up', () => {
     expect(encounterChance(all, new Set())).toBe(0.9)
     expect(encounterChance(all, new Set(all.map((k) => k.id)))).toBe(0.25)
     let met = 0
-    for (let i = 0; i < 400; i++) if (encounterFor(ride(`n${i}`), 600, new Set(['pet.pigeon']), team)) met++
+    const owned = new Set(possibleKinds(600).map((k) => k.id))
+    for (let i = 0; i < 400; i++) if (encounterFor(ride(`n${i}`), 600, owned, team)) met++
     expect(met / 400).toBeGreaterThan(0.18)
     expect(met / 400).toBeLessThan(0.32)
   })
