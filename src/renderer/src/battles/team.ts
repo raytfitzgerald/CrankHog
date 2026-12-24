@@ -8,7 +8,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { isTired, pickOf, readPen } from '@core/battles/catching'
 import { freshMemory, type MoveMemory } from '@core/battles/learnset'
 import type { TeamPick } from '@core/battles/match'
-import { ALL_KINDS, FEAT_KINDS, petKind } from '@core/battles/pets'
+import { EVERY_KIND, petKind } from '@core/battles/pets'
 import { RANKED_LEVEL } from '@core/battles/stats'
 import type { BattleType } from '@core/battles/types'
 import { db } from '../db/db'
@@ -48,7 +48,7 @@ export function membersOf(penValue: unknown, everything: boolean): Member[] {
     return k ? [{ uid: p.uid, id: k.id, name: p.name, kindName: k.name, type: k.type, level: pickOf(p).level, tired: isTired(pen, p.uid) }] : []
   })
   const dev = everything
-    ? [...ALL_KINDS, ...FEAT_KINDS].map((k) => ({
+    ? EVERY_KIND.map((k) => ({
         uid: DEV_PREFIX + k.id,
         id: k.id,
         name: k.name,

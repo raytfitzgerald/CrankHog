@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { AREAS } from './areas'
 import { grassEncounter } from './catching'
 import { findIn, livingAt, MAP_HABITATS, RARITY_WEIGHT } from './habitats'
-import { ALL_KINDS } from './pets'
+import { ALL_KINDS, WILD_KINDS } from './pets'
 import { ROAMERS } from './roamers'
 
 const rng = (seed: number) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 
 describe('habitats', () => {
   it('gives every roaming Hoggeymon a habitat, rarity and levels, once', () => {
-    expect(ROAMERS.map((r) => r.id).sort()).toEqual(ALL_KINDS.map((k) => k.id).sort())
+    expect(ROAMERS.map((r) => r.id).sort()).toEqual([...ALL_KINDS, ...WILD_KINDS].map((k) => k.id).sort())
   })
 
   it('has something living in every habitat of every map', () => {

@@ -3,6 +3,7 @@
 // in shapes rather than pixels so they're sharp in the ring. Laid out on the draft's 32-square grid, feet on row 30,
 // facing right, and sized up by S.
 import type { PetDrawing } from './index'
+import { type BodyKit, WILD_BODIES, wildFeatures } from './bodies'
 import { eye, type Ink, limb, mix, type Mood, oval } from './ink'
 
 /** What a part-drawn pet is made of. */
@@ -21,7 +22,7 @@ const n = (v: number) => Math.round(v * 100) / 100
 const seg = (x1: number, y1: number, x2: number, y2: number) => `M${n(x1)},${n(y1)}L${n(x2)},${n(y2)}`
 
 /** Whether it hovers over its pad rather than standing on it. */
-const fliesOf = (p: PetParts): boolean => p.f.includes('bigwings') && p.body !== 'quad' && p.body !== 'snake'
+const fliesOf = (p: PetParts): boolean => !!WILD_BODIES[p.body]?.flies || (p.f.includes('bigwings') && !WILD_BODIES[p.body] && p.body !== 'quad' && p.body !== 'snake')
 
 interface Head {
   x: number
@@ -78,7 +79,14 @@ function drawParts(p: PetParts, k: Ink, m: Mood): void {
 
   /* ---------- the body ---------- */
   const kind = p.body
-  if (f.has('trio')) {
+  const wild = WILD_BODIES[kind]
+  const kit: BodyKit = { k, m, bob, main: B, accent: A, dark: D, light: L, lid }
+  if (wild) {
+    back = [wild.back[0], wild.back[1]]
+    top = wild.top
+    behind()
+    H = wild.draw(kit)
+  } else if (f.has('trio')) {
     behind()
     ;[6, 15, 24].forEach((x, i) => {
       const b = Math.sin(t * 4 + i) * 0.4
@@ -331,7 +339,7 @@ function drawParts(p: PetParts, k: Ink, m: Mood): void {
 
   /* ---------- the face ---------- */
   const { x: hx, y: hy, r: hr } = H
-  if (!f.has('trio') && !f.has('heads3')) {
+  if (!f.has('trio') && !f.has('heads3') && !wild?.ownEyes) {
     const ex = hx + hr * 0.35
     const ey = hy - hr * 0.2
     const er = Math.max(0.9, Math.min(1.6, hr * 0.26))
@@ -350,6 +358,8 @@ function drawParts(p: PetParts, k: Ink, m: Mood): void {
 
   /* ---------- features on and around it ---------- */
   const wig = Math.sin(t * 2.4) * 0.12
+  // where a thing worn on the head starts
+  const wy = wild?.wear ?? hy - hr
   if (f.has('ears')) {
     k.body(`M${hx - 3.5},${hy - hr + 1.5}L${hx - 2.5},${hy - hr - 3}L${hx - 0.8},${hy - hr + 1}Z`, B, { depth: 0.4 })
     k.body(`M${hx + 0.5},${hy - hr + 1}L${hx + 2},${hy - hr - 3}L${hx + 3},${hy - hr + 1.5}Z`, B, { depth: 0.4 })
@@ -410,20 +420,21 @@ function drawParts(p: PetParts, k: Ink, m: Mood): void {
   if (f.has('whiskers')) k.line(`M${hx + hr},${hy + 1}l3,-1M${hx + hr},${hy + 2}l3,1`, NIGHT, 0.35)
   if (f.has('tusks')) for (const dx of [-1.6, 0.4]) k.body(`M${hx + hr + dx},${hy + hr - 1.5}q0.4,3 1.4,3.4q-0.2,-2.4 -0.4,-3.4Z`, '#f4f1e6', { depth: 0.2 })
   if (f.has('helmet')) {
-    k.body(`M${hx - hr - 1},${hy - hr * 0.35}A${hr + 1},${hr * 0.85} 0 0,1 ${hx + hr},${hy - hr * 0.35}Z`, A, { depth: 0.6 })
-    k.body(`M${hx - hr - 1},${hy - hr * 0.45}l-4,0.6l4,0.6Z`, A, { depth: 0.3 })
+    const by = wild?.wear !== undefined ? wild.wear + hr * 0.65 : hy
+    k.body(`M${hx - hr - 1},${by - hr * 0.35}A${hr + 1},${hr * 0.85} 0 0,1 ${hx + hr},${by - hr * 0.35}Z`, A, { depth: 0.6 })
+    k.body(`M${hx - hr - 1},${by - hr * 0.45}l-4,0.6l4,0.6Z`, A, { depth: 0.3 })
   }
-  if (f.has('cap')) k.body(`M${hx - 2.4},${hy - hr - 0.6}h4.6v-1.6q-2.3,-1.4 -4.6,0Z M${hx + 2.2},${hy - hr - 0.6}h2.6v-0.6h-2.6Z`, A, { depth: 0.3 })
+  if (f.has('cap')) k.body(`M${hx - 2.4},${wy - 0.6}h4.6v-1.6q-2.3,-1.4 -4.6,0Z M${hx + 2.2},${wy - 0.6}h2.6v-0.6h-2.6Z`, A, { depth: 0.3 })
   if (f.has('crown') || f.has('headdress')) {
     const c = f.has('headdress') ? A : '#f2c23a'
     k.body(
-      `M${hx - 3},${hy - hr}V${hy - hr - 3}L${hx - 1.5},${hy - hr - 1.6}L${hx},${hy - hr - 3.6}L${hx + 1.5},${hy - hr - 1.6}L${hx + 3},${hy - hr - 3}V${hy - hr}Z`,
+      `M${hx - 3},${wy}V${wy - 3}L${hx - 1.5},${wy - 1.6}L${hx},${wy - 3.6}L${hx + 1.5},${wy - 1.6}L${hx + 3},${wy - 3}V${wy}Z`,
       c,
       { depth: 0.4, hi: '#fff6d6' },
     )
-    if (f.has('headdress')) for (const dx of [-4, 3]) k.body(`M${hx + dx},${hy - hr}h1.5v6h-1.5Z`, c, { depth: 0.3 })
+    if (f.has('headdress')) for (const dx of [-4, 3]) k.body(`M${hx + dx},${wy}h1.5v6h-1.5Z`, c, { depth: 0.3 })
   }
-  if (f.has('halo')) k.line(`M${hx - 4},${hy - hr - 3}a4,1.2 0 1,0 8,0a4,1.2 0 1,0 -8,0`, '#f2c23a', 0.7)
+  if (f.has('halo')) k.line(`M${hx - 4},${wy - 3}a4,1.2 0 1,0 8,0a4,1.2 0 1,0 -8,0`, '#f2c23a', 0.7)
   if (f.has('snowcap'))
     k.body(`M${hx - hr},${hy - hr * 0.5}A${hr},${hr * 0.7} 0 0,1 ${hx + hr},${hy - hr * 0.5}Q${hx},${hy - hr * 0.2} ${hx - hr},${hy - hr * 0.5}Z`, '#eff4fa', {
       depth: 0.4,
@@ -431,7 +442,7 @@ function drawParts(p: PetParts, k: Ink, m: Mood): void {
   if (f.has('flame'))
     for (let i = 0; i < 5; i++) {
       const h = 3.5 + ((i * 7) % 3) + Math.sin(t * 9 + i) * 1
-      k.mark(`M${hx - 4 + i * 2},${hy - hr + 1}q-1,-${h / 2} 0.8,-${h}q1.6,${h / 2} 0.6,${h}Z`, i % 2 ? '#f2c23a' : ORANGE)
+      k.mark(`M${hx - 4 + i * 2},${wy + 1}q-1,-${h / 2} 0.8,-${h}q1.6,${h / 2} 0.6,${h}Z`, i % 2 ? '#f2c23a' : ORANGE)
     }
   if (f.has('banana')) k.body(`M${hx + hr},${hy + 3}q2.4,0.6 4,-2.2l0.6,0.4q-1.4,3.6 -4.6,2.8Z`, '#f2c23a', { depth: 0.3 })
   if (f.has('bottle') || f.has('bottles'))
@@ -486,6 +497,7 @@ function drawParts(p: PetParts, k: Ink, m: Mood): void {
   if (f.has('shine')) k.mark(oval(12.5, top + 3 + bob, 1, 0.5), '#ffffff', 0.9)
   if (f.has('upside')) k.line(seg(10, 2, 24, 2), '#6b7a90', 0.8)
   if (f.has('fins')) k.body(`M14,${top + 2 + bob}l2,-3l2,3Z`, A, { depth: 0.3 })
+  wildFeatures(f, kit, H, back, top, wild?.wear)
 }
 
 /** A part-drawn pet as the arena stands it: 32 grid squares to a side, sized up by S, its feet at 0, 0. */
