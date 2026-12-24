@@ -103,6 +103,17 @@ describe('feat pets', () => {
     const week = Array.from({ length: 7 }, (_, i) => ({ day: `2026-12-${String(10 + i).padStart(2, '0')}`, sleepS: 8 * 3600, sleepScore: 80 }))
     expect(featsOfCounts({ nights: [week] }, new Set())).toEqual(['pet.hrvhamster'])
     expect(featsOfCounts({ nights: [week.slice(0, 6)] }, new Set())).toEqual([])
+    const race = (mine: number | null, other: number) => ({
+      myBook: false,
+      results: [
+        { me: true, status: mine == null ? 'dnf' : 'finished', seconds: mine },
+        { me: false, status: 'finished', seconds: other },
+      ],
+    })
+    expect(featsOfCounts({ races: [race(3600, 4000)] }, new Set())).toEqual(['pet.podiumpeacock'])
+    expect(featsOfCounts({ races: [race(4100, 4000)] }, new Set())).toEqual(['pet.beardedvulture'])
+    expect(featsOfCounts({ races: [race(null, 4000)] }, new Set())).toEqual([])
+    expect(featsOfCounts({ races: [{ myBook: true, results: [] }], postsByMe: 50 }, new Set())).toEqual(['pet.crewcrow', 'pet.bettingbeaver'])
     expect(featsOfCounts({ nights: [week.map((n, i) => (i === 3 ? { ...n, sleepS: 5 * 3600 } : n))] }, new Set())).toEqual([])
   })
 

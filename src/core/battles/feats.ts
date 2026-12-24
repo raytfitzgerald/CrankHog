@@ -366,10 +366,6 @@ export const UNCHECKED_FEATS: Readonly<Record<string, string>> = {
   'pet.sprintshrimp': 'Sprints against a friend: not recorded.',
   'pet.highfivehyena': 'Watchers’ waves: kept only for the ride’s recap on one device.',
   'pet.cheerchinchilla': 'Rides watched: not counted.',
-  'pet.crewcrow': 'Smack board posts: in the cloud, not read here yet.',
-  'pet.bettingbeaver': 'Running a crew book: in the cloud, not read here yet.',
-  'pet.podiumpeacock': 'Crew race wins: in the cloud, not read here yet.',
-  'pet.beardedvulture': 'Crew race last places: in the cloud, not read here yet.',
   'pet.legendaryhog': 'Boar chases escaped: in the cloud, not read here yet.',
   'pet.chainlube': 'The bike a ride was on: not kept.',
   'pet.tyrelevertick': 'The bike a ride was on: not kept.',
@@ -388,6 +384,22 @@ export interface FeatCounts {
   readonly duelsWon?: number
   /** Nights from Garmin or WHOOP, one source per list (they measure sleep differently, so never mixed). */
   readonly nights?: readonly (readonly { readonly day: string; readonly sleepS?: number | null; readonly sleepScore?: number | null }[])[]
+  /** The rider's own posts on their crews' smack boards, of the ones read. */
+  readonly postsByMe?: number
+  /** Their crews' races as they stand: whether the rider runs the book, and the field's results. */
+  readonly races?: readonly {
+    readonly myBook: boolean
+    readonly results: readonly { readonly me: boolean; readonly status: string; readonly seconds: number | null }[]
+  }[]
+}
+
+/** In a race with two finishers or more, where the rider's bike split ranks: 'first', 'last' or null. */
+function placed(results: readonly { readonly me: boolean; readonly status: string; readonly seconds: number | null }[], at: 'first' | 'last'): boolean {
+  const done = results.filter((r) => r.status === 'finished' && r.seconds != null && r.seconds > 0)
+  const mine = done.find((r) => r.me)
+  if (done.length < 2 || !mine) return false
+  const times = done.map((r) => r.seconds!)
+  return mine.seconds === (at === 'first' ? Math.min(...times) : Math.max(...times))
 }
 
 /** A good night: seven hours or more, and a sleep score of 70 or more where the watch gives one. */
@@ -396,6 +408,10 @@ const goodNight = (n: { sleepS?: number | null; sleepScore?: number | null }) =>
 const COUNTED: Readonly<Record<string, (c: FeatCounts) => boolean>> = {
   'pet.kudoskangaroo': (c) => (c.kudosGiven ?? 0) >= 100,
   'pet.duelduck': (c) => (c.duelsWon ?? 0) >= 5,
+  'pet.crewcrow': (c) => (c.postsByMe ?? 0) >= 50,
+  'pet.bettingbeaver': (c) => (c.races ?? []).some((r) => r.myBook),
+  'pet.podiumpeacock': (c) => (c.races ?? []).some((r) => placed(r.results, 'first')),
+  'pet.beardedvulture': (c) => (c.races ?? []).some((r) => placed(r.results, 'last')),
   'pet.hrvhamster': (c) =>
     (c.nights ?? []).some((list) =>
       runOfDays(

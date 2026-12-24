@@ -3,6 +3,7 @@
 // against the rides before it.
 import { clockOf, featsOfCounts, featsOfHistory, featsOfRide, type FeatCounts, type FeatRide } from '@core/battles/feats'
 import { duelsWon } from '@core/community/social'
+import { community } from '../community/client'
 import { communityStore } from '../community/runtime'
 import { garminHealthDays } from '../health/garmin-health'
 import { whoopHealthDays } from '../health/whoop-health'
@@ -75,6 +76,12 @@ export async function featsAfterRide(rideId: string): Promise<string[]> {
         ? { kudosGiven: social.kudos?.given ?? 0, duelsWon: duelsWon(social.duels, social.scores, social.profile.userId, now) }
         : {}),
       nights: await Promise.all([whoopHealthDays(now).catch(() => []), garminHealthDays(now).catch(() => [])]),
+      ...(social.counted && social.profile
+        ? await crewCounts(
+            social.profile.userId,
+            social.crews.map((c) => c.id),
+          )
+        : {}),
     }
     featsOfCounts(counts, new Set([...Object.keys(feats.unlocked), ...fresh])).forEach((id) => fresh.add(id))
     if (i >= 0) featsOfRide(featRide(rides[i]!, stream), plain.slice(0, i), new Set([...Object.keys(feats.unlocked), ...fresh])).forEach((id) => fresh.add(id))
@@ -84,4 +91,35 @@ export async function featsAfterRide(rideId: string): Promise<string[]> {
   } catch {
     return []
   }
+}
+
+/** Pages of each crew's smack board read for the rider's own posts. */
+const POST_PAGES = 5
+
+/** The rider's posts on their crews' smack boards (the latest pages), and their crews' races as they stand. */
+async function crewCounts(me: string, crews: readonly string[]): Promise<Pick<FeatCounts, 'postsByMe' | 'races'>> {
+  let postsByMe = 0
+  const races: { myBook: boolean; results: { me: boolean; status: string; seconds: number | null }[] }[] = []
+  for (const crew of crews) {
+    try {
+      let before: number | null = null
+      for (let page = 0; page < POST_PAGES; page++) {
+        const posts = await community.crewPosts(crew, before, 40)
+        postsByMe += posts.filter((p) => p.author === me && p.kind === 'post').length
+        if (posts.length < 40) break
+        before = Math.min(...posts.map((p) => p.at))
+      }
+      const race = await community.crewRace(crew)
+      if (race) {
+        const entries = await community.raceEntries(race.id)
+        races.push({
+          myBook: race.bookie === me && race.bookieStatus === 'accepted',
+          results: entries.flatMap((e) => (e.result ? [{ me: e.userId === me, status: e.result.status, seconds: e.result.seconds }] : [])),
+        })
+      }
+    } catch {
+      // a crew that can't be read now is read again after the next ride
+    }
+  }
+  return { postsByMe, races }
 }
