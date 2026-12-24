@@ -7,11 +7,10 @@
 // whole round, whoever goes first; then the faster pet acts (a "goes first"
 // move, else the higher Snap), then the other, unless it bonked (a dead heat on Snap takes turns,
 // side A on odd rounds).
-// Each side gets 2 Grit after the round, and one more for a Clean of 1.05 or
-// better. A pet with no Legs left has bonked and the next comes in; a side
+// Each side gets 2 Grit after the round. A pet with no Legs left has bonked and the next comes in; a side
 // with all three bonked has lost.
 
-import { CLEAN_BONUS_AT, MIN_CLEAN } from './clean'
+import { MAX_CLEAN, MIN_CLEAN } from './clean'
 import { moveById, PUSH_ON, type Effect, type Move } from './moves'
 import { statsAt, type Stats } from './stats'
 import { effectiveness, type BattleType } from './types'
@@ -64,6 +63,8 @@ export interface Mods {
   readonly gritTax: number
   readonly doubleHits: number
   readonly blockAll: number
+  readonly punchUp: number
+  readonly punchDown: number
 }
 
 export interface Side {
@@ -92,7 +93,7 @@ export type BoutEvent =
   | { readonly k: 'rest'; readonly side: SideId; readonly pet: string; readonly why: 'grit' | 'unknown' }
   | { readonly k: 'hit'; readonly side: SideId; readonly target: string; readonly damage: number; readonly eff: number; readonly blocked: boolean }
   | { readonly k: 'reflect'; readonly side: SideId; readonly target: string; readonly damage: number }
-  | { readonly k: 'heal'; readonly side: SideId; readonly amount: number }
+  | { readonly k: 'heal'; readonly side: SideId; readonly amount: number; /** One pet healed by this share of its Legs; without, the whole team by 40 %. */ readonly pet?: string; readonly share?: number }
   | { readonly k: 'effect'; readonly side: SideId; readonly effect: Effect }
   | { readonly k: 'bonk'; readonly side: SideId; readonly pet: string }
   | { readonly k: 'in'; readonly side: SideId; readonly pet: string }
@@ -117,7 +118,7 @@ export interface ExtraAttack {
   readonly deflected?: number
 }
 
-const NO_MODS: Mods = { guardUp: 0, snapUp: 0, snapDown: 0, guardDown: 0, gritTax: 0, doubleHits: 0, blockAll: 0 }
+const NO_MODS: Mods = { guardUp: 0, snapUp: 0, snapDown: 0, guardDown: 0, gritTax: 0, doubleHits: 0, blockAll: 0, punchUp: 0, punchDown: 0 }
 
 /** A pet ready for a bout. `levelCap` plays it at no higher than that (the ranked Level 50 rule, a campaign act's cap). */
 export function petForBout(def: PetDef, opts: { levelCap?: number; level?: number } = {}): BoutPet {
@@ -127,7 +128,7 @@ export function petForBout(def: PetDef, opts: { levelCap?: number; level?: numbe
 }
 
 export function newBout(a: readonly BoutPet[], b: readonly BoutPet[]): Bout {
-  if (!a.length || !b.length) throw new Error('A bout needs a pet on each side')
+  if (!a.length || !b.length) throw new Error('A bout needs a Hoggeymon on each side')
   const side = (pets: readonly BoutPet[]): Side => ({ pets: pets.slice(0, TEAM_SIZE), active: 0, grit: START_GRIT, mods: NO_MODS })
   return { a: side(a), b: side(b), round: 1, winner: null }
 }
@@ -145,6 +146,8 @@ export function canUse(side: Side, moveId: string): boolean {
 }
 
 const effSnap = (s: Side): number => activePet(s).stats.snap * (s.mods.snapUp > 0 ? 1.5 : 1) * (s.mods.snapDown > 0 ? 0.67 : 1)
+/** A side's punch with its ups and downs: a third up, a quarter down. */
+const punchMod = (s: Side): number => (s.mods.punchUp > 0 ? 4 / 3 : 1) * (s.mods.punchDown > 0 ? 0.75 : 1)
 const effGuard = (s: Side): number => activePet(s).stats.guard * (s.mods.guardUp > 0 ? 1.5 : 1) * 0.85 ** s.mods.guardDown
 
 /** A strike's damage before guard moves: power, the attacker's Punch against the defender's Guard, type, Clean. */
@@ -188,7 +191,6 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
   const log: BoutEvent[] = []
   const live: Live = { a: thaw(bout.a), b: thaw(bout.b) }
   const acts: Record<SideId, { move: Move; clean: number; overcooked: boolean } | null> = { a: null, b: null }
-  const cleanOf: Record<SideId, number> = { a: 0, b: 0 }
   const said: Record<SideId, BoutEvent | null> = { a: null, b: null } // each move is told as it acts
 
   for (const side of ['a', 'b'] as const) {
@@ -205,11 +207,10 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
       log.push({ k: 'rest', side, pet: pet.id, why: 'grit' })
       continue
     }
-    const clean = Math.min(1.15, Math.max(MIN_CLEAN, Number.isFinite(act.clean) ? act.clean : MIN_CLEAN))
+    const clean = Math.min(MAX_CLEAN, Math.max(MIN_CLEAN, Number.isFinite(act.clean) ? act.clean : MIN_CLEAN))
     live[side].grit -= costOf(s, move)
     live[side].mods.gritTax = act.overcooked ? 1 : 0
     acts[side] = { move, clean, overcooked: !!act.overcooked }
-    cleanOf[side] = clean
     said[side] = { k: 'move', side, pet: pet.id, move: move.id, clean }
   }
 
@@ -256,7 +257,7 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
         const atk = me.pets[me.active] as BoutPet
         const pierce = fx.includes('ignoresGuard')
         const eff = effectiveness(move.type, target.type) * (target.glances === move.type ? GLANCE : 1)
-        let dmg = strikeDamage(move.power, atk.stats.punch, pierce ? atk.stats.punch : effGuard(freeze(foe)), eff, clean)
+        let dmg = Math.max(1, Math.round(strikeDamage(move.power, atk.stats.punch, pierce ? atk.stats.punch : effGuard(freeze(foe)), eff, clean) * punchMod(freeze(me))))
         if (me.mods.doubleHits > 0) {
           dmg *= 2
           me.mods.doubleHits--
@@ -284,6 +285,15 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
       else if (e === 'foeGuardDown') foe.mods.guardDown = Math.min(3, foe.mods.guardDown + 1)
       else if (e === 'foeSnapDown') foe.mods.snapDown = 3
       else if (e === 'snapUp') me.mods.snapUp = 3
+      else if (e === 'punchUp') me.mods.punchUp = 3
+      else if (e === 'foePunchDown') foe.mods.punchDown = 3
+      else if (e === 'heal25') {
+        const i = me.active
+        const p = me.pets[i] as BoutPet
+        const legs = Math.min(p.stats.legs, p.legs + Math.round(p.stats.legs * 0.25))
+        me.pets = me.pets.map((q, j) => (j === i ? { ...q, legs } : q))
+        log.push({ k: 'heal', side, amount: legs - p.legs, pet: p.id, share: 0.25 })
+      }
       else if (e === 'nextTwoDouble') me.mods.doubleHits = 2
       else if (e === 'teamHeal40') {
         let healed = 0
@@ -313,8 +323,8 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
   // end of round: Grit, mods tick down, bonked pets replaced
   for (const side of ['a', 'b'] as const) {
     const s = live[side]
-    s.grit = Math.min(MAX_GRIT, s.grit + GRIT_A_ROUND + (acts[side] && cleanOf[side] >= CLEAN_BONUS_AT ? 1 : 0))
-    for (const k of ['guardUp', 'snapUp', 'snapDown', 'blockAll'] as const) s.mods[k] = Math.max(0, s.mods[k] - 1)
+    s.grit = Math.min(MAX_GRIT, s.grit + GRIT_A_ROUND)
+    for (const k of ['guardUp', 'snapUp', 'snapDown', 'blockAll', 'punchUp', 'punchDown'] as const) s.mods[k] = Math.max(0, s.mods[k] - 1)
   }
   let winner: SideId | null = null
   const aLeft = nextIn(live, 'a', log)

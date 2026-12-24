@@ -1,0 +1,72 @@
+// XP for the pets on the team (pet-battles). Riding with them is the main way: a point a minute of a real ride, as
+// xp.ts says. A win earns a little too (Ray, 24 Dec 2026, "Small XP for wins"): WIN_XP points, more against a pet
+// above your own and less below it, for at most WINS_A_DAY wins a UTC day, and a trainer or gym leader counts once a
+// day however often they're beaten again, and a bout with a friend once. Both are written down in the pen (`earned`) so a ride or a win earns once
+// whichever device sees it.
+import { KEPT_EARNED, type Pen } from './catching'
+import { rideXpFactor } from './power'
+import { levelForXp } from './xp'
+
+/** Points for a win against a pet of your own level: ten minutes' riding. */
+export const WIN_XP = 10
+export const WINS_A_DAY = 5
+
+export const utcDay = (at: number): string => new Date(at).toISOString().slice(0, 10)
+
+/** Points one pet of `level` earns for beating a team whose strongest is `foeLevel`. */
+export function winXp(level: number, foeLevel: number): number {
+  const k = Math.min(1.5, Math.max(0.5, foeLevel / Math.max(1, level)))
+  return Math.round(WIN_XP * k)
+}
+
+/** A pet's XP before and after, and whether it went up a level. */
+export interface Gain {
+  readonly uid: string
+  readonly name: string
+  readonly gained: number
+  readonly from: number
+  readonly to: number
+}
+
+function give(pen: Pen, uids: readonly string[], points: (level: number, xp: number) => number): { pen: Pen; gains: Gain[] } {
+  const gains: Gain[] = []
+  const pets = pen.pets.map((p) => {
+    if (!uids.includes(p.uid)) return p
+    const from = levelForXp(p.xp)
+    const gained = points(from, p.xp)
+    if (gained <= 0) return p
+    gains.push({ uid: p.uid, name: p.name, gained, from, to: levelForXp(p.xp + gained) })
+    return { ...p, xp: p.xp + gained }
+  })
+  return { pen: { ...pen, pets }, gains }
+}
+
+const earnedOf = (pen: Pen) => pen.earned ?? { rides: [], wins: [] }
+
+/** A real ride's points for the team, once a ride. */
+export function earnFromRide(pen: Pen, uids: readonly string[], rideId: string, movingS: number): { pen: Pen; gains: Gain[] } {
+  const e = earnedOf(pen)
+  if (e.rides.includes(rideId)) return { pen, gains: [] }
+  const minutes = Math.floor(Math.max(0, movingS) / 60)
+  // one below the team's average earns double until it catches up (power.ts)
+  const { pen: out, gains } = give(pen, uids, (_l, xp) => minutes * rideXpFactor(xp, pen.pets))
+  return { pen: { ...out, earned: { ...e, rides: [...e.rides, rideId].slice(-KEPT_EARNED) } }, gains }
+}
+
+/** Whether a win against `key` (trainer:<id>, gym:<id>, bout:<id>) still earns today. */
+export function winCounts(pen: Pen, key: string, at: number): boolean {
+  const day = utcDay(at)
+  const wins = earnedOf(pen).wins
+  const today = wins.filter((w) => w.startsWith(`${day}|`))
+  // a bout with a friend earns once ever; a trainer or a gym leader once a day
+  if (key.startsWith('bout:') && wins.some((w) => w.endsWith(`|${key}`))) return false
+  return today.length < WINS_A_DAY && !today.includes(`${day}|${key}`)
+}
+
+/** A win's points for the team, if it still counts today; written down either way it counted. */
+export function earnFromWin(pen: Pen, uids: readonly string[], key: string, foeLevel: number, at: number): { pen: Pen; gains: Gain[] } {
+  if (!winCounts(pen, key, at)) return { pen, gains: [] }
+  const e = earnedOf(pen)
+  const { pen: out, gains } = give(pen, uids, (level) => winXp(level, foeLevel))
+  return { pen: { ...out, earned: { ...e, wins: [...e.wins, `${utcDay(at)}|${key}`].slice(-KEPT_EARNED) } }, gains }
+}

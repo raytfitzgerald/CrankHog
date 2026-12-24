@@ -11,9 +11,15 @@
 
 import { activePet, canUse, costOf, newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import { charges, type Bank } from './bank'
-import { playTurns, readTurn, turnProblem, type TeamPick, type Turn } from './match'
+import { playTurns, readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { moveById } from './moves'
-import { PET_KINDS, petDef, petKind, type PetKind } from './pets'
+import { AREAS, reachable } from './areas'
+import { findIn, HABITATS, type Habitat } from './habitats'
+import { FEAT_PETS } from './dex/text-feats'
+import { featJoinLevel, HOURS_MILESTONES, hoursJoinLevel, mapJoinLevel } from './power'
+import { ROAMERS } from './roamers'
+import { sightingChance } from './feats'
+import { ALL_KINDS, petDef, petKind, type PetKind } from './pets'
 import { clampLevel, MAX_LEVEL, type Stats } from './stats'
 import { effectiveness } from './types'
 import { levelForXp, xpForLevel } from './xp'
@@ -36,8 +42,6 @@ export const WILD_LEVEL_OVER = 4
 export const WILD_LEGS = 2.5
 /** and this share of their Punch, Guard and Snap. */
 export const WILD_POWER = 1
-/** A caught pet joins at level 1, plus up to this many for a win with Legs to spare. */
-export const CATCH_BONUS_LEVELS = 5
 /** The starters, one free to every rider, at level 5 (a proposal for Ray). */
 export const STARTERS: readonly string[] = ['pet.pigeon', 'pet.dog', 'pet.crab']
 export const STARTER_LEVEL = 5
@@ -61,6 +65,10 @@ export interface Encounter {
   /** The team it's being fought with. */
   readonly team: readonly TeamPick[]
   readonly state: 'open' | 'won' | 'caught' | 'gone'
+  /** Found in the long grass of this map, not brought by a ride: its strength is its own level's (grassEncounter). */
+  readonly grass?: string
+  /** Where on that map it was hiding, when not the long grass. */
+  readonly habitat?: Habitat
 }
 
 export interface Caught {
@@ -71,6 +79,10 @@ export interface Caught {
   readonly look: Look
   readonly xp: number
   readonly caughtAt: number
+  /** When it last evolved (evolution.ts): two devices' copies keep the later stage. */
+  readonly evolvedAt?: number
+  /** The level the rider said not now at: it asks to evolve again once past it. */
+  readonly notNowAt?: number
 }
 
 /** What's kept in the rider's synced kv `battles.pen`. */
@@ -83,10 +95,16 @@ export interface Pen {
   readonly tired?: Readonly<Record<string, number>>
   /** Friend bouts already looked at for a loss, newest last (absent until the first look). */
   readonly bouts?: readonly string[]
+  /** What has earned XP already (earn-xp.ts): rides by id and wins as `day|key`, newest last; absent until the first. */
+  readonly earned?: { readonly rides: readonly string[]; readonly wins: readonly string[] }
+  /** Kinds the rider has seen (caught, evolved into, fought): a stage not seen is a silhouette. */
+  readonly seen?: readonly string[]
 }
 
 export const EMPTY_PEN: Pen = { pets: [], encounters: [], rides: [] }
 export const PEN_KEPT_RIDES = 120
+/** Rides and wins kept as having earned XP. */
+export const KEPT_EARNED = 200
 
 // --- randomness from the ride's id ----------------------------------------
 
@@ -111,7 +129,7 @@ export function streamOf(seed: string): () => number {
 // --- who turns up ------------------------------------------------------------
 
 /** Every kind the rider's minutes make possible. */
-export const possibleKinds = (minutes: number): PetKind[] => PET_KINDS.filter((k) => k.unlockMin <= minutes)
+export const possibleKinds = (minutes: number): PetKind[] => ALL_KINDS.filter((k) => k.unlockMin <= minutes)
 
 /** The chance a ride brings a pet, from how many possible kinds aren't in the pen yet. */
 export function encounterChance(possible: readonly PetKind[], owned: ReadonlySet<string>): number {
@@ -137,25 +155,32 @@ const topLevel = (team: readonly TeamPick[]): number => team.reduce((a, p) => Ma
  * What a ride brings, or null. Pure in the ride's id: every device of the
  * rider's comes to the same answer. `minutes` is the rider's minutes trained.
  */
-export function encounterFor(ride: RideForCatching, minutes: number, owned: ReadonlySet<string>, team: readonly TeamPick[]): Encounter | null {
+export function encounterFor(
+  ride: RideForCatching,
+  minutes: number,
+  owned: ReadonlySet<string>,
+  team: readonly TeamPick[],
+  beaten?: readonly string[],
+  feats: readonly string[] = [],
+): Encounter | null {
   if (!ride.real || !(ride.km >= ENCOUNTER_FROM_KM)) return null
-  const possible = possibleKinds(minutes)
-  const r = streamOf(`catch:${ride.id}`)
-  if (r() >= encounterChance(possible, owned)) return null
-  const weights = possible.map((k) => (owned.has(k.id) ? OWNED_WEIGHT : 1))
-  let pick = r() * weights.reduce((a, w) => a + w, 0)
-  let kind = possible[possible.length - 1] as PetKind
-  for (let i = 0; i < possible.length; i++) {
-    pick -= weights[i] as number
-    if (pick < 0) {
-      kind = possible[i] as PetKind
-      break
-    }
+  // an unlocked feat pet shows itself first, about once in its rarity's minutes (feats.ts), owned ones at half that
+  const f = streamOf(`feat:${ride.id}`)
+  for (const id of feats) {
+    const chance = sightingChance(id, ride.movingMin ?? 0) * (owned.has(id) ? OWNED_WEIGHT : 1)
+    if (petKind(id) && f() < chance) return metOn(ride, id, team, f)
   }
+  // the ladder's pets are found in the long grass now (grassEncounter); a ride brings only the feat pets
+  void minutes
+  void beaten
+  return null
+}
+
+function metOn(ride: RideForCatching, kind: string, team: readonly TeamPick[], r: () => number): Encounter {
   const atKm = Math.round((ENCOUNTER_FROM_KM + r() * (ride.km - ENCOUNTER_FROM_KM)) * 10) / 10
   return {
     rideId: ride.id,
-    kind: kind.id,
+    kind,
     level: Math.min(MAX_LEVEL, topLevel(team) + WILD_LEVEL_OVER),
     atKm,
     endsAt: ride.endedAt + ENCOUNTER_HOURS * 3600_000,
@@ -165,16 +190,68 @@ export function encounterFor(ride: RideForCatching, minutes: number, owned: Read
   }
 }
 
+/** The chance a step in the long grass turns up a pet, where the rider can find them (Ray: "they can find them"). */
+export const GRASS_STEP_CHANCE = 0.08
+/** Hours a pet found in the grass waits for its fight, if the rider walks off without running. */
+export const GRASS_HOURS = 1
+
+/**
+ * A pet found in the long grass of `map` (Ray, 24 December 2026): any pet that lives there, once the road guards on
+ * the way have been beaten, at the area's levels (areas.ts). No minutes and no ride needed to find one; the fight
+ * still runs on charges banked by riding. Null where the rider can't be yet, or nothing lives. `seed` makes it
+ * different each time (the step's time).
+ */
+export function grassEncounter(
+  map: string,
+  beaten: readonly string[],
+  owned: ReadonlySet<string>,
+  now: number,
+  seed: number,
+  habitat: Habitat = 'grass',
+): Encounter | null {
+  const area = AREAS.find((a) => a.map === map)
+  if (!area || !reachable(area, beaten)) return null
+  const id = habitat === 'grass' ? `grass:${map}:${seed}` : `${habitat}:${map}:${seed}`
+  const found = findIn(ROAMERS, area, habitat, owned, OWNED_WEIGHT, streamOf(id))
+  if (!found) return null
+  return {
+    rideId: id,
+    kind: found.id,
+    level: found.level,
+    atKm: 0,
+    endsAt: now + GRASS_HOURS * 3600_000,
+    turns: [],
+    team: [],
+    state: 'open',
+    grass: map,
+    ...(habitat === 'grass' ? {} : { habitat }),
+  }
+}
+
+/** The pen with a pet just found in the grass: one waits at a time, so it takes the place of any other still there. */
+export function penWithFound(pen: Pen, e: Encounter, now: number): Pen {
+  const others = pen.encounters.filter((x) => !x.grass || (isOpen(x, now) && !(x.state === 'open' && x.turns.length === 0)))
+  return { ...pen, encounters: [...others, e] }
+}
+
 /** Waiting to be fought or kept, and not wandered off. */
 export const isOpen = (e: Encounter, now: number): boolean => (e.state === 'open' || e.state === 'won') && now < e.endsAt
 
 /** The pen with a saved ride looked at: a ride is looked at once, and brings one at most. */
-export function penAfterRide(pen: Pen, ride: RideForCatching, minutes: number, team: readonly TeamPick[], now: number): { pen: Pen; met: Encounter | null } {
+export function penAfterRide(
+  pen: Pen,
+  ride: RideForCatching,
+  minutes: number,
+  team: readonly TeamPick[],
+  now: number,
+  beaten?: readonly string[],
+  feats: readonly string[] = [],
+): { pen: Pen; met: Encounter | null } {
   if (pen.rides.includes(ride.id)) return { pen, met: null }
   const rides = [...pen.rides, ride.id].slice(-PEN_KEPT_RIDES)
   const waiting = pen.encounters.filter((e) => isOpen(e, now)).length
   const owned = new Set(pen.pets.map((p) => p.kind))
-  const met = waiting < MAX_OPEN ? encounterFor(ride, minutes, owned, team) : null
+  const met = waiting < MAX_OPEN ? encounterFor(ride, minutes, owned, team, beaten, feats) : null
   const rested = ride.real ? restAfterRide(pen, ride.endedAt, ride.movingMin ?? 0) : pen
   return { pen: { ...rested, rides, encounters: met ? [...pen.encounters, met] : pen.encounters }, met }
 }
@@ -217,7 +294,15 @@ export const KEPT_BOUTS = 200
  */
 export function tireForLostBouts(
   pen: Pen,
-  rows: readonly { readonly id: string; readonly a: string; readonly status: string; readonly winner: 'a' | 'b' | null; readonly ended: string | null; readonly aTeam: readonly TeamPick[]; readonly bTeam: readonly TeamPick[] | null }[],
+  rows: readonly {
+    readonly id: string
+    readonly a: string
+    readonly status: string
+    readonly winner: 'a' | 'b' | null
+    readonly ended: string | null
+    readonly aTeam: readonly TeamPick[]
+    readonly bTeam: readonly TeamPick[] | null
+  }[],
   me: string,
   team: readonly { readonly uid: string; readonly id: string }[],
   now: number,
@@ -232,7 +317,7 @@ export function tireForLostBouts(
   for (const r of fresh) {
     const side = r.a === me ? 'a' : 'b'
     if ((r.ended !== 'won' && r.ended !== 'resigned') || !r.winner || r.winner === side) continue
-    const kinds = (side === 'a' ? r.aTeam : r.bTeam ?? []).map((p) => p.id)
+    const kinds = (side === 'a' ? r.aTeam : (r.bTeam ?? [])).map((p) => p.id)
     for (const kind of kinds) {
       const pet = team.find((m) => m.id === kind && !uids.has(m.uid)) ?? pen.pets.find((p) => p.kind === kind && !uids.has(p.uid))
       const uid = pet && ('uid' in pet ? pet.uid : undefined)
@@ -255,6 +340,8 @@ export function wildPet(e: Encounter, team: readonly BoutPet[]): BoutPet | null 
   const def = petDef(e.kind, e.level)
   if (!def || !team.length) return null
   const p = petForBout(def)
+  // one found in the grass is as strong as its own level, with a lone pet's Legs against three
+  if (e.grass) return { ...p, legs: Math.round(p.stats.legs * WILD_LEGS), stats: { ...p.stats, legs: Math.round(p.stats.legs * WILD_LEGS) } }
   const mean = (s: Stats) => (s.punch + s.guard + s.snap) / 3
   const shape = mean(def.base)
   const target = team.reduce((a, t) => a + mean(t.stats), 0) / team.length
@@ -268,7 +355,7 @@ export function startWildFight(e: Encounter, team: readonly TeamPick[]): Bout | 
   if (team.length !== 3) return null
   const mine: BoutPet[] = []
   for (const t of team) {
-    const def = petDef(t.id, clampLevel(t.level))
+    const def = petDef(t.id, clampLevel(t.level), t.moves)
     if (!def) return null
     mine.push(petForBout(def))
   }
@@ -288,12 +375,15 @@ export function wildTurn(bout: Bout): Turn {
   for (const id of activePet(me).moves) {
     const move = moveById(id)
     if (!move || !canUse(me, id) || move.power <= 0) continue
-    const score = move.power * (move.effects.includes('twoHits') ? 2 : 1) * effectiveness(move.type, foe.type) * (move.effects.includes('ignoresGuard') ? 1.2 : 1)
+    const score =
+      move.power * (move.effects.includes('twoHits') ? 2 : 1) * effectiveness(move.type, foe.type) * (move.effects.includes('ignoresGuard') ? 1.2 : 1)
     if (!best || score > best.score) best = { id, score }
   }
   if (best && !moveById(best.id)?.free) return { kind: 'move', moveId: best.id }
   // Only Push on left: rest for Grit when a real hit is a round or two away.
-  const real = activePet(me).moves.map((id) => moveById(id)).filter((m) => !!m && m.power > 0 && !m.free)
+  const real = activePet(me)
+    .moves.map((id) => moveById(id))
+    .filter((m) => !!m && m.power > 0 && !m.free)
   const cheapest = Math.min(...real.map((m) => costOf(me, m!)))
   if (Number.isFinite(cheapest) && me.grit < cheapest && bout.round % 3 !== 0) return { kind: 'rest' }
   return best ? { kind: 'move', moveId: best.id } : { kind: 'rest' }
@@ -331,9 +421,14 @@ export function fightWith(e: Encounter, team: readonly TeamPick[]): Encounter {
  * banked charge like a bout's (the caller spends it). A win waits for a Hog
  * ball; a loss, or a fight that runs too long, leaves it open to try again.
  */
-export function takeWildTurn(e: Encounter, turn: Turn, bank: Bank, now: number): { encounter: Encounter; log: BoutEvent[]; problem: string | null; lost: boolean } {
+export function takeWildTurn(
+  e: Encounter,
+  turn: Turn,
+  bank: Bank,
+  now: number,
+): { encounter: Encounter; log: BoutEvent[]; problem: string | null; lost: boolean } {
   const replay = replayWild(e)
-  if (!replay) return { encounter: e, log: [], problem: 'This pet is from a newer version of CrankHog.', lost: false }
+  if (!replay) return { encounter: e, log: [], problem: 'This Hoggeymon is from a newer version of CrankHog.', lost: false }
   const problem = wildTurnProblem(e, replay.bout, turn, bank, now)
   if (problem) return { encounter: e, log: [], problem, lost: false }
   const r = playTurns(replay.bout, turn, wildTurn(replay.bout))
@@ -341,13 +436,6 @@ export function takeWildTurn(e: Encounter, turn: Turn, bank: Bank, now: number):
   if (r.bout.winner === 'a') return { encounter: { ...e, turns, state: 'won' }, log: r.log, problem: null, lost: false }
   const lost = r.bout.winner === 'b' || r.bout.round > MAX_FIGHT_ROUNDS
   return { encounter: lost ? { ...e, turns: [] } : { ...e, turns }, log: r.log, problem: null, lost }
-}
-
-/** How many levels over 1 a win brings, from the team's Legs left at the end. */
-export function catchBonus(bout: Bout): number {
-  const left = bout.a.pets.reduce((a, p) => a + p.legs, 0)
-  const full = bout.a.pets.reduce((a, p) => a + p.stats.legs, 0)
-  return full > 0 ? Math.round((CATCH_BONUS_LEVELS * left) / full) : 0
 }
 
 /** The look a new catch of this kind wears: the first unused by the rider's others of it. */
@@ -364,8 +452,18 @@ export function defaultName(pets: readonly Caught[], kind: string): string {
 }
 
 /**
+ * The level a beaten Hoggeymon joins at (power.ts): a feat's by its rarity, anything else found on the map at half
+ * its level, never over the team's average (an easy win adds nothing).
+ */
+export function joinLevel(pen: Pen, e: Encounter): number {
+  const feat = FEAT_PETS.find((p) => p.id === e.kind)
+  if (feat) return featJoinLevel(e.kind, feat.rarity, pen.pets)
+  return mapJoinLevel(e.kind, e.level, pen.pets)
+}
+
+/**
  * Keep a beaten pet with a Hog ball (the caller spends the ball, and only
- * after this says yes). It joins at level 1 plus the win's bonus.
+ * after this says yes). It joins at joinLevel.
  */
 export function keepCaught(pen: Pen, rideId: string, now: number, name?: string): { pen: Pen; caught: Caught | null; problem: string | null } {
   const e = pen.encounters.find((x) => x.rideId === rideId)
@@ -375,7 +473,7 @@ export function keepCaught(pen: Pen, rideId: string, now: number, name?: string)
   if (e.state !== 'won') return { pen, caught: null, problem: 'Beat it first.' }
   const replay = replayWild(e)
   if (!replay || replay.bout.winner !== 'a') return { pen, caught: null, problem: 'Beat it first.' }
-  const level = 1 + catchBonus(replay.bout)
+  const level = joinLevel(pen, e)
   const given = name?.trim()
   const caught: Caught = {
     uid: rideId,
@@ -392,6 +490,25 @@ export function keepCaught(pen: Pen, rideId: string, now: number, name?: string)
   }
 }
 
+/**
+ * The hours-ridden specials due (power.ts HOURS_MILESTONES): one for each milestone reached and not yet in the pen,
+ * kept as `hours:<hours>`, joining at the rider's best level or the milestone's floor. `ids` are the specials in
+ * milestone order (dex/text-hours.ts).
+ */
+export function penWithHours(pen: Pen, hours: number, ids: readonly string[], now: number): { pen: Pen; added: Caught[] } {
+  const added: Caught[] = []
+  let pets = pen.pets
+  HOURS_MILESTONES.forEach((m, i) => {
+    const kind = ids[i]
+    const uid = `hours:${m.hours}`
+    if (!kind || hours < m.hours || pets.some((p) => p.uid === uid)) return
+    const c: Caught = { uid, kind, name: defaultName(pets, kind), look: nextLook(pets, kind), xp: xpForLevel(hoursJoinLevel(kind, m, pets)), caughtAt: now }
+    pets = [...pets, c]
+    added.push(c)
+  })
+  return { pen: added.length ? { ...pen, pets } : pen, added }
+}
+
 /** Let one go without keeping it. */
 export function letGo(pen: Pen, rideId: string): Pen {
   return { ...pen, encounters: pen.encounters.map((x) => (x.rideId === rideId && x.state !== 'caught' ? { ...x, state: 'gone' as const } : x)) }
@@ -401,7 +518,14 @@ export function letGo(pen: Pen, rideId: string): Pen {
 export function pickStarter(pen: Pen, kind: string, now: number, name?: string): { pen: Pen; problem: string | null } {
   if (!STARTERS.includes(kind)) return { pen, problem: 'Pick one of the three.' }
   if (pen.pets.some((p) => p.uid === 'starter')) return { pen, problem: 'You have your starter.' }
-  const caught: Caught = { uid: 'starter', kind, name: name?.trim() || defaultName(pen.pets, kind), look: nextLook(pen.pets, kind), xp: xpForLevel(STARTER_LEVEL), caughtAt: now }
+  const caught: Caught = {
+    uid: 'starter',
+    kind,
+    name: name?.trim() || defaultName(pen.pets, kind),
+    look: nextLook(pen.pets, kind),
+    xp: xpForLevel(STARTER_LEVEL),
+    caughtAt: now,
+  }
   return { pen: { ...pen, pets: [...pen.pets, caught] }, problem: null }
 }
 
@@ -424,24 +548,56 @@ function readCaught(v: unknown): Caught | null {
   if (typeof v !== 'object' || v === null) return null
   const c = v as Record<string, unknown>
   if (typeof c.uid !== 'string' || typeof c.kind !== 'string' || typeof c.name !== 'string' || !num(c.xp) || !num(c.caughtAt)) return null
-  return { uid: c.uid, kind: c.kind, name: c.name, look: isLook(c.look) ? c.look : 'plain', xp: Math.max(0, c.xp), caughtAt: c.caughtAt }
+  return {
+    uid: c.uid,
+    kind: c.kind,
+    name: c.name,
+    look: isLook(c.look) ? c.look : 'plain',
+    xp: Math.max(0, c.xp),
+    caughtAt: c.caughtAt,
+    ...(num(c.evolvedAt) ? { evolvedAt: c.evolvedAt } : {}),
+    ...(num(c.notNowAt) ? { notNowAt: c.notNowAt } : {}),
+  }
 }
 
 function readPick(v: unknown): TeamPick | null {
-  if (typeof v !== 'object' || v === null) return null
-  const p = v as Record<string, unknown>
-  return typeof p.id === 'string' && num(p.level) ? { id: p.id, level: clampLevel(p.level) } : null
+  const p = readMatchPick(v)
+  return p ? { ...p, level: clampLevel(p.level) } : null
 }
 
 function readEncounter(v: unknown): Encounter | null {
   if (typeof v !== 'object' || v === null) return null
   const e = v as Record<string, unknown>
   const states = ['open', 'won', 'caught', 'gone']
-  if (typeof e.rideId !== 'string' || typeof e.kind !== 'string' || !num(e.level) || !num(e.atKm) || !num(e.endsAt) || !states.includes(e.state as string)) return null
+  if (typeof e.rideId !== 'string' || typeof e.kind !== 'string' || !num(e.level) || !num(e.atKm) || !num(e.endsAt) || !states.includes(e.state as string))
+    return null
   const turns = Array.isArray(e.turns) ? e.turns.map(readTurn) : []
   const team = Array.isArray(e.team) ? e.team.map(readPick) : []
-  if (turns.some((t) => !t) || team.some((t) => !t)) return { rideId: e.rideId, kind: e.kind, level: clampLevel(e.level), atKm: e.atKm, endsAt: e.endsAt, turns: [], team: [], state: e.state === 'won' ? 'open' : (e.state as Encounter['state']) }
-  return { rideId: e.rideId, kind: e.kind, level: clampLevel(e.level), atKm: e.atKm, endsAt: e.endsAt, turns: turns as Turn[], team: team as TeamPick[], state: e.state as Encounter['state'] }
+  if (turns.some((t) => !t) || team.some((t) => !t))
+    return {
+      rideId: e.rideId,
+      kind: e.kind,
+      level: clampLevel(e.level),
+      atKm: e.atKm,
+      endsAt: e.endsAt,
+      turns: [],
+      team: [],
+      state: e.state === 'won' ? 'open' : (e.state as Encounter['state']),
+      ...(typeof e.grass === 'string' ? { grass: e.grass } : {}),
+      ...(HABITATS.includes(e.habitat as Habitat) ? { habitat: e.habitat as Habitat } : {}),
+      ...(HABITATS.includes(e.habitat as Habitat) ? { habitat: e.habitat as Habitat } : {}),
+    }
+  return {
+    rideId: e.rideId,
+    kind: e.kind,
+    level: clampLevel(e.level),
+    atKm: e.atKm,
+    endsAt: e.endsAt,
+    turns: turns as Turn[],
+    team: team as TeamPick[],
+    state: e.state as Encounter['state'],
+    ...(typeof e.grass === 'string' ? { grass: e.grass } : {}),
+  }
 }
 
 /** The kept pen read back: anything it can't read is left out, never thrown. */
@@ -453,7 +609,19 @@ export function readPen(value: unknown): Pen {
   const rides = Array.isArray(v.rides) ? v.rides.filter((r): r is string => typeof r === 'string').slice(-PEN_KEPT_RIDES) : []
   const tired = typeof v.tired === 'object' && v.tired !== null ? Object.entries(v.tired).filter(([, at]) => num(at)) : []
   const bouts = Array.isArray(v.bouts) ? v.bouts.filter((b): b is string => typeof b === 'string').slice(-KEPT_BOUTS) : null
-  return { pets, encounters, rides, ...(tired.length ? { tired: Object.fromEntries(tired) } : {}), ...(bouts ? { bouts } : {}) }
+  const e = typeof v.earned === 'object' && v.earned !== null ? (v.earned as Record<string, unknown>) : null
+  const strs = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((r): r is string => typeof r === 'string').slice(-n) : [])
+  const earned = e ? { rides: strs(e.rides, KEPT_EARNED), wins: strs(e.wins, KEPT_EARNED) } : null
+  const seen = Array.isArray(v.seen) ? v.seen.filter((k): k is string => typeof k === 'string') : null
+  return {
+    pets,
+    encounters,
+    rides,
+    ...(tired.length ? { tired: Object.fromEntries(tired) } : {}),
+    ...(bouts ? { bouts } : {}),
+    ...(earned ? { earned } : {}),
+    ...(seen?.length ? { seen } : {}),
+  }
 }
 
 /**
@@ -466,7 +634,22 @@ export function mergePens(a: Pen, b: Pen): Pen {
   const pets = new Map<string, Caught>()
   for (const p of [...a.pets, ...b.pets]) {
     const had = pets.get(p.uid)
-    pets.set(p.uid, !had || p.xp > had.xp ? p : had)
+    if (!had) {
+      pets.set(p.uid, p)
+      continue
+    }
+    // the most XP either has, at the later stage either reached (an evolution on one device isn't lost to XP on the other)
+    const more = p.xp > had.xp ? p : had
+    const later = (p.evolvedAt ?? 0) > (had.evolvedAt ?? 0) ? p : had
+    // a not now said to the stage it is now, the latest either said
+    const said = [p, had].flatMap((x) => (x.kind === later.kind && x.notNowAt !== undefined ? [x.notNowAt] : []))
+    const { notNowAt: _n, evolvedAt: _e, ...base } = more
+    pets.set(p.uid, {
+      ...base,
+      kind: later.kind,
+      ...(later.evolvedAt ? { evolvedAt: later.evolvedAt } : {}),
+      ...(said.length ? { notNowAt: Math.max(...said) } : {}),
+    })
   }
   const rank = { caught: 4, gone: 3, won: 2, open: 1 } as const
   const encounters = new Map<string, Encounter>()
@@ -479,7 +662,15 @@ export function mergePens(a: Pen, b: Pen): Pen {
   for (const [u, at] of Object.entries(b.tired ?? {})) tired[u] = Math.max(at, tired[u] ?? 0)
   const out = { pets: [...pets.values()], encounters: [...encounters.values()], rides }
   const bouts = a.bouts || b.bouts ? [...new Set([...(a.bouts ?? []), ...(b.bouts ?? [])])].slice(-KEPT_BOUTS) : null
-  return { ...out, ...(Object.keys(tired).length ? { tired } : {}), ...(bouts ? { bouts } : {}) }
+  const earned =
+    a.earned || b.earned
+      ? {
+          rides: [...new Set([...(a.earned?.rides ?? []), ...(b.earned?.rides ?? [])])].slice(-KEPT_EARNED),
+          wins: [...new Set([...(a.earned?.wins ?? []), ...(b.earned?.wins ?? [])])].slice(-KEPT_EARNED),
+        }
+      : null
+  const seen = a.seen || b.seen ? [...new Set([...(a.seen ?? []), ...(b.seen ?? [])])] : null
+  return { ...out, ...(Object.keys(tired).length ? { tired } : {}), ...(bouts ? { bouts } : {}), ...(earned ? { earned } : {}), ...(seen ? { seen } : {}) }
 }
 
 /** Charges the rider has for a move in a fight, for the move grid. */

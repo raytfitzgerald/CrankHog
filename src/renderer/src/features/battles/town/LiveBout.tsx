@@ -15,7 +15,8 @@ import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { Segmented } from '../../../ui/Segmented'
 import { useNow } from '../../../ui/useNow'
 import { RecordingBar } from '../../ride/RecordingBar'
-import { Arena, GiveUp, Log, rowWords } from '../BoutsPage'
+import { Arena, GiveUp, Log } from '../bout-words'
+import { rowWords } from '../bout-rows'
 
 const TYPE_NAME = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' } as const
 const HOLD_OPTIONS = [
@@ -28,7 +29,13 @@ const HOLD_OPTIONS = [
  * 15 s to pick and the move ridden there and then. battles/live-bout.ts runs the rounds, so they go on whatever page is
  * open; this shows them. Nothing is spent: the riding is the move.
  */
-export function LiveBout({ row, me, them, onClose, run }: {
+export function LiveBout({
+  row,
+  me,
+  them,
+  onClose,
+  run,
+}: {
   row: BoutRow
   me: string
   them: string
@@ -55,7 +62,13 @@ export function LiveBout({ row, me, them, onClose, run }: {
       />
       <CardBody className="space-y-3 py-4">
         {bout && (
-          <Arena bout={bout} logs={view.logs} side={side} theirs={`${them}’s`} ribbon={`LIVE HALL  ·  ON THE BIKE  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${row.round}  ·  `} />
+          <Arena
+            bout={bout}
+            logs={view.logs}
+            side={side}
+            theirs={`${them}’s`}
+            ribbon={`LIVE HALL  ·  ON THE BIKE  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${row.round}  ·  `}
+          />
         )}
         {fighting && !on && <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
         {fighting && on && bout && <Round row={row} bout={bout} side={side} them={them} />}
@@ -100,7 +113,9 @@ function GetOn({ row, them, left }: { row: BoutRow; them: string; left: number }
         Get on the bike <span className="text-ink-dim">· {clockWords(left)} left in this round</span>
       </p>
       {why && <p className="text-sm text-warn">{why}</p>}
-      {other && <p className="text-sm text-ink-dim">You’re already riding, so your trainer stays as that ride has it. The bout judges your power as it comes.</p>}
+      {other && (
+        <p className="text-sm text-ink-dim">You’re already riding, so your trainer stays as that ride has it. The bout judges your power as it comes.</p>
+      )}
       {trainer && !other && <Segmented ariaLabel="Who holds the watts" size="sm" value={holds} onChange={setHolds} options={HOLD_OPTIONS} />}
       {missing && <p className="text-sm text-ink-dim">{missing}</p>}
       {said && <p className="text-sm text-bad">{said}</p>}
@@ -199,7 +214,9 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
           <p className="font-display text-5xl">{band?.rest ? 'Ease off' : band ? `${band.lo}${band.hi === null ? '+' : `–${band.hi}`} W` : '…'}</p>
           <p className={`font-display text-3xl ${phase.k === 'ready' || band?.rest ? 'text-ink-dim' : scoring ? 'text-good' : 'text-warn'}`}>
             {watts === null ? 'No power' : `${Math.round(watts)} W`}
-            {phase.k === 'ride' && !band?.rest && watts !== null && <span className="ml-3 text-base">{inBand ? (spin ?? 'in the band') : band && watts < band.lo ? 'more' : 'less'}</span>}
+            {phase.k === 'ride' && !band?.rest && watts !== null && (
+              <span className="ml-3 text-base">{inBand ? (spin ?? 'in the band') : band && watts < band.lo ? 'more' : 'less'}</span>
+            )}
           </p>
           {(band?.rpmMin || band?.rpmMax) && (
             <p className="text-ink-dim">

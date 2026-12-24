@@ -8,7 +8,7 @@
 import { newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import type { Bank } from './bank'
 import { wildTurn } from './catching'
-import { playTurns, readTurn, turnProblem, type TeamPick, type Turn } from './match'
+import { playTurns, readPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { petDef } from './pets'
 import { clampLevel } from './stats'
 import type { BattleType } from './types'
@@ -79,7 +79,7 @@ export function startGym(run: GymRun): Bout | null {
   if (!gym || run.team.length !== 3) return null
   const mine: BoutPet[] = []
   for (const t of run.team) {
-    const def = petDef(t.id, clampLevel(t.level))
+    const def = petDef(t.id, clampLevel(t.level), t.moves)
     if (!def) return null
     mine.push(petForBout(def))
   }
@@ -141,8 +141,8 @@ export function readGyms(value: unknown): Gyms {
   const r = v.run as { gymId?: unknown; team?: unknown; turns?: unknown } | null | undefined
   if (r && typeof r.gymId === 'string' && gymById(r.gymId) && Array.isArray(r.team) && Array.isArray(r.turns)) {
     const team = r.team.flatMap((p: unknown) => {
-      const q = p as { id?: unknown; level?: unknown }
-      return typeof q?.id === 'string' && typeof q.level === 'number' ? [{ id: q.id, level: clampLevel(q.level) }] : []
+      const q = readPick(p)
+      return q ? [{ ...q, level: clampLevel(q.level) }] : []
     })
     const turns = r.turns.map(readTurn)
     if (team.length === 3 && turns.every((t) => t)) run = { gymId: r.gymId, team, turns: turns as Turn[] }

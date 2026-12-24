@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { activePet } from './bout'
-import { boutView, MAX_ROUNDS, onPoints, readBoutRows, playTurns, readTurn, replay, startMatch, teamProblem, turnProblem, type MatchSetup, type Turn } from './match'
+import { BATTLE_RULES, boutView, MAX_ROUNDS, onPoints, readBoutRows, playTurns, readTurn, replay, startMatch, teamProblem, turnProblem, type MatchSetup, type Turn } from './match'
 import { movesForType, PET_KINDS, petDef } from './pets'
 
 const setup: MatchSetup = {
@@ -66,7 +66,7 @@ describe('head-to-head bouts', () => {
 
 describe('bouts as the database lists them', () => {
   const row = {
-    id: 'x', a: 'me', b: 'sam', a_team: setup.a, b_team: setup.b, ranked: false, turn_s: 60, status: 'on', round: 2,
+    id: 'x', a: 'me', b: 'sam', a_team: setup.a, b_team: setup.b, ranked: false, turn_s: 60, rules: BATTLE_RULES, status: 'on', round: 2,
     due_at: '2026-12-18T22:00:00Z', winner: null, ended: null, rounds: [[{ kind: 'rest' }, { kind: 'move', moveId: 'push-on' }]], mine: null, theirs_in: true,
   }
   it('reads rows, leaving out one it cannot', () => {

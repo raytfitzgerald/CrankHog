@@ -1,5 +1,6 @@
+import { EVERY_KIND } from '@core/battles/pets'
 import { describe, expect, it, vi } from 'vitest'
-import { readBoutRows } from '@core/battles/match'
+import { BATTLE_RULES, readBoutRows } from '@core/battles/match'
 
 vi.mock('../hogbucks/client', () => ({ call: vi.fn() }))
 vi.mock('../cloud/runtime', () => ({ cloudStore: {}, afterEachSync: vi.fn() }))
@@ -10,7 +11,7 @@ const { askWords, newAsks, readEvery } = await import('./runtime')
 const { readTeam, membersOf, withLoaners } = await import('./team')
 
 const base = {
-  id: 'x', a: 'me', b: 'sam', ranked: false, turn_s: 86400, status: 'on', round: 1, due_at: '2026-12-18T12:00:00Z', winner: null, ended: null, rounds: [], mine: null, theirs_in: false,
+  id: 'x', a: 'me', b: 'sam', ranked: false, turn_s: 86400, rules: BATTLE_RULES, status: 'on', round: 1, due_at: '2026-12-18T12:00:00Z', winner: null, ended: null, rounds: [], mine: null, theirs_in: false,
   a_team: [{ id: 'pet.dragon', level: 50 }, { id: 'pet.ufo', level: 50 }, { id: 'pet.dog', level: 50 }],
   b_team: [{ id: 'pet.ghost', level: 50 }, { id: 'pet.crab', level: 50 }, { id: 'pet.goose', level: 50 }],
 }
@@ -37,7 +38,7 @@ describe('pet bouts at runtime', () => {
     expect(readTeam(['r1', 'gone', 'r1', 'starter'], members).map((m) => m.uid)).toEqual(['r1', 'starter'])
     expect(readTeam('x', members)).toEqual([])
     const dev = membersOf(null, true)
-    expect(dev).toHaveLength(14)
+    expect(dev).toHaveLength(EVERY_KIND.length)
     expect(dev[0]!.level).toBe(50)
     expect(readTeam(['dev:pet.ufo'], membersOf(null, false))).toEqual([])
   })
@@ -63,7 +64,7 @@ describe('pet bouts at runtime', () => {
     expect(newAsks(null, [ask], 'me', due - 1)).toEqual([])
     expect(newAsks([], [ask], 'me', due - 1)).toEqual([ask])
     expect(newAsks([ask], [ask], 'me', due - 1)).toEqual([])
-    expect(askWords(ask, 'Sam').title).toBe('Sam wants a pet bout')
+    expect(askWords(ask, 'Sam').title).toBe('Sam wants a Hoggeymon bout')
   })
   it('lends the Pen’s pets until there are three of the rider’s own', () => {
     const pen = (...kinds: string[]) => membersOf({ pets: kinds.map((kind, i) => ({ uid: `p${i}`, kind, name: kind, look: 'plain', xp: 500, caughtAt: i })), encounters: [], rides: [] }, false)

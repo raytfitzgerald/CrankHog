@@ -1,0 +1,764 @@
+// The world the rider walks between bouts (December 2026, Ray: "make the town much much much bigger with much more
+// stuff", "very much like pokemon"): six towns and the five roads between them, every gym in a town of its own, long
+// grass where pets that followed the rider home from a ride hide, trainers out on the roads, and houses to walk into.
+// Every name, map and line is CrankHog's own. Map ids are save keys: never rename one (`hub.town`, `hub.pen`,
+// `hub.hall` and `hub.gym.*` are from the first town).
+//
+//                    The Summit
+//                        |  Switchback Pass
+//   Crag End ---------- (Pinewood Climb) ---------- Pen Town ---- (Gravel Run) ---- Saltmarsh Quay
+//                                                      |                               |  Flats Road
+//                                         Spoke Lane   |                            Saltpan
+//                                                   Millbrook   (north of Pen Town)
+
+import { MAP_HABITATS } from '../habitats'
+import { paintHiding } from './hiding'
+import { GYMS } from '../gyms'
+import { trainerById } from '../trainers'
+import { LANDMARKS } from './landmarks'
+import { cave, enter, enterCave, house, joinNS, joinWE, outdoors, room as bareRoom, type Draft, type HubAction, type HubPlace } from './kit'
+import type { Dir } from '../../world/types'
+
+const gymTail = (gymId: string) => gymId.replace(/^gym\./, '')
+export const gymMapId = (gymId: string): string => `hub.gym.${gymTail(gymId)}`
+
+/** Every room, gathered as it's made. */
+const ROOMS: Draft[] = []
+function room(id: string, name: string, w: number, h: number, doorX: number): Draft {
+  const d = bareRoom(id, name, w, h, doorX)
+  ROOMS.push(d)
+  return d
+}
+
+/* ---------- people ---------- */
+
+function trainer(d: Draft, id: string, x: number, y: number, dir: Dir, wander = 0): void {
+  const t = trainerById(id)
+  if (!t) return
+  d.person({ id, who: id, name: t.name, x, y, dir, ...(wander ? { wander } : {}), says: t.says, action: { k: 'trainer', trainerId: id } })
+}
+/** A road guard by the way out to `to`: the doors there stay shut until they're beaten. Call after the join. */
+function guard(d: Draft, id: string, x: number, y: number, dir: Dir, to: Draft): void {
+  trainer(d, id, x, y, dir)
+  d.gate(to.id, id)
+}
+let folkN = 0
+/** Someone to talk to. Their look is one of the town's twelve, picked in turn. */
+function folk(d: Draft, name: string, x: number, y: number, dir: Dir, says: string, wander = 0, action?: HubAction): void {
+  const n = folkN++
+  d.person({ id: `folk.${d.id}.${n}`, who: `folk.${n % 12}`, name, x, y, dir, ...(wander ? { wander } : {}), says, ...(action ? { action } : {}) })
+}
+
+/** A gym's door onto the road and its sign; the leader inside. */
+function gym(out: Draft, gymId: string, door: [number, number], sign: [number, number]): Draft {
+  const i = GYMS.findIndex((g) => g.id === gymId)
+  const g = GYMS[i]!
+  const d = room(gymMapId(gymId), g.place, 15, 11, 7)
+  d.p.rect(4, 3, 7, 5, 'r').set(1, 1, 'k').set(13, 1, 'k').set(1, 8, 'k').set(13, 8, 'k')
+  d.person({
+    id: `leader.${gymTail(gymId)}`,
+    who: `leader.${gymTail(gymId)}`,
+    name: g.leader,
+    x: 7,
+    y: 2,
+    dir: 'down',
+    says: g.says,
+    action: { k: 'gym', gymId },
+  })
+  d.thing(1, 1, `Gym ${i + 1}. Beat ${g.leader} for the ${g.place.replace(/^The /, '').toLowerCase()} badge.`)
+  enter(out, door[0], door[1], d)
+  out.p.set(sign[0], sign[1], 's')
+  out.thing(
+    sign[0],
+    sign[1],
+    `Gym ${i + 1}: ${g.leader}, ${g.place.replace(/^T/, 't')}. Level ${g.level}. ${i === 0 ? 'Everyone starts here.' : `Open once you’ve beaten gym ${i}.`}`,
+  )
+  return d
+}
+
+/** A home: a bed, a dresser, a table and the stove, and whoever lives there. */
+function home(out: Draft, door: [number, number], id: string, name: string, who: string, says: string, extra?: (d: Draft) => void): Draft {
+  const d = room(id, name, 11, 8, 5)
+  d.p.set(1, 1, 'B').set(1, 2, 'B').set(3, 1, 'd').set(8, 1, 'v').set(9, 1, 's').rect(6, 3, 2, 2, 'T').set(5, 3, 'c')
+  folk(d, who, 3, 4, 'down', says, 1)
+  extra?.(d)
+  enter(out, door[0], door[1], d)
+  return d
+}
+
+/** A café or an inn: a counter, tables, and people in for a coffee. */
+function cafe(out: Draft, door: [number, number], id: string, name: string, host: [string, string], guests: readonly [string, string][]): Draft {
+  const d = room(id, name, 15, 9, 7)
+  d.p.rect(4, 2, 7, 1, 'T').set(1, 1, 's').set(13, 1, 's').set(2, 1, 'v')
+  d.p.rect(2, 5, 2, 1, 'T').set(1, 5, 'c').rect(11, 5, 2, 1, 'T').set(13, 5, 'c').set(6, 5, 'T').set(8, 5, 'T')
+  folk(d, host[0], 7, 1, 'down', host[1])
+  const spots: [number, number, Dir][] = [
+    [4, 5, 'left'],
+    [10, 5, 'right'],
+    [7, 6, 'up'],
+    [3, 3, 'down'],
+  ]
+  guests.forEach(([who, says], i) => {
+    const s = spots[i]
+    if (s) folk(d, who, s[0], s[1], s[2], says)
+  })
+  enter(out, door[0], door[1], d)
+  return d
+}
+
+const mapSign = (d: Draft, x: number, y: number, says: string): void => {
+  d.p.set(x, y, 's')
+  d.thing(x, y, says, { k: 'map' })
+}
+
+/* ---------- Pen Town ---------- */
+
+const town = outdoors('hub.town', 'Pen Town', 48, 34)
+{
+  const p = town.p
+  // three roads across, three down, and the square in the middle with its fountain
+  p.rect(2, 7, 44, 1, 'p').rect(1, 16, 46, 2, 'p').rect(2, 27, 44, 1, 'p')
+  p.rect(2, 7, 1, 21, 'p').rect(45, 7, 1, 21, 'p').rect(23, 1, 2, 32, 'p')
+  p.rect(16, 11, 16, 11, 'c').rect(22, 13, 4, 2, 'w')
+  p.set(16, 11, 'L').set(31, 11, 'L').set(16, 21, 'L').set(31, 21, 'L')
+  p.rect(17, 12, 3, 1, 'F').rect(28, 12, 3, 1, 'F').rect(17, 20, 3, 1, 'F').rect(28, 20, 3, 1, 'F')
+  // the south of town: long grass by the gardens, and the pond
+  p.rect(4, 29, 12, 3, ':').rect(31, 29, 12, 3, 'w').rect(30, 28, 14, 1, 'F').rect(18, 29, 4, 3, 'O').rect(26, 29, 3, 2, 'O')
+  p.rect(3, 18, 9, 1, 'h').rect(36, 13, 8, 1, 'h').rect(19, 24, 3, 1, 'h').rect(26, 24, 3, 1, 'h')
+  p.set(20, 9, 'O').set(27, 9, 'O').set(13, 13, 'O').set(42, 9, 'O').set(29, 24, 'O')
+}
+gym(town, 'gym.yard', house(town, 4, 2, 6, 2), [9, 6])
+town.p.set(6, 6, 'p')
+const penHome = room('hub.pen', 'Your pen', 13, 9, 6)
+penHome.p.rect(1, 1, 3, 1, 'h').rect(9, 1, 3, 1, 'h').set(1, 4, 'k').set(11, 4, 'k')
+penHome.person({ id: 'keeper', who: 'keeper', name: 'Fen', x: 6, y: 2, dir: 'down', says: 'Your Hoggeymon are fed and in. Want to see them?', action: { k: 'pen' } })
+penHome.thing(1, 1, 'Your Hoggeymon’s beds. Straw, mostly.', { k: 'pen' }).thing(9, 1, 'The other beds. Room for plenty more.', { k: 'pen' })
+penHome.person({
+  id: 'coach',
+  who: 'folk.7',
+  name: 'Coach Ada',
+  x: 2,
+  y: 5,
+  dir: 'right',
+  says: 'I run the training track out back. Tell me which moves you want charged and I’ll set you a session of exactly those.',
+  action: { k: 'track' },
+})
+folk(penHome, 'Stable lad', 10, 5, 'left', 'Hoggeymon that lose a fight sleep it off until you’ve ridden twenty minutes. Nothing else wakes them. I’ve tried.')
+{
+  const door = house(town, 5, 9, 7, 3)
+  enter(town, door[0], door[1], penHome)
+  town.p.rect(8, 13, 1, 3, 'p').set(11, 13, 's')
+  town.thing(11, 13, 'THE PEN. Your Hoggeymon, the keeper Fen, and Coach Ada’s training track.', { k: 'pen' })
+}
+{
+  const door = house(town, 12, 2, 6, 3)
+  town.p.set(15, 6, 'p')
+  home(town, door, 'hub.house.mo', 'Mo’s house', 'Mo', 'I named my pigeon after my first bike. It also had no brakes.')
+}
+{
+  const door = house(town, 27, 2, 7, 3)
+  town.p.set(30, 6, 'p')
+  cafe(
+    town,
+    door,
+    'hub.cafe',
+    'The Hub Café',
+    ['Sal', 'Flat white? Oat? We do a lot of oat. Cyclists.'],
+    [
+      ['Rider in lycra', 'Coffee stop is the most important part of the ride. Science.'],
+      ['Rider with a cake', 'This is my second slice. The ride was ninety minutes. It evens out.'],
+      ['Quiet rider', 'I heard the eighth gym is right up at the summit. Someone called the Warden.'],
+    ],
+  )
+}
+const post = room('hub.post', 'Post office', 13, 9, 6)
+{
+  const door = house(town, 36, 2, 7, 3)
+  town.p.set(39, 6, 'p').set(41, 6, 'M')
+  town.thing(41, 6, 'A post box. Challenges to your friends go in here, and their answers come back.', { k: 'post' })
+  post.p.rect(1, 1, 11, 1, 'p').rect(3, 3, 7, 1, 'T').set(1, 5, 'k').set(11, 5, 'k')
+  post.person({
+    id: 'postmaster',
+    who: 'postmaster',
+    name: 'Dot',
+    x: 6,
+    y: 2,
+    dir: 'down',
+    says: 'Post office. Bouts with your friends go back and forth through here, a turn at a time.',
+    action: { k: 'post' },
+  })
+  for (const x of [3, 4, 5, 7, 8, 9]) post.thing(x, 3, 'The counter.', { k: 'post' })
+  post.thing(1, 1, 'Pigeonholes, one for every rider in town. Yours is the one with the bike sticker.', { k: 'post' })
+  folk(post, 'Rider in a hurry', 10, 6, 'left', 'I sent a challenge on the one-minute clock and then went to the toilet. Lost on time. Learn from me.')
+  enter(town, door[0], door[1], post)
+}
+{
+  const door = house(town, 35, 9, 6, 2)
+  town.p.rect(37, 13, 1, 3, 'p')
+  home(
+    town,
+    door,
+    'hub.house.lark',
+    'Lark’s house',
+    'Lark',
+    'Long grass is where Hoggeymon hide. Every bit of country has its own, and the further out you get past the guards, the tougher they are.',
+  )
+}
+{
+  const door = house(town, 5, 20, 6, 2)
+  town.p.rect(7, 24, 1, 3, 'p')
+  home(town, door, 'hub.house.s1', 'A cottage', 'Granny Wilt', 'In my day we didn’t bank moves. We just rode up the hill and the Hoggeymon were glad of it.')
+}
+{
+  const door = house(town, 12, 20, 6, 3)
+  town.p.rect(15, 24, 1, 3, 'p')
+  home(town, door, 'hub.house.s2', 'The Pikes’ house', 'Ned Pike', 'My sister got the Crab as her starter. It’s been sideways ever since.')
+}
+const hall = room('hub.hall', 'The live hall', 17, 11, 8)
+{
+  house(town, 33, 20, 9, 3, true, 2)
+  town.p.rect(36, 24, 2, 3, 'p').set(39, 24, 's')
+  town.thing(39, 24, 'THE LIVE HALL. Friends who are here now, and bouts there and then.', { k: 'desk' })
+  hall.p.set(9, 10, 'D').rect(5, 2, 7, 1, 'T').rect(1, 6, 3, 1, 'b').rect(13, 6, 3, 1, 'b')
+  hall.person({
+    id: 'clerk',
+    who: 'clerk',
+    name: 'Ivy',
+    x: 8,
+    y: 1,
+    dir: 'down',
+    says: 'Welcome to the live hall. Challenges from your friends wait here.',
+    action: { k: 'desk' },
+  })
+  for (const x of [5, 6, 7, 9, 10, 11]) hall.thing(x, 2, 'The front desk.', { k: 'desk' })
+  town.door(36, 23, 'hub.hall', 8, 9, 'up').door(37, 23, 'hub.hall', 9, 9, 'up')
+  hall.door(8, 10, 'hub.town', 36, 24, 'down').door(9, 10, 'hub.town', 37, 24, 'down')
+}
+town.p.set(18, 11, 's')
+town.thing(18, 11, 'The noticeboard: who’s top among your friends.', { k: 'board' })
+mapSign(town, 29, 11, 'A map of the whole country, from the Summit down to Saltpan.')
+town.p.set(16, 28, 's')
+town.thing(16, 28, 'Hoggeymon hide in long grass like this. Walk through it to find them. The ones out past the road guards are tougher.')
+trainer(town, 'tr.kit', 11, 17, 'left', 2)
+trainer(town, 'tr.moss', 19, 19, 'up', 2)
+trainer(town, 'tr.vee', 28, 15, 'left', 2)
+trainer(town, 'tr.gus', 10, 26, 'down', 2)
+trainer(town, 'tr.ash', 40, 8, 'down', 3)
+folk(town, 'Old Bertie', 21, 16, 'right', 'That fountain’s been running since before bikes had gears.')
+folk(town, 'Small girl', 35, 26, 'up', 'My big sister says the long grass is full of pets. You just have to walk about in it until one jumps out.', 2)
+folk(town, 'Lookout', 25, 3, 'down', 'North is Spoke Lane, all the way to Millbrook. Two gyms up there.')
+folk(town, 'Lookout', 4, 15, 'right', 'West is Pinewood Climb. Uphill to Crag End and the quarry.')
+folk(town, 'Lookout', 43, 15, 'left', 'East is Gravel Run, then the sea at Saltmarsh Quay.')
+folk(town, 'Gardener', 13, 28, 'up', 'Mind my grass. Actually, don’t. Walk right through it, things live in there.', 1)
+
+/* ---------- Spoke Lane, north to Millbrook ---------- */
+
+const lane = outdoors('hub.route1', 'Spoke Lane', 26, 44)
+{
+  const p = lane.p
+  p.rect(15, 36, 8, 6, ':').rect(2, 26, 9, 6, ':').rect(8, 13, 9, 7, ':').rect(2, 3, 8, 6, ':')
+  p.rect(12, 34, 2, 10, 'p')
+    .rect(5, 34, 9, 2, 'p')
+    .rect(5, 22, 2, 14, 'p')
+    .rect(5, 22, 15, 2, 'p')
+    .rect(18, 10, 2, 14, 'p')
+    .rect(12, 10, 8, 2, 'p')
+    .rect(12, 0, 2, 12, 'p')
+  p.rect(20, 26, 4, 5, 'w').rect(14, 26, 4, 4, 't').rect(1, 37, 3, 5, 't').rect(21, 3, 4, 5, 't').rect(15, 14, 2, 2, 'O')
+  p.rect(8, 37, 2, 2, 'O').rect(21, 16, 3, 3, 'O').rect(2, 12, 3, 3, 't')
+  p.set(14, 42, 's').set(11, 1, 's')
+}
+lane.thing(14, 42, 'SPOKE LANE. North to Millbrook.', { k: 'map' })
+lane.thing(11, 1, 'SPOKE LANE. South to Pen Town.', { k: 'map' })
+trainer(lane, 'tr.pip', 14, 31, 'left')
+trainer(lane, 'tr.dell', 7, 17, 'right')
+trainer(lane, 'tr.juno', 17, 7, 'down')
+folk(lane, 'Birdwatcher', 22, 24, 'left', 'That pond has a heron. It has watched me fall off three times.')
+joinNS(lane, 12, town, 23)
+
+/* ---------- Millbrook ---------- */
+
+const mill = outdoors('hub.millbrook', 'Millbrook', 46, 32)
+{
+  const p = mill.p
+  p.rect(30, 1, 2, 30, 'w')
+  p.rect(2, 9, 42, 1, 'p').rect(2, 20, 42, 1, 'p').rect(2, 27, 42, 1, 'p').rect(22, 9, 2, 22, 'p').rect(2, 9, 1, 19, 'p').rect(43, 9, 1, 19, 'p')
+  p.rect(30, 9, 2, 1, '=').rect(30, 20, 2, 1, '=').rect(30, 27, 2, 1, '=')
+  // the village green and its market
+  p.rect(4, 11, 16, 8, 'F').rect(5, 12, 14, 6, 'g').rect(8, 13, 4, 1, 'S').rect(13, 15, 4, 1, 'S')
+  p.set(4, 11, 'O').set(19, 11, 'O').set(4, 18, 'O').set(19, 18, 'O')
+  p.rect(25, 11, 4, 7, ':').rect(33, 22, 9, 3, 'F').rect(36, 28, 7, 3, ':').rect(3, 28, 8, 3, ':')
+  p.set(21, 19, 'L').set(24, 19, 'L').set(29, 2, 'O').set(33, 14, 'O')
+}
+gym(mill, 'gym.green', house(mill, 6, 3, 6, 2), [11, 7])
+mill.p.rect(8, 7, 1, 2, 'p')
+{
+  const door = house(mill, 34, 2, 8, 3, true)
+  mill.p.rect(37, 6, 1, 3, 'p')
+  gym(mill, 'gym.mill', door, [40, 7])
+}
+{
+  const door = house(mill, 14, 3, 7, 3)
+  mill.p.rect(17, 7, 1, 2, 'p')
+  cafe(
+    mill,
+    door,
+    'hub.bonk',
+    'The Bonk Café',
+    ['Hettie', 'We named it after the feeling you get just before you come in.'],
+    [
+      ['Rider eating soup', 'Mags at the green gym is quick. Her geese are quicker.'],
+      ['Rider with a map', 'Otto’s mill is all ducks and ghosts. You need something that hits hard and doesn’t tire.'],
+    ],
+  )
+}
+{
+  const door = house(mill, 24, 3, 5, 2)
+  mill.p.rect(26, 7, 1, 2, 'p')
+  home(mill, door, 'hub.house.wick', 'Wick’s house', 'Wick', 'The river’s the only thing in Millbrook faster than Mags. I timed it with a stick.')
+}
+{
+  const door = house(mill, 4, 22, 6, 2)
+  mill.p.rect(6, 26, 1, 1, 'p')
+  home(mill, door, 'hub.house.mb1', 'A cottage', 'Miller’s widow', 'Otto’s mill hasn’t ground a thing in years. Now it grinds riders.')
+}
+{
+  const door = house(mill, 12, 22, 6, 3)
+  mill.p.rect(15, 26, 1, 1, 'p')
+  home(mill, door, 'hub.house.mb2', 'The Tanners’ house', 'Young Tanner', 'I’m saving up for a Hog ball. Hundred and fifty Hogbucks. That’s a lot of riding.')
+}
+{
+  const door = house(mill, 34, 22, 6, 2)
+  mill.p.rect(36, 26, 1, 1, 'p')
+  home(mill, door, 'hub.house.mb3', 'The ferryman’s house', 'Ferryman', 'Bridges put me out of work. Now I just tell people where the bridges are.')
+}
+{
+  const door = house(mill, 35, 11, 6, 2)
+  mill.p.rect(37, 15, 1, 5, 'p')
+  home(mill, door, 'hub.house.mb4', 'The vet’s house', 'Vet', 'Hoggeymon heal by being ridden with. Not by me. I mostly do paperwork.')
+}
+mapSign(mill, 21, 8, 'MILLBROOK. The green gym west, the old mill east. Spoke Lane south.')
+folk(mill, 'Market seller', 12, 13, 'left', 'Energy bars. Well. Bars. They have energy in the sense that they exist.')
+folk(mill, 'Fisher', 29, 15, 'right', 'Caught nothing all morning. Same as yesterday. Lovely.')
+folk(mill, 'Child', 40, 17, 'left', 'If you beat the green gym AND the mill, my dad says you can go anywhere.', 2)
+folk(mill, 'Goose minder', 9, 16, 'up', 'Mags’s geese got out again. If one stares at you, don’t stare back.', 2)
+joinNS(mill, 22, lane, 12)
+
+/* ---------- Gravel Run, east to the sea ---------- */
+
+const gravel = outdoors('hub.route2', 'Gravel Run', 54, 20)
+{
+  const p = gravel.p
+  p.rect(2, 12, 8, 6, ':').rect(32, 5, 10, 8, ':').rect(46, 12, 6, 6, ':')
+  p.rect(0, 9, 13, 2, 'p')
+    .rect(11, 3, 2, 8, 'p')
+    .rect(11, 3, 20, 2, 'p')
+    .rect(29, 3, 2, 13, 'p')
+    .rect(29, 14, 16, 2, 'p')
+    .rect(43, 9, 2, 7, 'p')
+    .rect(43, 9, 11, 2, 'p')
+  // a farm, fenced
+  p.rect(14, 7, 13, 1, 'f').rect(14, 16, 13, 1, 'f').rect(14, 7, 1, 10, 'f').rect(26, 7, 1, 10, 'f')
+  p.rect(16, 9, 4, 2, 'e').set(23, 13, 'U').set(27, 12, 's').rect(17, 12, 5, 3, 'F')
+  p.rect(33, 17, 8, 2, 't').set(5, 4, 'k').set(37, 2, 'k').set(49, 4, 'O').set(50, 4, 'O').set(13, 10, 's').set(52, 7, 's')
+}
+gravel.thing(13, 10, 'GRAVEL RUN. East to Saltmarsh Quay, west to Pen Town.', { k: 'map' })
+gravel.thing(52, 7, 'GRAVEL RUN. West to Pen Town.', { k: 'map' })
+gravel.thing(27, 12, 'Goat farm. The trough says DO NOT DRINK, which means someone did.')
+trainer(gravel, 'tr.hollis', 20, 5, 'down')
+trainer(gravel, 'tr.sunny', 36, 13, 'down')
+folk(gravel, 'Farmer', 27, 5, 'down', 'Gravel’s fast if you stay off the soft bits. The soft bits are where the gravel is.')
+folk(gravel, 'Old rider', 48, 7, 'down', 'I rode this road when it was all gravel. It’s still all gravel. I just like saying it.')
+joinWE(town, 16, gravel, 9)
+
+/* ---------- Saltmarsh Quay ---------- */
+
+const quay = outdoors('hub.quay', 'Saltmarsh Quay', 46, 34)
+{
+  const p = quay.p
+  p.rect(28, 1, 8, 32, '_').rect(36, 0, 10, 34, 'w')
+  // the headland with the radio mast, out on its own, and the docks
+  p.rect(38, 1, 7, 5, '_').rect(41, 6, 1, 2, '=').rect(36, 8, 7, 1, '=').rect(36, 20, 6, 1, '=').set(43, 1, 'k').set(38, 1, 'k')
+  p.rect(0, 9, 36, 2, 'p').rect(20, 9, 2, 25, 'p').rect(2, 22, 34, 1, 'p').rect(2, 30, 34, 1, 'p').rect(2, 22, 1, 9, 'p')
+  p.rect(24, 18, 4, 1, 'S').rect(3, 13, 14, 6, ':').rect(23, 24, 8, 5, ':')
+  p.set(19, 8, 'L').set(22, 8, 'L').set(33, 27, 'k').set(34, 4, 'k').set(12, 32, 'O').set(13, 32, 'O')
+}
+gym(quay, 'gym.quay', house(quay, 28, 12, 6, 2), [34, 16])
+gym(quay, 'gym.mast', house(quay, 39, 1, 5, 2), [44, 5])
+{
+  const door = house(quay, 4, 3, 6, 2)
+  quay.p.rect(6, 7, 1, 2, 'p')
+  home(quay, door, 'hub.house.fish', 'The fishmonger’s', 'Fishmonger', 'Crabs that are Hoggeymon are off the menu. Rook was very clear about that.')
+}
+{
+  const door = house(quay, 12, 3, 6, 3)
+  quay.p.rect(15, 7, 1, 2, 'p')
+  home(quay, door, 'hub.house.q1', 'Net mender’s house', 'Net mender', 'Iris on the headland films everyone who comes in by boat. And by bike. And on foot.')
+}
+{
+  const door = house(quay, 22, 3, 7, 3)
+  quay.p.rect(25, 7, 1, 2, 'p')
+  cafe(
+    quay,
+    door,
+    'hub.anchor',
+    'The Anchor',
+    ['Landlord', 'Rooms upstairs, pies downstairs, and a sea wind in between.'],
+    [
+      ['Sailor', 'Rook’s crabs just sit there. You think it’s easy. Then you’re in round twelve.'],
+      ['Rider dripping wet', 'Rode off the end of the dock. Don’t ask.'],
+      ['Map reader', 'South of here is the Flats Road, down to Saltpan. Wren’s gym. Bring something quick.'],
+    ],
+  )
+}
+{
+  const door = house(quay, 4, 24, 6, 2)
+  quay.p.rect(6, 28, 1, 2, 'p')
+  home(quay, door, 'hub.house.q2', 'A blue house', 'Lighthouse keeper', 'We don’t have a lighthouse any more. I keep the job. Nobody’s asked.')
+}
+{
+  const door = house(quay, 11, 24, 6, 3)
+  quay.p.rect(14, 28, 1, 2, 'p')
+  home(quay, door, 'hub.house.q3', 'Shell house', 'Shell collector', 'This one looks like a helmet. This one looks like a smaller helmet.')
+}
+mapSign(quay, 23, 11, 'SALTMARSH QUAY. The harbour gym by the sea, the radio mast out on the headland. Gravel Run west, the Flats Road south.')
+trainer(quay, 'tr.marlo', 39, 20, 'left')
+folk(quay, 'Sailor', 34, 8, 'down', 'The dock goes out to the headland. Iris is up there with her drones.', 1)
+folk(quay, 'Fish seller', 26, 19, 'up', 'Fresh today. Or yesterday. Today-ish.')
+folk(quay, 'Beach kid', 31, 26, 'left', 'I buried my dad’s bike. He thinks it was stolen.', 2)
+joinWE(gravel, 9, quay, 9)
+
+/* ---------- Flats Road, south to Saltpan ---------- */
+
+const flatsRoad = outdoors('hub.route5', 'Flats Road', 24, 40)
+{
+  const p = flatsRoad.p
+  p.rect(1, 33, 22, 6, '_').rect(13, 3, 8, 10, ':').rect(6, 23, 9, 7, ':')
+  p.rect(10, 0, 2, 9, 'p')
+    .rect(3, 7, 9, 2, 'p')
+    .rect(3, 7, 2, 14, 'p')
+    .rect(3, 19, 15, 2, 'p')
+    .rect(16, 19, 2, 14, 'p')
+    .rect(10, 31, 8, 2, 'p')
+    .rect(10, 31, 2, 9, 'p')
+  p.rect(1, 12, 1, 6, 'f').rect(20, 22, 3, 6, 't').rect(6, 11, 3, 5, 't').set(4, 35, 'k').set(19, 36, 'k').set(12, 2, 's')
+}
+flatsRoad.thing(12, 2, 'FLATS ROAD. South to Saltpan.', { k: 'map' })
+trainer(flatsRoad, 'tr.cole', 15, 11, 'left')
+trainer(flatsRoad, 'tr.fern', 12, 25, 'down')
+folk(flatsRoad, 'Sand-blown rider', 13, 35, 'up', 'Wind on the flats only ever blows in your face. Both ways. I’ve checked.')
+joinNS(quay, 20, flatsRoad, 10)
+
+/* ---------- Saltpan ---------- */
+
+const salt = outdoors('hub.saltpan', 'Saltpan', 40, 26, '_', 'k')
+{
+  const p = salt.p
+  p.rect(5, 15, 10, 6, 'w').rect(26, 16, 9, 6, ':').set(9, 11, 'k').set(33, 3, 'k').set(24, 12, 'Y').set(3, 22, 'k')
+}
+gym(salt, 'gym.flats', house(salt, 16, 6, 7, 3), [23, 10])
+home(
+  salt,
+  house(salt, 5, 4, 5, 2),
+  'hub.house.salt',
+  'Salt raker’s hut',
+  'Salt raker',
+  'Wren rides out here at dawn. You can see her coming for an hour. Then she’s gone in a second.',
+)
+home(salt, house(salt, 29, 5, 6, 2), 'hub.house.salt2', 'Lonely hut', 'Hermit', 'I came out here to get away from riders. Then they built a gym.')
+salt.thing(24, 12, 'A cairn. Every rider who beats Wren puts a stone on it. It is not very tall.')
+mapSign(salt, 21, 2, 'SALTPAN. Wren’s gym on the flats. The Flats Road north to the Quay.')
+folk(salt, 'Dust-covered rider', 18, 18, 'left', 'Salt in my teeth, salt in my chain. Worth it for the badge.', 2)
+joinNS(flatsRoad, 10, salt, 19, 2, '_')
+
+/* ---------- Pinewood Climb, west to Crag End ---------- */
+
+const pines = outdoors('hub.route3', 'Pinewood Climb', 54, 22, 'g', 'P')
+{
+  const p = pines.p
+  p.rect(1, 1, 22, 20, 'z').rect(43, 13, 8, 7, ':').rect(27, 7, 11, 6, ':')
+  p.rect(40, 10, 14, 2, 'p')
+    .rect(40, 4, 2, 8, 'p')
+    .rect(24, 4, 18, 2, 'p')
+    .rect(24, 4, 2, 13, 'p')
+    .rect(8, 15, 18, 2, 'p')
+    .rect(8, 12, 2, 5, 'p')
+    .rect(0, 12, 10, 2, 'p')
+  p.rect(12, 2, 8, 4, 'P')
+    .rect(28, 14, 6, 6, 'P')
+    .rect(44, 1, 6, 2, 'P')
+    .rect(2, 2, 4, 6, 'k')
+    .rect(14, 18, 6, 2, 'P')
+    .set(18, 9, 'k')
+    .set(36, 16, 'P')
+    .set(37, 16, 'P')
+  p.set(51, 9, 's').set(3, 11, 's')
+}
+pines.thing(51, 9, 'PINEWOOD CLIMB. West to Crag End. Uphill. Sorry.', { k: 'map' })
+pines.thing(3, 11, 'PINEWOOD CLIMB. East to Pen Town. Downhill. You’re welcome.', { k: 'map' })
+trainer(pines, 'tr.bram', 33, 6, 'down')
+trainer(pines, 'tr.tess', 15, 14, 'down')
+folk(pines, 'Woodcutter', 46, 8, 'down', 'Every one of these pines has a name. I forget all of them.')
+joinWE(pines, 10, town, 16)
+
+/* ---------- Crag End ---------- */
+
+const crag = outdoors('hub.crag', 'Crag End', 40, 30, 'z', 'C')
+{
+  const p = crag.p
+  p.rect(4, 14, 36, 2, 'p').rect(19, 0, 2, 16, 'p').rect(4, 23, 33, 1, 'p').rect(4, 14, 1, 10, 'p').rect(36, 14, 1, 10, 'p')
+  p.rect(2, 25, 12, 3, 'C')
+    .rect(22, 25, 10, 3, ':')
+    .rect(30, 2, 7, 1, 'G')
+    .rect(2, 10, 6, 1, 'G')
+    .set(16, 4, 'k')
+    .set(35, 9, 'k')
+    .set(28, 19, 'P')
+    .set(14, 19, 'P')
+}
+{
+  const door = house(crag, 4, 18, 8, 3, true)
+  gym(crag, 'gym.quarry', door, [12, 22])
+}
+{
+  const door = house(crag, 24, 4, 6, 2)
+  crag.p.rect(26, 8, 1, 6, 'p')
+  home(
+    crag,
+    door,
+    'hub.house.c1',
+    'A stone house',
+    'Climber',
+    'Brannock carries a rock up the quarry every morning. Then he carries it down. Nobody knows why.',
+  )
+}
+{
+  const door = house(crag, 9, 4, 6, 3)
+  crag.p.rect(12, 8, 1, 6, 'p')
+  home(crag, door, 'hub.forge', 'The forge', 'Smith', 'I used to shoe horses. Now I true wheels. Same hammer.', (d) => d.p.set(8, 4, 'k'))
+}
+{
+  const door = house(crag, 30, 18, 6, 3)
+  crag.p.set(33, 22, 'p')
+  home(crag, door, 'hub.house.c2', 'Shepherd’s house', 'Shepherd', 'Sheep are just goats that gave up. Like riders who got off and walked.')
+}
+mapSign(crag, 21, 2, 'CRAG END. The quarry gym. Switchback Pass north to the Summit, Pinewood Climb east.')
+folk(crag, 'Miner', 16, 17, 'left', 'The quarry’s all climbers. Something quick will make them sweat.', 1)
+folk(crag, 'Old climber', 28, 11, 'down', 'The Summit’s up the pass. The Warden only fights riders with seven badges.')
+joinWE(crag, 14, pines, 12)
+
+/* ---------- the quarry caves, under Crag End's south cliff ---------- */
+
+const CAVE_ROWS = [
+  'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC',
+  'CCCCvvvaaaCCCCCCCCCaaaaavvvvCC',
+  'CCCvvvaaaaaaCCCCCCaaaaaaavvvvC',
+  'CCvvaaaaaaaaaCCCCaaaaaCCaaavvC',
+  'CCaaaaaCCaaaaaaaaaaaaCCCCaaaaC',
+  'CCaaaaCCCCaaaaaaaaaaaCCCaaaaCC',
+  'CCCaaaaCCaaaawwwwaaaaaaaaaaCCC',
+  'CCCCaaaaaaaawwwwwwaaaannnaaaCC',
+  'CCnnnaaaaaaawwwwwwaaannnnnaaaC',
+  'CnnnnnaaaaaaawwwwaaaaannnaaaaC',
+  'CCnnnaaaCCaaaaaaaaaaaaaaaaCCCC',
+  'CCCaaaaCCCCaaaaaaaaCCaaaaaaCCC',
+  'CCCaaaaaCCaaaaaaaaCCCCaaaaaaCC',
+  'CCvvvaaaaaaaCCaaaaaCCaaaavvvaC',
+  'CCvvvvaaaaaCCCCaaaaaaaaavvvvvC',
+  'CCCvvaaaaaaaCCaaaaaaaaaaavvvCC',
+  'CCCCaaaaaaaaaaaaaCCaaaaaaaaCCC',
+  'CCCCCaaaCCaaaaaaCCCCaaaaaCCCCC',
+  'CCCCCCaaCCCaaaaaaCCaaaaaCCCCCC',
+  'CCCCCCCaaaaaaaaaaaaaaaCCCCCCCC',
+  'CCCCCCCCCCCCaaaaaaaCCCCCCCCCCC',
+  'CCCCCCCCCCCCCCACCCCCCCCCCCCCCC',
+]
+const caves = cave('hub.cave.crag', 'The quarry caves', 30, 22, 14)
+CAVE_ROWS.forEach((row, y) => [...row].forEach((ch, x) => caves.p.set(x, y, ch)))
+ROOMS.push(caves)
+enterCave(crag, 7, 27, caves)
+crag.p.set(6, 27, 's')
+crag.thing(6, 27, 'THE QUARRY CAVES. Mind your head. Something lives in the dark down there.')
+
+/* ---------- Switchback Pass, up to the Summit ---------- */
+
+const pass = outdoors('hub.route4', 'Switchback Pass', 24, 44, 'z', 'C')
+{
+  const p = pass.p
+  p.rect(10, 36, 2, 8, 'p')
+    .rect(3, 36, 9, 2, 'p')
+    .rect(3, 26, 2, 12, 'p')
+    .rect(3, 26, 17, 2, 'p')
+    .rect(18, 15, 2, 13, 'p')
+    .rect(5, 15, 15, 2, 'p')
+    .rect(5, 6, 2, 11, 'p')
+    .rect(5, 6, 7, 2, 'p')
+    .rect(10, 0, 2, 8, 'p')
+  p.rect(6, 29, 16, 6, 'C').rect(1, 18, 16, 7, 'C').rect(8, 8, 14, 6, 'C')
+  p.rect(13, 38, 8, 5, ':').rect(13, 1, 9, 4, ':').rect(1, 39, 2, 4, 'P').rect(21, 18, 2, 7, 'P').set(13, 42, 's')
+}
+pass.thing(13, 42, 'SWITCHBACK PASS. The Summit is up there somewhere.', { k: 'map' })
+trainer(pass, 'tr.rowan', 12, 25, 'down')
+trainer(pass, 'tr.quill', 9, 14, 'down')
+folk(pass, 'Hiker', 7, 4, 'right', 'Nearly there. I’ve said that four times now.')
+joinNS(pass, 10, crag, 19)
+
+/* ---------- The Summit ---------- */
+
+const peak = outdoors('hub.peak', 'The Summit', 30, 22, 'z', 'k')
+{
+  const p = peak.p
+  p.rect(14, 7, 2, 14, 'p').rect(3, 12, 3, 4, 'Z').rect(24, 3, 3, 3, 'Z').set(22, 9, 'Y')
+  // tussock grass in the lee of the rocks, where the Summit's pets keep out of the wind
+  p.rect(18, 16, 7, 3, ':').rect(4, 17, 6, 2, ':')
+}
+gym(peak, 'gym.peak', house(peak, 11, 3, 8, 3), [19, 7])
+peak.thing(22, 9, 'A cairn at the very top. Someone has balanced a water bottle on it.')
+peak.p.set(17, 15, 's')
+peak.thing(17, 15, 'Tussock grass. The Hoggeymon that live up here hide in it out of the wind.')
+mapSign(peak, 7, 10, 'THE SUMMIT. On a clear day you can see Pen Town, the sea at the Quay, and the salt shining at Saltpan.')
+folk(peak, 'Summit hiker', 20, 13, 'left', 'The Warden’s Hoggeymon have never lost up here. Neither has the wind.', 1)
+joinNS(peak, 14, pass, 10)
+
+/* ---------- the road guards ---------- */
+
+// one at each way on, on the near side (trainers.ts GUARDS): Spoke Lane is open from the start
+guard(lane, 'tr.guard.millbrook', 14, 1, 'left', mill)
+guard(town, 'tr.guard.gravel', 46, 15, 'down', gravel)
+guard(quay, 'tr.guard.flats', 19, 32, 'right', flatsRoad)
+guard(flatsRoad, 'tr.guard.saltpan', 9, 38, 'right', salt)
+guard(town, 'tr.guard.pines', 1, 15, 'down', pines)
+guard(pines, 'tr.guard.crag', 1, 11, 'down', crag)
+guard(crag, 'tr.guard.pass', 18, 1, 'right', pass)
+guard(pass, 'tr.guard.peak', 9, 1, 'right', peak)
+
+/* ---------- Bramble Way, north out of Millbrook, and Fernhollow at its end (December 2026) ---------- */
+// The gap between Millbrook (up to level 14) and the pines (from 22): a road of brambles and a pond, then a village
+// under giant ferns, with its own trainers, finds from 12 to 22, and the Glowcap Ring.
+
+const bramble = outdoors('hub.route6', 'Bramble Way', 28, 40)
+{
+  const p = bramble.p
+  p.rect(15, 32, 9, 5, ':').rect(8, 21, 8, 6, ':').rect(21, 10, 5, 7, ':').rect(2, 3, 8, 5, ':')
+  p.rect(12, 30, 2, 10, 'p')
+    .rect(5, 30, 9, 2, 'p')
+    .rect(5, 18, 2, 14, 'p')
+    .rect(5, 18, 15, 2, 'p')
+    .rect(18, 6, 2, 14, 'p')
+    .rect(12, 6, 8, 2, 'p')
+    .rect(12, 0, 2, 8, 'p')
+  p.rect(20, 22, 6, 6, 'w').rect(1, 33, 3, 5, 't').rect(22, 2, 4, 4, 't').rect(15, 13, 2, 2, 'O').rect(2, 12, 3, 3, 't')
+  p.rect(8, 10, 6, 1, 'h').rect(22, 36, 4, 1, 'h').rect(8, 35, 2, 2, 'O')
+  p.set(14, 38, 's').set(11, 1, 's')
+}
+bramble.thing(14, 38, 'BRAMBLE WAY. South to Millbrook.', { k: 'map' })
+bramble.thing(11, 1, 'BRAMBLE WAY. North to Fernhollow, under the ferns.', { k: 'map' })
+trainer(bramble, 'tr.hazel', 14, 28, 'left')
+trainer(bramble, 'tr.tansy', 7, 24, 'right')
+mill.p.rect(22, 0, 2, 9, 'p')
+joinNS(bramble, 12, mill, 22)
+
+const fern = outdoors('hub.fern', 'Fernhollow', 44, 32, 'g', 'P')
+{
+  const p = fern.p
+  p.rect(20, 16, 2, 16, 'p').rect(4, 16, 36, 2, 'p')
+  p.rect(4, 22, 10, 6, 'w').rect(24, 27, 9, 3, ':').rect(36, 10, 6, 5, ':')
+  p.rect(14, 22, 4, 3, 'C').set(16, 26, 'k').set(14, 26, 'k')
+  p.rect(12, 3, 2, 2, 'P').set(2, 10, 'O').set(17, 3, 'O').set(26, 4, 'O').set(40, 26, 'O').set(2, 29, 'O').set(38, 4, 'P')
+}
+{
+  const door = house(fern, 4, 4, 7, 3)
+  fern.p.rect(7, 8, 1, 8, 'p')
+  home(fern, door, 'hub.house.tea', 'The teahouse', 'Tea-maker', 'Fern tea. Tastes of the mist. Riders swear it makes them faster. It doesn’t.', (d) => d.p.rect(6, 5, 2, 1, 'T'))
+}
+{
+  const door = house(fern, 30, 4, 6, 2)
+  fern.p.rect(32, 8, 1, 8, 'p')
+  home(fern, door, 'hub.house.f1', 'A fern-thatched house', 'Fern grower', 'I water them, they grow. They don’t stop. Send help.')
+}
+{
+  const door = house(fern, 30, 20, 6, 3)
+  fern.p.rect(33, 24, 1, 2, 'p').rect(22, 25, 12, 1, 'p')
+  home(fern, door, 'hub.house.f2', 'The herbalist’s house', 'Herbalist', 'Everything that glows in the hollow is safe to touch. Nearly everything.')
+}
+mapSign(fern, 23, 30, 'FERNHOLLOW. Bramble Way south to Millbrook.')
+trainer(fern, 'tr.fennel', 26, 12, 'down')
+trainer(fern, 'tr.sorrel', 10, 19, 'up')
+trainer(fern, 'tr.marrow', 36, 18, 'left')
+joinNS(fern, 20, bramble, 12)
+
+/* ---------- past the Summit: the Frostfall, and Skyhold above the clouds (December 2026) ---------- */
+// For the strongest: finds from 62 to 74 on the ice, and only epic and legendary ones up at Skyhold.
+
+const frost = outdoors('hub.route7', 'The Frostfall', 52, 22, 'z', 'k')
+{
+  const p = frost.p
+  p.rect(0, 9, 14, 2, 'p').rect(12, 3, 2, 8, 'p').rect(12, 3, 20, 2, 'p').rect(30, 3, 2, 14, 'p').rect(30, 15, 22, 2, 'p')
+  p.rect(16, 8, 10, 7, 'I').rect(19, 10, 4, 3, 'w').rect(36, 6, 8, 4, 'C').rect(4, 14, 6, 4, 'C').rect(40, 18, 6, 2, 'Z').set(22, 18, 'k').set(44, 12, 'k')
+  p.set(2, 8, 's').set(47, 14, 's')
+}
+frost.thing(2, 8, 'THE FROSTFALL. East to Skyhold. West, back down to the Summit.', { k: 'map' })
+frost.thing(47, 14, 'THE FROSTFALL. Skyhold ahead. Nobody comes back the same.', { k: 'map' })
+trainer(frost, 'tr.halvard', 20, 5, 'down')
+trainer(frost, 'tr.sigrun', 33, 10, 'left')
+joinWE(peak, 9, frost, 9, 2, 'z')
+
+const sky = outdoors('hub.sky', 'Skyhold', 36, 26, 'z', 'k')
+{
+  const p = sky.p
+  p.rect(0, 15, 27, 2, 'p').rect(16, 7, 2, 10, 'p')
+  p.rect(3, 4, 8, 6, ':').rect(22, 19, 10, 4, ':').rect(28, 2, 6, 5, 'C').rect(4, 19, 6, 4, 'C').set(12, 21, 'k').set(31, 10, 'k')
+}
+{
+  const door = house(sky, 24, 10, 6, 2)
+  sky.p.rect(26, 14, 1, 1, 'p')
+  home(sky, door, 'hub.house.sky', 'The last hut', 'Hut keeper', 'Nobody lives up here. I just keep the kettle on in case.')
+}
+mapSign(sky, 2, 14, 'SKYHOLD. The top of the world. The Frostfall back west.')
+trainer(sky, 'tr.vesper', 8, 12, 'right')
+trainer(sky, 'tr.aldous', 20, 8, 'down')
+joinWE(frost, 15, sky, 15)
+
+guard(mill, 'tr.guard.bramble', 24, 1, 'left', bramble)
+guard(bramble, 'tr.guard.fern', 14, 1, 'left', fern)
+guard(peak, 'tr.guard.frost', 27, 8, 'down', frost)
+guard(frost, 'tr.guard.sky', 50, 13, 'down', sky)
+
+// (last, so nobody added before them changes number)
+folk(caves, 'Caver', 24, 12, 'left', 'Whatever lives in the dark patches only comes out for footsteps. Walk slowly.', 1)
+folk(caves, 'Lost miner', 4, 4, 'down', 'I came down for the rubble by the pool. Found something with teeth in it instead.')
+
+folk(bramble, 'Blackberry picker', 22, 18, 'left', 'Best blackberries in the country, and the worst thorns. You can’t have one without the other.')
+folk(fern, 'Mist watcher', 16, 9, 'down', 'The mist lifted once, in 1962. Everybody panicked.', 1)
+folk(fern, 'Forager', 28, 14, 'left', 'The glowcaps light up when something strong walks past. They’ve been bright all week.')
+folk(frost, 'Frozen cyclist', 8, 5, 'down', 'I stopped for a photo. That was in March.')
+folk(sky, 'Cloud reader', 30, 18, 'left', 'Everything up here is the strongest of its kind. The Warden sends riders up to be humbled.', 1)
+
+/* ---------- all of it ---------- */
+
+const OUTDOORS = [town, lane, mill, gravel, quay, flatsRoad, salt, pines, crag, pass, peak, bramble, fern, frost, sky]
+// each town's landmark stands on tiles nobody walks through, and says its piece from the tile under its middle
+for (const l of LANDMARKS) {
+  const d = OUTDOORS.find((o) => o.id === l.map)
+  if (!d) continue
+  d.p.rect(l.x, l.y, l.w, l.h, 'X')
+  d.thing(l.x + Math.floor(l.w / 2), l.y + l.h - 1, l.says)
+}
+
+// where Hoggeymon hide besides the long grass: a patch of each habitat the map has
+for (const d of OUTDOORS) paintHiding(d, MAP_HABITATS[d.id] ?? [])
+
+/** Every place: the towns, the roads, and every room you can walk into. */
+export const PLACES: readonly HubPlace[] = [...OUTDOORS, ...ROOMS].map((d) => d.place())
+
+/** The towns, for the world map and for getting about: where you arrive in each. */
+export const TOWNS: readonly { readonly map: string; readonly x: number; readonly y: number }[] = [
+  { map: 'hub.town', x: 23, y: 22 },
+  { map: 'hub.millbrook', x: 22, y: 21 },
+  { map: 'hub.quay', x: 20, y: 11 },
+  { map: 'hub.saltpan', x: 19, y: 13 },
+  { map: 'hub.crag', x: 21, y: 16 },
+  { map: 'hub.peak', x: 14, y: 9 },
+  { map: 'hub.fern', x: 21, y: 19 },
+  { map: 'hub.sky', x: 17, y: 12 },
+]

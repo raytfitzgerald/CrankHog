@@ -1,368 +1,1080 @@
-import { useEffect, useRef, useState } from 'react'
+// Multiplayer, all of it in one window (Ray, 24 December 2026: "it should all be contained in the window where the user
+// walks around... with like maybe a menu the user can bring up", "very much like pokemon please"). You walk the world;
+// people, signs and doors open what they're for; the start menu (Esc or M) has your pets, your bouts, the badge case,
+// the board and the map; and every fight opens over the world in the same window and closes back onto it.
+import type { Habitat } from '@core/battles/habitats'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { Dir } from '@core/world/types'
-import { gymById, gymOpen } from '@core/battles/gyms'
-import { replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
-import type { HubAction } from '@core/battles/hub/town'
-import { hallGuests, liveRow } from '@core/battles/hub/hall'
-import { boutView, isLiveBout } from '@core/battles/match'
+import { EMPTY_PEN, isOpen, replayWild, type Encounter } from '@core/battles/catching'
+import { gymById, gymOpen, replayGym } from '@core/battles/gyms'
+import { hallGuests } from '@core/battles/hub/hall'
+import { roamGuests } from '@core/battles/hub/roam'
+import type { HubPerson } from '@core/battles/hub/kit'
+import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
+import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
+import { petKind } from '@core/battles/pets'
+import { isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
+import { beatGuard, useGuards } from '../../../battles/guards'
+import { townCard, type TownCard } from '@core/battles/hub/feel'
+import { profileKey } from '../../../platform/web-profiles'
 import { useCloud } from '../../../cloud/runtime'
 import { useCommunity } from '../../../community/runtime'
 import { community } from '../../../community/client'
 import { useWardrobe } from '../../../wardrobe/store'
 import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
-import { petBouts, useBouts, useHall } from '../../../battles/bouts'
-import { useGyms, walkIn } from '../../../battles/gyms'
+import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
+import { sendWave } from '../../../community/waves'
+import type { Gain } from '@core/battles/earn-xp'
+import type { Bout, SideId } from '@core/battles/bout'
+import { gymTurn, useGyms, walkIn, walkOut } from '../../../battles/gyms'
+import { chooseStarter, evolveInPen, foundInGrass, HOG_BALL, keepPet, letPetGo, notNowInPen, STAGES, startFight, usePen, wildTurn, xpFromWin } from '../../../battles/pen'
+import { pendingEvolutions } from '@core/battles/evolution'
+import { shopItem } from '@core/hogbucks/shop'
+import { EvolveScene } from './EvolveScene'
 import { picksOf, useTeam } from '../../../battles/team'
-import { Button } from '../../../ui/Button'
-import { PageHeader } from '../../../ui/PageHeader'
-import { Arena, Log, Moves, TeamCard } from '../BoutsPage'
-import { BoardCard } from '../BoardCard'
-import { GymsCard } from '../GymsCard'
-import { PenCard } from '../PenCard'
-import { HubGame, type HubTalk } from './hub-game'
-import { LiveDesk } from './LiveDesk'
+import { buyItem, tapKey, useItem as spendItem } from '../../../hogbucks/shop'
+import { useNow } from '../../../ui/useNow'
+import { useHogbucks } from '../../../hogbucks/store'
+import { FightScreen } from './FightScreen'
+import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
+import { pressPad, useGameKeys, type GameKey } from './game-keys'
+import { HubGame, type HubSpot, type HubTalk } from './hub-game'
+import { trackWorkout } from '@core/battles/track'
+import { homeOf } from '@core/battles/areas'
+import { startWorkout } from '../../workouts/start'
+import { LiveBout } from './LiveBout'
+import { BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
 
-type Open = { k: 'talk'; t: HubTalk } | { k: 'gym' } | { k: 'pen' } | { k: 'board' } | { k: 'practice'; p: Practice } | { k: 'desk'; id: string | null }
+type Over =
+  | { k: 'talk'; name?: string; lines: readonly string[]; choices?: readonly Choice[]; then?: () => void }
+  | { k: 'menu' }
+  | { k: 'pets' }
+  | { k: 'badges' }
+  | { k: 'board' }
+  | { k: 'map' }
+  | { k: 'post' }
+  | { k: 'desk' }
+  | { k: 'bout'; id: string }
+  | { k: 'practice'; p: Practice }
+  | { k: 'gym' }
+  | { k: 'wild'; rideId: string }
+  | { k: 'starter' }
+  | { k: 'track' }
+  | { k: 'name'; title: string; placeholder: string; done: (name: string) => void }
+  | { k: 'evolve'; uid: string; name: string; from: string; into: string }
 
-/** The town: walk up to trainers, the gyms, the Pen and the live hall. Every fight opens in the arena over it. */
+/** Where you were and the towns you've been to, kept between visits (this device and profile). */
+interface Kept {
+  readonly at: HubSpot | null
+  readonly visited: readonly string[]
+}
+const KEPT = 'battles.town.kept'
+function readKept(): Kept {
+  try {
+    const v = JSON.parse(localStorage.getItem(profileKey(KEPT)) ?? 'null') as Partial<Kept> | null
+    const at = v?.at && typeof v.at.map === 'string' && HUB[v.at.map] && typeof v.at.x === 'number' && typeof v.at.y === 'number' ? (v.at as HubSpot) : null
+    const visited = Array.isArray(v?.visited) ? v.visited.filter((m): m is string => typeof m === 'string' && !!HUB[m]) : []
+    return { at, visited: visited.length ? visited : ['hub.town'] }
+  } catch {
+    return { at: null, visited: ['hub.town'] }
+  }
+}
+const writeKept = (k: Kept): void => {
+  try {
+    localStorage.setItem(profileKey(KEPT), JSON.stringify(k))
+  } catch {
+    // a full or blocked store: the town just opens in the square next time
+  }
+}
+
+/** The chance a step finds a pet that followed the rider home, where one waits. */
+const GRASS_CHANCE = 0.18
+
+/** How a Hoggeymon comes out of where it was hiding. */
+const OUT_OF: Readonly<Record<Habitat, string>> = {
+  grass: 'jumps out of the grass',
+  water: 'splashes up out of the water',
+  mud: 'heaves itself out of the mud',
+  cave: 'comes out of the dark of the cave',
+  sand: 'bursts up out of the dunes',
+  rock: 'scrambles out from the rocks',
+  snow: 'digs its way out of the snow',
+  wood: 'crashes out of the bracken',
+  town: 'pops up out of the vegetable patch',
+}
+
 export function TownPage() {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   const game = useRef<HubGame | null>(null)
-  const [open, setOpen] = useState<Open | null>(null)
+  const [first] = useState(readKept)
+  const kept = useRef<Kept>(first)
+  const [over, setOver] = useState<Over | null>(null)
+  // a step in the grass looking for a pet, and whether anything's open over the town by the time one turns up
+  const finding = useRef(false)
+  const overRef = useRef(over)
+  useEffect(() => {
+    overRef.current = over
+  }, [over])
+  const [busy, setBusy] = useState(false)
+  const [where, setWhere] = useState(first.at?.map ?? 'hub.town')
   const [place, setPlace] = useState('')
-  const [where, setWhere] = useState('')
+  const [arrived, setArrived] = useState<TownCard | null>(null)
+  useEffect(() => {
+    if (!arrived) return
+    const t = setTimeout(() => setArrived(null), 5000)
+    return () => clearTimeout(t)
+  }, [arrived])
+  const [visited, setVisited] = useState<readonly string[]>(first.visited)
+  const [size, setSize] = useState({ w: 640, h: 360 })
+  const navigate = useNavigate()
+  const linked = (useSearch({ strict: false }) as { bout?: string }).bout ?? null
+
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = useCommunity((s) => s.profile?.userId ?? null)
-  const friends = useCommunity((s) => s.friends)
-  const nameOf = (id: string) => friends.find((f) => f.userId === id)?.name ?? 'A friend'
-  const here = useHall(where === 'hub.hall', signedIn && !!me)
-  const bouts = useBouts(signedIn ? me : null)
-  const asked = me ? (bouts.rows ?? []).filter((r) => liveRow(r) && boutView(r, me)?.next === 'answer') : []
+  const everyone = useCommunity((s) => s.friends)
+  const friends = useMemo(() => everyone.filter((f) => f.direction === 'friend').map((f) => ({ userId: f.userId, name: f.name })), [everyone])
+  const nameOf = (id: string) => everyone.find((f) => f.userId === id)?.name ?? 'A friend'
+  const knownName = (id: string) => everyone.find((f) => f.userId === id)?.name ?? null
+  const mine = signedIn ? me : null
+  const here = useHall(where === 'hub.hall', !!mine)
+  // everyone out in the town on the map you're on, walking; friends marked
+  const roaming = useRoam(!!mine, () => game.current?.where() ?? null)
+  const bouts = useBouts(mine)
+  const pen = usePen()
+  const gyms = useGyms()
+  const guards = useGuards()
+  const guardsRef = useRef(guards)
+  useEffect(() => {
+    guardsRef.current = guards
+  }, [guards])
+  const bank = useCharges()
+  const { team } = useTeam()
+  const ready = team.length === 3
+  const balls = useHogbucks((s) => s.owned.find((o) => o.item === HOG_BALL)?.uses ?? 0)
+  const now = useNow(30_000)
+  const waitingWild = pen.encounters.filter((e) => isOpen(e, now) && e.state === 'open')
 
+  const say = (name: string | undefined, lines: readonly string[], choices?: readonly Choice[], then?: () => void) =>
+    setOver({ k: 'talk', name, lines, choices, then })
+  const close = () => setOver(null)
+  const act = async (f: () => Promise<unknown>, name?: string): Promise<boolean> => {
+    setBusy(true)
+    try {
+      await f()
+      return true
+    } catch (e) {
+      say(name, [e instanceof Error ? e.message : String(e)])
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // the window fills the page at 16 by 9, as big as it goes
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const fit = () => {
+      const r = el.getBoundingClientRect()
+      const w = Math.min(r.width, (r.height * 16) / 9)
+      setSize({ w: Math.max(320, Math.floor(w)), h: Math.max(180, Math.floor((w * 9) / 16)) })
+    }
+    fit()
+    const o = new ResizeObserver(fit)
+    o.observe(el)
+    return () => o.disconnect()
+  }, [])
+
+  // the world
+  const talkRef = useRef<(t: HubTalk) => void>(() => undefined)
+  const stepRef = useRef<(map: string, x: number, y: number, hide: Habitat | null) => void>(() => undefined)
   useEffect(() => {
     const cv = canvas.current
     if (!cv || !cv.getContext('2d')) return
     const g = new HubGame(
       cv,
-      (t) => setOpen({ k: 'talk', t }),
+      (t) => talkRef.current(t),
       (id, name) => {
         setWhere(id)
         setPlace(name)
+        const out = outdoorOf(id)
+        const k = kept.current
+        const visitedNow = TOWNS.some((t) => t.map === out) && !k.visited.includes(out) ? [...k.visited, out] : k.visited
+        kept.current = { at: game.current?.where() ?? k.at, visited: visitedNow }
+        setVisited(visitedNow)
+        writeKept(kept.current)
+        // a town walked into for the first time puts its card up
+        const card = visitedNow !== k.visited ? townCard(out) : undefined
+        if (card) setArrived(card)
+      },
+      {
+        start: first.at ?? undefined,
+        onStep: (m, x, y, hide) => stepRef.current(m, x, y, hide),
+        gateOpen: (id) => guardsRef.current.includes(id),
+        still: matchMedia('(prefers-reduced-motion: reduce)').matches,
       },
     )
     game.current = g
-    return () => g.destroy()
-  }, [])
-  // friends in the hall stand on its floor
-  const guests = here.map((f) => `${f.userId}:${nameOf(f.userId)}`).join('|')
+    const save = setInterval(() => {
+      kept.current = { ...kept.current, at: g.where() }
+      writeKept(kept.current)
+    }, 5000)
+    return () => {
+      clearInterval(save)
+      kept.current = { ...kept.current, at: g.where() }
+      writeKept(kept.current)
+      g.destroy()
+    }
+  }, [first.at])
+  useEffect(() => game.current?.pause(over !== null), [over])
+
+  // friends out in the town walk where they are, in their own looks; friends in the hall on an older build stand on
+  // its spots; you walk as yourself
+  const guests = [...roaming.map((f) => `${f.userId}@${f.map}:${f.x},${f.y},${f.dir}`), ...here.map((f) => f.userId)].join('|') + `#${everyone.length}`
   useEffect(() => {
-    game.current?.setGuests('hub.hall', hallGuests(here, nameOf))
+    const byMap = new Map<string, HubPerson[]>()
+    for (const f of roaming) if (!byMap.has(f.map)) byMap.set(f.map, roamGuests(roaming, f.map, knownName))
+    const out = new Set(roaming.map((f) => `friend:${f.userId}`))
+    const hall = hallGuests(here, nameOf).filter((p) => !out.has(p.id))
+    if (hall.length) byMap.set('hub.hall', [...(byMap.get('hub.hall') ?? []), ...hall])
+    game.current?.setGuests(byMap)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guests])
-  // you walk the town as your own avatar, in your Locker look, and friends in the hall as theirs
   const myLook = useWardrobe((w) => w.look)
   useEffect(() => game.current?.setLook('you', myLook), [myLook])
-  const hereIds = here.map((f) => f.userId).join('|')
+  const seenIds = [...new Set([...here, ...roaming].map((f) => f.userId))]
+  const hereIds = seenIds.join('|')
   useEffect(() => {
     let live = true
-    for (const f of here)
+    for (const userId of seenIds)
       community
-        .riderAvatar(f.userId)
-        .then((card) => live && card && game.current?.setLook(`friend:${f.userId}`, friendLook(card)))
+        .riderAvatar(userId)
+        .then((card) => live && card && game.current?.setLook(`friend:${userId}`, friendLook(card)))
         .catch(() => undefined)
     return () => {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hereIds])
-  useEffect(() => {
-    game.current?.pause(open !== null)
-    if (open && open.k !== 'talk') window.scrollTo?.({ top: 0 })
-  }, [open])
-  // Esc closes what's open
-  useEffect(() => {
-    if (!open) return
-    const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(null)
-    }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [open])
 
-  return (
-    <div className="mx-auto max-w-5xl space-y-3 px-4 pb-16 md:px-8" data-testid="pet-town">
-      <PageHeader title="The town" subtitle="Walk with the arrow keys, talk with Space. Trainers to practise on, eight gyms, the Pen and the live hall." />
-      {asked.length > 0 && me && open?.k !== 'desk' && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-accent bg-accent/10 px-4 py-2">
-          <span className="font-semibold">
-            {asked.length === 1
-              ? `${nameOf(asked[0]!.a === me ? asked[0]!.b : asked[0]!.a)} challenged you to a bout, ${isLiveBout(asked[0]!) ? 'both of you on the bike' : 'a minute a turn'}.`
-              : `${asked.length} challenges are waiting at the desk.`}
-          </span>
-          <Button size="sm" onClick={() => setOpen({ k: 'desk', id: asked.length === 1 ? asked[0]!.id : null })}>
-            Answer
-          </Button>
-        </div>
-      )}
-      <div className={`relative overflow-hidden rounded-xl border border-line bg-panel-2 ${open && open.k !== 'talk' ? 'hidden' : ''}`}>
-        <canvas ref={canvas} className="block aspect-[16/9] w-full" style={{ imageRendering: 'pixelated' }} aria-label={`The town: ${place}`} />
-        {open?.k === 'talk' && <TalkBox t={open.t} me={signedIn ? me : null} nameOf={nameOf} onClose={() => setOpen(null)} onGo={(o) => setOpen(o)} />}
-      </div>
-      {(!open || open.k === 'talk') && <Pad game={game} />}
-      {open && open.k !== 'talk' && (
-        <div className="space-y-3">
-          <div className="flex justify-end">
-            <Button size="sm" variant="ghost" onClick={() => setOpen(null)}>
-              Back to town
-            </Button>
-          </div>
-          {open.k === 'gym' && <GymPanel />}
-          {open.k === 'pen' && <PenPanel />}
-          {open.k === 'board' && <BoardPanel />}
-          {open.k === 'desk' &&
-            (me && signedIn ? (
-              <LiveDesk
-                me={me}
-                rows={bouts.rows}
-                here={here}
-                nameOf={nameOf}
-                refresh={bouts.refresh}
-                openId={open.id}
-                onOpen={(id) => setOpen({ k: 'desk', id })}
-              />
-            ) : (
-              <p className="text-sm text-ink-dim">Sign in to CrankHog in Settings → Account to fight your friends in the hall.</p>
-            ))}
-          {open.k === 'practice' && <PracticePanel start={open.p} onDone={() => setOpen(null)} />}
-        </div>
-      )}
-    </div>
-  )
-}
+  // a bout linked from the Inbox opens as the town does
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the bouts arrive after the town opens
+    if (linked && bouts.rows?.some((r) => r.id === linked)) setOver({ k: 'bout', id: linked })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linked, !!bouts.rows])
 
-function TalkBox({
-  t,
-  me,
-  nameOf,
-  onClose,
-  onGo,
-}: {
-  t: HubTalk
-  me: string | null
-  nameOf: (id: string) => string
-  onClose: () => void
-  onGo: (o: Open) => void
-}) {
-  const { team } = useTeam()
-  const gyms = useGyms()
-  const [said, setSaid] = useState<string | null>(null)
-  const ready = team.length === 3
-  const go = async (a: HubAction, onBike = false) => {
-    setSaid(null)
-    try {
-      if (a.k === 'trainer') {
-        if (!ready) throw new Error('Pick your three at the Pen first.')
-        onGo({
-          k: 'practice',
-          p: { trainerId: a.trainerId, team: picksOf(team), turns: [] },
-        })
-      } else if (a.k === 'gym') {
-        if (!gyms.run) {
-          if (!ready) throw new Error('Pick your three at the Pen first.')
-          await walkIn(a.gymId, picksOf(team))
-        }
-        onGo({ k: 'gym' })
-      } else if (a.k === 'pen') onGo({ k: 'pen' })
-      else if (a.k === 'board') onGo({ k: 'board' })
-      else if (a.k === 'desk') onGo({ k: 'desk', id: null })
-      else if (a.k === 'friend') {
-        if (!me) throw new Error('Sign in to challenge a friend.')
-        if (!ready) throw new Error('Pick your three at the Pen first.')
-        await petBouts.ask(a.userId, picksOf(team), onBike ? 'live' : 'quick')
-        onGo({ k: 'desk', id: null })
+  // no starter yet: Fen says so the first time the town opens
+  const greeted = useRef(false)
+  useEffect(() => {
+    if (greeted.current || pen === EMPTY_PEN) return
+    greeted.current = true
+    if (!pen.pets.some((p) => p.uid === 'starter') && !pen.pets.length)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the pen is read after the town opens
+      say(
+        'Fen',
+        ['There you are. Nobody walks this country without a Hoggeymon at their side.', 'I’ve three in the Pen looking for a rider. Come and pick one.'],
+        [
+          { label: 'Pick one now', run: () => setOver({ k: 'starter' }) },
+          { label: 'Later', run: close },
+        ],
+      )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pen === EMPTY_PEN])
+
+  // a Hoggeymon that has reached its next stage asks to evolve as soon as nothing else is open (once a visit each:
+  // a not now that didn't save never asks twice in a row)
+  const askedEvolve = useRef(new Set<string>())
+  useEffect(() => {
+    if (over || busy) return
+    const next = pendingEvolutions(pen, STAGES).find((e) => !askedEvolve.current.has(e.pet.uid))
+    if (!next) return
+    askedEvolve.current.add(next.pet.uid)
+    setOver({ k: 'evolve', uid: next.pet.uid, name: next.pet.name, from: next.pet.kind, into: next.into })
+  }, [pen, over, busy])
+  const evolveNow = (uid: string) => {
+    const e = pendingEvolutions(pen, STAGES).find((x) => x.pet.uid === uid)
+    const p = pen.pets.find((x) => x.uid === uid)
+    if (p && e) setOver({ k: 'evolve', uid, name: p.name, from: p.kind, into: e.into })
+  }
+
+  /* ---------- what people and things do ---------- */
+
+  const openWild = (rideId: string, found?: Encounter) => {
+    const e = pen.encounters.find((x) => x.rideId === rideId) ?? found
+    if (!e) return close()
+    const k = petKind(e.kind)
+    if (e.state === 'won') return offerBall(rideId)
+    if (!ready)
+      return say(undefined, [`A wild ${k?.name ?? 'Hoggeymon'} is hiding here, but you need three Hoggeymon to fight it. Choose them in your Hoggeymon.`])
+    void (async () => {
+      if (!e.turns.length || !e.team.length) {
+        const ok = await act(() => startFight(rideId, picksOf(team)))
+        if (!ok) return
       }
-    } catch (e) {
-      setSaid(e instanceof Error ? e.message : String(e))
+      setOver({ k: 'wild', rideId })
+    })()
+  }
+  const offerBall = (rideId: string) => {
+    const e = pen.encounters.find((x) => x.rideId === rideId)
+    const kn = petKind(e?.kind ?? '')?.name ?? 'Hoggeymon'
+    say(
+      undefined,
+      [`The wild ${kn} is worn out.`, balls > 0 ? `Throw a Hog ball? You have ${balls}.` : `You’re out of Hog balls. Buy one for ${shopItem(HOG_BALL)?.price ?? 50} Hogbucks and throw it?`],
+      [
+        {
+          label: balls > 0 ? 'Throw a Hog ball' : 'Buy one and throw it',
+          run: () =>
+            setOver({
+              k: 'name',
+              title: `Name your ${kn}`,
+              placeholder: kn,
+              done: (name) =>
+                void (async () => {
+                  const ok = await act(() =>
+                    keepPet(rideId, name, async (key) => {
+                      if (balls <= 0) await buyItem(HOG_BALL, tapKey())
+                      return spendItem(HOG_BALL, key)
+                    }),
+                  )
+                  if (ok) say(undefined, [`Gotcha. ${name.trim() || kn} is yours, and gone to the Pen.`])
+                })(),
+            }),
+        },
+        {
+          label: 'Let it go',
+          run: () => void act(() => letPetGo(rideId)).then((ok) => ok && say(undefined, [`The ${kn} wanders back into the grass and is gone.`])),
+        },
+        { label: 'Not now', run: close },
+      ],
+    )
+  }
+
+  const askFriend = (userId: string, clock: TurnClock, ranked: boolean) => {
+    if (!ready) return say(undefined, ['Pick your three first.'])
+    void act(async () => {
+      await petBouts.ask(userId, picksOf(team), clock, ranked)
+      await bouts.refresh()
+    }).then(
+      (ok) =>
+        ok &&
+        say(undefined, [
+          clock === 'live'
+            ? `Challenge sent. When ${nameOf(userId)} takes it, you both get on the bike.`
+            : `Challenge sent to ${nameOf(userId)}. It’ll be in your bouts when they answer.`,
+        ]),
+    )
+  }
+
+  /** What a win brought each pet, a line each, and a level gone up in a line of its own. */
+  const xpLines = (gains: readonly Gain[]): string[] =>
+    gains.length
+      ? gains.flatMap((g) => [`${g.name} gained ${g.gained} XP.`, ...(g.to > g.from ? [`${g.name} grew to level ${g.to}.`] : [])])
+      : ['Your Hoggeymon have had all the XP wins give today. Riding with them still counts.']
+
+  // a win ends on the town: the fight closes, whoever lost says their piece, then what the team earned
+  const finishWin = (key: string, foeLevel: number, who: string | undefined, quip: string) => {
+    setOver(null)
+    void xpFromWin(key, foeLevel).then((gains) => say(who, [quip, ...xpLines(gains)]))
+  }
+
+  // a wave goes as Community's waves do: a note on their screen, wherever they are in CrankHog
+  const wave = (userId: string) =>
+    void sendWave(userId).then(
+      () => say(undefined, [`You waved at ${nameOf(userId)}.`]),
+      (e: unknown) => say(undefined, [e instanceof Error && e.message ? e.message : 'That wave didn’t go. Try again in a moment.']),
+    )
+
+  const askToBeFriends = (userId: string, name: string) =>
+    void community.askRider(userId).then(
+      (r) =>
+        say(undefined, [
+          r === 'requested' || r === 'pending'
+            ? `Asked ${name} to be friends.`
+            : r === 'accepted' || r === 'already'
+              ? `You and ${name} are friends.`
+              : `${name} can’t be asked right now.`,
+        ]),
+      () => say(undefined, ['That didn’t go. Try again in a moment.']),
+    )
+
+  // the session goes as a normal workout: the ride banks the moves itself once it's saved
+  const rideTrack = (ids: readonly string[]) => {
+    const w = trackWorkout(ids, bank)
+    if (!w) return
+    void act(async () => {
+      await startWorkout(w)
+      await navigate({ to: '/ride' })
+    })
+  }
+
+  const onAction = (t: HubTalk, a: HubAction) => {
+    const name = t.name || undefined
+    if (a.k === 'rider') {
+      return say(
+        a.name,
+        [`${a.name} is out here too.`],
+        [
+          { label: 'Ask to be friends', run: () => askToBeFriends(a.userId, a.name) },
+          { label: 'Not now', run: close },
+        ],
+      )
+    }
+    if (a.k === 'trainer') {
+      const tr = trainerById(a.trainerId)
+      if (tr && isGuard(tr) && guards.includes(tr.id)) return say(name, [`“${tr.lost}”`])
+      return say(
+        name,
+        [t.says],
+        [
+          {
+            label: 'Fight',
+            run: () =>
+              ready
+                ? setOver({ k: 'practice', p: { trainerId: a.trainerId, team: picksOf(team), turns: [] } })
+                : say(name, [`${tr?.name ?? 'They'}: You’ve no team of three. Sort that out at the Pen and come back.`]),
+          },
+          { label: 'Not now', run: close },
+        ],
+      )
+    }
+    if (a.k === 'gym') {
+      const g = gymById(a.gymId)
+      if (!g) return close()
+      if (gyms.run && gyms.run.gymId !== a.gymId)
+        return say(name, [
+          t.says,
+          `You’re still in the middle of a fight at ${gymById(gyms.run.gymId)?.place.toLowerCase() ?? 'another gym'}. Finish that first.`,
+        ])
+      if (gyms.run)
+        return say(
+          name,
+          ['Back for more?'],
+          [
+            { label: 'Back to the fight', run: () => setOver({ k: 'gym' }) },
+            { label: 'Not now', run: close },
+          ],
+        )
+      if (!gymOpen(gyms, g.id)) return say(name, [t.says, 'Come back with the badge from the gym before mine.'])
+      const won = g.id in gyms.badges
+      return say(name, won ? ['You again. Want another go?'] : [t.says, `I fight with ${TYPE_WORD[g.type]}. Level ${g.level}. Ready?`], [
+        {
+          label: won ? 'Fight again' : 'Fight',
+          run: () => {
+            if (!ready) return say(name, ['You need three Hoggeymon with you. Pick them first.'])
+            void act(() => walkIn(g.id, picksOf(team)), name).then((ok) => ok && setOver({ k: 'gym' }))
+          },
+        },
+        { label: 'Not now', run: close },
+      ])
+    }
+    if (a.k === 'pen') {
+      if (!pen.pets.some((p) => p.uid === 'starter') && !pen.pets.length)
+        return say(
+          name,
+          ['First things first: pick your starter.'],
+          [
+            { label: 'Pick one', run: () => setOver({ k: 'starter' }) },
+            { label: 'Later', run: close },
+          ],
+        )
+      return say(
+        name,
+        [t.says],
+        [
+          { label: 'See your Hoggeymon', run: () => setOver({ k: 'pets' }) },
+          { label: 'Not now', run: close },
+        ],
+      )
+    }
+    if (a.k === 'track')
+      return say(
+        name,
+        [t.says],
+        [
+          { label: 'Set me a session', run: () => (ready ? setOver({ k: 'track' }) : say(name, ['Get a team of three together at the Pen first.'])) },
+          { label: 'Not now', run: close },
+        ],
+      )
+    if (a.k === 'board')
+      return say(
+        name,
+        [t.says],
+        [
+          { label: 'Read it', run: () => setOver({ k: 'board' }) },
+          { label: 'Leave it', run: close },
+        ],
+      )
+    if (a.k === 'map')
+      return say(
+        name,
+        [t.says],
+        [
+          { label: 'Look at the map', run: () => setOver({ k: 'map' }) },
+          { label: 'Leave it', run: close },
+        ],
+      )
+    if (a.k === 'post')
+      return say(
+        name,
+        [t.says],
+        [
+          { label: 'Your bouts', run: () => setOver({ k: 'post' }) },
+          { label: 'Not now', run: close },
+        ],
+      )
+    if (a.k === 'desk')
+      return say(
+        name,
+        [t.says],
+        [
+          { label: 'The desk', run: () => setOver({ k: 'desk' }) },
+          { label: 'Not now', run: close },
+        ],
+      )
+    if (a.k === 'friend') {
+      const them = nameOf(a.userId)
+      const inHall = where === 'hub.hall'
+      return say(
+        them,
+        [inHall ? `${them} is here for a bout.` : `${them} is out here too.`],
+        [
+          { label: 'Wave', run: () => wave(a.userId) },
+          { label: 'A minute a turn', disabled: !ready, run: () => askFriend(a.userId, 'quick', false) },
+          { label: 'On the bike', disabled: !ready, run: () => askFriend(a.userId, 'live', false) },
+          { label: 'Not now', run: close },
+        ],
+      )
     }
   }
-  const a = t.action
-  const gym = a?.k === 'gym' ? gymById(a.gymId) : null
-  const gymWon = gym ? gym.id in gyms.badges : false
-  const gymShut = gym ? !gymOpen(gyms, gym.id) : false
-  const label = !a
-    ? null
-    : a.k === 'trainer'
-      ? 'Practice fight'
-      : a.k === 'gym'
-        ? gyms.run
-          ? 'Back to the fight'
-          : gymWon
-            ? 'Fight again'
-            : 'Fight'
-        : a.k === 'pen'
-          ? 'Your pets'
-          : a.k === 'board'
-            ? 'Leaderboard'
-            : a.k === 'desk'
-              ? 'The desk'
-              : `Challenge ${nameOf(a.userId)}`
-  // Space or Enter takes the offer, Esc walks away (on keyup, so the key that opened it doesn't take it at once)
-  const take = useRef(() => {})
   useEffect(() => {
-    take.current = () => {
-      if (a && !(a.k === 'gym' && gymShut)) void go(a)
-      else onClose()
+    talkRef.current = (t) => {
+      if (t.action) onAction(t, t.action)
+      else say(t.name || undefined, [t.says])
+    }
+    stepRef.current = (m, _x, _y, hide) => {
+      if (!hide || over || finding.current) return
+      // a pet that followed you home from a ride waits in the grass where it lives; any other step may find one that
+      // lives here, once the road guards on the way are beaten
+      // a cave counts as the place outside it
+      const area = outdoorOf(m)
+      const w = waitingWild.filter((e) => !e.grass && homeOf(e.kind).map === area)
+      const jump = (e: Encounter, line: string) => {
+        const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
+        game.current?.pause(true)
+        say(
+          undefined,
+          [line.replace('{pet}', kn)],
+          [
+            { label: 'Fight', run: () => openWild(e.rideId, e) },
+            e.grass ? { label: 'Run', run: () => void act(() => letPetGo(e.rideId)).then(close) } : { label: 'Run', run: close },
+          ],
+        )
+      }
+      if (hide === 'grass' && w.length && Math.random() < GRASS_CHANCE) return jump(w[0]!, 'A wild {pet} jumps out of the grass. It followed you home from your ride.')
+      finding.current = true
+      void foundInGrass(area, hide)
+        .then((e) => e && !overRef.current && jump(e, `A wild {pet} ${OUT_OF[hide]}. Level ${e.level}.`))
+        .finally(() => (finding.current = false))
     }
   })
-  useEffect(() => {
-    let armed = false
-    const down = (e: KeyboardEvent) => {
-      if (e.key === ' ' || e.key === 'Enter') armed = true
-    }
-    const up = (e: KeyboardEvent) => {
-      if ((e.key === ' ' || e.key === 'Enter') && armed) {
-        e.preventDefault()
-        take.current()
-      }
-    }
-    window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
-    return () => {
-      window.removeEventListener('keydown', down)
-      window.removeEventListener('keyup', up)
-    }
-  }, [])
+
+  /* ---------- the start menu and the keys ---------- */
+
+  const waitingOnMe = mine ? (bouts.rows ?? []).filter((r) => ['go', 'answer'].includes(boutView(r, mine)?.next ?? '')).length : 0
+  useGameKeys(over === null, (k) => {
+    if (k === 'start' || k === 'b') setOver({ k: 'menu' })
+  })
+
+  const leave = () => void navigate({ to: '/pokehog' })
+  const [fitRef, fitStyle] = useFitBelow()
+
   return (
-    <div
-      className="absolute inset-x-2 bottom-2 rounded-xl border-2 border-line-strong bg-panel/95 px-4 py-3 shadow-lg"
-      role="dialog"
-      aria-label={t.name || 'Sign'}
-    >
-      {t.name && <div className="eyebrow text-accent">{t.name}</div>}
-      <p className="text-sm">{t.says}</p>
-      {gym && gymShut && <p className="text-xs text-ink-dim">Beat the gym before this one first.</p>}
-      {said && <p className="text-xs text-warn">{said}</p>}
-      <div className="mt-2 flex gap-2">
-        {a && label && (
-          <Button size="sm" disabled={gymShut} onClick={() => void go(a)}>
-            {label}
-          </Button>
-        )}
-        {a?.k === 'friend' && (
-          <Button size="sm" variant="secondary" onClick={() => void go(a, true)}>
-            On the bike
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" onClick={onClose}>
-          {a ? 'Not now' : 'OK'}
-        </Button>
+    <div ref={fitRef} style={fitStyle} className="flex h-full min-h-[320px] flex-col bg-[#05070f]" data-testid="pet-town">
+      <div ref={box} className="flex min-h-0 flex-1 items-center justify-center p-[min(1.5vw,12px)]">
+        <div
+          className="relative overflow-hidden rounded-[6px] bg-black select-none"
+          style={{ width: size.w, height: size.h, fontSize: Math.max(10, size.h / 22) }}
+        >
+          <canvas ref={canvas} className="block h-full w-full" style={{ imageRendering: 'pixelated' }} aria-label={`The town: ${place}`} />
+          {!over && (
+            <>
+              {arrived && (
+                <div
+                  role="status"
+                  className="pointer-events-none absolute top-[12%] left-1/2 w-[62%] -translate-x-1/2 rounded-[0.5em] border-[0.28em] border-double border-ink bg-panel px-[1em] py-[0.6em] text-center text-ink shadow-[0_0.3em_0_rgba(0,0,0,0.35)]"
+                >
+                  <span className="eyebrow block text-accent">New town</span>
+                  <span className="block font-display text-[2em] leading-tight tracking-wide uppercase">{arrived.name}</span>
+                  <span className="block text-[0.85em] text-ink-dim">{arrived.tagline}</span>
+                  <span className="mt-[0.3em] block font-display text-[0.8em]">{arrived.here.join('  ·  ')}</span>
+                </div>
+              )}
+              <div className="pointer-events-none absolute top-[2.5%] left-[2%] rounded-[0.3em] bg-black/45 px-[0.5em] py-[0.1em] font-display text-[0.8em] text-white/90">
+                {place}
+              </div>
+              <button
+                type="button"
+                onClick={() => setOver({ k: 'menu' })}
+                className="absolute top-[2.5%] right-[2%] rounded-[0.3em] bg-black/55 px-[0.6em] py-[0.15em] font-display text-[0.8em] text-white/90 hover:bg-black/75"
+              >
+                MENU{waitingOnMe ? ` · ${waitingOnMe}` : ''}
+              </button>
+              <p className="sr-only">Walk with the arrow keys, talk with Space or Enter, and open the menu with Esc or M.</p>
+            </>
+          )}
+          {over && renderOver()}
+          <Pad game={game} paused={over !== null} />
+        </div>
       </div>
     </div>
   )
-}
 
-function GymPanel() {
-  const { team } = useTeam()
-  const bank = useCharges()
-  return <GymsCard team={team} bank={bank} />
-}
+  function renderOver() {
+    if (!over) return null
+    switch (over.k) {
+      case 'talk':
+        return <TalkBox key={over.lines.join('\n')} name={over.name} lines={over.lines} choices={over.choices} onDone={over.then ?? close} />
+      case 'menu':
+        return (
+          <StartMenu
+            waiting={waitingOnMe}
+            badges={Object.keys(gyms.badges).length}
+            onPick={(k) => (k === 'exit' ? leave() : k === 'close' ? close() : setOver({ k }))}
+            onClose={close}
+          />
+        )
+      case 'pets':
+        return <PetsScreen onClose={close} onWild={openWild} onStarter={() => setOver({ k: 'starter' })} onEvolve={evolveNow} />
+      case 'evolve':
+        return (
+          <EvolveScene
+            key={over.uid}
+            name={over.name}
+            from={over.from}
+            into={over.into}
+            onYes={() => evolveInPen(over.uid)}
+            onNotNow={() => notNowInPen(over.uid)}
+            onClose={close}
+          />
+        )
+      case 'badges':
+        return <BadgesScreen onClose={close} />
+      case 'board':
+        return <BoardScreen me={mine} nameOf={nameOf} onClose={close} />
+      case 'map':
+        return (
+          <MapScreen
+            here={where}
+            visited={visited}
+            onClose={close}
+            onTravel={(m) => {
+              const t = TOWNS.find((x) => x.map === m)
+              if (t) game.current?.warp({ ...t, dir: 'down' as Dir })
+              close()
+            }}
+          />
+        )
+      case 'post':
+        return (
+          <PostScreen
+            me={mine}
+            rows={bouts.rows}
+            friends={friends}
+            ready={ready}
+            nameOf={nameOf}
+            onBout={(id) => setOver({ k: 'bout', id })}
+            onAsk={askFriend}
+            onClose={close}
+          />
+        )
+      case 'desk':
+        return (
+          <DeskScreen
+            me={mine}
+            rows={bouts.rows}
+            here={here}
+            ready={ready}
+            nameOf={nameOf}
+            onBout={(id) => setOver({ k: 'bout', id })}
+            onAsk={(u, c) => askFriend(u, c, false)}
+            onClose={close}
+          />
+        )
+      case 'bout':
+        return boutOver(over.id)
+      case 'practice':
+        return practiceOver(over.p)
+      case 'gym':
+        return gymOver()
+      case 'wild':
+        return wildOver(over.rideId)
+      case 'starter':
+        return (
+          <StarterScreen
+            onBack={close}
+            onPick={(kind) => {
+              const kn = petKind(kind)?.name ?? 'Hoggeymon'
+              setOver({
+                k: 'name',
+                title: `Name your ${kn}`,
+                placeholder: kn,
+                done: (name) =>
+                  void act(() => chooseStarter(kind, name)).then(
+                    (ok) =>
+                      ok &&
+                      say('Fen', [
+                        `${name.trim() || kn} it is. Look after each other.`,
+                        'Ride with your Hoggeymon on and it levels up. Ride a move and it’s banked for fights. Catch two more on your rides and you’ve a team of three.',
+                      ]),
+                  ),
+              })
+            }}
+          />
+        )
+      case 'track':
+        return <TrackScreen onBack={close} onRide={rideTrack} />
+      case 'name':
+        return <NameBox title={over.title} placeholder={over.placeholder} onDone={over.done} onBack={close} />
+    }
+  }
 
-function PenPanel() {
-  const { members, team } = useTeam()
-  const bank = useCharges()
-  const banked = Object.values(bank).reduce((a, n) => a + n, 0)
-  return (
-    <>
-      <TeamCard members={members} team={team} banked={banked} />
-      <PenCard team={team} bank={bank} />
-    </>
-  )
-}
+  /* ---------- fights ---------- */
 
-function BoardPanel() {
-  const signedIn = useCloud((s) => s.status.signedIn)
-  const me = useCommunity((s) => s.profile?.userId ?? null)
-  const friends = useCommunity((s) => s.friends)
-  if (!signedIn || !me) return <p className="text-sm text-ink-dim">Sign in to CrankHog in Settings → Account to see the board.</p>
-  return <BoardCard me={me} nameOf={(id) => friends.find((f) => f.userId === id)?.name ?? 'A rider'} />
-}
-
-/** A practice fight with a trainer: nothing spent, nothing won or lost, gone when you walk away. */
-function PracticePanel({ start, onDone }: { start: Practice; onDone: () => void }) {
-  const [p, setP] = useState(start)
-  const bank = useCharges()
-  const tr = trainerById(p.trainerId)
-  const r = replayPractice(p)
-  if (!tr || !r) return null
-  const over = r.bout.winner
-  return (
-    <div className="space-y-3" data-testid="practice-fight">
-      <p className="font-semibold">
-        Practice with {tr.name}. Round {r.bout.round}
-      </p>
-      {r.logs.length === 0 && <p className="text-ink-dim">“{tr.says}”</p>}
-      <Arena
+  // (plain functions, not components: the fight's own state lives in FightScreen and in `over`, so nothing here is
+  // thrown away when the town draws again)
+  function practiceOver(p: Practice) {
+    const setP = (next: Practice) => setOver({ k: 'practice', p: next })
+    const tr = trainerById(p.trainerId)
+    const r = replayPractice(p)
+    if (!tr || !r) return null
+    const won = r.bout.winner
+    return (
+      <FightScreen
         bout={r.bout}
         logs={r.logs}
         side="a"
-        theirs={`${tr.name}’s`}
+        them={tr.name}
         theme={tr.arena}
-        ribbon={`PRACTICE  ·  ${tr.name.toUpperCase()}  ·  NOTHING ON IT  ·  `}
+        ribbon={
+          isGuard(tr)
+            ? `ROAD GUARD  ·  ${tr.name.toUpperCase()}  ·  LEVEL ${tr.level}  ·  WIN TO PASS  ·  `
+            : `PRACTICE  ·  ${tr.name.toUpperCase()}  ·  A WIN EARNS XP  ·  `
+        }
+        bank={bank}
+        practice
+        onTurn={(t) => setP(takePracticeTurn(p, t).practice)}
+        over={won ? (won === 'a' ? 'You won.' : `${tr.name} won. “${tr.won}”`) : undefined}
+        run={
+          won === 'a'
+            ? [
+                {
+                  label: 'Continue',
+                  run: () => {
+                    if (isGuard(tr)) void beatGuard(tr.id)
+                    finishWin(`trainer:${tr.id}`, topLevel(r.bout, 'b'), tr.name, isGuard(tr) ? `“${tr.lost}” The road on is open.` : `“${tr.lost}”`)
+                  },
+                },
+              ]
+            : won
+              ? [
+                  { label: 'Back to town', run: close },
+                  { label: 'Again', run: () => setP({ ...p, turns: [] }) },
+                ]
+              : [
+                  {
+                    label: 'Walk away',
+                    run: close,
+                    warn: isGuard(tr)
+                      ? 'You lose nothing but the road on: it stays shut until you beat them.'
+                      : 'It’s only practice. You lose nothing, but this fight earns no XP.',
+                  },
+                ]
+        }
       />
-      {over ? (
-        <div className="flex items-center gap-3">
-          <p className="font-semibold">{over === 'a' ? `You won. ${tr.name}: “${tr.lost}”` : `${tr.name} won. “${tr.won}”`}</p>
-          <Button size="sm" onClick={() => setP({ ...p, turns: [] })}>
-            Again
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onDone}>
-            Back to town
-          </Button>
-        </div>
-      ) : (
-        <Moves bout={r.bout} side="a" bank={bank} practice onTurn={(t) => setP(takePracticeTurn(p, t).practice)} />
-      )}
-      {r.logs.length > 0 && <Log logs={r.logs} side="a" them={tr.name} />}
-    </div>
+    )
+  }
+
+  function gymOver() {
+    const run = gyms.run
+    const g = run ? gymById(run.gymId) : null
+    const r = run ? replayGym(run) : null
+    if (!g || !r) return <TalkBox lines={['The fight is over.']} onDone={close} />
+    return (
+      <FightScreen
+        bout={r.bout}
+        logs={r.logs}
+        side="a"
+        them={g.leader}
+        theme={g.arena}
+        ribbon={`${g.leader.toUpperCase()}  ·  GYM LEADER  ·  `}
+        bank={bank}
+        busy={busy}
+        onTurn={(t) =>
+          void act(async () => {
+            const res = await gymTurn(t)
+            if (res === 'won') {
+              const gains = await xpFromWin(`gym:${g.id}`, g.level)
+              say(g.leader, [`That’s it. You beat me.`, `You get the ${g.place.replace(/^The /, '').toLowerCase()} badge.`, ...xpLines(gains)])
+            }
+            if (res === 'lost') say(g.leader, ['Not today.', `Your Hoggeymon are worn out until you’ve ridden ${20} minutes. Come back rested.`])
+          }, g.leader)
+        }
+        run={[
+          {
+            label: 'Walk out',
+            run: () => void act(walkOut).then(close),
+            warn: `You lose this fight and start ${g.leader}’s gym from the first round next time. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`,
+          },
+          { label: 'Back to town, keep the fight', run: close },
+        ]}
+      />
+    )
+  }
+
+  function wildOver(rideId: string) {
+    const e = pen.encounters.find((x) => x.rideId === rideId)
+    const r = e ? replayWild(e) : null
+    if (!e || !r || !e.team.length) return <TalkBox lines={['It’s gone.']} onDone={close} />
+    const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
+    return (
+      <FightScreen
+        bout={r.bout}
+        logs={r.logs}
+        side="a"
+        them="The wild"
+        theme="forest"
+        ribbon={`A WILD ${kn.toUpperCase()}  ·  BEAT IT TO KEEP IT  ·  `}
+        bank={bank}
+        busy={busy}
+        onTurn={(t) =>
+          void act(async () => {
+            const res = await wildTurn(rideId, t)
+            if (res.won) offerBall(rideId)
+            else if (res.lost)
+              say(undefined, [`The ${kn} beat your team. They’re worn out until a 20-minute ride.`, 'It’s still out there. Come back before it wanders off.'])
+          })
+        }
+        run={[
+          {
+            label: 'Run away',
+            run: () => void act(() => letPetGo(rideId)).then(close),
+            warn: `The ${kn} gets away and you won’t see it again. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`,
+          },
+          { label: 'Back to town, keep the fight', run: close },
+        ]}
+      />
+    )
+  }
+
+  function boutOver(id: string) {
+    const row = bouts.rows?.find((r) => r.id === id) ?? null
+    if (!row || !mine) return <TalkBox lines={[bouts.rows === null ? 'Reading your post…' : 'That bout isn’t there any more.']} onDone={close} />
+    const them = nameOf(row.a === mine ? row.b : row.a)
+    const view = boutView(row, mine)
+    const doit = (f: () => Promise<unknown>) =>
+      void act(async () => {
+        await f()
+        await bouts.refresh()
+      }, them)
+    if (!view) return <TalkBox lines={['That bout can’t be read here.']} onDone={close} />
+    if (view.next === 'update')
+      return <TalkBox name={them} lines={[`You and ${them} are on different versions of CrankHog. Update both to fight it.`]} onDone={close} />
+    if (view.next === 'answer')
+      return (
+        <TalkBox
+          name={them}
+          lines={[
+            `${them} wants a bout${isLiveBout(row) ? ' on the bike, both of you riding' : row.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''}${row.ranked ? ', ranked' : ''}. You’d bring your three.`,
+          ]}
+          choices={[
+            { label: 'Take it', disabled: !ready, run: () => doit(() => petBouts.answer(row.id, picksOf(team))) },
+            { label: 'Turn it down', run: () => doit(() => petBouts.answer(row.id, null)) },
+            { label: 'Not now', run: close },
+          ]}
+          onDone={close}
+        />
+      )
+    if (row.status === 'asked')
+      return (
+        <TalkBox
+          lines={[`Waiting for ${them} to answer.`]}
+          choices={[
+            { label: 'Take it back', run: () => doit(() => petBouts.cancel(row.id)) },
+            { label: 'Leave it', run: close },
+          ]}
+          onDone={close}
+        />
+      )
+    if (isLiveBout(row))
+      return (
+        <GBox className="absolute inset-[3%] overflow-y-auto px-[0.8em] py-[0.5em] text-[0.8em]" label={`On the bike with ${them}`}>
+          <LiveBout row={row} me={mine} them={them} onClose={close} run={async (f) => void (await act(async () => (await f(), await bouts.refresh())))} />
+        </GBox>
+      )
+    if (!view.bout) return <TalkBox name={them} lines={[sentence(boutWords(row, mine))]} onDone={close} />
+    const done = row.status === 'over' || row.status === 'disputed' || view.next === 'settling' || view.next === 'report'
+    return (
+      <FightScreen
+        bout={view.bout}
+        logs={view.logs}
+        side={view.side}
+        them={them}
+        ribbon={`CRANKHOG PEN  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${view.logs.length + 1}  ·  `}
+        bank={bank}
+        busy={busy}
+        onTurn={view.next === 'go' ? (t) => doit(() => takeTurn(row, t)) : undefined}
+        status={view.next === 'wait' ? `Round ${row.round}: waiting on ${them}.` : undefined}
+        over={done ? sentence(boutWords(row, mine)) : undefined}
+        run={
+          done && row.status === 'over' && row.winner === view.side
+            ? [
+                {
+                  label: 'Continue',
+                  run: () => finishWin(`bout:${row.id}`, topLevel(view.bout!, view.side === 'a' ? 'b' : 'a'), undefined, `You beat ${them}.`),
+                },
+              ]
+            : done
+              ? [{ label: 'Back to town', run: close }]
+              : [
+                  { label: 'Back to town', run: close },
+                  {
+                    label: `Give up (${them} wins)`,
+                    run: () => doit(() => petBouts.resign(row.id)),
+                    warn: `${them} wins the bout${row.ranked ? ' and your rating drops' : ''}. It counts as a loss, and your three are worn out until a 20-minute ride.`,
+                  },
+                ]
+        }
+      />
+    )
+  }
+}
+
+/** The highest level on a side of a bout: how strong the team beaten was. */
+const topLevel = (b: Bout, side: SideId): number => Math.max(1, ...b[side].pets.map((p) => p.level))
+
+const TYPE_WORD = { sprint: 'sprinters', climb: 'climbers', diesel: 'diesels', spin: 'spinners' } as const
+const sentence = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`
+function boutWords(r: BoutRow, me: string): string {
+  const mine = r.a === me ? 'a' : 'b'
+  if (r.status === 'over')
+    return r.winner === mine ? (r.ended === 'resigned' ? 'they gave up, so you won' : 'you won') : r.ended === 'resigned' ? 'you gave up' : 'you lost'
+  if (r.status === 'disputed') return 'your two CrankHogs disagreed on who won, so it counts for nobody'
+  if (r.status === 'declined') return 'they turned it down'
+  if (r.status === 'gone') return 'nobody answered in time'
+  if (r.status === 'cancelled') return 'it was taken back'
+  return 'you won, waiting for theirs to agree'
+}
+
+/** The start menu, down the right like the games’: what’s in it says how many bouts wait on you. */
+function StartMenu({
+  waiting,
+  badges,
+  onPick,
+  onClose,
+}: {
+  waiting: number
+  badges: number
+  onPick: (k: 'pets' | 'post' | 'badges' | 'board' | 'map' | 'close' | 'exit') => void
+  onClose: () => void
+}) {
+  const items = [
+    { key: 'pets' as const, label: 'HOGGEYMON' },
+    { key: 'post' as const, label: 'BOUTS', right: waiting ? `${waiting}` : undefined },
+    { key: 'badges' as const, label: 'BADGES', right: `${badges}` },
+    { key: 'board' as const, label: 'BOARD' },
+    { key: 'map' as const, label: 'MAP' },
+    { key: 'close' as const, label: 'CLOSE' },
+    { key: 'exit' as const, label: 'LEAVE TOWN' },
+  ]
+  return (
+    <GBox className="absolute top-[3%] right-[2%] w-[30%] px-[0.5em] py-[0.4em]" label="Menu">
+      <MenuList label="Menu" items={items} onPick={(i) => onPick(items[i]!.key)} onBack={onClose} />
+    </GBox>
   )
 }
 
-/** Arrows and A for touch screens. */
-function Pad({ game }: { game: React.RefObject<HubGame | null> }) {
-  const hold = (d: Dir | 'act') => ({
+/** Arrows, A, B and START on screens you touch, inside the window's corners. */
+function Pad({ game, paused }: { game: React.RefObject<HubGame | null>; paused: boolean }) {
+  const [touch] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+  if (!touch) return null
+  const dir = (d: Dir) => ({
     onPointerDown: (e: React.PointerEvent) => {
       e.preventDefault()
-      game.current?.press(d, true)
+      if (paused) pressPad(d)
+      else game.current?.press(d, true)
     },
     onPointerUp: () => game.current?.press(d, false),
     onPointerLeave: () => game.current?.press(d, false),
   })
-  const key = 'h-12 w-12 rounded-lg border border-line-strong bg-panel-2 font-display text-lg active:bg-panel-3 select-none touch-none'
+  const btn = (k: GameKey) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      e.preventDefault()
+      if (paused || k !== 'a') pressPad(k)
+      else game.current?.press('act', true)
+    },
+  })
+  const key = 'flex h-[2.4em] w-[2.4em] items-center justify-center rounded-full bg-white/15 font-display text-white/90 active:bg-white/35 touch-none'
   return (
-    <div className="flex items-center justify-between md:hidden">
-      <div className="grid grid-cols-3 gap-1">
+    <>
+      <div className="absolute bottom-[4%] left-[2%] grid grid-cols-3 gap-[0.2em] opacity-80">
         <span />
-        <button type="button" className={key} aria-label="Up" {...hold('up')}>
+        <button type="button" className={key} aria-label="Up" {...dir('up')}>
           ↑
         </button>
         <span />
-        <button type="button" className={key} aria-label="Left" {...hold('left')}>
+        <button type="button" className={key} aria-label="Left" {...dir('left')}>
           ←
         </button>
         <span />
-        <button type="button" className={key} aria-label="Right" {...hold('right')}>
+        <button type="button" className={key} aria-label="Right" {...dir('right')}>
           →
         </button>
         <span />
-        <button type="button" className={key} aria-label="Down" {...hold('down')}>
+        <button type="button" className={key} aria-label="Down" {...dir('down')}>
           ↓
         </button>
         <span />
       </div>
-      <button type="button" className={`${key} h-16 w-16 rounded-full`} aria-label="Talk" {...hold('act')}>
-        A
-      </button>
-    </div>
+      <div className="absolute right-[2%] bottom-[6%] flex gap-[0.4em] opacity-80">
+        <button type="button" className={key} aria-label="B" {...btn('b')}>
+          B
+        </button>
+        <button type="button" className={`${key} -translate-y-[0.8em]`} aria-label="A" {...btn('a')}>
+          A
+        </button>
+      </div>
+    </>
   )
+}
+
+/**
+ * The page's height: the space left in the scroller under anything shown over it (the unfinished ride banner, the
+ * reinstall notice), so the game never runs off the bottom of the window.
+ */
+function useFitBelow(): [(el: HTMLDivElement | null) => void, CSSProperties | undefined] {
+  const [el, setEl] = useState<HTMLDivElement | null>(null)
+  const [above, setAbove] = useState(0)
+  useEffect(() => {
+    const parent = el?.parentElement
+    if (!el || !parent) return
+    const measure = () => setAbove(Math.max(0, el.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop))
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(parent)
+    Array.from(parent.children).forEach((c) => c !== el && watch.observe(c))
+    const kids = new MutationObserver(() => {
+      Array.from(parent.children).forEach((c) => c !== el && watch.observe(c))
+      measure()
+    })
+    kids.observe(parent, { childList: true })
+    return () => {
+      watch.disconnect()
+      kids.disconnect()
+    }
+  }, [el])
+  return [setEl, above > 0 ? { height: `calc(100% - ${above}px)` } : undefined]
 }

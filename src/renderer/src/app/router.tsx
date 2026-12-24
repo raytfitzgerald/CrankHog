@@ -188,25 +188,28 @@ const pokehogCampaignRoute = createRoute({
   beforeLoad: () => {
     if (isNative()) throw redirect({ to: '/' })
   },
-  component: CAMPAIGN_OPEN ? lazyRouteComponent(() => import('../features/pokehog/CampaignPage'), 'CampaignPage') : lazyRouteComponent(() => import('../features/pokehog/PokeHogPage'), 'PokeHogPage'),
+  component: CAMPAIGN_OPEN
+    ? lazyRouteComponent(() => import('../features/pokehog/CampaignPage'), 'CampaignPage')
+    : lazyRouteComponent(() => import('../features/pokehog/PokeHogPage'), 'PokeHogPage'),
 })
 
-// pet bouts with friends, turn by turn (pet-battles branch): PokéHog's Multiplayer, never in the iPhone app for now
+// Multiplayer is the town now (Ray, 24 December 2026: everything inside the window you walk around): the old bouts
+// page sends you there, the bout the Inbox linked opening as it does
 const petBoutsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pokehog/bouts',
-  // the bout to open there (the Inbox's lines)
   validateSearch: (s: Record<string, unknown>): { bout?: string } => (typeof s.bout === 'string' ? { bout: s.bout } : {}),
-  beforeLoad: () => {
+  beforeLoad: ({ search }) => {
     if (isNative()) throw redirect({ to: '/' })
+    throw redirect({ to: '/pokehog/town', search: search.bout ? { bout: search.bout } : {} })
   },
-  component: lazyRouteComponent(() => import('../features/battles/BoutsPage'), 'BoutsPage'),
 })
 
-// the town you walk round for pet bouts: trainers, the gyms, the Pen and the live hall (pet-battles branch)
+// PokéHog's Multiplayer: the world you walk round for pet bouts, every part of it in one window (pet-battles branch)
 const petTownRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pokehog/town',
+  validateSearch: (s: Record<string, unknown>): { bout?: string } => (typeof s.bout === 'string' ? { bout: s.bout } : {}),
   beforeLoad: () => {
     if (isNative()) throw redirect({ to: '/' })
   },

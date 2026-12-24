@@ -3,10 +3,12 @@
 // bouts list, one for the whole app (battles/runtime.ts says when it's read). Each bout is replayed from its turns
 // on this device (core/battles/match.ts); when the replay has a winner this
 // device tells the database, and a turn past its clock is settled.
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SideId } from '@core/battles/bout'
 import type { PetBoardRow } from '@core/battles/board'
 import { HALL_BEAT_MS, HALL_READ_MS, type HallFriend } from '@core/battles/hub/hall'
+import { ROAM_BEAT_MS, ROAM_READ_MS, ROAM_SEND_MS, sharedHere, type RoamFriend } from '@core/battles/hub/roam'
+import type { HubSpot } from '../features/battles/town/hub-game'
 import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import { cloudStore } from '../cloud/runtime'
 import { communityStore } from '../community/runtime'
@@ -16,7 +18,8 @@ import { boutsStore, useBoutsState } from './bouts-store'
 import { tireAfterBouts } from './pen'
 
 export const petBouts = {
-  ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false) => call<string>({ op: 'petBoutAsk', friend, team: [...team], ranked, clock }),
+  ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false) =>
+    call<string>({ op: 'petBoutAsk', friend, team: [...team], ranked, clock }),
   answer: (id: string, team: readonly TeamPick[] | null) => call<void>({ op: 'petBoutAnswer', id, team: team ? [...team] : null }),
   turn: (id: string, round: number, turn: Turn) => call<void>({ op: 'petBoutTurn', id, round, turn }),
   result: (id: string, winner: SideId) => call<string>({ op: 'petBoutResult', id, winner }),
@@ -27,11 +30,14 @@ export const petBouts = {
   board: () => call<PetBoardRow[]>({ op: 'petBoard' }),
   hallHere: (on: boolean) => call<void>({ op: 'petHallHere', on }),
   hallNow: () => call<HallFriend[]>({ op: 'petHallNow' }),
+  worldHere: (place: HubSpot | null) => call<void>({ op: 'petWorldHere', place }),
+  worldNow: (map: string) => call<RoamFriend[]>({ op: 'petWorldNow', map }),
   saveCard: (c: { badges: number; caught: number; kinds: number }) => call<void>({ op: 'petCardSave', ...c }),
 }
 
 /** How often to read the list again while a page shows it: every 3 s while a Quick or live bout is on or asked, else every 15 s. */
-export const pollMs = (rows: readonly BoutRow[]): number => (rows.some((r) => (r.status === 'on' || r.status === 'asked') && r.turnS <= TURN_CLOCKS.live) ? 3_000 : 15_000)
+export const pollMs = (rows: readonly BoutRow[]): number =>
+  rows.some((r) => (r.status === 'on' || r.status === 'asked') && r.turnS <= TURN_CLOCKS.live) ? 3_000 : 15_000
 
 /** What to tell the database about a bout now: a winner this device's replay found, a clock that ran out, or nothing. */
 export function settleDue(row: BoutRow, me: string, now: number): { k: 'result'; winner: SideId } | { k: 'timeout' } | null {
@@ -56,7 +62,8 @@ async function readBouts(me: string): Promise<void> {
     }
     if (settled) got = await petBouts.mine()
     // a turn that's in is paid for here, so one whose answer was lost on the way costs its charge too
-    for (const r of got) if (r.status === 'on' && !isLiveBout(r) && r.mine?.kind === 'move') await payForTurn(r.mine.moveId, `${r.id}:${r.round}`).catch(() => undefined)
+    for (const r of got)
+      if (r.status === 'on' && !isLiveBout(r) && r.mine?.kind === 'move') await payForTurn(r.mine.moveId, `${r.id}:${r.round}`).catch(() => undefined)
     await tireAfterBouts(got, me)
     if (communityStore.getState().profile?.userId !== me) return
     boutsStore.setState({ rows: got, error: null })
@@ -132,4 +139,59 @@ export function useHall(inHall: boolean, signedIn: boolean): HallFriend[] {
     }
   }, [inHall, signedIn])
   return inHall && signedIn ? here : []
+}
+
+/**
+ * Being out in the town: says where the rider stands (`where`, read each time) as they move, at most every
+ * ROAM_SEND_MS, and every ROAM_BEAT_MS standing still, and that they've gone as the town closes; reads who else is
+ * on the same map every ROAM_READ_MS. Nothing while signed out or `on` is false.
+ */
+export function useRoam(on: boolean, where: () => HubSpot | null): RoamFriend[] {
+  const [out, setOut] = useState<RoamFriend[]>([])
+  const whereRef = useRef(where)
+  useLayoutEffect(() => {
+    whereRef.current = where
+  })
+  useEffect(() => {
+    if (!on) return
+    let stop = false
+    let sent = ''
+    let sentAt = 0
+    let readAt = 0
+    let busy = false
+    const tick = async () => {
+      // a window out of sight says nothing, and drops out of friends' towns after 20 s
+      if (busy || stop || document.hidden) return
+      busy = true
+      const now = Date.now()
+      // outdoors nobody's seen and nothing is sent: walking out of a building drops you from it at once
+      const was = whereRef.current()
+      const at = was && sharedHere(was.map) ? was : null
+      if (!at && sent) {
+        sent = ''
+        setOut([])
+        await petBouts.worldHere(null).catch(() => undefined)
+      }
+      const key = at ? `${at.map}:${at.x}:${at.y}:${at.dir}` : ''
+      if (at && ((key !== sent && now - sentAt >= ROAM_SEND_MS) || now - sentAt >= ROAM_BEAT_MS)) {
+        sent = key
+        sentAt = now
+        await petBouts.worldHere(at).catch(() => undefined)
+      }
+      if (at && now - readAt >= ROAM_READ_MS) {
+        readAt = now
+        const got = await petBouts.worldNow(at.map).catch(() => null)
+        if (!stop && got) setOut(got)
+      }
+      busy = false
+    }
+    const timer = setInterval(() => void tick(), 200)
+    void tick()
+    return () => {
+      stop = true
+      clearInterval(timer)
+      void petBouts.worldHere(null).catch(() => undefined)
+    }
+  }, [on])
+  return on ? out : []
 }

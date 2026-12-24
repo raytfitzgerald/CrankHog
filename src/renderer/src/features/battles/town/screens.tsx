@@ -1,0 +1,860 @@
+// The town's panels, each a box inside its window: your pets, the badge case, the leaderboard, the world map, the post
+// office's bouts, the live hall's desk, and picking a starter. Opened from the start menu or by talking to someone.
+import { useEffect, useState, type ReactNode } from 'react'
+import { BOARDS, cardOf, sortBoard, type BoardBy, type PetBoardRow } from '@core/battles/board'
+import { isOpen, STARTER_LEVEL, STARTERS, TIRED_RIDE_MIN } from '@core/battles/catching'
+import { GYMS, gymOpen } from '@core/battles/gyms'
+import { gymMapId, HUB, outdoorOf, TOWNS } from '@core/battles/hub/town'
+import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
+import { liveRow, type HallFriend } from '@core/battles/hub/hall'
+import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_MAX, waitingMoves, type LearnChoice } from '@core/battles/learnset'
+import { askSeconds, effectWords, moveById } from '@core/battles/moves'
+import { petKind } from '@core/battles/pets'
+import { homeOf } from '@core/battles/areas'
+import { onTrack, repsFor, trackProblem, trackSeconds, TRACK_MAX_MOVES } from '@core/battles/track'
+import { charges, MAX_CHARGES } from '@core/battles/bank'
+import type { BattleType } from '@core/battles/types'
+import { petBouts } from '../../../battles/bouts'
+import { useGyms } from '../../../battles/gyms'
+import { STAGES, usePen } from '../../../battles/pen'
+import { lineFrom, readyToEvolve, seenKinds } from '@core/battles/evolution'
+import { movesOf, setTeam, useTeam, type Member } from '../../../battles/team'
+import { setMoveMemory } from '../../../battles/move-picks'
+import { useCharges } from '../../../battles/bank'
+import { useNow } from '../../../ui/useNow'
+import { rowWords } from '../bout-rows'
+import { GBox, MenuList, Panel } from './game-ui'
+import { PetIcon } from './PetIcon'
+import { useGameKeys } from './game-keys'
+
+const TYPE: Record<BattleType, string> = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' }
+const TYPE_CLASS: Record<BattleType, string> = { sprint: 'bg-bad', climb: 'bg-good', diesel: 'bg-warn', spin: 'bg-accent' }
+const LOOK_WORDS: Record<string, string> = {
+  plain: '',
+  collar: 'in a collar',
+  bandana: 'in a bandana',
+  bell: 'with a bell',
+  bow: 'with a bow',
+  cap: 'in a cap',
+  scarf: 'in a scarf',
+}
+
+function hoursLeft(ms: number): string {
+  const m = Math.max(0, Math.round(ms / 60_000))
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`
+}
+
+/* ---------- your pets ---------- */
+
+export function PetsScreen({
+  onClose,
+  onWild,
+  onStarter,
+  onEvolve,
+}: {
+  onClose: () => void
+  onWild: (rideId: string) => void
+  onStarter: () => void
+  onEvolve: (uid: string) => void
+}) {
+  const pen = usePen()
+  const seen = seenKinds(pen)
+  const readyOf = (uid: string) => {
+    const p = pen.pets.find((x) => x.uid === uid)
+    return p ? readyToEvolve({ ...p, notNowAt: undefined }, STAGES) : null
+  }
+  const { members, team } = useTeam()
+  const bank = useCharges()
+  const now = useNow(30_000)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [moving, setMoving] = useState<string | null>(null)
+  const banked = Object.values(bank).reduce((a, n) => a + n, 0)
+  const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won'))
+  const hasStarter = pen.pets.some((p) => p.uid === 'starter')
+  const ids = team.map((t) => t.uid)
+  type Row = { key: string; go: () => void; label: ReactNode; icon?: ReactNode; hint?: string; right?: string; disabled?: boolean }
+  const rows: Row[] = [
+    ...(hasStarter ? [] : [{ key: 'starter', go: onStarter, label: 'Pick your starter', hint: `It joins at level ${STARTER_LEVEL}.` }]),
+    ...members.map((m) => {
+      const on = ids.includes(m.uid)
+      const pet = pen.pets.find((p) => p.uid === m.uid)
+      return {
+        key: m.uid,
+        go: () => setPicked(m.uid),
+        icon: <PetIcon id={m.id} size="1.6em" />,
+        label: `${on ? '● ' : ''}${m.name}`,
+        hint: `${m.name === m.kindName ? '' : `${m.kindName}, `}${TYPE[m.type]}${pet && LOOK_WORDS[pet.look] ? `, ${LOOK_WORDS[pet.look]}` : ''}${m.loan ? ', on loan from the Pen' : ''}${m.tired ? `. Tired: ride ${TIRED_RIDE_MIN} min` : ''}`,
+        right:
+          !m.loan && readyOf(m.uid)
+            ? `Can evolve · Lv ${m.level}`
+            : !m.loan && waitingMoves(m.id, m.type, m.level, m.memory ?? freshMemory(m.type)).length
+              ? `New move · Lv ${m.level}`
+              : `Lv ${m.level}`,
+      }
+    }),
+    ...waiting.map((e) => ({
+      key: `wild:${e.rideId}`,
+      go: () => onWild(e.rideId),
+      icon: <PetIcon id={e.kind} size="1.6em" className="opacity-60 grayscale" />,
+      label: `A wild ${petKind(e.kind)?.name ?? 'Hoggeymon'}`,
+      hint:
+        e.state === 'won'
+          ? 'Beaten. Keep it with a Hog ball.'
+          : e.grass
+            ? `Level ${e.level}, found in the long grass. ${hoursLeft(e.endsAt - now)} left.`
+            : `Followed you home from ${e.atKm} km. Hiding in the long grass at ${homeOf(e.kind).name}. ${hoursLeft(e.endsAt - now)} left.`,
+      right: 'wild',
+    })),
+  ]
+  const member = members.find((m) => m.uid === picked)
+  const on = !!member && ids.includes(member.uid)
+  const mover = members.find((m) => m.uid === moving)
+  if (mover) return <MovesScreen member={mover} onBack={() => setMoving(null)} />
+  return (
+    <Panel title="Your Hoggeymon" right={`${team.length} of 3 in your team · ${banked} charge${banked === 1 ? '' : 's'} banked`} onBack={onClose}>
+      <div className="mb-[0.4em] flex gap-[0.4em]">
+        {[0, 1, 2].map((i) => {
+          const t = team[i]
+          return (
+            <div
+              key={i}
+              className={`flex-1 rounded-[0.35em] border-[0.12em] px-[0.5em] py-[0.25em] ${t ? 'border-accent bg-accent/10' : 'border-dashed border-line'}`}
+            >
+              {t ? (
+                <div className="flex items-center gap-[0.4em]">
+                  <PetIcon id={t.id} size="3.2em" />
+                  <div className="min-w-0">
+                    <span className="flex items-center gap-[0.3em] font-display">
+                      <span className={`inline-block h-[0.6em] w-[0.6em] rounded-full ${TYPE_CLASS[t.type]}`} />
+                      {t.name}
+                    </span>
+                    <span className="block text-[0.7em] text-ink-dim">
+                      {TYPE[t.type]} · Lv {t.level}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <span className="text-[0.8em] text-ink-faint">Empty</span>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-[0.85em] text-ink-dim">Nobody yet. Fen at the Pen in Pen Town has a starter for you.</p>
+      ) : (
+        <MenuList
+          label="Hoggeymon"
+          active={!member}
+          items={rows.map((r) => ({
+            key: r.key,
+            icon: r.icon,
+            // pets keep to one line, their words beside the name, so more fit on screen
+            label: r.icon ? (
+              <span className="flex min-w-0 items-baseline gap-[0.5em]">
+                <span className="shrink-0">{r.label}</span>
+                {r.hint && <span className="truncate font-sans text-[0.68em] text-ink-dim">{r.hint}</span>}
+              </span>
+            ) : (
+              r.label
+            ),
+            hint: r.icon ? undefined : r.hint,
+            right: r.right,
+            disabled: r.disabled,
+          }))}
+          onPick={(i) => rows[i]?.go()}
+          onBack={onClose}
+        />
+      )}
+      {pen.pets.length > 0 && (
+        <p className="mt-[0.4em] text-[0.7em] text-ink-faint">Hoggeymon level up by riding with them on. Their moves are banked by riding them.</p>
+      )}
+      {member && (
+        <GBox className="absolute right-[4%] bottom-[12%] w-[40%] px-[0.6em] py-[0.4em]" label={member.name}>
+          <span className="block font-display text-[0.9em]">{member.name}</span>
+          <EvolveLine kind={member.id} level={member.level} seen={seen} />
+          <MenuList
+            items={[
+              ...(readyOf(member.uid) && !member.loan ? [{ key: 'evolve', label: 'Evolve', hint: `Into a ${seen.has(readyOf(member.uid)!) ? petKind(readyOf(member.uid)!)?.name : '???'}` }] : []),
+              { key: 'team', label: on ? 'Out of your three' : 'Into your three', disabled: !on && member.tired },
+              {
+                key: 'moves',
+                label: 'Moves',
+                hint: waitingMoves(member.id, member.type, member.level, member.memory ?? freshMemory(member.type)).length ? 'A new move to learn' : undefined,
+                disabled: !!member.loan,
+              },
+              { key: 'no', label: 'Cancel' },
+            ]}
+            onPick={(i) => {
+              const j = readyOf(member.uid) && !member.loan ? i - 1 : i
+              if (j === -1) onEvolve(member.uid)
+              if (j === 0) void setTeam(on ? ids.filter((u) => u !== member.uid) : [...ids, member.uid].slice(-3))
+              if (j === 1) setMoving(member.uid)
+              setPicked(null)
+            }}
+            onBack={() => setPicked(null)}
+          />
+        </GBox>
+      )}
+    </Panel>
+  )
+}
+
+/** What a Hoggeymon evolves into, stage by stage: a silhouette and ??? for a stage the rider hasn't seen. */
+function EvolveLine({ kind, level, seen }: { kind: string; level: number; seen: ReadonlySet<string> }) {
+  const line = lineFrom(STAGES, kind)
+  if (!line.length) return null
+  return (
+    <span className="my-[0.2em] flex flex-wrap items-center gap-[0.3em] text-[0.68em] text-ink-dim" aria-label="Evolves into">
+      {line.map((s) => {
+        const known = seen.has(s.into)
+        return (
+          <span key={s.into} className="flex items-center gap-[0.2em]">
+            <span aria-hidden="true">›</span>
+            <PetIcon id={s.into} size="1.8em" hidden={!known} />
+            <span className={level >= s.level ? 'text-accent' : ''}>
+              {known ? petKind(s.into)?.name : '???'} · Lv {s.level}
+            </span>
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
+/* ---------- a pet's moves ---------- */
+
+function askWords(id: string): string {
+  const m = moveById(id)
+  if (!m || !m.ask.length) return 'Charged by riding'
+  const s = askSeconds(m)
+  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} ride` : `${s} s ride`
+}
+
+function moveLine(id: string): string {
+  const m = moveById(id)
+  if (!m) return ''
+  return `${TYPE[m.type]} · ${effectWords(m)} · ${m.grit} grit · ${askWords(id)}${m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S ? ' · off bike' : ''}`
+}
+
+/** A pet's five moves, and the move it wants to learn: forget one to make room, or let it go. */
+export function MovesScreen({ member, onBack }: { member: Member; onBack: () => void }) {
+  const mem = member.memory ?? freshMemory(member.type)
+  const waiting = waitingMoves(member.id, member.type, member.level, mem)
+  const next = waiting[0]
+  const nextMove = next ? moveById(next.moveId) : undefined
+  const later = learnset(member.id, member.type).find((l) => l.level > member.level)
+  const answer = (choice: LearnChoice) => void setMoveMemory(member.uid, answerLearn(member.id, member.type, member.level, mem, choice))
+  // forgetting or letting go is for good, so it's asked twice
+  const [sure, setSure] = useState<LearnChoice | null>(null)
+  const held = mem.moves.map((id) => {
+    const m = moveById(id)
+    const problem = next ? learnProblem(member.id, member.type, member.level, mem, { forget: id }) : null
+    return {
+      key: id,
+      label: (
+        <span className="flex min-w-0 items-baseline gap-[0.5em]">
+          <span className="shrink-0">
+            {next && mem.moves.length >= PICK_MAX ? 'Forget ' : ''}
+            {m?.name ?? id}
+          </span>
+          <span className="truncate font-sans text-[0.68em] text-ink-dim">{problem ?? m?.does}</span>
+        </span>
+      ),
+      right: moveLine(id),
+      disabled: !next || mem.moves.length < PICK_MAX || !!problem,
+    }
+  })
+  const items = next
+    ? [
+        ...(mem.moves.length < PICK_MAX ? [{ key: 'learn', label: `Learn ${nextMove?.name ?? next.moveId}` }] : []),
+        ...held,
+        { key: 'go', label: `Let ${nextMove?.name ?? next.moveId} go`, hint: 'It won’t be offered again.' },
+      ]
+    : held
+  return (
+    <Panel title={`${member.name}'s moves`} right={`${mem.moves.length} of ${PICK_MAX} · Lv ${member.level}`} onBack={onBack}>
+      {next && nextMove ? (
+        <div className="mb-[0.4em] rounded-[0.35em] border-[0.12em] border-accent bg-accent/10 px-[0.5em] py-[0.3em]">
+          <span className="block font-display">
+            {member.name} wants to learn {nextMove.name}
+            {waiting.length > 1 ? ` (${waiting.length - 1} more after it)` : ''}
+          </span>
+          <span className="block text-[0.75em] text-ink-dim">
+            {moveLine(nextMove.id)} · {nextMove.does}
+          </span>
+          <span className="block text-[0.72em] text-ink-dim">
+            {mem.moves.length < PICK_MAX ? 'It has room for it.' : 'It holds five already: pick one to forget, or let the new one go.'}
+          </span>
+        </div>
+      ) : (
+        <p className="mb-[0.4em] text-[0.8em] text-ink-dim">
+          {later ? `Its next move comes at level ${later.level}.` : 'It has learned everything it can.'} Push on always comes along.
+        </p>
+      )}
+      <MenuList
+        key={next?.moveId ?? 'none'}
+        label="Moves"
+        items={items}
+        onPick={(i) => {
+          if (!next) return
+          const it = items[i]
+          if (!it) return
+          // with room, learning forgets nothing
+          if (it.key === 'learn') answer({ forget: '' })
+          else if (it.key === 'go') setSure({ letGo: true })
+          else setSure({ forget: it.key })
+        }}
+        active={!sure}
+        onBack={onBack}
+      />
+      <p className="mt-[0.4em] text-[0.7em] text-ink-faint">A move forgotten or let go is gone. Off the bike a move costs a charge, banked by riding it.</p>
+      {sure && next && (
+        <GBox className="absolute right-[4%] bottom-[12%] w-[46%] px-[0.6em] py-[0.4em]" label="Are you sure?">
+          <span className="block text-[0.85em]">
+            {'letGo' in sure
+              ? `Let ${nextMove?.name ?? 'it'} go? It won’t be offered again.`
+              : `Forget ${moveById(sure.forget)?.name ?? 'it'} and learn ${nextMove?.name ?? 'the new move'}? ${member.name} won’t remember it again.`}
+          </span>
+          <MenuList
+            items={[
+              { key: 'yes', label: 'letGo' in sure ? 'Let it go' : 'Forget it' },
+              { key: 'no', label: 'Keep it' },
+            ]}
+            start={1}
+            onPick={(i) => {
+              if (i === 0) answer(sure)
+              setSure(null)
+            }}
+            onBack={() => setSure(null)}
+          />
+        </GBox>
+      )}
+    </Panel>
+  )
+}
+
+/* ---------- the training track ---------- */
+
+const minutes = (s: number): string => `${Math.round(s / 60)} min`
+
+/**
+ * Pick up to six of the team's moves and ride a session of exactly those: each rep ridden in its band banks a charge
+ * once the ride is saved. `onRide` starts the session as a workout.
+ */
+export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly string[]) => void; onBack: () => void }) {
+  const { team } = useTeam()
+  const bank = useCharges()
+  const [picked, setPicked] = useState<readonly string[]>([])
+  // every move the team holds, once each, with who knows it
+  const known = new Map<string, string[]>()
+  for (const m of team) for (const id of movesOf(m)) if (onTrack(moveById(id))) known.set(id, [...(known.get(id) ?? []), m.name])
+  const ids = [...known.keys()].sort((a, b) => charges(bank, a) - charges(bank, b))
+  const full = picked.length >= TRACK_MAX_MOVES
+  const items = [
+    ...ids.map((id) => {
+      const m = moveById(id)!
+      const on = picked.includes(id)
+      const reps = repsFor(bank, id)
+      return {
+        key: id,
+        label: (
+          <span className="flex min-w-0 items-baseline gap-[0.5em]">
+            <span className="shrink-0">
+              {on ? '✓ ' : ''}
+              {m.name}
+            </span>
+            <span className="truncate font-sans text-[0.68em] text-ink-dim">
+              {known.get(id)!.join(', ')} · {reps} rep{reps === 1 ? '' : 's'} of {askWords(id)}
+            </span>
+          </span>
+        ),
+        right: `${charges(bank, id)} of ${MAX_CHARGES}`,
+        disabled: !on && full,
+      }
+    }),
+    { key: 'ride', label: picked.length ? `Ride it · ${minutes(trackSeconds(picked, bank))}` : 'Pick moves to charge', disabled: !picked.length },
+  ]
+  return (
+    <Panel title="The training track" right={`${picked.length} of ${TRACK_MAX_MOVES} picked`} onBack={onBack} hint="A pick or drop · B back">
+      <p className="mb-[0.4em] text-[0.8em] text-ink-dim">
+        Pick the moves you want charged and ride exactly those. Each rep you hold in its band banks a charge, up to {MAX_CHARGES} a move. It’s a normal workout,
+        so it counts like any ride.
+      </p>
+      {ids.length ? (
+        <MenuList
+          label="Moves to charge"
+          items={items}
+          onPick={(i) => {
+            const it = items[i]
+            if (!it) return
+            if (it.key === 'ride') return trackProblem(picked) ? undefined : onRide(picked)
+            setPicked((p) => (p.includes(it.key) ? p.filter((x) => x !== it.key) : [...p, it.key]))
+          }}
+          onBack={onBack}
+        />
+      ) : (
+        <p className="text-[0.85em]">Your team has no moves to ride yet. Put three Hoggeymon on your team at the Pen.</p>
+      )}
+    </Panel>
+  )
+}
+
+/* ---------- picking a starter ---------- */
+
+const STARTER_WORDS: Record<string, string> = {
+  'pet.pigeon': 'Quick off the mark and always there. Spins its way out of anything.',
+  'pet.dog': 'Short legs, very fast anyway. Sprints at everything.',
+  'pet.crab': 'A hard shell, and it goes up anything. Sideways.',
+}
+
+export function StarterScreen({ onPick, onBack }: { onPick: (kind: string) => void; onBack: () => void }) {
+  const [at, setAt] = useState(0)
+  const k = petKind(STARTERS[at] ?? '')
+  return (
+    <Panel title="Pick your starter" right={`Joins at level ${STARTER_LEVEL}`} onBack={onBack} hint="← → choose · A pick · B back">
+      <MenuList
+        columns={3}
+        onMove={setAt}
+        items={STARTERS.map((id) => {
+          const pk = petKind(id)
+          return {
+            key: id,
+            icon: <PetIcon id={id} size="2.4em" />,
+            label: pk?.name ?? id,
+            hint: pk ? TYPE[pk.type] : undefined,
+          }
+        })}
+        onPick={(i) => onPick(STARTERS[i]!)}
+        onBack={onBack}
+      />
+      {k && <p className="mt-[0.6em] text-[0.9em]">{STARTER_WORDS[k.id] ?? ''}</p>}
+      <p className="mt-[0.4em] text-[0.75em] text-ink-dim">Sprint beats Diesel, Diesel beats Climb, Climb beats Spin, Spin beats Sprint.</p>
+    </Panel>
+  )
+}
+
+/* ---------- badges ---------- */
+
+export function BadgesScreen({ onClose }: { onClose: () => void }) {
+  const gyms = useGyms()
+  const [at, setAt] = useState(0)
+  const g = GYMS[at]!
+  const won = (id: string) => id in gyms.badges
+  const town = HUB[outdoorOf(gymMapId(g.id))]?.map.name ?? ''
+  return (
+    <Panel title="Badge case" right={`${Object.keys(gyms.badges).length} of ${GYMS.length}`} onBack={onClose} hint="Arrows look · B back">
+      <MenuList
+        columns={4}
+        onMove={setAt}
+        items={GYMS.map((gy, i) => ({
+          key: gy.id,
+          label: (
+            <span className="flex flex-col items-center gap-[0.15em] py-[0.2em]">
+              <span
+                className={`flex h-[2.2em] w-[2.2em] items-center justify-center rounded-full border-[0.18em] font-display ${won(gy.id) ? `${TYPE_CLASS[gy.type]} border-ink text-on-accent` : 'border-dashed border-line text-ink-faint'}`}
+              >
+                {i + 1}
+              </span>
+              <span className="text-center text-[0.75em]">{won(gy.id) ? gy.place.replace(/^The /, '') : '???'}</span>
+            </span>
+          ),
+        }))}
+        onPick={() => undefined}
+        onBack={onClose}
+      />
+      <div className="mt-[0.5em] rounded-[0.35em] bg-panel-2 px-[0.6em] py-[0.35em] text-[0.85em]">
+        <span className="font-display">
+          Gym {at + 1}: {g.leader}
+        </span>{' '}
+        · {g.place}, {town} · {TYPE[g.type]} · level {g.level}
+        <span className="block text-[0.85em] text-ink-dim">
+          {won(g.id) ? 'Badge won. You can fight again any time.' : gymOpen(gyms, g.id) ? 'Open to you now.' : `Beat gym ${at} first.`}
+        </span>
+      </div>
+    </Panel>
+  )
+}
+
+/* ---------- the leaderboard ---------- */
+
+export function BoardScreen({ me, nameOf, onClose }: { me: string | null; nameOf: (id: string) => string; onClose: () => void }) {
+  const pen = usePen()
+  const gyms = useGyms()
+  const [rows, setRows] = useState<PetBoardRow[] | null>(null)
+  const [by, setBy] = useState<BoardBy>('rating')
+  const [error, setError] = useState<string | null>(null)
+  const card = cardOf(pen, Object.keys(gyms.badges).length)
+  const cardKey = `${card.badges}.${card.caught}.${card.kinds}`
+  useEffect(() => {
+    if (!me) return
+    let live = true
+    void (async () => {
+      try {
+        await petBouts.saveCard(card).catch(() => undefined)
+        const got = await petBouts.board()
+        if (live) {
+          setRows(got)
+          setError(null)
+        }
+      } catch (e) {
+        if (live) setError(e instanceof Error ? e.message : String(e))
+      }
+    })()
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardKey, me])
+  const i = BOARDS.findIndex((b) => b.by === by)
+  useGameKeys(true, (k) => {
+    if (k === 'left') setBy(BOARDS[Math.max(0, i - 1)]!.by)
+    else if (k === 'right') setBy(BOARDS[Math.min(BOARDS.length - 1, i + 1)]!.by)
+    else if (k === 'b' || k === 'a') onClose()
+  })
+  const value = (r: PetBoardRow): string =>
+    by === 'rating'
+      ? r.ranked
+        ? `${r.rating} · ${r.ranked} ranked`
+        : 'No ranked bouts'
+      : by === 'wins'
+        ? `${r.wins} won · ${r.losses} lost`
+        : by === 'badges'
+          ? `${r.badges} of ${GYMS.length}`
+          : `${r.caught} caught · ${r.kinds} kinds`
+  return (
+    <Panel title="The noticeboard" right="You and your friends" onBack={onClose} hint="← → another board · B back">
+      <div className="mb-[0.4em] flex gap-[0.3em]" role="tablist">
+        {BOARDS.map((b) => (
+          <button
+            key={b.by}
+            type="button"
+            role="tab"
+            aria-selected={b.by === by}
+            onClick={() => setBy(b.by)}
+            className={`rounded-[0.3em] px-[0.5em] font-display text-[0.85em] ${b.by === by ? 'bg-accent text-on-accent' : 'bg-panel-2 text-ink-dim'}`}
+          >
+            {b.label}
+          </button>
+        ))}
+      </div>
+      {!me ? (
+        <p className="text-[0.85em] text-ink-dim">Sign in to CrankHog in Settings, Account, to see your friends on the board.</p>
+      ) : error ? (
+        <p className="text-[0.85em] text-bad">{error}</p>
+      ) : rows === null ? (
+        <p className="text-[0.85em] text-ink-dim">Reading the board…</p>
+      ) : (
+        <ol className="divide-y divide-line text-[0.9em]">
+          {sortBoard(rows, by).map((r, n) => (
+            <li key={r.userId} className={`flex items-center justify-between gap-[0.6em] py-[0.15em] ${r.userId === me ? 'text-accent' : ''}`}>
+              <span>
+                <span className="font-display text-ink-dim">{n + 1}.</span> {r.userId === me ? 'You' : nameOf(r.userId)}
+                {r.topPet && <span className="text-[0.8em] text-ink-dim"> · brings {petKind(r.topPet)?.name ?? 'a Hoggeymon'}</span>}
+              </span>
+              <span className="font-display">{value(r)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="mt-[0.4em] text-[0.7em] text-ink-faint">Rating moves only in ranked bouts, where every Hoggeymon fights at level 50.</p>
+    </Panel>
+  )
+}
+
+/* ---------- the world map ---------- */
+
+const SPOTS: Readonly<Record<string, readonly [number, number]>> = {
+  'hub.peak': [16, 9],
+  'hub.route4': [16, 20],
+  'hub.crag': [16, 32],
+  'hub.route3': [33, 32],
+  'hub.town': [50, 32],
+  'hub.route1': [50, 20],
+  'hub.millbrook': [50, 9],
+  'hub.route2': [67, 32],
+  'hub.quay': [84, 32],
+  'hub.route5': [84, 43],
+  'hub.saltpan': [84, 53],
+  'hub.route6': [43, 11],
+  'hub.fern': [36, 14],
+  'hub.route7': [24, 6],
+  'hub.sky': [33, 3],
+}
+const ROADS: readonly (readonly [string, string, string])[] = [
+  ['hub.peak', 'hub.crag', 'hub.route4'],
+  ['hub.crag', 'hub.town', 'hub.route3'],
+  ['hub.town', 'hub.millbrook', 'hub.route1'],
+  ['hub.town', 'hub.quay', 'hub.route2'],
+  ['hub.quay', 'hub.saltpan', 'hub.route5'],
+  ['hub.millbrook', 'hub.fern', 'hub.route6'],
+  ['hub.peak', 'hub.sky', 'hub.route7'],
+]
+
+export function MapScreen({
+  here,
+  visited,
+  onTravel,
+  onClose,
+}: {
+  here: string
+  visited: readonly string[]
+  onTravel: (map: string) => void
+  onClose: () => void
+}) {
+  const out = outdoorOf(here)
+  const towns = TOWNS.map((t) => t.map)
+  const [at, setAt] = useState(Math.max(0, towns.indexOf(out)))
+  const pick = towns[at]!
+  const name = (id: string) => HUB[id]?.map.name ?? id
+  const gymsIn = (id: string) => GYMS.filter((g) => outdoorOf(gymMapId(g.id)) === id).map((g) => g.leader)
+  return (
+    <Panel title="Map" right={`You’re in ${name(out)}`} onBack={onClose} hint="Arrows choose a town · A ride there · B back">
+      <div className="flex h-full gap-[0.6em]">
+        <svg viewBox="0 0 100 62" className="h-full min-h-0 flex-1 rounded-[0.35em] bg-[#2a4a2a]" role="img" aria-label="The world">
+          <rect x="88" y="0" width="12" height="62" fill="#2e5a88" />
+          {ROADS.map(([a, b, road]) => {
+            const [x1, y1] = SPOTS[a]!
+            const [x2, y2] = SPOTS[b]!
+            const on = road === out
+            return (
+              <line
+                key={road}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke={on ? '#f4dc8a' : '#b89a6a'}
+                strokeWidth={on ? 2.2 : 1.6}
+                strokeDasharray={on ? undefined : '2 1'}
+              />
+            )
+          })}
+          {towns.map((id, i) => {
+            const [x, y] = SPOTS[id]!
+            const been = visited.includes(id)
+            return (
+              <g key={id} onClick={() => setAt(i)} className="cursor-pointer">
+                <rect
+                  x={x - 3.2}
+                  y={y - 3.2}
+                  width={6.4}
+                  height={6.4}
+                  rx={1}
+                  fill={been ? '#be222a' : '#5a5a62'}
+                  stroke={i === at ? '#f4dc8a' : '#1a1a20'}
+                  strokeWidth={i === at ? 1 : 0.5}
+                />
+                <text x={x} y={y + 7.4} fontSize="3.2" textAnchor="middle" fill="#eff4fa" className="font-display">
+                  {name(id)}
+                </text>
+              </g>
+            )
+          })}
+          {SPOTS[out] && <circle cx={SPOTS[out]![0]} cy={SPOTS[out]![1] - 5.5} r={1.6} fill="#f4dc8a" className="animate-pulse motion-reduce:animate-none" />}
+        </svg>
+        <div className="w-[34%] shrink-0">
+          <MenuList
+            onMove={setAt}
+            items={towns.map((id) => ({
+              key: id,
+              label: name(id),
+              disabled: !visited.includes(id) || id === out,
+              right: id === out ? 'here' : visited.includes(id) ? undefined : 'not yet',
+            }))}
+            onPick={(i) => onTravel(towns[i]!)}
+            onBack={onClose}
+            start={at}
+          />
+          <p className="mt-[0.4em] text-[0.75em] text-ink-dim">
+            {gymsIn(pick).length ? `Gym: ${gymsIn(pick).join(', ')}.` : 'No gym. Just the Pen, the post office and the live hall.'}
+            {visited.includes(pick) ? '' : ' Ride there on the roads first; after that you can come straight here.'}
+          </p>
+        </div>
+      </div>
+    </Panel>
+  )
+}
+
+/* ---------- the post office: bouts with friends ---------- */
+
+const CLOCKS: readonly { clock: TurnClock; label: string; hint: string }[] = [
+  { clock: 'quick', label: 'A minute a turn', hint: 'For when you’re both on now.' },
+  { clock: 'sameDay', label: 'An hour a turn', hint: 'Back and forth through the day.' },
+  { clock: 'relaxed', label: 'A day a turn', hint: 'Whenever you get to it.' },
+  { clock: 'live', label: 'On the bike', hint: 'Both of you ride your moves live.' },
+]
+
+export function PostScreen({
+  me,
+  rows,
+  friends,
+  ready,
+  nameOf,
+  onBout,
+  onAsk,
+  onClose,
+}: {
+  me: string | null
+  rows: readonly BoutRow[] | null
+  friends: readonly { userId: string; name: string }[]
+  ready: boolean
+  nameOf: (id: string) => string
+  onBout: (id: string) => void
+  onAsk: (userId: string, clock: TurnClock, ranked: boolean) => void
+  onClose: () => void
+}) {
+  const [step, setStep] = useState<{ k: 'list' } | { k: 'friend' } | { k: 'clock'; userId: string } | { k: 'ranked'; userId: string; clock: TurnClock }>({
+    k: 'list',
+  })
+  if (!me) return <SignInPanel title="Post office" onClose={onClose} />
+  const list = rows ?? []
+  const them = (r: BoutRow) => nameOf(r.a === me ? r.b : r.a)
+  const next = (r: BoutRow) => boutView(r, me)?.next ?? 'done'
+  return (
+    <Panel
+      title="Post office"
+      right={rows === null ? 'Reading…' : `${list.filter((r) => next(r) === 'go' || next(r) === 'answer').length} waiting on you`}
+      onBack={onClose}
+    >
+      <MenuList
+        label="Bouts"
+        active={step.k === 'list'}
+        items={[
+          {
+            key: 'ask',
+            label: 'Send a challenge',
+            hint: ready ? 'To a friend, on the clock you pick.' : 'Pick your three first.',
+            disabled: !ready || friends.length === 0,
+          },
+          ...list.map((r) => ({
+            key: r.id,
+            label: `${next(r) === 'go' || next(r) === 'answer' ? '✉ ' : ''}${them(r)}`,
+            hint: `${isLiveBout(r) ? 'On the bike, ' : r.turnS <= TURN_CLOCKS.quick ? 'a minute a turn, ' : ''}${rowWords(r, me)}`,
+          })),
+        ]}
+        onPick={(i) => (i === 0 ? setStep({ k: 'friend' }) : onBout(list[i - 1]!.id))}
+        onBack={onClose}
+      />
+      {friends.length === 0 && <p className="mt-[0.4em] text-[0.75em] text-ink-dim">Add a friend on Community to send them a challenge.</p>}
+      {step.k === 'friend' && (
+        <GBox className="absolute right-[4%] bottom-[10%] max-h-[70%] w-[44%] overflow-y-auto px-[0.6em] py-[0.4em]" label="Who to">
+          <span className="block font-display text-[0.85em]">Who to?</span>
+          <MenuList
+            items={friends.map((f) => ({ key: f.userId, label: f.name }))}
+            onPick={(i) => setStep({ k: 'clock', userId: friends[i]!.userId })}
+            onBack={() => setStep({ k: 'list' })}
+          />
+        </GBox>
+      )}
+      {step.k === 'clock' && (
+        <GBox className="absolute right-[4%] bottom-[10%] w-[50%] px-[0.6em] py-[0.4em]" label="The clock">
+          <span className="block font-display text-[0.85em]">How long a turn?</span>
+          <MenuList
+            items={CLOCKS.map((c) => ({ key: c.clock, label: c.label, hint: c.hint }))}
+            onPick={(i) => setStep({ k: 'ranked', userId: step.userId, clock: CLOCKS[i]!.clock })}
+            onBack={() => setStep({ k: 'friend' })}
+          />
+        </GBox>
+      )}
+      {step.k === 'ranked' && (
+        <GBox className="absolute right-[4%] bottom-[10%] w-[50%] px-[0.6em] py-[0.4em]" label="Ranked">
+          <span className="block font-display text-[0.85em]">Ranked or friendly?</span>
+          <MenuList
+            items={[
+              { key: 'friendly', label: 'Friendly', hint: 'Your Hoggeymon at their own levels.' },
+              { key: 'ranked', label: 'Ranked', hint: 'Every Hoggeymon at level 50, and it moves your rating.' },
+            ]}
+            onPick={(i) => {
+              onAsk(step.userId, step.clock, i === 1)
+              setStep({ k: 'list' })
+            }}
+            onBack={() => setStep({ k: 'clock', userId: step.userId })}
+          />
+        </GBox>
+      )}
+    </Panel>
+  )
+}
+
+/* ---------- the live hall's desk ---------- */
+
+export function DeskScreen({
+  me,
+  rows,
+  here,
+  ready,
+  nameOf,
+  onBout,
+  onAsk,
+  onClose,
+}: {
+  me: string | null
+  rows: readonly BoutRow[] | null
+  here: readonly HallFriend[]
+  ready: boolean
+  nameOf: (id: string) => string
+  onBout: (id: string) => void
+  onAsk: (userId: string, clock: TurnClock) => void
+  onClose: () => void
+}) {
+  const [asking, setAsking] = useState<string | null>(null)
+  if (!me) return <SignInPanel title="The live hall" onClose={onClose} />
+  const live = (rows ?? []).filter(liveRow)
+  const them = (r: BoutRow) => nameOf(r.a === me ? r.b : r.a)
+  const busy = new Set(live.map((r) => (r.a === me ? r.b : r.a)))
+  const items = [
+    ...live.map((r) => ({
+      key: r.id,
+      label: them(r),
+      hint: `${isLiveBout(r) ? 'On the bike, ' : 'a minute a turn, '}${rowWords(r, me)}`,
+      go: () => onBout(r.id),
+    })),
+    ...here.map((f) => ({
+      key: f.userId,
+      label: `${nameOf(f.userId)} is here`,
+      hint: !ready ? 'Pick your three first.' : busy.has(f.userId) ? 'You already have a bout on with them.' : 'Challenge them there and then.',
+      disabled: !ready || busy.has(f.userId),
+      go: () => setAsking(f.userId),
+    })),
+  ]
+  return (
+    <Panel title="The live hall" right={`${here.length} friend${here.length === 1 ? '' : 's'} here now`} onBack={onClose}>
+      {items.length === 0 ? (
+        <p className="text-[0.85em] text-ink-dim">
+          Nothing at the desk, and none of your friends are in. They show up here, and on the floor, the moment they walk in.
+        </p>
+      ) : (
+        <MenuList label="The desk" active={!asking} items={items} onPick={(i) => items[i]?.go()} onBack={onClose} />
+      )}
+      {asking && (
+        <GBox className="absolute right-[4%] bottom-[10%] w-[50%] px-[0.6em] py-[0.4em]" label="How">
+          <span className="block font-display text-[0.85em]">Challenge {nameOf(asking)}</span>
+          <MenuList
+            items={[
+              { key: 'quick', label: 'A minute a turn', hint: 'Off the bike, with your banked moves.' },
+              { key: 'live', label: 'On the bike', hint: 'Both of you ride your moves there and then.' },
+              { key: 'no', label: 'Not now' },
+            ]}
+            onPick={(i) => {
+              if (i < 2) onAsk(asking, i === 0 ? 'quick' : 'live')
+              setAsking(null)
+            }}
+            onBack={() => setAsking(null)}
+          />
+        </GBox>
+      )}
+    </Panel>
+  )
+}
+
+function SignInPanel({ title, onClose }: { title: string; onClose: () => void }) {
+  useGameKeys(true, (k) => {
+    if (k === 'a' || k === 'b') onClose()
+  })
+  return (
+    <Panel title={title} onBack={onClose} hint="B back">
+      <p className="text-[0.9em]">Sign in to CrankHog in Settings, Account, to fight your friends. Trainers, the gyms and the wild Hoggeymon don’t need it.</p>
+    </Panel>
+  )
+}

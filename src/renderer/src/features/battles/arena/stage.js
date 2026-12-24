@@ -18,14 +18,15 @@ import { Ink } from './pets'
   /* ---------- an arena's backdrop, drawn once for the size it's shown at ---------- */
   const PAD = ['#5d6a86', '#46516b', '#39435c', '#0d1120']
   const BUILT = {}
-  function stadium(id, S) {
-    if (BUILT[id]?.S === S) return BUILT[id]
+  function stadium(id, S, me = ME) {
+    const key = `${id}:${me.y}`
+    if (BUILT[key]?.S === S) return BUILT[key]
     const th = ARENA_THEMES.find((t) => t.id === id) || ARENA_THEMES[0]
     const c = document.createElement('canvas'); c.width = Math.round(AW * S); c.height = Math.round(AH * S)
     const g = c.getContext('2d'), crowd = [], H = backdropKit(g, S, crowd, TC)
     th.bg(H)
-    H.pads([[ME, 1], [FOE, FAR]], th.pad || PAD)
-    return (BUILT[id] = { S, c, crowd, th })
+    H.pads([[me, 1], [FOE, FAR]], th.pad || PAD)
+    return (BUILT[key] = { S, c, crowd, th })
   }
 
   /** The LED ribbon's words, `S` pixels to a unit, w units wide. */
@@ -38,12 +39,15 @@ import { Ink } from './pets'
     // device pixels to a unit: the canvas as big as it's shown, 7 (2,240 across) at most
     const fit = () => Math.min(7, Math.max(2, ((cv.clientWidth || 960) * (window.devicePixelRatio || 1)) / AW))
     let S = fit(); cv.width = Math.round(AW * S); cv.height = Math.round(AH * S)
-    let themeId = opts.theme || 'pen', ARN = stadium(themeId, S), th = ARN.th
+    // `lift` raises your pet and its plate, for a box drawn over the arena's foot
+    const lift = opts.lift || 0
+    const MEh = lift ? { ...ME, y: ME.y - lift } : ME
+    let themeId = opts.theme || 'pen', ARN = stadium(themeId, S, MEh), th = ARN.th
     let visible = true, stopped = false
     const reduce = opts.reduce ?? matchMedia('(prefers-reduced-motion: reduce)').matches
     const BEATS = { sprint: 'diesel', diesel: 'climb', climb: 'spin', spin: 'sprint' }
     const mk = (v, base, side) => { const u = v.art.size * (side > 0 ? 1 : FAR)
-      return { k: v.id, art: v.art, u, layer: document.createElement('canvas'), hurtT: -9, at: { ...base, h: v.art.h * u }, lift: v.art.flies ? (side > 0 ? 9 : 7) : 0, side, ox: 0, oy: 0, rot: 0, sc: 1, flash: 0, alpha: 1, legs: v.pct, shown: v.pct, lag: v.pct, n: v.name, sp: v.kind, t: v.type, lv: v.level, guard: 0, pending: [], clean: 1 } }
+      return { k: v.id, art: v.art, u, layer: document.createElement('canvas'), hurtT: -9, at: { ...base, h: v.art.h * u }, lift: v.art.flies ? (side > 0 ? 9 : 7) : 0, side, ox: 0, oy: 0, rot: 0, sc: 1, flash: 0, alpha: 1, legs: v.pct, shown: v.pct, lag: v.pct, n: v.name, sp: v.kind, t: v.type, lv: v.level, max: v.max || 0, guard: 0, pending: [], clean: 1 } }
     let me = null, foe = null
     // clock and tweens
     let clock = 0, speed = 1; const waits = [], tws = []
@@ -216,8 +220,31 @@ import { Ink } from './pets'
       while (a.pending.length) await MOVESET['Push on'](a, d) // anything the animation didn't land
       if (b.reflect) { const [x, y] = centre(a); FX(0.4, (g, t) => { g.globalCompositeOperation = 'lighter'; ring(g, x, y, 8 + t * 30, 1 - t, '#9fd2ff', 2) })
         a.flash = 1; a.legs = b.reflect.pct; say(`${b.reflect.damage} sent back`, x, y - 20, '#9fd2ff', 10); await wait(300); a.flash = 0 }
-      if (b.heal) a.legs = b.heal.pct
+      if (b.heal) {
+        // a heal the move's own scene didn't show: a green lift and the Legs it gave back
+        if (a.legs !== b.heal.pct && !SKILLMOVES[NAME[b.move]]) {
+          const [x, y] = centre(a)
+          FX(0.9, (g, t) => { g.globalCompositeOperation = 'lighter'; glow(g, x, y, 34, 'rgba(106,221,136,.7)', Math.sin(t * 3.14)) })
+          for (let i = 0; i < 6; i++) P(a.at.x + (Math.random() - 0.5) * 40, a.at.y, { vy: -50 - Math.random() * 40, c: '#6add88', life: 0.7, s: 2, glow: true, drag: 1 })
+          say(`+${b.heal.amount} Legs`, x, y - 26, '#6add88', 11, { dur: 1.3 })
+          await wait(reduce ? 200 : 600)
+        }
+        a.legs = b.heal.pct
+      }
       a.heal = null
+      // what else it did, said over whoever it was done to
+      for (const e of b.effects || []) {
+        const w = EFFECT_SAY[e]
+        if (!w) continue
+        const on = w[1] === 'foe' ? d : a
+        say(w[0], on.at.x, on.at.y - on.at.h - 14, w[2], 10, { dur: 1.3 })
+        await wait(reduce ? 150 : 450)
+      }
+    }
+    const EFFECT_SAY = {
+      foeGuardDown: ['Guard down', 'foe', '#ff9f8a'], foeSnapDown: ['Slowed', 'foe', '#ff9f8a'], foePunchDown: ['Hits softer', 'foe', '#ff9f8a'],
+      foeGritUp2: ['Moves cost more', 'foe', '#ff9f8a'], snapUp: ['Quicker', 'me', '#9fd2ff'], punchUp: ['Hits harder', 'me', '#ffd08a'],
+      guardUp: ['Guard up', 'me', '#9fd2ff'], gritBack1: ['+1 Grit', 'me', '#f2c23a'], gritBack2: ['+2 Grit', 'me', '#f2c23a'],
     }
     async function restBeat(a, why) {
       const [x, y] = centre(a)
@@ -227,7 +254,7 @@ import { Ink } from './pets'
     async function comeIn(side, v) {
       const old = side > 0 ? me : foe
       if (old && old.alpha > 0.05) await both(tween(old, 'ox', -side * 40, 300), tween(old, 'alpha', 0, 300))
-      const p = mk(v, side > 0 ? ME : FOE, side); p.alpha = 0; p.ox = -side * 40
+      const p = mk(v, side > 0 ? MEh : FOE, side); p.alpha = 0; p.ox = -side * 40
       if (side > 0) me = p; else foe = p
       FX(0.5, (g, t) => { g.globalCompositeOperation = 'lighter'; ring(g, p.at.x, p.at.y, 6 + t * p.at.rx, 1 - t, TC[p.t], 3) })
       say(`Go, ${p.n}`, p.at.x, p.at.y - p.at.h - 18, '#eff4fa', 11, { dur: 1.2 })
@@ -264,7 +291,10 @@ import { Ink } from './pets'
       return busy
     }
     /** Puts both pets in the ring at once, as the bout stands (no show). */
-    function setPets(mine, theirs) { me = mk(mine, ME, 1); foe = mk(theirs, FOE, -1) }
+    function setPets(mine, theirs) { me = mk(mine, MEh, 1); foe = mk(theirs, FOE, -1) }
+    /** Each side's Grit, shown on its plate; null hides it. */
+    let grit = { me: null, foe: null }
+    function setGrit(mine, theirs, max) { grit = { me: mine == null ? null : { n: mine, max }, foe: theirs == null ? null : { n: theirs, max } } }
     /** Sets the bars to the bout as it stands, once a round has played. */
     function sync(mine, theirs) { for (const [p, v] of [[me, mine], [foe, theirs]]) if (p && v && p.k === v.id) { p.legs = v.pct; p.alpha = v.pct > 0 ? 1 : p.alpha; p.rot = 0; p.oy = 0 } }
 
@@ -290,14 +320,26 @@ import { Ink } from './pets'
       put(cx, cy, p.alpha); ctx.globalAlpha = 1 }
     const disc = (x, y, r) => { ctx.beginPath(); ctx.arc(x * S, y * S, r * S, 0, 7); ctx.fill() }
     const pill = (x, y, w, h, c) => { if (w <= 0) return; ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x * S, y * S, w * S, h * S, Math.min(w, h) * S / 2); ctx.fill() }
-    const plate = (p, x, y, w, alignR) => { ctx.save(); ctx.fillStyle = 'rgba(11,20,40,.9)'; ctx.strokeStyle = '#3d4f6b'; ctx.lineWidth = 0.6 * S; ctx.beginPath(); ctx.roundRect(x * S, y * S, w * S, 27 * S, 3 * S); ctx.fill(); ctx.save(); ctx.clip()
+    const plateAt = (p, x, y, w, alignR) => { ctx.save(); ctx.fillStyle = 'rgba(11,20,40,.9)'; ctx.strokeStyle = '#3d4f6b'; ctx.lineWidth = 0.6 * S; ctx.beginPath(); ctx.roundRect(x * S, y * S, w * S, 27 * S, 3 * S); ctx.fill(); ctx.save(); ctx.clip()
       ctx.fillStyle = TC[p.t]; ctx.fillRect((alignR ? x + w - 2.5 : x) * S, y * S, 2.5 * S, 27 * S); ctx.restore(); ctx.stroke()
       const bx = x + (alignR ? 6 : 8), bw = w - 14
       ctx.fillStyle = '#eff4fa'; ctx.font = DISPLAY(9 * S); ctx.textBaseline = 'alphabetic'; ctx.fillText(p.n, bx * S, (y + 10.6) * S)
       ctx.font = `600 ${5 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillStyle = '#b3c2d6'; ctx.textAlign = 'right'; ctx.fillText(p.sp && p.sp !== p.n ? `${p.sp} · Lv ${p.lv}` : `Lv ${p.lv}`, (bx + bw) * S, (y + 10.4) * S); ctx.textAlign = 'left'
       pill(bx, y + 14, bw, 4, '#050a16'); pill(bx, y + 14, bw * p.lag / 100, 4, '#ff8a88')
       const c = p.shown < 25 ? '#ff8a88' : p.shown < 50 ? '#fdc357' : '#6add88'; pill(bx, y + 14, bw * p.shown / 100, 4, c); ctx.globalAlpha = 0.35; pill(bx + 1, y + 14.6, bw * p.shown / 100 - 2, 1, '#ffffff'); ctx.globalAlpha = 1
-      ctx.fillStyle = '#b3c2d6'; ctx.font = `600 ${4.4 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillText(`Legs ${Math.round(p.shown)} %`, bx * S, (y + 24) * S); ctx.restore() }
+      ctx.fillStyle = '#b3c2d6'; ctx.font = `600 ${4.4 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillText(p.max ? `Legs ${Math.round((p.shown * p.max) / 100)} / ${p.max}` : `Legs ${Math.round(p.shown)} %`, bx * S, (y + 24) * S)
+      // the side's Grit, as pips at the end of the Legs line: lit for each point it has, out of the most it can hold
+      const gr = p.side > 0 ? grit.me : grit.foe
+      if (gr) { const pw = 2.6, gap = 0.9, n = gr.max, right = bx + bw, left = right - n * (pw + gap) + gap
+        ctx.textAlign = 'right'; ctx.fillStyle = '#f2c23a'; ctx.fillText(`Grit ${gr.n}`, (left - 2) * S, (y + 24) * S); ctx.textAlign = 'left'
+        for (let i = 0; i < n; i++) { ctx.fillStyle = i < gr.n ? '#f2c23a' : '#26324a'; ctx.beginPath(); ctx.roundRect((left + i * (pw + gap)) * S, (y + 20.6) * S, pw * S, 3.4 * S, 0.8 * S); ctx.fill() } }
+      ctx.restore() }
+    // `plateScale` draws the name cards smaller, from their outer corner, so more of the fight shows
+    const pk = opts.plateScale || 1
+    const plate = (p, x, y, w, alignR) => {
+      if (pk === 1) return plateAt(p, x, y, w, alignR)
+      const ax = alignR ? x + w : x
+      ctx.save(); ctx.translate(ax * S, y * S); ctx.scale(pk, pk); ctx.translate(-ax * S, -y * S); plateAt(p, x, y, w, alignR); ctx.restore() }
     // the crowd: each kind of fan drawn once, arms down and arms up
     let fans = new Map()
     const fan = (c, cheer) => { const key = `${c.shirt}${c.skin}${c.hair}${cheer}`; let f = fans.get(key); if (f) return f
@@ -308,10 +350,10 @@ import { Ink } from './pets'
       g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(8,13,32,.34)'; g.fillRect(-2, -2, 8, 11); fans.set(key, f); return f }
     /** Keeps the canvas as sharp as its place on the screen, when the window or its zoom changes. */
     let checked = 0, fresh = false
-    const redraw = () => { for (const k in BUILT) delete BUILT[k]; ARN = stadium(themeId, S); rib = ribbon(ribText, S) }
+    const redraw = () => { for (const k in BUILT) delete BUILT[k]; ARN = stadium(themeId, S, MEh); rib = ribbon(ribText, S) }
     document.fonts?.load(DISPLAY(20)).then((f) => { if (f.length && !stopped && !fresh) { fresh = true; redraw() } }, () => {})
     function resize() { if (T - checked < 0.4) return; checked = T; const want = fit(); if (Math.abs(want - S) < 0.01) return
-      S = want; cv.width = Math.round(AW * S); cv.height = Math.round(AH * S); ARN = stadium(themeId, S); fans = new Map(); rib = ribbon(ribText, S) }
+      S = want; cv.width = Math.round(AW * S); cv.height = Math.round(AH * S); ARN = stadium(themeId, S, MEh); fans = new Map(); rib = ribbon(ribText, S) }
     let last = performance.now(), T = 0
     const frame = (now) => { if (stopped) { running = false; return } if (!me || !foe) { last = now; requestAnimationFrame(frame); return } const real = Math.min(0.05, (now - last) / 1000); last = now; const dt = real * speed; clock += dt; T += real
       for (let i = waits.length - 1; i >= 0; i--) if (clock >= waits[i][0]) { const r = waits[i][1]; waits.splice(i, 1); r() }
@@ -328,7 +370,7 @@ import { Ink } from './pets'
       // scoreboard
       if (th.board) { ctx.save(); ctx.beginPath(); ctx.rect(114 * S, 4 * S, 92 * S, 26 * S); ctx.clip(); ctx.fillStyle = '#0b1430'; ctx.fillRect(114 * S, 4 * S, 92 * S, 26 * S)
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = TC[me.t]; ctx.font = DISPLAY(7.4 * S); ctx.fillText(short(me.n), 136 * S, 11 * S); ctx.fillStyle = TC[foe.t]; ctx.fillText(short(foe.n), 184 * S, 11 * S)
-      ctx.fillStyle = '#eff4fa'; ctx.fillText('VS', 160 * S, 11 * S); ctx.font = DISPLAY(9 * S); ctx.fillStyle = '#f2c23a'; ctx.fillText(`${Math.round(me.shown)}  ·  ${Math.round(foe.shown)}`, 160 * S, 22 * S)
+      ctx.fillStyle = '#eff4fa'; ctx.fillText('VS', 160 * S, 11 * S); ctx.font = DISPLAY(9 * S); ctx.fillStyle = '#f2c23a'; const hp = (p) => (p.max ? Math.round((p.shown * p.max) / 100) : Math.round(p.shown)); ctx.fillText(`${hp(me)}  ·  ${hp(foe)}`, 160 * S, 22 * S)
       ctx.restore(); ctx.textAlign = 'left' }
       // LED ribbon
       if (th.ribbon) { ribbonX = (ribbonX + real * 30) % rib.w; ctx.save(); ctx.beginPath(); ctx.rect(0, 75.5 * S, AW * S, 9.5 * S); ctx.clip(); for (let x = -ribbonX; x < AW; x += rib.w) ctx.drawImage(rib.c, x * S, 75.2 * S); ctx.restore() }
@@ -337,7 +379,7 @@ import { Ink } from './pets'
       if (th.beams) [[13, 1], [307, -1]].forEach(([x, d], i) => { const sw = reduce ? 0 : Math.sin(T * 0.5 + i * 2) * 18; D.beam(x, 7, x + (110 + sw) * d, 190, 40, '255,246,214', 0.3)
         glow(ctx, x, 7, 14, 'rgba(255,246,214,.9)', 0.8) })
       // pad glows
-      ;[[ME, me], [FOE, foe]].forEach(([p, q]) => { const pulse = 0.55 + 0.25 * Math.sin(T * 3 + p.x); ctx.globalAlpha = pulse; ctx.strokeStyle = TC[q.t]; ctx.lineWidth = 1.2 * S; ctx.beginPath(); ctx.ellipse(p.x * S, p.y * S, (p.rx - 1.5) * S, (p.ry - 0.6) * S, 0, 0, 7); ctx.stroke()
+      ;[[MEh, me], [FOE, foe]].forEach(([p, q]) => { const pulse = 0.55 + 0.25 * Math.sin(T * 3 + p.x); ctx.globalAlpha = pulse; ctx.strokeStyle = TC[q.t]; ctx.lineWidth = 1.2 * S; ctx.beginPath(); ctx.ellipse(p.x * S, p.y * S, (p.rx - 1.5) * S, (p.ry - 0.6) * S, 0, 0, 7); ctx.stroke()
         glow(ctx, p.x, p.y, p.rx * 1.2, TC[q.t], 0.25 * pulse) })
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
       // pyro
@@ -361,7 +403,7 @@ import { Ink } from './pets'
       ctx.globalAlpha = 1
       if (th.front) { ctx.save(); th.front(D); ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' }
       // plates
-      plate(foe, 6, 4, 100, false); plate(me, 202, 142, 110, true)
+      plate(foe, 6, 4, 100, false); plate(me, 202, lift ? 124 : 142, 110, true)
       // texts
       for (let i = texts.length - 1; i >= 0; i--) { const t = texts[i], k = (clock - t.t0) / t.dur; if (k >= 1) { texts.splice(i, 1); continue }
         const pop = t.pop ? Math.min(1, k * 8) * (k < 0.15 ? 1 + (0.15 - k) * 3 : 1) : 1; ctx.save(); ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1; ctx.translate(t.x * S, (t.y - t.rise * k) * S); ctx.scale(pop, pop)
@@ -400,7 +442,7 @@ import { Ink } from './pets'
       sign: (t, x, y, c, size, on) => { ctx.save(); ctx.font = DISPLAY(size * S); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const w = ctx.measureText(t).width / S; ctx.fillStyle = 'rgba(10,7,20,.88)'; ctx.beginPath(); ctx.roundRect((x - 3) * S, (y - 2) * S, (w + 6) * S, (size + 4) * S, 2 * S); ctx.fill(); ctx.strokeStyle = on ? c : '#3a3450'; ctx.lineWidth = 0.6 * S; if (on) { ctx.shadowColor = c; ctx.shadowBlur = 4 * S } ctx.stroke(); ctx.fillStyle = on ? c : '#3a3450'; ctx.fillText(t, x * S, (y + size / 2 + 0.4) * S); if (on) { ctx.shadowBlur = 0; ctx.globalAlpha = 0.45; ctx.fillStyle = '#fff'; ctx.fillText(t, x * S, (y + size / 2 + 0.4) * S) } ctx.restore() },
       zap: (x1, y1, x2, y2, c) => bolt(ctx, x1, y1, x2, y2, c, 2, 16),
       text: (t, x, y, c, size) => { ctx.font = DISPLAY(size * S); ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = c; ctx.fillText(t, x * S, y * S) } }
-    function setTheme(id) { themeId = id; ARN = stadium(id, S); th = ARN.th; parts.length = 0; D.bolt = null }
+    function setTheme(id) { themeId = id; ARN = stadium(id, S, MEh); th = ARN.th; parts.length = 0; D.bolt = null }
     const wake = () => { if (visible && !running && !stopped) { running = true; last = performance.now(); requestAnimationFrame(frame) } }
     const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { visible = es[0].isIntersecting && !document.hidden; wake() }) : null
     io?.observe(cv)
@@ -408,7 +450,7 @@ import { Ink } from './pets'
     document.addEventListener('visibilitychange', onVis)
     requestAnimationFrame(frame)
     return {
-      play, setPets, sync, setTheme,
+      play, setPets, sync, setTheme, setGrit,
       setRibbon: (txt) => { ribText = txt; rib = ribbon(txt, S) },
       setSpeed: (k) => { speed = k },
       busy: () => busy,

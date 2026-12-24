@@ -38,7 +38,7 @@ export function newAsks(before: readonly BoutRow[] | null, rows: readonly BoutRo
 }
 
 export function askWords(r: BoutRow, name: string): { title: string; body: string } {
-  return { title: `${name} wants a pet bout`, body: r.turnS === 210 ? 'On the bike, both at once. It stands for 15 minutes.' : r.turnS <= 60 ? 'A minute a turn. It stands for 15 minutes.' : 'Answer it under PokéHog, Multiplayer.' }
+  return { title: `${name} wants a Hoggeymon bout`, body: r.turnS === 210 ? 'On the bike, both at once. It stands for 15 minutes.' : r.turnS <= 60 ? 'A minute a turn. It stands for 15 minutes.' : 'Answer it under PokéHog, Multiplayer.' }
 }
 
 export function startPetBattles(): void {

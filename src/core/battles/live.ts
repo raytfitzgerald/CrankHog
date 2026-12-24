@@ -63,7 +63,7 @@ export interface LiveSample extends Sample {
 
 /** How a move was ridden, from a sample a second from the start of its ask. */
 export function rideMove(move: Move, samples: readonly LiveSample[], ftp: number, opts: { erg?: boolean; maxHr?: number | null } = {}): RiddenMove {
-  const j = judgeAsk(move, samples, ftp, { erg: opts.erg })
+  const j = judgeAsk(move, samples, ftp)
   return { clean: j.clean, overcooked: j.overcooked, under: secondsUnder(move, samples, ftp, opts.maxHr ?? null), judged: j.judged }
 }
 

@@ -3,15 +3,21 @@
 // loop: no story, no scripts. Talking
 // to someone, or looking at something, hands the page what to do (`onAction`); the page puts the bout or the panel up
 // and holds the town still meanwhile.
-import { DIRS, TILE, type Dir } from '@core/world/types'
+import { DIRS, STEP, TILE, type Dir } from '@core/world/types'
 import { mapSize } from '@core/world/map'
 import { advance, free, isWalking, position, standing, tryStep, type Walker } from '@core/world/move'
-import { doorAt, facing, HUB, HUB_START, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
+import { ROAM_JUMP_TILES, stepToward } from '@core/battles/hub/roam'
+import { feelOf } from '@core/battles/hub/feel'
+import type { Habitat } from '@core/battles/habitats'
+import { doorAt, facing, HUB, HUB_START, hideAt, inGrass, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
 import { drawMap } from '../../world-art/tiles'
 import { sprite, withGrid, type SpriteDir } from '../../world-art/cast'
 import type { Look } from '@core/wardrobe/look'
 import { avatarSprite } from './avatar-sprite'
 import { LOOKS } from './looks'
+import { drawAir } from './air'
+import { drawLandmark } from './landmarks'
+import { landmarksOf } from '@core/battles/hub/landmarks'
 
 /**
  * Art pixels to the world's unit in the town: finer than the story's 1.5, so the riders get the avatar's own pixels
@@ -49,6 +55,14 @@ export interface HubTalk {
   readonly action?: HubAction
 }
 
+/** Where the rider is: kept between visits, so the town opens where they left it. */
+export interface HubSpot {
+  readonly map: string
+  readonly x: number
+  readonly y: number
+  readonly dir: Dir
+}
+
 interface Actor {
   readonly p: HubPerson
   w: Walker
@@ -60,7 +74,7 @@ export class HubGame {
   private place: HubPlace
   private me: Walker
   private actors: Actor[] = []
-  /** People who come and go, by map: friends in the live hall. */
+  /** People who come and go, by map: friends out in the town and in the live hall. */
   private guests = new Map<string, readonly HubPerson[]>()
   private readonly held = new Set<Dir>()
   private order: Dir[] = []
@@ -79,14 +93,23 @@ export class HubGame {
     private readonly canvas: HTMLCanvasElement,
     private readonly onTalk: (t: HubTalk) => void,
     private readonly onPlace?: (mapId: string, name: string) => void,
+    private readonly opts: {
+      start?: HubSpot
+      onStep?: (mapId: string, x: number, y: number, hide: Habitat | null) => void
+      /** Whether a road guard's door is open to the rider yet. */
+      gateOpen?: (trainerId: string) => boolean
+      /** Reduce Motion: what's in the air holds still. */
+      still?: boolean
+    } = {},
   ) {
     canvas.width = W
     canvas.height = H
     this.ctx = canvas.getContext('2d')!
     this.ctx.imageSmoothingEnabled = false
-    this.place = HUB[HUB_START.map]!
-    this.me = standing(HUB_START.x, HUB_START.y, HUB_START.dir)
-    this.enter(HUB_START.map, HUB_START.x, HUB_START.y, HUB_START.dir)
+    const from = opts.start && HUB[opts.start.map] ? opts.start : HUB_START
+    this.place = HUB[from.map]!
+    this.me = standing(from.x, from.y, from.dir)
+    this.enter(from.map, from.x, from.y, from.dir)
     window.addEventListener('keydown', this.down)
     window.addEventListener('keyup', this.up)
     this.raf = requestAnimationFrame(this.frame)
@@ -100,20 +123,27 @@ export class HubGame {
   }
 
   /**
-   * Sets who else is standing on a map (friends in the live hall). Those already there stay where they are; anyone
-   * new appears on their spot, unless the rider is standing on it, when they come at the next change.
+   * Sets who else is out on each map: friends wherever they are in the town, and in the live hall. Those already on
+   * this map walk to where they are now (or jump there from far off); anyone new appears where they stand, unless the
+   * rider is standing there, when they come at the next change.
    */
-  setGuests(mapId: string, people: readonly HubPerson[]): void {
-    this.guests.set(mapId, people)
-    if (this.place.map.id !== mapId) return
+  setGuests(byMap: ReadonlyMap<string, readonly HubPerson[]>): void {
+    this.guests = new Map(byMap)
+    const people = byMap.get(this.place.map.id) ?? []
     const fixed = this.actors.filter((a) => !a.p.id.startsWith('friend:'))
     const kept = people.flatMap((p) => {
       const had = this.actors.find((a) => a.p.id === p.id)
-      if (had) return [{ ...had, p }]
-      const mine = (this.me.x === p.x && this.me.y === p.y) || (isWalking(this.me) && this.me.fromX === p.x && this.me.fromY === p.y)
-      return mine ? [] : [{ p, w: standing(p.x, p.y, p.dir), next: 3 }]
+      if (had) {
+        const far = Math.abs(had.w.x - p.x) + Math.abs(had.w.y - p.y) > ROAM_JUMP_TILES
+        return [{ ...had, p, w: far && !this.mine(p.x, p.y) ? standing(p.x, p.y, p.dir) : had.w }]
+      }
+      return this.mine(p.x, p.y) ? [] : [{ p, w: standing(p.x, p.y, p.dir), next: 3 }]
     })
     this.actors = [...fixed, ...kept]
+  }
+
+  private mine(x: number, y: number): boolean {
+    return (this.me.x === x && this.me.y === y) || (isWalking(this.me) && this.me.fromX === x && this.me.fromY === y)
   }
 
   /** Draws `key` ('you', or a friend's person id) as their own avatar in `look`; null goes back to the town's look. */
@@ -121,6 +151,16 @@ export class HubGame {
     if (look) this.looks.set(key, look)
     else this.looks.delete(key)
     for (const k of [...this.sprites.keys()]) if (k.startsWith(`${key}|`)) this.sprites.delete(k)
+  }
+
+  /** Where the rider stands now. */
+  where(): HubSpot {
+    return { map: this.place.map.id, x: this.me.x, y: this.me.y, dir: this.me.dir }
+  }
+
+  /** Puts the rider somewhere else in the world (the map's Ride there), through black. */
+  warp(to: HubSpot): void {
+    if (HUB[to.map]) this.enter(to.map, to.x, to.y, to.dir)
   }
 
   /** Holds the town still (a bout or a panel up), or lets it go. */
@@ -217,16 +257,47 @@ export class HubGame {
     this.me = advance(this.me, dt)
     if (wasWalking && !isWalking(this.me)) {
       const door = doorAt(this.place, this.me.x, this.me.y)
+      if (door?.gate && !(this.opts.gateOpen?.(door.gate) ?? true)) {
+        // the guard steps in: back a step, and they say their piece
+        const [bx, by] = STEP[opposite(this.me.dir)]
+        this.me = standing(this.me.x + bx, this.me.y + by, this.me.dir)
+        this.order = []
+        const a = this.actors.find((q) => q.p.action?.k === 'trainer' && q.p.action.trainerId === door.gate)
+        if (a) {
+          const dx = this.me.x - a.w.x
+          const dy = this.me.y - a.w.y
+          a.w = { ...a.w, dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up' }
+          this.onTalk({ name: a.p.name, says: a.p.says, action: a.p.action })
+        }
+        return
+      }
       if (door) {
         this.enter(door.to.map, door.to.x, door.to.y, door.to.dir)
         return
       }
+      this.opts.onStep?.(this.place.map.id, this.me.x, this.me.y, hideAt(this.place, this.me.x, this.me.y))
+      // a step can open something (a pet out of the grass): stop here if it did
+      if (this.paused) return
     }
     const dir = this.order[0]
+    // standing on a door (a guard just beaten in front of it): pressing on through it goes through
+    const on = !isWalking(this.me) && dir ? doorAt(this.place, this.me.x, this.me.y) : undefined
+    if (on && dir === on.to.dir && (!on.gate || (this.opts.gateOpen?.(on.gate) ?? true))) {
+      this.enter(on.to.map, on.to.x, on.to.y, on.to.dir)
+      return
+    }
     if (dir && !isWalking(this.me)) this.me = tryStep(this.me, dir, this.place.map, this.taken, !wasWalking)
-    // the people wander a little round home
+    // the people wander a little round home; friends walk to where they really are
     for (const a of this.actors) {
       a.w = advance(a.w, dt, 2)
+      if (a.p.id.startsWith('friend:')) {
+        if (isWalking(a.w)) continue
+        const d = stepToward(a.w, a.p)
+        const others = (x: number, y: number) => this.mine(x, y) || this.actors.some((o) => o !== a && o.w.x === x && o.w.y === y)
+        if (d) a.w = tryStep(a.w, d, this.place.map, others, false)
+        else if (a.w.dir !== a.p.dir) a.w = { ...a.w, dir: a.p.dir }
+        continue
+      }
       a.next -= dt
       if (a.next > 0 || isWalking(a.w) || !a.p.wander) continue
       // nobody wanders off while you're walking up to them
@@ -288,7 +359,7 @@ export class HubGame {
     g.fillRect(0, 0, W, H)
     g.drawImage(art, ox, oy)
     const who: { y: number; draw: () => void }[] = []
-    const put = (look: string, wk: Walker, seed: number, name?: string, id = look) => {
+    const put = (look: string, wk: Walker, seed: number, name?: string, id = look, player?: 'friend' | 'rider') => {
       const pos = position(wk)
       const s = this.spriteFor(look, wk.dir, this.frameOf(wk, seed), id)
       const x = Math.round(ox + pos.x * TP + TP / 2 - s.width / 2)
@@ -301,13 +372,28 @@ export class HubGame {
           g.ellipse(x + s.width / 2, y + s.height - 3, 14, 4, 0, 0, 7)
           g.fill()
           g.drawImage(s, x, y)
-          if (name) label(g, name, x + s.width / 2, y - 3)
+          // in long grass, the blades come up over their feet
+          const tx = Math.round(pos.x)
+          const ty = Math.round(pos.y)
+          if (inGrass(this.place, tx, ty)) {
+            const cut = Math.round(TP * 0.45)
+            g.drawImage(art!, tx * TP, ty * TP + cut, TP, TP - cut, ox + tx * TP, oy + ty * TP + cut, TP, TP - cut)
+          }
+          // other players always wear their names, friends in green; the town's people only when you're near, as a
+          // game would; and only inside the picture
+          const near = !!player || (Math.abs(pos.x - p.x) <= 4 && Math.abs(pos.y - p.y) <= 3)
+          if (name && near && y >= 18 && y + s.height <= H + 4) label(g, name, x + s.width / 2, y - 3, player)
         },
       })
     }
-    this.actors.forEach((a, i) => put(a.p.who, a.w, i * 3.1, a.p.name, a.p.id))
+    this.actors.forEach((a, i) =>
+      put(a.p.who, a.w, i * 3.1, a.p.name, a.p.id, a.p.id.startsWith('friend:') ? (a.p.friend === false ? 'rider' : 'friend') : undefined),
+    )
     put('you', this.me, 0)
+    const lt = this.opts.still ? 0 : this.time
+    for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt) })
     who.sort((a, b) => a.y - b.y).forEach((q) => q.draw())
+    if (!this.place.map.indoors || feelOf(this.place.map.id).tint) drawAir(g, feelOf(this.place.map.id), W, H, camX, camY, this.time, !!this.opts.still)
     if (this.fade > 0) {
       g.fillStyle = `rgba(0,0,0,${this.fade})`
       g.fillRect(0, 0, W, H)
@@ -315,17 +401,25 @@ export class HubGame {
   }
 }
 
-function label(g: CanvasRenderingContext2D, text: string, cx: number, top: number): void {
-  // never off the top of the picture
-  const y = Math.max(16, top)
+/** A name over someone's head: a friend's in green with a dot before it, anyone else's plain. */
+function label(g: CanvasRenderingContext2D, text: string, cx: number, top: number, player?: 'friend' | 'rider'): void {
+  const y = top
   g.font = '700 13px Saira, sans-serif'
   g.textAlign = 'center'
   g.textBaseline = 'bottom'
-  const w = g.measureText(text).width + 8
-  g.fillStyle = 'rgba(5,7,15,.6)'
-  g.fillRect(Math.round(cx - w / 2), y - 15, Math.round(w), 15)
-  g.fillStyle = '#eff4fa'
-  g.fillText(text, cx, y - 1)
+  const dot = player === 'friend' ? 9 : 0
+  const w = g.measureText(text).width + 8 + dot
+  const left = Math.round(cx - w / 2)
+  g.fillStyle = player === 'friend' ? 'rgba(10,48,24,.78)' : 'rgba(5,7,15,.6)'
+  g.fillRect(left, y - 15, Math.round(w), 15)
+  if (dot) {
+    g.fillStyle = '#5fe08a'
+    g.beginPath()
+    g.arc(left + 7, y - 7.5, 3, 0, 7)
+    g.fill()
+  }
+  g.fillStyle = player === 'friend' ? '#9ff0b8' : '#eff4fa'
+  g.fillText(text, cx + dot / 2, y - 1)
   g.textAlign = 'left'
 }
 

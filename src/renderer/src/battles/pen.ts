@@ -4,16 +4,44 @@
 // rider's has the same pen). After each real ride past 10 km a possible pet
 // may turn up (core/battles/catching.ts); the rider has a day to beat it off
 // the bike and a Hog ball from the Trough keeps it.
+import type { Habitat } from '@core/battles/habitats'
+import { HOURS_IDS } from '@core/battles/power'
+import { isSyncedRide } from '@core/community/activity'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  EMPTY_PEN, keepCaught, tireForLostBouts, tireTeam, letGo, penAfterRide, pickStarter, readPen, renamePet, takeWildTurn, fightWith,
-  type Caught, type Encounter, type Pen,
+  EMPTY_PEN,
+  GRASS_STEP_CHANCE,
+  grassEncounter,
+  penWithFound,
+  penWithHours,
+  keepCaught,
+  tireForLostBouts,
+  tireTeam,
+  letGo,
+  penAfterRide,
+  pickStarter,
+  readPen,
+  renamePet,
+  takeWildTurn,
+  fightWith,
+  type Caught,
+  type Encounter,
+  type Pen,
 } from '@core/battles/catching'
 import type { BoutRow, TeamPick, Turn } from '@core/battles/match'
+import { earnFromRide, earnFromWin, type Gain } from '@core/battles/earn-xp'
 import { hasBlockedWords } from '@core/community/filter'
 import { db } from '../db/db'
 import { readBank, spendCharge } from './bank'
 import { readTeamMembers, readTeamPicks, readTeamUids } from './team'
+import { GUARDS_KEY, readGuards } from './guards'
+import { featsAfterRide } from './feats'
+import type { RideMarks } from '@core/battles/ride-marks'
+import { evolve, knownStages, notNow, readyToEvolve, type StagesOf } from '@core/battles/evolution'
+import { petKind } from '@core/battles/pets'
+import { evolvedMemory } from '@core/battles/evolve'
+import { freshMemory } from '@core/battles/learnset'
+import { MOVES_KEY, readMoveMemories, setMoveMemory } from './move-picks'
 
 export const PEN_KEY = 'battles.pen'
 export const HOG_BALL = 'hog-ball'
@@ -55,15 +83,73 @@ async function minutesRidden(): Promise<number> {
 }
 
 /**
+ * Hours ridden for real, ever, for the hours specials (power.ts): every CrankHog ride and every ride synced from
+ * intervals.icu or Garmin Connect, from before Hoggeymon too, a synced one left out when a CrankHog ride started within
+ * 90 seconds of it (the same ride twice).
+ */
+async function hoursRidden(): Promise<number> {
+  const starts: number[] = []
+  let s = 0
+  await db().rides.each((r) => {
+    if (r.simulated) return
+    s += r.movingS
+    starts.push(r.startedAt)
+  })
+  await db().activities.each((a) => {
+    if (!isSyncedRide(a) || starts.some((t) => Math.abs(t - a.startedAt) < 90_000)) return
+    s += a.movingS
+  })
+  return s / 3600
+}
+
+/** Gives the hours specials due. Never throws. */
+export async function hoursSpecials(): Promise<Caught[]> {
+  try {
+    if (!HOURS_IDS.length) return []
+    const hours = await hoursRidden()
+    return await changePen((pen) => {
+      const r = penWithHours(pen, hours, HOURS_IDS, Date.now())
+      return { pen: r.pen, out: r.added }
+    })
+  } catch {
+    return []
+  }
+}
+
+/**
  * Look at a ride just saved for a wild pet. Never throws: a ride that can't be
  * looked at brings nothing, and the save goes on.
  */
-export async function catchFromRide(ride: { rideId: string; simulated: boolean; distanceM: number; movingS: number; endedAt: number }): Promise<Encounter | null> {
+export async function catchFromRide(ride: {
+  rideId: string
+  simulated: boolean
+  distanceM: number
+  movingS: number
+  endedAt: number
+  /** What the ride doesn't keep itself, for the feats. */
+  marks?: RideMarks
+}): Promise<Encounter | null> {
   try {
     if (ride.simulated) return null
-    const [minutes, team] = await Promise.all([minutesRidden(), readTeamPicks()])
+    await hoursSpecials()
+    const [minutes, team, beaten, feats] = await Promise.all([
+      minutesRidden(),
+      readTeamPicks(),
+      db()
+        .kv.get(GUARDS_KEY)
+        .then((r) => readGuards(r?.value)),
+      featsAfterRide(ride.rideId, ride.marks),
+    ])
     return await changePen((pen) => {
-      const r = penAfterRide(pen, { id: ride.rideId, km: ride.distanceM / 1000, endedAt: ride.endedAt, real: true, movingMin: ride.movingS / 60 }, minutes, team, Date.now())
+      const r = penAfterRide(
+        pen,
+        { id: ride.rideId, km: ride.distanceM / 1000, endedAt: ride.endedAt, real: true, movingMin: ride.movingS / 60 },
+        minutes,
+        team,
+        Date.now(),
+        beaten,
+        feats,
+      )
       return { pen: r.pen, out: r.met }
     })
   } catch {
@@ -94,7 +180,11 @@ export async function wildTurn(rideId: string, turn: Turn): Promise<{ lost: bool
 }
 
 /** A key for spending the ball once for this catch, whatever device or retry. */
-export const ballKey = (rideId: string): string => `ball-${[...rideId].filter((c) => /[A-Za-z0-9-]/.test(c)).join('').slice(-50)}`.padEnd(8, '0')
+export const ballKey = (rideId: string): string =>
+  `ball-${[...rideId]
+    .filter((c) => /[A-Za-z0-9-]/.test(c))
+    .join('')
+    .slice(-50)}`.padEnd(8, '0')
 
 /**
  * Keep a beaten pet. `spendBall` spends one Hog ball (hogbucks_use; the caller
@@ -110,6 +200,21 @@ export async function keepPet(rideId: string, name: string, spendBall: (key: str
     if (!r.caught) throw new Error(r.problem ?? 'Couldn’t keep it.')
     return { pen: r.pen, out: r.caught }
   })
+}
+
+/** A step in the long grass of `map`: now and then a pet that lives there jumps out (grassEncounter). Never throws. */
+export async function foundInGrass(map: string, habitat: Habitat = 'grass'): Promise<Encounter | null> {
+  try {
+    if (Math.random() >= GRASS_STEP_CHANCE) return null
+    const beaten = readGuards((await db().kv.get(GUARDS_KEY))?.value)
+    const now = Date.now()
+    return await changePen((pen) => {
+      const e = grassEncounter(map, beaten, new Set(pen.pets.map((p) => p.kind)), now, now, habitat)
+      return { pen: e ? penWithFound(pen, e, now) : pen, out: e }
+    })
+  } catch {
+    return null
+  }
 }
 
 export const letPetGo = (rideId: string) => changePen((pen) => ({ pen: letGo(pen, rideId), out: null }))
@@ -142,3 +247,51 @@ export async function tireAfterBouts(rows: readonly BoutRow[], me: string): Prom
     // a bout that can't be looked at now is looked at on the next read
   }
 }
+
+/** A real ride's XP for the pets on the team (core/battles/earn-xp.ts). Never throws: the save goes on. */
+export async function xpFromRide(ride: { rideId: string; simulated: boolean; movingS: number }): Promise<Gain[]> {
+  if (ride.simulated) return []
+  try {
+    const uids = await readTeamUids()
+    return await changePen((pen) => {
+      const r = earnFromRide(pen, uids, ride.rideId, ride.movingS)
+      return { pen: r.pen, out: r.gains }
+    })
+  } catch {
+    return []
+  }
+}
+
+/** A win's XP for the team, if it still counts today: `key` is trainer:<id>, gym:<id> or bout:<id>. */
+export async function xpFromWin(key: string, foeLevel: number): Promise<Gain[]> {
+  try {
+    const uids = await readTeamUids()
+    return await changePen((pen) => {
+      const r = earnFromWin(pen, uids, key, foeLevel, Date.now())
+      return { pen: r.pen, out: r.gains }
+    })
+  } catch {
+    return []
+  }
+}
+
+/** The evolution lines the app goes by (evolution.ts: a stand-in until the lines land). */
+export const STAGES: StagesOf = knownStages
+
+/** Yes to evolving: it becomes its next stage, keeping its name, look, level, XP and the moves in its head. */
+export async function evolveInPen(uid: string): Promise<void> {
+  const into = await changePen((pen) => {
+    const p = pen.pets.find((x) => x.uid === uid)
+    // asked from the scene, a not now said earlier doesn't hold it back
+    const to = p ? readyToEvolve({ ...p, notNowAt: undefined }, STAGES) : null
+    return { pen: p && to ? evolve({ ...pen, pets: pen.pets.map((x) => (x.uid === uid ? { ...x, notNowAt: undefined } : x)) }, uid, STAGES, Date.now()) : pen, out: to ? { to, kind: p!.kind } : null }
+  })
+  if (!into) return
+  const mems = readMoveMemories((await db().kv.get(MOVES_KEY))?.value)
+  const type = petKind(into.kind)?.type
+  const had = mems[uid] ?? (type ? freshMemory(type) : null)
+  if (had) await setMoveMemory(uid, evolvedMemory(into.to, had))
+}
+
+/** Not now: it asks again after its next level. */
+export const notNowInPen = (uid: string) => changePen((pen) => ({ pen: notNow(pen, uid), out: null }))

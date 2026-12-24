@@ -814,6 +814,153 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       dith(g, x, y + 13, TILE, 2, '#0a140a', 0.5)
       return
     }
+    // the town's own (pet battles' hub): long grass where pets hide, sand by the sea, a street lamp and a post box
+    case 'tallgrass': {
+      grass(g, x, y, tx, ty)
+      for (let k = 0; k < 4; k++) {
+        const bx = x + 1 + (k % 2) * 8 + Math.floor(hash(tx, ty, k + 30) * 2), by = y + 3 + Math.floor(k / 2) * 6
+        dith(g, bx, by + 5, 6, 2, '#1e3a14', 0.5)
+        for (let b = 0; b < 3; b++) { rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 6, '#2e5a1e'); rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 1.2, '#7ab44e') }
+      }
+      return
+    }
+    // hiding places (core/battles/habitats.ts): ground a Hoggeymon can be found in, each looking like it hides something
+    case 'shallows': {
+      // water you can wade, with reeds standing in it
+      water(g, x, y, tx, ty, map)
+      dith(g, x, y, TILE, TILE, '#8ab8d8', 0.1)
+      for (let k = 0; k < 3; k++) {
+        const bx = x + 2 + Math.floor(hash(tx, ty, k + 50) * 11), by = y + 2 + Math.floor(hash(tx, ty, k + 53) * 6)
+        for (let b = 0; b < 2; b++) { rect(g, bx + b * 2, by - b, 1, 8, '#3e6a2a'); rect(g, bx + b * 2, by - b, 1, 2, '#9ac46a') }
+        rect(g, bx - 1, by + 8, 5, 1, '#5a8ab0')
+      }
+      return
+    }
+    case 'mud': {
+      rect(g, x, y, TILE, TILE, '#5e4630')
+      dith(g, x, y, TILE, TILE, '#4a3422', 0.35)
+      dith(g, x, y, TILE, TILE, '#7a6044', 0.1)
+      // a puddle and the odd bubble
+      const px0 = x + 3 + Math.floor(hash(tx, ty, 60) * 6), py0 = y + 4 + Math.floor(hash(tx, ty, 61) * 6)
+      rect(g, px0, py0, 6, 3, '#3a2a1c'); rect(g, px0 + 1, py0, 3, 1, '#8a7a64')
+      for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 62) * 15), y + Math.floor(hash(tx, ty, k + 64) * 15), '#9a8668')
+      return
+    }
+    case 'cavefloor': {
+      // the dark of a cave mouth: stone floor going back into black
+      rect(g, x, y, TILE, TILE, '#2e2a28')
+      dith(g, x, y, TILE, TILE, '#1a1716', 0.4)
+      dith(g, x, y, TILE, TILE, '#4a4440', 0.1)
+      for (let k = 0; k < 3; k++) {
+        const bx = x + Math.floor(hash(tx, ty, k + 70) * 13), by = y + Math.floor(hash(tx, ty, k + 73) * 13)
+        rect(g, bx, by, 3, 2, '#55504a'); px(g, bx, by, '#7a746c')
+      }
+      return
+    }
+    case 'ice': {
+      // a frozen lake: pale blue, a sheen across it and a few hairline cracks
+      rect(g, x, y, TILE, TILE, '#c4e0f2')
+      dith(g, x, y, TILE, TILE, '#aed2ea', 0.25)
+      for (let i = 0; i < TILE; i++) if ((i + tx * 3 + ty * 5) % 11 === 0) rect(g, x + i, y + 3, 3, 1, '#eef8ff')
+      if (hash(tx, ty, 95) > 0.5) {
+        let cx = x + 2 + Math.floor(hash(tx, ty, 96) * 8), cy = y + 2 + Math.floor(hash(tx, ty, 97) * 8)
+        for (let k = 0; k < 6; k++) { px(g, cx, cy, '#8ab4d0'); cx += 1; cy += hash(tx, ty, k + 98) > 0.5 ? 1 : 0 }
+      }
+      return
+    }
+    case 'cavestone': {
+      // the bare rock floor inside a cave: lighter than the dark patches where things hide, with the odd pebble
+      rect(g, x, y, TILE, TILE, '#4a443e')
+      dith(g, x, y, TILE, TILE, '#3c3732', 0.3)
+      dith(g, x, y, TILE, TILE, '#5a544c', 0.08)
+      if (hash(tx, ty, 91) > 0.55) {
+        const bx = x + 2 + Math.floor(hash(tx, ty, 92) * 11), by = y + 2 + Math.floor(hash(tx, ty, 93) * 11)
+        rect(g, bx, by, 2, 1, '#6a645a'); px(g, bx, by + 1, '#2e2a26')
+      }
+      return
+    }
+    case 'cavemouth': {
+      // a way into the rock: the cliff round a dark arch, or from inside, the daylight coming in
+      cliff(g, x, y, tx, ty, map)
+      const inside = map.indoors === true
+      const c = inside ? '#c8b890' : '#0e0c0b'
+      rect(g, x + 3, y + 5, TILE - 6, TILE - 5, c)
+      rect(g, x + 4, y + 3, TILE - 8, 2, c)
+      rect(g, x + 6, y + 2, TILE - 12, 1, c)
+      if (!inside) rect(g, x + 4, y + TILE - 3, TILE - 8, 3, '#1c1916')
+      return
+    }
+    case 'dunes': {
+      rect(g, x, y, TILE, TILE, '#e2cc94')
+      dith(g, x, y, TILE, TILE, '#d0b878', 0.22)
+      // a ripple and tufts of marram grass
+      for (let i = 0; i < TILE; i++) px(g, x + i, y + 11 + Math.round(Math.sin((tx * TILE + i) / 3)), '#c4a868')
+      for (let k = 0; k < 2; k++) {
+        const bx = x + 2 + k * 7 + Math.floor(hash(tx, ty, k + 80) * 3), by = y + 3 + Math.floor(hash(tx, ty, k + 82) * 3)
+        for (let b = 0; b < 3; b++) rect(g, bx + b * 2, by + (b % 2), 1, 6, b === 1 ? '#a8a058' : '#7e8a40')
+      }
+      return
+    }
+    case 'rubble': {
+      scree(g, x, y, tx, ty, map)
+      for (let k = 0; k < 2; k++) {
+        const bx = x + 1 + k * 8 + Math.floor(hash(tx, ty, k + 90) * 3), by = y + 4 + Math.floor(hash(tx, ty, k + 92) * 6)
+        dith(g, bx, by + 4, 6, 2, '#2a2620', 0.5)
+        rect(g, bx, by, 6, 4, '#7a7468'); rect(g, bx, by, 6, 1, '#a49e90'); rect(g, bx + 5, by + 1, 1, 3, '#55504a')
+      }
+      return
+    }
+    case 'drift': {
+      // deep snow, with the light catching it
+      rect(g, x, y, TILE, TILE, '#e8eef4')
+      dith(g, x, y, TILE, TILE, '#c8d4e2', 0.25)
+      for (let i = 0; i < TILE; i++) px(g, x + i, y + 6 + Math.round(Math.sin((tx * TILE + i) / 4) * 1.5), '#b0c0d4')
+      for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 100) * 15), y + Math.floor(hash(tx, ty, k + 103) * 15), '#ffffff')
+      return
+    }
+    case 'bracken': {
+      // undergrowth under the trees: ferns over dark grass
+      grass(g, x, y, tx, ty)
+      dith(g, x, y, TILE, TILE, '#1e3a14', 0.3)
+      for (let k = 0; k < 3; k++) {
+        const bx = x + 1 + Math.floor(hash(tx, ty, k + 110) * 11), by = y + 2 + Math.floor(hash(tx, ty, k + 113) * 8)
+        rect(g, bx + 2, by, 1, 7, '#4a6a22')
+        for (let b = 0; b < 3; b++) { rect(g, bx, by + 1 + b * 2, 2, 1, '#6a8a2e'); rect(g, bx + 3, by + 1 + b * 2, 2, 1, '#86a63a') }
+      }
+      return
+    }
+    case 'veg': {
+      // a vegetable patch: rows of soil with leaves up out of them
+      rect(g, x, y, TILE, TILE, '#5a4028')
+      for (let j = 0; j < TILE; j += 5) {
+        rect(g, x, y + j + 3, TILE, 1, '#3e2c1a')
+        for (let i = 1; i < TILE; i += 5) { rect(g, x + i, y + j, 3, 2, '#5e9a3a'); px(g, x + i + 1, y + j, '#9ad070') }
+      }
+      return
+    }
+    case 'sand': {
+      rect(g, x, y, TILE, TILE, '#e2cc94')
+      dith(g, x, y, TILE, TILE, '#d0b878', 0.22)
+      for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 40) * 15), y + Math.floor(hash(tx, ty, k + 44) * 15), k ? '#f4e4b4' : '#b89a5a')
+      return
+    }
+    case 'lamp': {
+      const setts = ground(g, x, y, tx, ty, map)
+      dith(g, x + 4, y + 13, 8, 3, setts ? '#2a241e' : '#1a2a10', 0.5)
+      rect(g, x + 7, y + 3, 2, 12, '#2a2a34'); rect(g, x + 7, y + 3, 1, 12, '#4a4a58')
+      rect(g, x + 5, y + 14, 6, 2, '#2a2a34')
+      rect(g, x + 5, y, 6, 4, '#2a2a34'); rect(g, x + 6, y + 1, 4, 2, '#f4dc8a')
+      dith(g, x + 3, y - 1, 10, 6, '#f4dc8a', 0.12)
+      return
+    }
+    case 'mailbox': {
+      const setts = ground(g, x, y, tx, ty, map)
+      dith(g, x + 3, y + 13, 10, 3, setts ? '#2a241e' : '#1a2a10', 0.5)
+      rect(g, x + 4, y + 3, 8, 12, '#be222a'); rect(g, x + 4, y + 3, 2, 12, '#e04040'); rect(g, x + 10, y + 3, 2, 12, '#7e141a')
+      rect(g, x + 4, y + 2, 8, 2, '#7e141a'); rect(g, x + 5, y + 6, 6, 1, '#1a0a0a')
+      rect(g, x + 6, y + 9, 4, 3, '#e8c95a')
+      return
+    }
     case 'sign': {
       grass(g, x, y, tx, ty)
       rect(g, x + 7, y + 8, 2, 8, '#5a3a20')
@@ -822,6 +969,15 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'cobble': return cobble(g, x, y, tx, ty)
+    case 'mark': {
+      // under a town's landmark: the nearest ground round it, which the landmark is then drawn over
+      for (let r = 1; r < 6; r++)
+        for (const [dx, dy] of [[0, r], [-r, 0], [r, 0], [0, -r]] as const) {
+          const a = at(dx, dy)
+          if (a === 'sand' || a === 'scree' || a === 'grass' || a === 'cobble') return paintTile(g, a, x, y, tx, ty, map)
+        }
+      return grass(g, x, y, tx, ty)
+    }
     case 'trough': {
       // (round 2) on the scree where the scree is (the hairpin's spring), on grass or cobbles elsewhere
       if (troughOnScree(map, tx, ty)) scree(g, x, y, tx, ty, map)

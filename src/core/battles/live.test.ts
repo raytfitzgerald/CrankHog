@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bandAt, EASY_SHARE, fitsClock, livePhase, liveTarget, openedIn, rideMove, secondsUnder, LIVE_EASY_S, LIVE_LEAD_S, LIVE_PICK_S } from './live'
 import { LIVE_TURN_S, playTurns, readTurn, replay, startMatch, TURN_CLOCKS } from './match'
-import { askSeconds, MOVES, moveById } from './moves'
+import { askSeconds, CORE_MOVES, moveById } from './moves'
 
 const snap = moveById('snap')!
 const ftp = 250
@@ -16,7 +16,7 @@ describe('a live round', () => {
     expect(livePhase(2 + LIVE_LEAD_S + askSeconds(snap), true, snap, 2)).toEqual({ k: 'done' })
   })
   it('fits every move in a live turn, with the easy spell and the pick', () => {
-    for (const m of MOVES) expect(LIVE_EASY_S + LIVE_PICK_S + LIVE_LEAD_S + askSeconds(m)).toBeLessThan(LIVE_TURN_S - 15)
+    for (const m of CORE_MOVES) expect(LIVE_EASY_S + LIVE_PICK_S + LIVE_LEAD_S + askSeconds(m)).toBeLessThan(LIVE_TURN_S - 15)
     expect(TURN_CLOCKS.live).toBe(LIVE_TURN_S)
   })
   it('gives a round opened late less easy, never less time to pick, and only moves that still fit', () => {
@@ -68,7 +68,7 @@ describe('turns ridden on the bike', () => {
     expect(readTurn({ kind: 'move', moveId: 'snap', clean: 3, under: 9.7, overcooked: true })).toEqual({
       kind: 'move',
       moveId: 'snap',
-      clean: 1.15,
+      clean: 1,
       under: 9,
       overcooked: true,
     })
@@ -77,7 +77,7 @@ describe('turns ridden on the bike', () => {
   it('hits harder ridden clean than ridden badly, and the floor drains the pet', () => {
     const b0 = startMatch(setup)
     const moveId = b0.a.pets[0]!.moves.find((id) => !moveById(id)!.free && moveById(id)!.power > 0)!
-    const clean = playTurns(b0, { kind: 'move', moveId, clean: 1.15 }, { kind: 'rest' }).bout
+    const clean = playTurns(b0, { kind: 'move', moveId, clean: 1 }, { kind: 'rest' }).bout
     const sloppy = playTurns(b0, { kind: 'move', moveId, clean: 0.5 }, { kind: 'rest' }).bout
     expect(clean.b.pets[0]!.legs).toBeLessThan(sloppy.b.pets[0]!.legs)
     const drained = playTurns(b0, { kind: 'move', moveId, under: 10 }, { kind: 'rest' }).bout

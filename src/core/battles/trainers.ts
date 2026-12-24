@@ -1,6 +1,7 @@
 // Trainers in the town (the hub): riders out with their pets, up for a friendly bout. A practice fight is played by
 // the same rules as a gym (the trainer's turns are wild pets' rules, `wildTurn`), at the rider's own team's level,
-// with nothing to win or lose: no charges spent, no badges, no XP, and nobody tired after. Ids are kept: never rename.
+// with nothing to lose: no charges spent and nobody tired after, and a little XP for a win (earn-xp.ts). The road guards
+// (GUARDS) fight at a fixed level and open the road on past them once beaten. Ids are kept: never rename.
 
 import { newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import { wildTurn } from './catching'
@@ -15,6 +16,8 @@ export interface Trainer {
   readonly team: readonly [string, string, string]
   /** Levels over (or under) the rider's team's average. */
   readonly over: number
+  /** A road guard's fixed level: their team is this strong whoever comes, and the road past them opens once beaten. */
+  readonly level?: number
   /** Their arena. */
   readonly arena: string
   /** What they say before. */
@@ -74,10 +77,256 @@ export const TRAINERS: readonly Trainer[] = [
     says: 'The geese have had a long day. Good luck.',
     won: 'HONK.',
     lost: 'They’ll be talking about this all week.',
+  }, // out on the roads between the towns (December 2026: a far bigger town), harder the further out
+  {
+    id: 'tr.pip',
+    name: 'Pip',
+    team: ['pet.pigeon', 'pet.pigeon', 'pet.pigeon'],
+    over: -2,
+    arena: 'pen',
+    says: 'Three pigeons. Same pigeon? You’ll never know.',
+    won: 'Coo.',
+    lost: 'They flew off anyway.',
+  },
+  {
+    id: 'tr.dell',
+    name: 'Dell',
+    team: ['pet.dog', 'pet.crab', 'pet.dog'],
+    over: -1,
+    arena: 'canyon',
+    says: 'Just got my first clipless pedals. Fell over twice getting here.',
+    won: 'Three times now. Worth it.',
+    lost: 'Four times. Not worth it.',
+  },
+  {
+    id: 'tr.juno',
+    name: 'Juno',
+    team: ['pet.goose', 'pet.pigeon', 'pet.goose'],
+    over: 0,
+    arena: 'velodrome',
+    says: 'I do Spoke Lane every morning. Every single morning.',
+    won: 'Every morning, that’s why.',
+    lost: 'Tomorrow morning, then.',
+  },
+  {
+    id: 'tr.hollis',
+    name: 'Hollis',
+    team: ['pet.ducks', 'pet.crab', 'pet.ducks'],
+    over: 1,
+    arena: 'reef',
+    says: 'Ducks float. Crabs sink. Between them they cover it.',
+    won: 'Covered.',
+    lost: 'Something in the middle got me.',
+  },
+  {
+    id: 'tr.marlo',
+    name: 'Marlo',
+    team: ['pet.crab', 'pet.crab', 'pet.ghost'],
+    over: 1,
+    arena: 'reef',
+    says: 'Mind the nets. And the crabs. Mostly the crabs.',
+    won: 'Told you about the crabs.',
+    lost: 'The crabs forgive you. I don’t.',
+  },
+  {
+    id: 'tr.sunny',
+    name: 'Sunny',
+    team: ['pet.drone', 'pet.dog', 'pet.pigeon'],
+    over: 2,
+    arena: 'neon',
+    says: 'My power meter says I’m on fire today.',
+    won: 'Meter was right.',
+    lost: 'Recalibrating.',
+  },
+  {
+    id: 'tr.bram',
+    name: 'Bram',
+    team: ['pet.ghost', 'pet.ducks', 'pet.ghost'],
+    over: 2,
+    arena: 'forest',
+    says: 'The pines go on for ever up here. So do I.',
+    won: 'For ever.',
+    lost: 'Well. Nearly for ever.',
+  },
+  {
+    id: 'tr.tess',
+    name: 'Tess',
+    team: ['pet.hatchling', 'pet.crab', 'pet.drake'],
+    over: 3,
+    arena: 'volcano',
+    says: 'Climbed this pass eleven times this week. You?',
+    won: 'Twelve.',
+    lost: 'I’ll do it again to forget that.',
+  },
+  {
+    id: 'tr.cole',
+    name: 'Cole',
+    team: ['pet.ufo', 'pet.drone', 'pet.ufo'],
+    over: 3,
+    arena: 'neon',
+    says: 'They’re not lights in the sky. They’re mine.',
+    won: 'Beamed up.',
+    lost: 'Back to the mothership.',
+  },
+  {
+    id: 'tr.fern',
+    name: 'Fern',
+    team: ['pet.geese', 'pet.goose', 'pet.dog'],
+    over: 4,
+    arena: 'ice',
+    says: 'Out on the salt you can see a goose coming for miles. Doesn’t help.',
+    won: 'Didn’t help, did it.',
+    lost: 'The geese are furious with me.',
+  },
+  {
+    id: 'tr.rowan',
+    name: 'Rowan',
+    team: ['pet.drake', 'pet.ghost', 'pet.drake'],
+    over: 5,
+    arena: 'summit',
+    says: 'The Warden sent me down to see who’s coming. You, apparently.',
+    won: 'Go home.',
+    lost: 'Fine. Go up.',
+  },
+  {
+    id: 'tr.quill',
+    name: 'Quill',
+    team: ['pet.dragon', 'pet.hatchling', 'pet.drake'],
+    over: 6,
+    arena: 'summit',
+    says: 'Last bend before the top. Nobody gets round it fresh.',
+    won: 'Nobody.',
+    lost: 'Somebody, then.',
+  },
+  // Bramble Way and Fernhollow, between Millbrook and the pines (December 2026)
+  {
+    id: 'tr.hazel',
+    name: 'Hazel',
+    team: ['pet.twigby', 'pet.bramblefox', 'pet.acornet'],
+    over: -1,
+    arena: 'forest',
+    says: 'I pick blackberries. The brambles pick me back.',
+    won: 'Thorns and all.',
+    lost: 'Ow. Fair.',
+  },
+  {
+    id: 'tr.tansy',
+    name: 'Tansy',
+    team: ['pet.peatfrog', 'pet.marshlight', 'pet.mudlet'],
+    over: 0,
+    arena: 'forest',
+    says: 'Mind the bog. Mind me more.',
+    won: 'Squelch.',
+    lost: 'I’ll dry off.',
+  },
+  {
+    id: 'tr.fennel',
+    name: 'Fennel',
+    team: ['pet.toadstooltim', 'pet.gloomcap', 'pet.dewweaver'],
+    over: 0,
+    arena: 'forest',
+    says: 'Everything in the hollow glows if you wait long enough.',
+    won: 'See? Glowing.',
+    lost: 'You dimmed us.',
+  },
+  {
+    id: 'tr.sorrel',
+    name: 'Sorrel',
+    team: ['pet.stingbriar', 'pet.hootenant', 'pet.barkmoth'],
+    over: 1,
+    arena: 'forest',
+    says: 'My gran planted these ferns. Taller than the houses now.',
+    won: 'Gran would be proud.',
+    lost: 'Gran would laugh.',
+  },
+  {
+    id: 'tr.marrow',
+    name: 'Old Marrow',
+    team: ['pet.muddobbin', 'pet.gemback', 'pet.pinemarvin'],
+    over: 2,
+    arena: 'forest',
+    says: 'Eighty years in the hollow. I’ve seen riders like you come and go. Mostly go.',
+    won: 'Told you. Go.',
+    lost: 'Hm. Stay a while.',
+  },
+  // the Frostfall and Skyhold, past the Summit
+  {
+    id: 'tr.halvard',
+    name: 'Halvard',
+    team: ['pet.avalanchehound', 'pet.glaciersaint', 'pet.corniceram'],
+    over: 3,
+    arena: 'ice',
+    says: 'The wind up here takes a little of you every day. I have very little left.',
+    won: 'The wind wins again.',
+    lost: 'Take some of mine.',
+  },
+  {
+    id: 'tr.sigrun',
+    name: 'Sigrun',
+    team: ['pet.stalagmaw', 'pet.whiteout', 'pet.cliffdrake'],
+    over: 3,
+    arena: 'ice',
+    says: 'I came up for the view in 1987. Still waiting for the cloud to lift.',
+    won: 'Still cloudy.',
+    lost: 'Huh. A break in it.',
+  },
+  {
+    id: 'tr.vesper',
+    name: 'Vesper',
+    team: ['pet.obsidiancondor', 'pet.prismarch', 'pet.thornmonarch'],
+    over: 4,
+    arena: 'summit',
+    says: 'Above the clouds there are only two kinds of rider. Fast, and walking down.',
+    won: 'Start walking.',
+    lost: 'Fast, then.',
+  },
+  {
+    id: 'tr.aldous',
+    name: 'Aldous',
+    team: ['pet.landslip', 'pet.tunnelregent', 'pet.glaciersaint'],
+    over: 5,
+    arena: 'summit',
+    says: 'I held the Warden’s badge before the Warden did. Show me why it’s yours now.',
+    won: 'It isn’t, yet.',
+    lost: 'It’s yours. Keep it polished.',
   },
 ]
 
-export const trainerById = (id: string): Trainer | undefined => TRAINERS.find((t) => t.id === id)
+/**
+ * The road guards (Ray, 24 December 2026): one at the way out of each part of the world, at a fixed level, so a rider
+ * goes further as their pets get good enough to beat them. Beaten once, the road stays open (kv `battles.guards`).
+ */
+export const GUARDS: readonly Trainer[] = [
+  guardOf('tr.guard.millbrook', 'Constable Pratt', 12, ['pet.goose', 'pet.dog', 'pet.ducks'], 'pen', 'Millbrook', 'Rules are rules.', 'Go on then. Mind the geese.'),
+  guardOf('tr.guard.gravel', 'Big Lou', 7, ['pet.crab', 'pet.pigeon', 'pet.crab'], 'canyon', 'Gravel Run', 'Gravel eats beginners.', 'Fair enough. The gravel’s all yours.'),
+  guardOf('tr.guard.flats', 'Dockmaster Hale', 34, ['pet.drone', 'pet.ducks', 'pet.ufo'], 'reef', 'the Flats Road', 'Paperwork. Come back with better pets.', 'Stamped. Through you go.'),
+  guardOf('tr.guard.saltpan', 'Sergeant Ruiz', 45, ['pet.geese', 'pet.drone', 'pet.goose'], 'ice', 'Saltpan', 'Out there it’s flat and fast. You’re neither.', 'All right. Drink water out there.'),
+  guardOf('tr.guard.pines', 'Ranger Odile', 28, ['pet.ghost', 'pet.hatchling', 'pet.crab'], 'forest', 'Pinewood Climb', 'The woods aren’t for everyone.', 'The trees will have you. Off you go.'),
+  guardOf('tr.guard.crag', 'Old Fitch', 34, ['pet.ghost', 'pet.pinchpress', 'pet.drake'], 'volcano', 'Crag End', 'Crag End is uphill both ways.', 'Hm. Maybe you’ll make it.'),
+  guardOf('tr.guard.pass', 'Marshal Ines', 50, ['pet.drake', 'pet.ghost', 'pet.ufo'], 'storm', 'Switchback Pass', 'Thirty-one hairpins. You’d be the thirty-second.', 'The pass is open. Count the bends.'),
+  guardOf('tr.guard.peak', 'The Gatekeeper', 58, ['pet.dragon', 'pet.drake', 'pet.ghost'], 'summit', 'the Summit', 'Above here, nobody helps you.', 'Go up. The Warden’s waiting.'),
+  guardOf('tr.guard.bramble', 'Keeper Ash', 16, ['pet.bramblefox', 'pet.twigby', 'pet.peatfrog'], 'forest', 'Bramble Way', 'The brambles are mine to keep.', 'Mind the thorns, then.'),
+  guardOf('tr.guard.fern', 'Elder Rue', 20, ['pet.dewweaver', 'pet.gloomcap', 'pet.marshlight'], 'forest', 'Fernhollow', 'The hollow keeps to itself.', 'The hollow will have you. Wipe your feet.'),
+  guardOf('tr.guard.frost', 'Sentinel Brand', 72, ['pet.whiteout', 'pet.avalanchehound', 'pet.glaciersaint'], 'ice', 'the Frostfall', 'Past the Summit the mountain stops being kind.', 'Go on. Keep moving or freeze.'),
+  guardOf('tr.guard.sky', 'The Last Keeper', 84, ['pet.aurorox', 'pet.landslip', 'pet.tunnelregent'], 'summit', 'Skyhold', 'Nobody has walked past me in years.', 'Then you’re the first in years. Go up.'),
+]
+
+function guardOf(
+  id: string,
+  name: string,
+  level: number,
+  team: readonly [string, string, string],
+  arena: string,
+  past: string,
+  won: string,
+  lost: string,
+): Trainer {
+  return { id, name, team, over: 0, level, arena, says: `Nobody goes on to ${past} until they’ve beaten me. My Hoggeymon are level ${level}.`, won, lost }
+}
+
+export const isGuard = (t: Trainer): boolean => t.level !== undefined
+
+export const trainerById = (id: string): Trainer | undefined => TRAINERS.find((t) => t.id === id) ?? GUARDS.find((t) => t.id === id)
 
 /** A practice fight under way. Not kept: walk away and it's gone. */
 export interface Practice {
@@ -88,6 +337,7 @@ export interface Practice {
 
 /** The trainer's level against a team: the team's average, give or take theirs. */
 export function practiceLevel(trainer: Trainer, team: readonly TeamPick[]): number {
+  if (trainer.level !== undefined) return clampLevel(trainer.level)
   const avg = team.reduce((a, t) => a + t.level, 0) / Math.max(1, team.length)
   return clampLevel(Math.round(avg) + trainer.over)
 }
@@ -98,7 +348,7 @@ export function startPractice(p: Practice): Bout | null {
   const pets = (picks: readonly TeamPick[]): BoutPet[] | null => {
     const out: BoutPet[] = []
     for (const t of picks) {
-      const def = petDef(t.id, clampLevel(t.level))
+      const def = petDef(t.id, clampLevel(t.level), t.moves)
       if (!def) return null
       out.push(petForBout(def))
     }

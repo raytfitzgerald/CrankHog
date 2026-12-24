@@ -1,19 +1,52 @@
 import { describe, expect, it } from 'vitest'
 import { GYMS } from '../gyms'
-import { TRAINERS, practiceLevel, replayPractice, takePracticeTurn } from '../trainers'
-import { facing, gymMapId, HUB, HUB_START, hubPlace, hubProblems } from './town'
+import { GUARDS, TRAINERS, practiceLevel, replayPractice, takePracticeTurn } from '../trainers'
+import { tileAt } from '../../world/map'
+import { facing, gymMapId, HUB, HUB_START, hideAt, hubPlace, hubProblems, outdoorOf, TOWNS } from './town'
 
 describe('the town', () => {
   it('is well made: every door lands on floor, everyone and everything can be reached', () => {
     expect(hubProblems()).toEqual([])
   })
-  it('has every gym, with its leader inside, and every trainer out on the paths', () => {
+  it('has every gym, with its leader inside and a door in from a town, and every trainer out somewhere', () => {
+    const all = Object.values(HUB)
     for (const g of GYMS) {
       const place = hubPlace(gymMapId(g.id))
       expect(place?.people[0]?.action).toEqual({ k: 'gym', gymId: g.id })
-      expect(HUB['hub.town']!.doors.some((d) => d.to.map === gymMapId(g.id))).toBe(true)
+      expect(all.some((p) => !p.map.indoors && p.doors.some((d) => d.to.map === gymMapId(g.id)))).toBe(true)
     }
-    for (const t of TRAINERS) expect(HUB['hub.town']!.people.some((p) => p.action?.k === 'trainer' && p.action.trainerId === t.id)).toBe(true)
+    for (const t of TRAINERS) expect(all.filter((p) => p.people.some((q) => q.action?.k === 'trainer' && q.action.trainerId === t.id))).toHaveLength(1)
+  })
+  it('has a guard at each way on, shutting only the doors on past them, at a level that rises the further out', () => {
+    const all = Object.values(HUB)
+    for (const g of GUARDS) {
+      const home = all.filter((p) => p.people.some((q) => q.action?.k === 'trainer' && q.action.trainerId === g.id))
+      expect(home).toHaveLength(1)
+      const gated = home[0]!.doors.filter((d) => d.gate === g.id)
+      expect(gated.length).toBeGreaterThan(0)
+      expect(new Set(gated.map((d) => d.to.map)).size).toBe(1)
+      // the way back is never shut
+      expect(HUB[gated[0]!.to.map]!.doors.some((d) => d.to.map === home[0]!.map.id && !d.gate)).toBe(true)
+      expect(practiceLevel(g, [{ id: 'pet.dog', level: 90 }])).toBe(g.level)
+    }
+    // the first road out is open, and every gym's door can be reached from where the town starts, gates or not
+    expect(HUB['hub.town']!.doors.filter((d) => d.to.map === 'hub.route1').every((d) => !d.gate)).toBe(true)
+  })
+  it('is a big world: eight towns, the roads between them, and rooms to walk into', () => {
+    expect(TOWNS).toHaveLength(8)
+    for (const t of TOWNS) expect(tileAt(HUB[t.map]!.map, t.x, t.y)?.walk).toBe(true)
+    expect(Object.values(HUB).filter((p) => !p.map.indoors).length).toBeGreaterThanOrEqual(11)
+    expect(Object.values(HUB).filter((p) => p.map.indoors).length).toBeGreaterThanOrEqual(25)
+    expect(Object.values(HUB).some((p) => Object.values(p.map.legend).some((t) => t.art === 'tallgrass') && p.map.rows.some((r) => r.includes(':')))).toBe(true)
+  })
+  it('says which outdoor map a room is in, for the world map', () => {
+    expect(outdoorOf('hub.pen')).toBe('hub.town')
+    expect(outdoorOf(gymMapId('gym.peak'))).toBe('hub.peak')
+    expect(outdoorOf('hub.route3')).toBe('hub.route3')
+  })
+  it('gives every person an id of their own', () => {
+    const ids = Object.values(HUB).flatMap((p) => p.people.map((q) => q.id))
+    expect(new Set(ids).size).toBe(ids.length)
   })
   it('keeps every map id in its own namespace', () => {
     for (const id of Object.keys(HUB)) expect(id.startsWith('hub.')).toBe(true)
@@ -46,5 +79,17 @@ describe('practice with a trainer', () => {
       p = takePracticeTurn(p, id ? { kind: 'move', moveId: id } : { kind: 'rest' }).practice
     }
     expect(replayPractice(p)!.bout.winner).not.toBeNull()
+  })
+})
+
+describe('the quarry caves', () => {
+  it('are walked into from Crag End, count as Crag End, and hide cave and rock Hoggeymon', () => {
+    const cave = hubPlace('hub.cave.crag')!
+    expect(outdoorOf('hub.cave.crag')).toBe('hub.crag')
+    expect(hubPlace('hub.crag')!.doors.some((d) => d.to.map === 'hub.cave.crag')).toBe(true)
+    const kinds = new Set<string>()
+    cave.map.rows.forEach((row, y) => [...row].forEach((_, x) => kinds.add(hideAt(cave, x, y) ?? '')))
+    expect(kinds.has('cave')).toBe(true)
+    expect(kinds.has('rock')).toBe(true)
   })
 })
