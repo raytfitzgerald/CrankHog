@@ -10,6 +10,7 @@ import {
   type Caught, type Encounter, type Pen,
 } from '@core/battles/catching'
 import type { BoutRow, TeamPick, Turn } from '@core/battles/match'
+import { earnFromRide, earnFromWin, type Gain } from '@core/battles/earn-xp'
 import { hasBlockedWords } from '@core/community/filter'
 import { db } from '../db/db'
 import { readBank, spendCharge } from './bank'
@@ -140,5 +141,32 @@ export async function tireAfterBouts(rows: readonly BoutRow[], me: string): Prom
     await changePen((p) => ({ pen: tireForLostBouts(p, rows, me, team, Date.now()), out: null }))
   } catch {
     // a bout that can't be looked at now is looked at on the next read
+  }
+}
+
+/** A real ride's XP for the pets on the team (core/battles/earn-xp.ts). Never throws: the save goes on. */
+export async function xpFromRide(ride: { rideId: string; simulated: boolean; movingS: number }): Promise<Gain[]> {
+  if (ride.simulated) return []
+  try {
+    const uids = await readTeamUids()
+    return await changePen((pen) => {
+      const r = earnFromRide(pen, uids, ride.rideId, ride.movingS)
+      return { pen: r.pen, out: r.gains }
+    })
+  } catch {
+    return []
+  }
+}
+
+/** A win's XP for the team, if it still counts today: `key` is trainer:<id>, gym:<id> or bout:<id>. */
+export async function xpFromWin(key: string, foeLevel: number): Promise<Gain[]> {
+  try {
+    const uids = await readTeamUids()
+    return await changePen((pen) => {
+      const r = earnFromWin(pen, uids, key, foeLevel, Date.now())
+      return { pen: r.pen, out: r.gains }
+    })
+  } catch {
+    return []
   }
 }

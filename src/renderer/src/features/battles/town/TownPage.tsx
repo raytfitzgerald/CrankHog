@@ -23,8 +23,10 @@ import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
 import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
 import { sendWave } from '../../../community/waves'
+import type { Gain } from '@core/battles/earn-xp'
+import type { Bout, SideId } from '@core/battles/bout'
 import { gymTurn, useGyms, walkIn, walkOut } from '../../../battles/gyms'
-import { chooseStarter, HOG_BALL, keepPet, letPetGo, startFight, usePen, wildTurn } from '../../../battles/pen'
+import { chooseStarter, HOG_BALL, keepPet, letPetGo, startFight, usePen, wildTurn, xpFromWin } from '../../../battles/pen'
 import { picksOf, useTeam } from '../../../battles/team'
 import { buyItem, tapKey, useItem as spendItem } from '../../../hogbucks/shop'
 import { useNow } from '../../../ui/useNow'
@@ -299,6 +301,18 @@ export function TownPage() {
             : `Challenge sent to ${nameOf(userId)}. It’ll be in your bouts when they answer.`,
         ]),
     )
+  }
+
+  /** What a win brought each pet, a line each, and a level gone up in a line of its own. */
+  const xpLines = (gains: readonly Gain[]): string[] =>
+    gains.length
+      ? gains.flatMap((g) => [`${g.name} gained ${g.gained} XP.`, ...(g.to > g.from ? [`${g.name} grew to level ${g.to}.`] : [])])
+      : ['Your pets have had all the XP wins give today. Riding with them still counts.']
+
+  // a win ends on the town: the fight closes, whoever lost says their piece, then what the team earned
+  const finishWin = (key: string, foeLevel: number, who: string | undefined, quip: string) => {
+    setOver(null)
+    void xpFromWin(key, foeLevel).then((gains) => say(who, [quip, ...xpLines(gains)]))
   }
 
   // a wave goes as Community's waves do: a note on their screen, wherever they are in CrankHog
@@ -628,14 +642,16 @@ export function TownPage() {
         bank={bank}
         practice
         onTurn={(t) => setP(takePracticeTurn(p, t).practice)}
-        over={won ? (won === 'a' ? `You won. ${tr.name}: “${tr.lost}”` : `${tr.name} won. “${tr.won}”`) : undefined}
+        over={won ? (won === 'a' ? 'You won.' : `${tr.name} won. “${tr.won}”`) : undefined}
         run={
-          won
-            ? [
-                { label: 'Back to town', run: close },
-                { label: 'Again', run: () => setP({ ...p, turns: [] }) },
-              ]
-            : [{ label: 'Walk away', run: close }]
+          won === 'a'
+            ? [{ label: 'Continue', run: () => finishWin(`trainer:${tr.id}`, topLevel(r.bout, 'b'), tr.name, `“${tr.lost}”`) }]
+            : won
+              ? [
+                  { label: 'Back to town', run: close },
+                  { label: 'Again', run: () => setP({ ...p, turns: [] }) },
+                ]
+              : [{ label: 'Walk away', run: close }]
         }
       />
     )
@@ -659,7 +675,10 @@ export function TownPage() {
         onTurn={(t) =>
           void act(async () => {
             const res = await gymTurn(t)
-            if (res === 'won') say(g.leader, [`That’s it. You beat me.`, `You get the ${g.place.replace(/^The /, '').toLowerCase()} badge.`])
+            if (res === 'won') {
+              const gains = await xpFromWin(`gym:${g.id}`, g.level)
+              say(g.leader, [`That’s it. You beat me.`, `You get the ${g.place.replace(/^The /, '').toLowerCase()} badge.`, ...xpLines(gains)])
+            }
             if (res === 'lost') say(g.leader, ['Not today.', `Your pets are worn out until you’ve ridden ${20} minutes. Come back rested.`])
           }, g.leader)
         }
@@ -759,17 +778,27 @@ export function TownPage() {
         status={view.next === 'wait' ? `Round ${row.round}: waiting on ${them}.` : undefined}
         over={done ? sentence(boutWords(row, mine)) : undefined}
         run={
-          done
-            ? [{ label: 'Back to town', run: close }]
-            : [
-                { label: 'Back to town', run: close },
-                { label: `Give up (${them} wins)`, run: () => doit(() => petBouts.resign(row.id)) },
+          done && row.status === 'over' && row.winner === view.side
+            ? [
+                {
+                  label: 'Continue',
+                  run: () => finishWin(`bout:${row.id}`, topLevel(view.bout!, view.side === 'a' ? 'b' : 'a'), undefined, `You beat ${them}.`),
+                },
               ]
+            : done
+              ? [{ label: 'Back to town', run: close }]
+              : [
+                  { label: 'Back to town', run: close },
+                  { label: `Give up (${them} wins)`, run: () => doit(() => petBouts.resign(row.id)) },
+                ]
         }
       />
     )
   }
 }
+
+/** The highest level on a side of a bout: how strong the team beaten was. */
+const topLevel = (b: Bout, side: SideId): number => Math.max(1, ...b[side].pets.map((p) => p.level))
 
 const TYPE_WORD = { sprint: 'sprinters', climb: 'climbers', diesel: 'diesels', spin: 'spinners' } as const
 const sentence = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`

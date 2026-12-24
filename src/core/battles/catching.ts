@@ -83,10 +83,14 @@ export interface Pen {
   readonly tired?: Readonly<Record<string, number>>
   /** Friend bouts already looked at for a loss, newest last (absent until the first look). */
   readonly bouts?: readonly string[]
+  /** What has earned XP already (earn-xp.ts): rides by id and wins as `day|key`, newest last; absent until the first. */
+  readonly earned?: { readonly rides: readonly string[]; readonly wins: readonly string[] }
 }
 
 export const EMPTY_PEN: Pen = { pets: [], encounters: [], rides: [] }
 export const PEN_KEPT_RIDES = 120
+/** Rides and wins kept as having earned XP. */
+export const KEPT_EARNED = 200
 
 // --- randomness from the ride's id ----------------------------------------
 
@@ -453,7 +457,10 @@ export function readPen(value: unknown): Pen {
   const rides = Array.isArray(v.rides) ? v.rides.filter((r): r is string => typeof r === 'string').slice(-PEN_KEPT_RIDES) : []
   const tired = typeof v.tired === 'object' && v.tired !== null ? Object.entries(v.tired).filter(([, at]) => num(at)) : []
   const bouts = Array.isArray(v.bouts) ? v.bouts.filter((b): b is string => typeof b === 'string').slice(-KEPT_BOUTS) : null
-  return { pets, encounters, rides, ...(tired.length ? { tired: Object.fromEntries(tired) } : {}), ...(bouts ? { bouts } : {}) }
+  const e = typeof v.earned === 'object' && v.earned !== null ? (v.earned as Record<string, unknown>) : null
+  const strs = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((r): r is string => typeof r === 'string').slice(-n) : [])
+  const earned = e ? { rides: strs(e.rides, KEPT_EARNED), wins: strs(e.wins, KEPT_EARNED) } : null
+  return { pets, encounters, rides, ...(tired.length ? { tired: Object.fromEntries(tired) } : {}), ...(bouts ? { bouts } : {}), ...(earned ? { earned } : {}) }
 }
 
 /**
@@ -479,7 +486,14 @@ export function mergePens(a: Pen, b: Pen): Pen {
   for (const [u, at] of Object.entries(b.tired ?? {})) tired[u] = Math.max(at, tired[u] ?? 0)
   const out = { pets: [...pets.values()], encounters: [...encounters.values()], rides }
   const bouts = a.bouts || b.bouts ? [...new Set([...(a.bouts ?? []), ...(b.bouts ?? [])])].slice(-KEPT_BOUTS) : null
-  return { ...out, ...(Object.keys(tired).length ? { tired } : {}), ...(bouts ? { bouts } : {}) }
+  const earned =
+    a.earned || b.earned
+      ? {
+          rides: [...new Set([...(a.earned?.rides ?? []), ...(b.earned?.rides ?? [])])].slice(-KEPT_EARNED),
+          wins: [...new Set([...(a.earned?.wins ?? []), ...(b.earned?.wins ?? [])])].slice(-KEPT_EARNED),
+        }
+      : null
+  return { ...out, ...(Object.keys(tired).length ? { tired } : {}), ...(bouts ? { bouts } : {}), ...(earned ? { earned } : {}) }
 }
 
 /** Charges the rider has for a move in a fight, for the move grid. */
