@@ -174,7 +174,15 @@ export class Draft {
   }
   place(): HubPlace {
     return {
-      map: { id: this.id, name: this.name, rows: this.p.rows(), legend: this.indoors && !this.cave ? INSIDE : OUTSIDE, warps: [], npcs: [], indoors: this.indoors },
+      map: {
+        id: this.id,
+        name: this.name,
+        rows: this.p.rows(),
+        legend: this.indoors && !this.cave ? INSIDE : OUTSIDE,
+        warps: [],
+        npcs: [],
+        indoors: this.indoors,
+      },
       people: this.people,
       things: this.things,
       doors: this.doors,
