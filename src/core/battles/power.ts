@@ -50,12 +50,12 @@ function levelForPower(kindId: string, power: number, from: number): number {
 }
 
 /**
- * A map find's level when it joins: half its own (plus the fight's bonus), never over the team's average level nor
+ * A map find's level when it joins: half its own, never over the team's average level nor
  * its average power (a hard place's kind is strong even at a low level).
  */
-export function mapJoinLevel(kindId: string, foundLevel: number, bonus: number, pets: readonly Caught[]): number {
+export function mapJoinLevel(kindId: string, foundLevel: number, pets: readonly Caught[]): number {
   const { avg, avgPower } = bestTeam(pets)
-  let L = clampLevel(Math.max(1, Math.min(Math.max(avg, 1), Math.round(foundLevel / 2) + bonus)))
+  let L = clampLevel(Math.max(1, Math.min(Math.max(avg, 1), Math.round(foundLevel / 2))))
   while (L > 1 && avgPower > 0 && powerAt(kindId, L) > avgPower) L--
   return L
 }

@@ -52,7 +52,7 @@ function bestMapFind(pets: readonly Caught[], beaten: readonly string[], upTo: s
       const lo = Math.max(r.levels[0], a.levels[0])
       const hi = Math.min(r.levels[1], a.levels[1])
       if (lo > hi) continue
-      best = Math.max(best, power(r.id, mapJoinLevel(r.id, hi, 5, pets)))
+      best = Math.max(best, power(r.id, mapJoinLevel(r.id, hi, pets)))
     }
   }
   return best
@@ -87,7 +87,7 @@ function simulate(r: Rider) {
     const strongest = ROAMERS.filter((x) => x.levels[0] <= far.levels[1] && x.levels[1] >= far.levels[0]).sort((a, b) => power(b.id, 50) - power(a.id, 50))[0]!
     pets = [
       ...pets,
-      { uid: `map:${w}`, kind: strongest.id, name: 'M', look: 'plain', xp: xpForLevel(mapJoinLevel(strongest.id, far.levels[1], 3, pets)), caughtAt: 0 },
+      { uid: `map:${w}`, kind: strongest.id, name: 'M', look: 'plain', xp: xpForLevel(mapJoinLevel(strongest.id, far.levels[1], pets)), caughtAt: 0 },
     ]
     // a common feat about every 15 hours ridden
     if (w > 0 && Math.floor(hours / 15) > Math.floor((hours - r.perWeek) / 15)) {

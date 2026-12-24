@@ -143,7 +143,7 @@ describe('who turns up', () => {
 })
 
 describe('the fight and the catch', () => {
-  it('is won with banked moves, and kept with a level for the Legs left', () => {
+  it('is won with banked moves, and kept at half its found level', () => {
     const e = firstMet()
     const { e: won, lost } = fight(e, 1)
     expect(lost).toBe(false)

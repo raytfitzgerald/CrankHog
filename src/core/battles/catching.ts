@@ -42,8 +42,6 @@ export const WILD_LEVEL_OVER = 4
 export const WILD_LEGS = 2.5
 /** and this share of their Punch, Guard and Snap. */
 export const WILD_POWER = 1
-/** A caught pet joins at level 1, plus up to this many for a win with Legs to spare. */
-export const CATCH_BONUS_LEVELS = 5
 /** The starters, one free to every rider, at level 5 (a proposal for Ray). */
 export const STARTERS: readonly string[] = ['pet.pigeon', 'pet.dog', 'pet.crab']
 export const STARTER_LEVEL = 5
@@ -440,13 +438,6 @@ export function takeWildTurn(
   return { encounter: lost ? { ...e, turns: [] } : { ...e, turns }, log: r.log, problem: null, lost }
 }
 
-/** How many levels over 1 a win brings, from the team's Legs left at the end. */
-export function catchBonus(bout: Bout): number {
-  const left = bout.a.pets.reduce((a, p) => a + p.legs, 0)
-  const full = bout.a.pets.reduce((a, p) => a + p.stats.legs, 0)
-  return full > 0 ? Math.round((CATCH_BONUS_LEVELS * left) / full) : 0
-}
-
 /** The look a new catch of this kind wears: the first unused by the rider's others of it. */
 export function nextLook(pets: readonly Caught[], kind: string): Look {
   const used = new Set(pets.filter((p) => p.kind === kind).map((p) => p.look))
@@ -462,12 +453,12 @@ export function defaultName(pets: readonly Caught[], kind: string): string {
 
 /**
  * The level a beaten Hoggeymon joins at (power.ts): a feat's by its rarity, anything else found on the map at half
- * its level plus the win's bonus, never over the team's average.
+ * its level, never over the team's average (an easy win adds nothing).
  */
-export function joinLevel(pen: Pen, e: Encounter, bout: Bout): number {
+export function joinLevel(pen: Pen, e: Encounter): number {
   const feat = FEAT_PETS.find((p) => p.id === e.kind)
   if (feat) return featJoinLevel(e.kind, feat.rarity, pen.pets)
-  return mapJoinLevel(e.kind, e.level, catchBonus(bout), pen.pets)
+  return mapJoinLevel(e.kind, e.level, pen.pets)
 }
 
 /**
@@ -482,7 +473,7 @@ export function keepCaught(pen: Pen, rideId: string, now: number, name?: string)
   if (e.state !== 'won') return { pen, caught: null, problem: 'Beat it first.' }
   const replay = replayWild(e)
   if (!replay || replay.bout.winner !== 'a') return { pen, caught: null, problem: 'Beat it first.' }
-  const level = joinLevel(pen, e, replay.bout)
+  const level = joinLevel(pen, e)
   const given = name?.trim()
   const caught: Caught = {
     uid: rideId,
