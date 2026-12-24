@@ -7,6 +7,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   EMPTY_PEN,
+  GRASS_STEP_CHANCE,
+  grassEncounter,
+  penWithFound,
   keepCaught,
   tireForLostBouts,
   tireTeam,
@@ -150,6 +153,21 @@ export async function keepPet(rideId: string, name: string, spendBall: (key: str
     if (!r.caught) throw new Error(r.problem ?? 'Couldn’t keep it.')
     return { pen: r.pen, out: r.caught }
   })
+}
+
+/** A step in the long grass of `map`: now and then a pet that lives there jumps out (grassEncounter). Never throws. */
+export async function foundInGrass(map: string): Promise<Encounter | null> {
+  try {
+    if (Math.random() >= GRASS_STEP_CHANCE) return null
+    const beaten = readGuards((await db().kv.get(GUARDS_KEY))?.value)
+    const now = Date.now()
+    return await changePen((pen) => {
+      const e = grassEncounter(map, beaten, new Set(pen.pets.map((p) => p.kind)), now, now)
+      return { pen: e ? penWithFound(pen, e, now) : pen, out: e }
+    })
+  } catch {
+    return null
+  }
 }
 
 export const letPetGo = (rideId: string) => changePen((pen) => ({ pen: letGo(pen, rideId), out: null }))

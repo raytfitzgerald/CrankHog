@@ -2,17 +2,49 @@ import { describe, expect, it } from 'vitest'
 import { activePet, canUse } from './bout'
 import { BANKABLE } from './bank'
 import {
-  EMPTY_PEN, ENCOUNTER_FROM_KM, MAX_OPEN, TIRED_RIDE_MIN, isTired, restAfterRide, tireForLostBouts, tireTeam, encounterChance, encounterFor, fightWith, isOpen, keepCaught, letGo, mergePens, nextLook,
-  penAfterRide, pickStarter, possibleKinds, readPen, replayWild, takeWildTurn, type Encounter, type Pen, type RideForCatching,
+  EMPTY_PEN,
+  ENCOUNTER_FROM_KM,
+  MAX_OPEN,
+  TIRED_RIDE_MIN,
+  isTired,
+  restAfterRide,
+  tireForLostBouts,
+  tireTeam,
+ 
+  encounterFor,
+  fightWith,
+  isOpen,
+  keepCaught,
+  letGo,
+  mergePens,
+  nextLook,
+  penAfterRide,
+  penWithFound,
+  grassEncounter,
+  pickStarter,
+  possibleKinds,
+  readPen,
+  replayWild,
+  takeWildTurn,
+  type Encounter,
+  type Pen,
+  type RideForCatching,
 } from './catching'
 import { moveById } from './moves'
 import { PET_KINDS } from './pets'
+import { petsOf } from './areas'
 import { effectiveness } from './types'
 import { levelForXp } from './xp'
 
-const ride = (id: string, km = 30, real = true): RideForCatching => ({ id, km, endedAt: 1_000_000, real })
+const ride = (id: string, km = 30, real = true): RideForCatching => ({ id, km, endedAt: 1_000_000, real, movingMin: 90 })
+/** Feat pets the rider has unlocked: what a ride can bring now (the ladder's are found in the grass). */
+const FEATS = ['pet.moonmoth', 'pet.cadencecuckoo']
 const ALL = 200_000
-const team = [{ id: 'pet.crab', level: 20 }, { id: 'pet.ufo', level: 20 }, { id: 'pet.dog', level: 20 }]
+const team = [
+  { id: 'pet.crab', level: 20 },
+  { id: 'pet.ufo', level: 20 },
+  { id: 'pet.dog', level: 20 },
+]
 
 /** Play the fight sensibly: the hardest hit with a charge, else rest or Push on. */
 function fight(e0: Encounter, charges: number, now = 0): { e: Encounter; lost: boolean } {
@@ -40,7 +72,7 @@ function fight(e0: Encounter, charges: number, now = 0): { e: Encounter; lost: b
 
 const firstMet = (from = 0): Encounter => {
   for (let i = from; i < from + 200; i++) {
-    const e = encounterFor(ride(`ride-${i}`), ALL, new Set(), team)
+    const e = encounterFor(ride(`ride-${i}`), ALL, new Set(), team, undefined, FEATS)
     if (e) return e
   }
   throw new Error('no encounter in 200 rides')
@@ -59,7 +91,7 @@ describe('who turns up', () => {
 
   it('is the same on every device, out past 10 km, and gone a day after the ride', () => {
     const e = firstMet()
-    expect(encounterFor(ride(e.rideId), ALL, new Set(), team)).toEqual(e)
+    expect(encounterFor(ride(e.rideId), ALL, new Set(), team, undefined, FEATS)).toEqual(e)
     expect(e.atKm).toBeGreaterThanOrEqual(ENCOUNTER_FROM_KM)
     expect(e.atKm).toBeLessThanOrEqual(30)
     expect(isOpen(e, e.endsAt - 1)).toBe(true)
@@ -67,25 +99,42 @@ describe('who turns up', () => {
     expect(e.endsAt).toBe(1_000_000 + 24 * 3600_000)
   })
 
-  it('comes more often the more possible pets are still to catch', () => {
-    const all = possibleKinds(ALL)
-    expect(encounterChance(all, new Set())).toBe(0.9)
-    expect(encounterChance(all, new Set(all.map((k) => k.id)))).toBe(0.25)
-    let met = 0
-    const owned = new Set(possibleKinds(600).map((k) => k.id))
-    for (let i = 0; i < 400; i++) if (encounterFor(ride(`n${i}`), 600, owned, team)) met++
-    expect(met / 400).toBeGreaterThan(0.18)
-    expect(met / 400).toBeLessThan(0.32)
+  it("brings only feat pets now; the ladder's wait in the grass, past the guards, at the area's levels", () => {
+    for (let i = 0; i < 50; i++) expect(encounterFor(ride(`n${i}`), ALL, new Set(), team)).toBeNull()
+    const levels: number[] = []
+    for (let i = 0; i < 400; i++) {
+      const e = grassEncounter('hub.millbrook', ['tr.guard.millbrook'], new Set(), 0, i)!
+      expect(petsOf('hub.millbrook').map((k) => k.id)).toContain(e.kind)
+      expect(e.grass).toBe('hub.millbrook')
+      levels.push(e.level)
+    }
+    expect(Math.min(...levels)).toBe(6)
+    expect(Math.max(...levels)).toBe(14)
+    // the top of the range is the odd tough one, about one in twenty
+    expect(levels.filter((l) => l > 9).length).toBeLessThan(40)
+    expect(grassEncounter('hub.millbrook', [], new Set(), 0, 1)).toBeNull()
+    expect(grassEncounter('hub.town', [], new Set(), 0, 1)?.level).toBeGreaterThanOrEqual(2)
+  })
+
+  it('keeps one found pet waiting at a time, and a found one is as strong as its level', () => {
+    const a = grassEncounter('hub.town', [], new Set(), 0, 1)!
+    const b = grassEncounter('hub.town', [], new Set(), 0, 2)!
+    const pen = penWithFound(penWithFound(EMPTY_PEN, a, 0), b, 0)
+    expect(pen.encounters.map((e) => e.rideId)).toEqual([b.rideId])
+    expect(readPen(pen).encounters[0]!.grass).toBe('hub.town')
+    const low = replayWild(fightWith({ ...b, level: 2 }, team))!.bout.b.pets[0]!
+    const high = replayWild(fightWith({ ...b, level: 40 }, team))!.bout.b.pets[0]!
+    expect(high.stats.punch).toBeGreaterThan(low.stats.punch)
   })
 
   it('looks at a ride once and keeps at most three waiting', () => {
     let pen: Pen = EMPTY_PEN
     let met = 0
     for (let i = 0; i < 40; i++) {
-      const r = penAfterRide(pen, ride(`p${i}`), ALL, team, 0)
+      const r = penAfterRide(pen, ride(`p${i}`), ALL, team, 0, undefined, FEATS)
       pen = r.pen
       if (r.met) met++
-      expect(penAfterRide(pen, ride(`p${i}`), ALL, team, 0).pen).toBe(pen)
+      expect(penAfterRide(pen, ride(`p${i}`), ALL, team, 0, undefined, FEATS).pen).toBe(pen)
     }
     expect(met).toBe(MAX_OPEN)
     expect(pen.rides).toHaveLength(40)
@@ -181,7 +230,21 @@ describe('losing', () => {
 
 describe('losing a bout to a friend', () => {
   const row = (id: string, winner: 'a' | 'b', ended: 'won' | 'timeout' = 'won') => ({
-    id, a: 'me', status: 'over', winner, ended, aTeam: [{ id: 'pet.dog', level: 5 }, { id: 'pet.crab', level: 5 }, { id: 'pet.ufo', level: 5 }], bTeam: [{ id: 'pet.goose', level: 5 }, { id: 'pet.goose', level: 5 }, { id: 'pet.goose', level: 5 }],
+    id,
+    a: 'me',
+    status: 'over',
+    winner,
+    ended,
+    aTeam: [
+      { id: 'pet.dog', level: 5 },
+      { id: 'pet.crab', level: 5 },
+      { id: 'pet.ufo', level: 5 },
+    ],
+    bTeam: [
+      { id: 'pet.goose', level: 5 },
+      { id: 'pet.goose', level: 5 },
+      { id: 'pet.goose', level: 5 },
+    ],
   })
   const pets = { ...pickStarter(EMPTY_PEN, 'pet.dog', 0).pen }
   const team = [{ uid: 'starter', id: 'pet.dog' }]

@@ -13,7 +13,7 @@ import { activePet, canUse, costOf, newBout, petForBout, type Bout, type BoutEve
 import { charges, type Bank } from './bank'
 import { playTurns, readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { moveById } from './moves'
-import { canMeet } from './areas'
+import { AREAS, petsOf, reachable, wildLevel } from './areas'
 import { sightingChance } from './feats'
 import { ALL_KINDS, petDef, petKind, type PetKind } from './pets'
 import { clampLevel, MAX_LEVEL, type Stats } from './stats'
@@ -63,6 +63,8 @@ export interface Encounter {
   /** The team it's being fought with. */
   readonly team: readonly TeamPick[]
   readonly state: 'open' | 'won' | 'caught' | 'gone'
+  /** Found in the long grass of this map, not brought by a ride: its strength is its own level's (grassEncounter). */
+  readonly grass?: string
 }
 
 export interface Caught {
@@ -158,21 +160,10 @@ export function encounterFor(
     const chance = sightingChance(id, ride.movingMin ?? 0) * (owned.has(id) ? OWNED_WEIGHT : 1)
     if (petKind(id) && f() < chance) return metOn(ride, id, team, f)
   }
-  // with the road guards known, only pets whose home the rider can reach (areas.ts)
-  const possible = possibleKinds(minutes).filter((k) => !beaten || canMeet(k, beaten))
-  const r = streamOf(`catch:${ride.id}`)
-  if (r() >= encounterChance(possible, owned)) return null
-  const weights = possible.map((k) => (owned.has(k.id) ? OWNED_WEIGHT : 1))
-  let pick = r() * weights.reduce((a, w) => a + w, 0)
-  let kind = possible[possible.length - 1] as PetKind
-  for (let i = 0; i < possible.length; i++) {
-    pick -= weights[i] as number
-    if (pick < 0) {
-      kind = possible[i] as PetKind
-      break
-    }
-  }
-  return metOn(ride, kind.id, team, r)
+  // the ladder's pets are found in the long grass now (grassEncounter); a ride brings only the feat pets
+  void minutes
+  void beaten
+  return null
 }
 
 function metOn(ride: RideForCatching, kind: string, team: readonly TeamPick[], r: () => number): Encounter {
@@ -187,6 +178,52 @@ function metOn(ride: RideForCatching, kind: string, team: readonly TeamPick[], r
     team: [],
     state: 'open',
   }
+}
+
+/** The chance a step in the long grass turns up a pet, where the rider can find them (Ray: "they can find them"). */
+export const GRASS_STEP_CHANCE = 0.08
+/** Hours a pet found in the grass waits for its fight, if the rider walks off without running. */
+export const GRASS_HOURS = 1
+
+/**
+ * A pet found in the long grass of `map` (Ray, 24 December 2026): any pet that lives there, once the road guards on
+ * the way have been beaten, at the area's levels (areas.ts). No minutes and no ride needed to find one; the fight
+ * still runs on charges banked by riding. Null where the rider can't be yet, or nothing lives. `seed` makes it
+ * different each time (the step's time).
+ */
+export function grassEncounter(map: string, beaten: readonly string[], owned: ReadonlySet<string>, now: number, seed: number): Encounter | null {
+  const area = AREAS.find((a) => a.map === map)
+  if (!area || !reachable(area, beaten)) return null
+  const pets = petsOf(map)
+  if (!pets.length) return null
+  const r = streamOf(`grass:${map}:${seed}`)
+  const weights = pets.map((k) => (owned.has(k.id) ? OWNED_WEIGHT : 1))
+  let pick = r() * weights.reduce((a, w) => a + w, 0)
+  let kind = pets[pets.length - 1]!
+  for (let i = 0; i < pets.length; i++) {
+    pick -= weights[i]!
+    if (pick < 0) {
+      kind = pets[i]!
+      break
+    }
+  }
+  return {
+    rideId: `grass:${map}:${seed}`,
+    kind: kind.id,
+    level: wildLevel(area, r),
+    atKm: 0,
+    endsAt: now + GRASS_HOURS * 3600_000,
+    turns: [],
+    team: [],
+    state: 'open',
+    grass: map,
+  }
+}
+
+/** The pen with a pet just found in the grass: one waits at a time, so it takes the place of any other still there. */
+export function penWithFound(pen: Pen, e: Encounter, now: number): Pen {
+  const others = pen.encounters.filter((x) => !x.grass || (isOpen(x, now) && !(x.state === 'open' && x.turns.length === 0)))
+  return { ...pen, encounters: [...others, e] }
 }
 
 /** Waiting to be fought or kept, and not wandered off. */
@@ -295,6 +332,8 @@ export function wildPet(e: Encounter, team: readonly BoutPet[]): BoutPet | null 
   const def = petDef(e.kind, e.level)
   if (!def || !team.length) return null
   const p = petForBout(def)
+  // one found in the grass is as strong as its own level, with a lone pet's Legs against three
+  if (e.grass) return { ...p, legs: Math.round(p.stats.legs * WILD_LEGS), stats: { ...p.stats, legs: Math.round(p.stats.legs * WILD_LEGS) } }
   const mean = (s: Stats) => (s.punch + s.guard + s.snap) / 3
   const shape = mean(def.base)
   const target = team.reduce((a, t) => a + mean(t.stats), 0) / team.length
@@ -505,6 +544,7 @@ function readEncounter(v: unknown): Encounter | null {
       turns: [],
       team: [],
       state: e.state === 'won' ? 'open' : (e.state as Encounter['state']),
+      ...(typeof e.grass === 'string' ? { grass: e.grass } : {}),
     }
   return {
     rideId: e.rideId,
@@ -515,6 +555,7 @@ function readEncounter(v: unknown): Encounter | null {
     turns: turns as Turn[],
     team: team as TeamPick[],
     state: e.state as Encounter['state'],
+    ...(typeof e.grass === 'string' ? { grass: e.grass } : {}),
   }
 }
 

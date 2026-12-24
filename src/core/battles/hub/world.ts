@@ -199,7 +199,7 @@ const post = room('hub.post', 'Post office', 13, 9, 6)
     'hub.house.lark',
     'Lark’s house',
     'Lark',
-    'Long grass is where pets hide. The ones that followed you home from a ride, I mean. Wild ones stay out on the roads.',
+    'Long grass is where pets hide. Every bit of country has its own, and the further out you get past the guards, the tougher they are.',
   )
 }
 {
@@ -236,14 +236,14 @@ town.p.set(18, 11, 's')
 town.thing(18, 11, 'The noticeboard: who’s top among your friends.', { k: 'board' })
 mapSign(town, 29, 11, 'A map of the whole country, from the Summit down to Saltpan.')
 town.p.set(16, 28, 's')
-town.thing(16, 28, 'Pets that followed you home from a ride wait in long grass like this. Walk through it to find them.')
+town.thing(16, 28, 'Pets hide in long grass like this. Walk through it to find them. The ones out past the road guards are tougher.')
 trainer(town, 'tr.kit', 11, 17, 'left', 2)
 trainer(town, 'tr.moss', 19, 19, 'up', 2)
 trainer(town, 'tr.vee', 28, 15, 'left', 2)
 trainer(town, 'tr.gus', 10, 26, 'down', 2)
 trainer(town, 'tr.ash', 40, 8, 'down', 3)
 folk(town, 'Old Bertie', 21, 16, 'right', 'That fountain’s been running since before bikes had gears.')
-folk(town, 'Small girl', 35, 26, 'up', 'My big sister says the pets that follow you home hide in the long grass until you go and find them.', 2)
+folk(town, 'Small girl', 35, 26, 'up', 'My big sister says the long grass is full of pets. You just have to walk about in it until one jumps out.', 2)
 folk(town, 'Lookout', 25, 3, 'down', 'North is Spoke Lane, all the way to Millbrook. Two gyms up there.')
 folk(town, 'Lookout', 4, 15, 'right', 'West is Pinewood Climb. Uphill to Crag End and the quarry.')
 folk(town, 'Lookout', 43, 15, 'left', 'East is Gravel Run, then the sea at Saltmarsh Quay.')

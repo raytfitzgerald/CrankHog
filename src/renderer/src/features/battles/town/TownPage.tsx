@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { Dir } from '@core/world/types'
-import { EMPTY_PEN, isOpen, replayWild } from '@core/battles/catching'
+import { EMPTY_PEN, isOpen, replayWild, type Encounter } from '@core/battles/catching'
 import { gymById, gymOpen, replayGym } from '@core/battles/gyms'
 import { hallGuests } from '@core/battles/hub/hall'
 import { roamGuests } from '@core/battles/hub/roam'
@@ -28,7 +28,7 @@ import { sendWave } from '../../../community/waves'
 import type { Gain } from '@core/battles/earn-xp'
 import type { Bout, SideId } from '@core/battles/bout'
 import { gymTurn, useGyms, walkIn, walkOut } from '../../../battles/gyms'
-import { chooseStarter, HOG_BALL, keepPet, letPetGo, startFight, usePen, wildTurn, xpFromWin } from '../../../battles/pen'
+import { chooseStarter, foundInGrass, HOG_BALL, keepPet, letPetGo, startFight, usePen, wildTurn, xpFromWin } from '../../../battles/pen'
 import { picksOf, useTeam } from '../../../battles/team'
 import { buyItem, tapKey, useItem as spendItem } from '../../../hogbucks/shop'
 import { useNow } from '../../../ui/useNow'
@@ -84,7 +84,7 @@ const writeKept = (k: Kept): void => {
   }
 }
 
-/** How often a step through long grass turns up a pet that followed you home, when one is waiting. */
+/** The chance a step finds a pet that followed the rider home, where one waits. */
 const GRASS_CHANCE = 0.18
 
 export function TownPage() {
@@ -94,6 +94,12 @@ export function TownPage() {
   const [first] = useState(readKept)
   const kept = useRef<Kept>(first)
   const [over, setOver] = useState<Over | null>(null)
+  // a step in the grass looking for a pet, and whether anything's open over the town by the time one turns up
+  const finding = useRef(false)
+  const overRef = useRef(over)
+  useEffect(() => {
+    overRef.current = over
+  }, [over])
   const [busy, setBusy] = useState(false)
   const [where, setWhere] = useState(first.at?.map ?? 'hub.town')
   const [place, setPlace] = useState('')
@@ -263,8 +269,8 @@ export function TownPage() {
 
   /* ---------- what people and things do ---------- */
 
-  const openWild = (rideId: string) => {
-    const e = pen.encounters.find((x) => x.rideId === rideId)
+  const openWild = (rideId: string, found?: Encounter) => {
+    const e = pen.encounters.find((x) => x.rideId === rideId) ?? found
     if (!e) return close()
     const k = petKind(e.kind)
     if (e.state === 'won') return offerBall(rideId)
@@ -515,21 +521,27 @@ export function TownPage() {
       else say(t.name || undefined, [t.says])
     }
     stepRef.current = (m, _x, _y, grass) => {
-      if (!grass || over) return
-      // a pet waits in the grass where it lives
-      const w = waitingWild.filter((e) => homeOf(e.kind).map === m)
-      if (!w.length || Math.random() > GRASS_CHANCE) return
-      const e = w[0]!
-      const kn = petKind(e.kind)?.name ?? 'pet'
-      game.current?.pause(true)
-      say(
-        undefined,
-        [`A wild ${kn} jumps out of the grass. It followed you home from your ride.`],
-        [
-          { label: 'Fight', run: () => openWild(e.rideId) },
-          { label: 'Run', run: close },
-        ],
-      )
+      if (!grass || over || finding.current) return
+      // a pet that followed you home from a ride waits in the grass where it lives; any other step may find one that
+      // lives here, once the road guards on the way are beaten
+      const w = waitingWild.filter((e) => !e.grass && homeOf(e.kind).map === m)
+      const jump = (e: Encounter, line: string) => {
+        const kn = petKind(e.kind)?.name ?? 'pet'
+        game.current?.pause(true)
+        say(
+          undefined,
+          [line.replace('{pet}', kn)],
+          [
+            { label: 'Fight', run: () => openWild(e.rideId, e) },
+            e.grass ? { label: 'Run', run: () => void act(() => letPetGo(e.rideId)).then(close) } : { label: 'Run', run: close },
+          ],
+        )
+      }
+      if (w.length && Math.random() < GRASS_CHANCE) return jump(w[0]!, 'A wild {pet} jumps out of the grass. It followed you home from your ride.')
+      finding.current = true
+      void foundInGrass(m)
+        .then((e) => e && !overRef.current && jump(e, `A wild {pet} jumps out of the grass. Level ${e.level}.`))
+        .finally(() => (finding.current = false))
     }
   })
 

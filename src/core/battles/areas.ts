@@ -14,22 +14,46 @@ export interface Area {
   readonly share: number
   /** A line for where it lives. */
   readonly line: string
+  /**
+   * The levels its wild pets are found at (Ray, 24 December 2026: beating the guard is the unlock, and a found pet's
+   * level belongs to the area): mostly a few under the guard's, the top of the range only for the odd tough one.
+   */
+  readonly levels: readonly [number, number]
+}
+
+/** About one wild pet in this many is a tough one, at the top of its area's levels. */
+export const TOUGH_ONE_IN = 20
+
+/** A wild pet's level here, from a stream of numbers in [0, 1). */
+export function wildLevel(a: Area, r: () => number): number {
+  const [lo, hi] = a.levels
+  if (r() < 1 / TOUGH_ONE_IN) return hi
+  const top = Math.max(lo, hi - 5)
+  return lo + Math.floor(r() * (top - lo + 1))
 }
 
 /** In the order the world opens up, by the guards' levels. */
 export const AREAS: readonly Area[] = [
-  { map: 'hub.town', name: 'Pen Town', guards: [], share: 12, line: 'in the gardens round Pen Town' },
-  { map: 'hub.route1', name: 'Spoke Lane', guards: [], share: 10, line: 'in the verges of Spoke Lane' },
-  { map: 'hub.route2', name: 'Gravel Run', guards: ['tr.guard.gravel'], share: 10, line: 'out on Gravel Run' },
-  { map: 'hub.quay', name: 'Saltmarsh Quay', guards: ['tr.guard.gravel'], share: 10, line: 'in the marsh grass by the Quay' },
-  { map: 'hub.millbrook', name: 'Millbrook', guards: ['tr.guard.millbrook'], share: 11, line: 'in the meadows of Millbrook' },
-  { map: 'hub.route3', name: 'Pinewood Climb', guards: ['tr.guard.pines'], share: 11, line: 'under the pines of Pinewood Climb' },
-  { map: 'hub.crag', name: 'Crag End', guards: ['tr.guard.pines', 'tr.guard.crag'], share: 10, line: 'among the rocks of Crag End' },
-  { map: 'hub.route5', name: 'Flats Road', guards: ['tr.guard.gravel', 'tr.guard.flats'], share: 10, line: 'beside the Flats Road' },
-  { map: 'hub.saltpan', name: 'Saltpan', guards: ['tr.guard.gravel', 'tr.guard.flats', 'tr.guard.saltpan'], share: 10, line: 'in the scrub round Saltpan' },
+  { map: 'hub.town', name: 'Pen Town', levels: [2, 5], guards: [], share: 12, line: 'in the gardens round Pen Town' },
+  { map: 'hub.route1', name: 'Spoke Lane', levels: [4, 8], guards: [], share: 10, line: 'in the verges of Spoke Lane' },
+  { map: 'hub.route2', name: 'Gravel Run', levels: [4, 9], guards: ['tr.guard.gravel'], share: 10, line: 'out on Gravel Run' },
+  { map: 'hub.quay', name: 'Saltmarsh Quay', levels: [4, 9], guards: ['tr.guard.gravel'], share: 10, line: 'in the marsh grass by the Quay' },
+  { map: 'hub.millbrook', name: 'Millbrook', levels: [6, 14], guards: ['tr.guard.millbrook'], share: 11, line: 'in the meadows of Millbrook' },
+  { map: 'hub.route3', name: 'Pinewood Climb', levels: [22, 30], guards: ['tr.guard.pines'], share: 11, line: 'under the pines of Pinewood Climb' },
+  { map: 'hub.crag', name: 'Crag End', levels: [28, 36], guards: ['tr.guard.pines', 'tr.guard.crag'], share: 10, line: 'among the rocks of Crag End' },
+  { map: 'hub.route5', name: 'Flats Road', levels: [28, 36], guards: ['tr.guard.gravel', 'tr.guard.flats'], share: 10, line: 'beside the Flats Road' },
+  {
+    map: 'hub.saltpan',
+    name: 'Saltpan',
+    levels: [39, 47],
+    guards: ['tr.guard.gravel', 'tr.guard.flats', 'tr.guard.saltpan'],
+    share: 10,
+    line: 'in the scrub round Saltpan',
+  },
   {
     map: 'hub.route4',
     name: 'Switchback Pass',
+    levels: [44, 52],
     guards: ['tr.guard.pines', 'tr.guard.crag', 'tr.guard.pass'],
     share: 10,
     line: 'on the slopes of Switchback Pass',
@@ -37,6 +61,7 @@ export const AREAS: readonly Area[] = [
   {
     map: 'hub.peak',
     name: 'The Summit',
+    levels: [52, 60],
     guards: ['tr.guard.pines', 'tr.guard.crag', 'tr.guard.pass', 'tr.guard.peak'],
     share: 10,
     line: 'in the snow at the Summit',

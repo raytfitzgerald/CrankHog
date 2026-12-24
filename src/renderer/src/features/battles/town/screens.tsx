@@ -79,7 +79,9 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
       hint:
         e.state === 'won'
           ? 'Beaten. Keep it with a Hog ball.'
-          : `Followed you home from ${e.atKm} km. Hiding in the long grass at ${homeOf(e.kind).name}. ${hoursLeft(e.endsAt - now)} left.`,
+          : e.grass
+            ? `Level ${e.level}, found in the long grass. ${hoursLeft(e.endsAt - now)} left.`
+            : `Followed you home from ${e.atKm} km. Hiding in the long grass at ${homeOf(e.kind).name}. ${hoursLeft(e.endsAt - now)} left.`,
       right: 'wild',
     })),
   ]
