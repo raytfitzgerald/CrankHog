@@ -5,12 +5,15 @@
 // may turn up (core/battles/catching.ts); the rider has a day to beat it off
 // the bike and a Hog ball from the Trough keeps it.
 import type { Habitat } from '@core/battles/habitats'
+import { HOURS_IDS } from '@core/battles/power'
+import { isSyncedRide } from '@core/community/activity'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   EMPTY_PEN,
   GRASS_STEP_CHANCE,
   grassEncounter,
   penWithFound,
+  penWithHours,
   keepCaught,
   tireForLostBouts,
   tireTeam,
@@ -74,6 +77,40 @@ async function minutesRidden(): Promise<number> {
 }
 
 /**
+ * Hours ridden for real, ever, for the hours specials (power.ts): every CrankHog ride and every ride synced from
+ * intervals.icu or Garmin Connect, from before Hoggeymon too, a synced one left out when a CrankHog ride started within
+ * 90 seconds of it (the same ride twice).
+ */
+async function hoursRidden(): Promise<number> {
+  const starts: number[] = []
+  let s = 0
+  await db().rides.each((r) => {
+    if (r.simulated) return
+    s += r.movingS
+    starts.push(r.startedAt)
+  })
+  await db().activities.each((a) => {
+    if (!isSyncedRide(a) || starts.some((t) => Math.abs(t - a.startedAt) < 90_000)) return
+    s += a.movingS
+  })
+  return s / 3600
+}
+
+/** Gives the hours specials due. Never throws. */
+export async function hoursSpecials(): Promise<Caught[]> {
+  try {
+    if (!HOURS_IDS.length) return []
+    const hours = await hoursRidden()
+    return await changePen((pen) => {
+      const r = penWithHours(pen, hours, HOURS_IDS, Date.now())
+      return { pen: r.pen, out: r.added }
+    })
+  } catch {
+    return []
+  }
+}
+
+/**
  * Look at a ride just saved for a wild pet. Never throws: a ride that can't be
  * looked at brings nothing, and the save goes on.
  */
@@ -86,6 +123,7 @@ export async function catchFromRide(ride: {
 }): Promise<Encounter | null> {
   try {
     if (ride.simulated) return null
+    await hoursSpecials()
     const [minutes, team, beaten, feats] = await Promise.all([
       minutesRidden(),
       readTeamPicks(),

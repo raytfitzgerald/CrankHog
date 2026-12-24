@@ -15,6 +15,8 @@ import { playTurns, readPick as readMatchPick, readTurn, turnProblem, type TeamP
 import { moveById } from './moves'
 import { AREAS, reachable } from './areas'
 import { findIn, HABITATS, type Habitat } from './habitats'
+import { FEAT_PETS } from './dex/text-feats'
+import { featJoinLevel, HOURS_MILESTONES, hoursJoinLevel, mapJoinLevel } from './power'
 import { ROAMERS } from './roamers'
 import { sightingChance } from './feats'
 import { ALL_KINDS, petDef, petKind, type PetKind } from './pets'
@@ -453,8 +455,18 @@ export function defaultName(pets: readonly Caught[], kind: string): string {
 }
 
 /**
+ * The level a beaten Hoggeymon joins at (power.ts): a feat's by its rarity, anything else found on the map at half
+ * its level plus the win's bonus, never over the team's average.
+ */
+export function joinLevel(pen: Pen, e: Encounter, bout: Bout): number {
+  const feat = FEAT_PETS.find((p) => p.id === e.kind)
+  if (feat) return featJoinLevel(e.kind, feat.rarity, pen.pets)
+  return mapJoinLevel(e.kind, e.level, catchBonus(bout), pen.pets)
+}
+
+/**
  * Keep a beaten pet with a Hog ball (the caller spends the ball, and only
- * after this says yes). It joins at level 1 plus the win's bonus.
+ * after this says yes). It joins at joinLevel.
  */
 export function keepCaught(pen: Pen, rideId: string, now: number, name?: string): { pen: Pen; caught: Caught | null; problem: string | null } {
   const e = pen.encounters.find((x) => x.rideId === rideId)
@@ -464,7 +476,7 @@ export function keepCaught(pen: Pen, rideId: string, now: number, name?: string)
   if (e.state !== 'won') return { pen, caught: null, problem: 'Beat it first.' }
   const replay = replayWild(e)
   if (!replay || replay.bout.winner !== 'a') return { pen, caught: null, problem: 'Beat it first.' }
-  const level = 1 + catchBonus(replay.bout)
+  const level = joinLevel(pen, e, replay.bout)
   const given = name?.trim()
   const caught: Caught = {
     uid: rideId,
@@ -479,6 +491,25 @@ export function keepCaught(pen: Pen, rideId: string, now: number, name?: string)
     caught,
     problem: null,
   }
+}
+
+/**
+ * The hours-ridden specials due (power.ts HOURS_MILESTONES): one for each milestone reached and not yet in the pen,
+ * kept as `hours:<hours>`, joining at the rider's best level or the milestone's floor. `ids` are the specials in
+ * milestone order (dex/text-hours.ts).
+ */
+export function penWithHours(pen: Pen, hours: number, ids: readonly string[], now: number): { pen: Pen; added: Caught[] } {
+  const added: Caught[] = []
+  let pets = pen.pets
+  HOURS_MILESTONES.forEach((m, i) => {
+    const kind = ids[i]
+    const uid = `hours:${m.hours}`
+    if (!kind || hours < m.hours || pets.some((p) => p.uid === uid)) return
+    const c: Caught = { uid, kind, name: defaultName(pets, kind), look: nextLook(pets, kind), xp: xpForLevel(hoursJoinLevel(kind, m, pets)), caughtAt: now }
+    pets = [...pets, c]
+    added.push(c)
+  })
+  return { pen: added.length ? { ...pen, pets } : pen, added }
 }
 
 /** Let one go without keeping it. */

@@ -82,16 +82,23 @@ export const LADDER_KINDS: readonly PetKind[] = LADDER.filter((p) => p.body).map
 export const ALL_KINDS: readonly PetKind[] = [...PET_KINDS, ...LADDER_KINDS]
 
 /** A feat pet's strength from its rarity: a common one about a mid-ladder pet, a legendary one about the Dragon. */
-const FEAT_TOTAL: Readonly<Record<Rarity, number>> = { c: 380, u: 400, r: 420, e: 445, l: 470 }
+const FEAT_TOTAL: Readonly<Record<Rarity, number>> = { c: 430, u: 450, r: 470, e: 500, l: 540 }
+
+/**
+ * Where a feat Hoggeymon starts, as if it had taken this many minutes on the old ladder (Ray, 24 December 2026: a good
+ * milestone should never bring one that's worthless next to what the map gives): it sets the share of its level 100
+ * stats it has at level 1 (stats.ts), a common one about a mid-ladder Hoggeymon's, a legendary one near the Phoenix's.
+ */
+export const FEAT_TIER_MIN: Readonly<Record<Rarity, number>> = { c: 120_000, u: 135_000, r: 150_000, e: 150_000, l: 150_000 }
 
 /**
  * The feat pets (dex/text-feats.ts): unlocked by a feat on a ride (feats.ts), never by minutes, so they're kept out
- * of ALL_KINDS, which the minutes ladder and the areas deal from. Their `unlockMin` is never read.
+ * of ALL_KINDS, which the areas deal from. Their `unlockMin` is their rarity's FEAT_TIER_MIN.
  */
 export const FEAT_KINDS: readonly PetKind[] = FEAT_PETS.map((p) => {
   const s = SPREAD[p.type]
   const base = [0, 1, 2, 3].map((i) => Math.round(FEAT_TOTAL[p.rarity] * s[i]! * lean(p.id, i))) as [number, number, number, number]
-  return kind(p.id, p.name, p.type, base, 0)
+  return kind(p.id, p.name, p.type, base, FEAT_TIER_MIN[p.rarity])
 })
 
 const BY_ID = new Map([...ALL_KINDS, ...FEAT_KINDS].map((k) => [k.id, k]))

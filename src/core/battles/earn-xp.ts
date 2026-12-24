@@ -4,6 +4,7 @@
 // day however often they're beaten again, and a bout with a friend once. Both are written down in the pen (`earned`) so a ride or a win earns once
 // whichever device sees it.
 import { KEPT_EARNED, type Pen } from './catching'
+import { rideXpFactor } from './power'
 import { levelForXp } from './xp'
 
 /** Points for a win against a pet of your own level: ten minutes' riding. */
@@ -27,12 +28,12 @@ export interface Gain {
   readonly to: number
 }
 
-function give(pen: Pen, uids: readonly string[], points: (level: number) => number): { pen: Pen; gains: Gain[] } {
+function give(pen: Pen, uids: readonly string[], points: (level: number, xp: number) => number): { pen: Pen; gains: Gain[] } {
   const gains: Gain[] = []
   const pets = pen.pets.map((p) => {
     if (!uids.includes(p.uid)) return p
     const from = levelForXp(p.xp)
-    const gained = points(from)
+    const gained = points(from, p.xp)
     if (gained <= 0) return p
     gains.push({ uid: p.uid, name: p.name, gained, from, to: levelForXp(p.xp + gained) })
     return { ...p, xp: p.xp + gained }
@@ -47,7 +48,8 @@ export function earnFromRide(pen: Pen, uids: readonly string[], rideId: string, 
   const e = earnedOf(pen)
   if (e.rides.includes(rideId)) return { pen, gains: [] }
   const minutes = Math.floor(Math.max(0, movingS) / 60)
-  const { pen: out, gains } = give(pen, uids, () => minutes)
+  // one below the team's average earns double until it catches up (power.ts)
+  const { pen: out, gains } = give(pen, uids, (_l, xp) => minutes * rideXpFactor(xp, pen.pets))
   return { pen: { ...out, earned: { ...e, rides: [...e.rides, rideId].slice(-KEPT_EARNED) } }, gains }
 }
 
