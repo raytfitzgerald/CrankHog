@@ -5,6 +5,7 @@ import { Battery, BatteryLow, BatteryMedium, Bike, Calendar, Flame, Gauge, Moon,
 import { computeAchievements, computeStreaks, type AchievementIcon, type AchievementRide } from '@core/metrics/achievements'
 import { suggestNextWorkout } from '@core/workout/suggest'
 import { countdown } from '@core/home/countdown'
+import { dayCall } from '@core/home/day-call'
 import { weekStart } from '@core/home/week-totals'
 import { activityGroup } from '@core/sport/group'
 import { dateKey, dateKeyToMs, todaysWorkout } from '@core/workout/schedule'
@@ -40,7 +41,8 @@ export function HomePage() {
   const now = useNow()
   // one read for the headline, the suggestion and the readiness card, so they agree
   const readiness = useReadiness(dateKey(now))
-  const recovery = readiness === undefined ? 'reading' : (readiness?.readiness.level ?? null)
+  const reading = readiness === undefined
+  const recovery = readiness?.readiness.level ?? null
   const meId = useCommunity((s) => s.profile?.userId ?? null)
   useEffect(() => {
     let alive = true
@@ -67,19 +69,20 @@ export function HomePage() {
     const lastRide = [...data.rides].filter((r) => !r.simulated).sort((a, b) => b.startedAt - a.startedAt)[0] ?? null
     const real = data.rides.filter((r) => !r.simulated)
     const lastTestRow = [...data.ftp].reverse().find((f) => f.source.startsWith('test'))
-    const suggestion = suggestNextWorkout({
+    const input = {
       hasFtp: data.ftp.length > 0,
       daysSinceTest: lastTestRow ? (now - lastTestRow.date) / DAY : null,
       tsb: data.today?.tsb ?? null,
       lastRpe: lastRide?.rpe ?? null,
       hardRidesLast7: real.filter((r) => now - r.startedAt < 7 * DAY && ((r.intensityFactor ?? 0) >= 0.85 || (r.tss ?? 0) >= 80)).length,
       hoursSinceLastRide: lastRide ? (now - lastRide.endedAt) / 3_600_000 : null,
-      recovery: recovery === 'reading' ? null : recovery,
-    })
+      recovery,
+    }
+    const suggestion = suggestNextWorkout(input)
     const planned = todaysWorkout(data.schedule, data.rides, now, data.todaysActivities.map((a) => ({ id: a.id, startedAt: a.startedAt, group: activityGroup(a) })))
     // counted from today as of now, so a page left open past midnight moves on a day
-    return { achievements, streaks: computeStreaks(rides, now), lastRide, suggestion, suggested: recovery === 'reading' ? null : (BUILTINS.find((w) => w.id === suggestion.workoutId) ?? null), planned, countdown: countdown(data.events, dateKey(now)) }
-  }, [data, now, recovery])
+    return { achievements, streaks: computeStreaks(rides, now), lastRide, suggestion, day: dayCall(input), suggested: reading ? null : (BUILTINS.find((w) => w.id === suggestion.workoutId) ?? null), planned, countdown: countdown(data.events, dateKey(now)) }
+  }, [data, now, recovery, reading])
 
   const ftpNow = data?.ftp.at(-1) ?? null
   const lastTest = data ? [...data.ftp].reverse().find((f) => f.source.startsWith('test')) : undefined
@@ -91,7 +94,7 @@ export function HomePage() {
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-10">
       {/* clears the Mac window's top strip (the piggy bank and devices sit over the page); a phone has its own top bar */}
       <div className="pt-6 md:pt-12" />
-      <HomeHero rides={data?.rides ?? []} activities={data?.weekActivities} tsb={data?.today?.tsb ?? null} recovery={recovery} now={now} suggested={derived?.suggested ?? null} reason={derived?.suggestion.reason ?? null} today={derived?.planned ?? null} countdown={derived?.countdown ?? null} />
+      <HomeHero rides={data?.rides ?? []} activities={data?.weekActivities} tsb={data?.today?.tsb ?? null} day={derived?.day} reading={reading} now={now} suggested={derived?.suggested ?? null} reason={derived?.suggestion.reason ?? null} today={derived?.planned ?? null} countdown={derived?.countdown ?? null} />
 
       <GymResume />
 
@@ -132,7 +135,7 @@ export function HomePage() {
         />
       </section>
 
-      <ReadinessCard read={readiness ?? null} />
+      <ReadinessCard read={readiness ?? null} day={derived?.day ?? null} />
 
       <GarminHeartNote />
       <LoadWarningsCard changed={data} />

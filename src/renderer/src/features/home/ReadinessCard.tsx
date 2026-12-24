@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { easedWords, type DayCall } from '@core/home/day-call'
 import { bodyBatteryWords, hm, learningWords, READINESS_WORDS } from '@core/health/readiness'
 import type { TodaysReadiness } from '../../health/recovery'
 import { hardToday, keepPlan, keptToday, SwapChanged, swapMade, swapToday, undoSwap, type SwapDone, type SwapOffer } from '../../health/readiness-swap'
@@ -12,9 +13,14 @@ import { cn } from '../../ui/cn'
 
 const TONE = { ready: 'border-good/50', steady: 'border-warn/50', rest: 'border-bad/50' } as const
 
-/** `read` is Home's one read of last night (`useReadiness`), which its headline and suggestion go by too. */
-export function ReadinessCard({ read }: { read: TodaysReadiness | null }) {
+/**
+ * `read` is Home's one read of last night (`useReadiness`), and `day` the call its headline and suggestion go by: a good
+ * night under a lot of fatigue doesn't say go hard here either.
+ */
+export function ReadinessCard({ read, day = null }: { read: TodaysReadiness | null; day?: DayCall | null }) {
   const r = read?.readiness ?? null
+  // a low night on top of a lot of fatigue is an easy day: the swap offers that too
+  const level = r && r.level === 'steady' && day?.call === 'easy' ? 'rest' : (r?.level ?? 'ready')
   // on a low day, today's hard session swapped for an easier one, with one tap and an undo (as a coach card does it)
   const [offer, setOffer] = useState<SwapOffer | null>(null)
   const [applied, setApplied] = useState<SwapDone | null>(null)
@@ -33,13 +39,13 @@ export function ReadinessCard({ read }: { read: TodaysReadiness | null }) {
       const keep = await keptToday().catch(() => false)
       if (!live) return
       setKept(keep)
-      const hard = made ? null : await hardToday(read.readiness.level).catch(() => null)
+      const hard = made ? null : await hardToday(level).catch(() => null)
       if (live) setOffer(hard)
     })()
     return () => {
       live = false
     }
-  }, [read])
+  }, [read, level])
   const swap = async () => {
     if (!offer) return
     setBusy(true)
@@ -59,7 +65,7 @@ export function ReadinessCard({ read }: { read: TodaysReadiness | null }) {
     try {
       await undoSwap()
       setApplied(null)
-      setOffer(r ? await hardToday(r.level).catch(() => null) : null)
+      setOffer(r ? await hardToday(level).catch(() => null) : null)
     } catch (e) {
       if (e instanceof SwapChanged) {
         // edited or removed since: nothing to undo any more
@@ -74,8 +80,9 @@ export function ReadinessCard({ read }: { read: TodaysReadiness | null }) {
     }
   }
   if (!read || !r) return null
-  const words = READINESS_WORDS[r.level]
   const learning = learningWords(r)
+  const eased = day && easedWords(r.level, day)
+  const words = eased ?? READINESS_WORDS[r.level]
   const facts = [
     r.today.recovery != null ? `Recovery ${Math.round(r.today.recovery)} %` : null,
     r.today.sleepS !== null ? `Sleep ${hm(r.today.sleepS)}${r.today.sleepScore !== null ? ` · score ${Math.round(r.today.sleepScore)}` : ''}` : null,
@@ -84,7 +91,7 @@ export function ReadinessCard({ read }: { read: TodaysReadiness | null }) {
     bodyBatteryWords(r.today),
   ].filter((x): x is string => x !== null)
   return (
-    <section className={cn('mt-4 rounded-2xl border bg-panel px-5 py-4', learning?.title ? 'border-line' : TONE[r.level])} aria-label="Readiness" data-testid="readiness-card">
+    <section className={cn('mt-4 rounded-2xl border bg-panel px-5 py-4', learning?.title ? 'border-line' : TONE[eased && level === 'ready' ? 'steady' : level])} aria-label="Readiness" data-testid="readiness-card">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="font-display text-lg font-semibold">{learning?.title ?? words.title}</h2>
         <span className="text-xs text-ink-faint">From your {read.source === 'whoop' ? 'WHOOP' : 'Garmin'}, last night</span>
@@ -109,7 +116,7 @@ export function ReadinessCard({ read }: { read: TodaysReadiness | null }) {
           ) : offer ? (
             <>
               <Button size="sm" disabled={busy} onClick={() => void swap()} data-testid="readiness-swap">
-                Make today’s {offer.name} {r.level === 'rest' ? (offer.sport === 'ride' ? 'an easy spin' : 'easy') : 'steady'}
+                Make today’s {offer.name} {level === 'rest' ? (offer.sport === 'ride' ? 'an easy spin' : 'easy') : 'steady'}
               </Button>
               {kept ? (
                 <span className="text-ink-dim">Kept as planned.</span>

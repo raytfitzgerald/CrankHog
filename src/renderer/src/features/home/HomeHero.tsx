@@ -43,7 +43,8 @@ export function HomeHero({
   rides,
   activities = [],
   tsb,
-  recovery = null,
+  day = null,
+  reading = false,
   now,
   suggested,
   reason,
@@ -54,8 +55,10 @@ export function HomeHero({
   /** This week's activities: the rides among them synced from intervals.icu or Garmin Connect count toward your week. */
   activities?: readonly OtherActivity[]
   tsb: number | null
-  /** Last night's recovery, which goes before form. */
-  recovery?: HeroInput['recovery']
+  /** Today's call, shared with the suggestion and the readiness card. */
+  day?: HeroInput['day']
+  /** Last night's recovery is still being read. */
+  reading?: boolean
   now: number
   suggested: Workout | null
   reason: string | null
@@ -81,7 +84,7 @@ export function HomeHero({
       .map((f) => ({ id: f.userId, name: f.name.split(/\s+/)[0] || f.name, week: weeks.get(f.userId)!, head: <RiderHead photo={f.photo} initials={riderInitials(f.name)} /> }))
     return weekTrack(me ? { id: 'me', name: 'You', week: me } : null, friends, units)
   }, [me, friendRows, weeks, units])
-  const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: Math.max(mine, rides.filter((r) => !r.simulated).length), tsb, recovery })
+  const words = heroWords({ now: new Date(now), ridesThisWeek: mine, ridesEver: Math.max(mine, rides.filter((r) => !r.simulated).length), tsb, day, reading })
   const first = rider.name?.split(/\s+/)[0] ?? null
   // Sir Loin is up on the stayers' line every week; on a week with no rides of
   // your own he has the place to himself, and your coach yells at him (and you)

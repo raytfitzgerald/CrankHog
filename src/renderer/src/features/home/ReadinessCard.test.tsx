@@ -46,6 +46,15 @@ describe('ReadinessCard', () => {
     expect(screen.queryByTestId('readiness-learning')).toBeNull()
   })
 
+  it('agrees with an easy headline when a good night meets a lot of fatigue', () => {
+    const week: HealthDay[] = [1, 2, 3, 4].map((n) => ({ day: dateKey(Date.now() - n * 86_400_000), hrv: 52, restingHr: 48, sleepS: 27000 }))
+    days.now = [...week, { day: today, hrv: 53, restingHr: 48, sleepS: 27000 }]
+    render(<ReadinessCard read={read()} day={{ call: 'easy', why: 'fatigue' }} />)
+    const text = screen.getByTestId('readiness-card').textContent
+    expect(text).toContain('Rested, but go easy')
+    expect(text).not.toContain('Ready to train')
+  })
+
   it('says whose numbers they are, with WHOOP’s recovery first', async () => {
     days.now = [{ day: dateKey(Date.now()), recovery: 28, hrv: 40, sleepS: 27000 }]
     render(<ReadinessCard read={read()} />)
