@@ -11,6 +11,8 @@ export type HubAction =
   | { readonly k: 'trainer'; readonly trainerId: string }
   | { readonly k: 'pen' }
   | { readonly k: 'board' }
+  /** The training track: pick moves and ride a session of exactly those to charge them. */
+  | { readonly k: 'track' }
   | { readonly k: 'desk' }
   /** The post office: bouts with friends a turn at a time, and challenging one. */
   | { readonly k: 'post' }

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BATTLE_RULES, readBoutRows } from '@core/battles/match'
+import { freshMemory } from '@core/battles/learnset'
 
 // The town drawn without a canvas (jsdom): the world can't be walked, but everything over it opens from the menu, in
 // the same window: the post office's bouts, a bout on with my turn to take, the badge case.
@@ -46,6 +47,7 @@ vi.mock('../../../battles/team', () => ({
   useTeam: () => ({ members: team, team }),
   setTeam: vi.fn(),
   picksOf: (t: typeof team) => t.map((m) => ({ id: m.id, level: m.level })),
+  movesOf: (m: { type: 'climb' }) => freshMemory(m.type).moves,
 }))
 vi.mock('../../../battles/bank', () => ({ useCharges: () => ({ root: 1 }) }))
 vi.mock('../../../battles/bouts', () => ({
@@ -79,6 +81,7 @@ vi.mock('./LiveBout', () => ({ LiveBout: () => null }))
 vi.mock('@tanstack/react-router', () => ({ useSearch: () => ({}), useNavigate: () => vi.fn() }))
 
 const { TownPage } = await import('./TownPage')
+const { TrackScreen } = await import('./screens')
 
 afterEach(cleanup)
 
@@ -141,6 +144,19 @@ describe('the town', () => {
       fireEvent.click(screen.getByText('Take it'))
     })
     expect(answer).toHaveBeenCalledWith('asked', expect.any(Array))
+  })
+
+  it('sets a training track session of the moves picked', () => {
+    const ride = vi.fn()
+    render(<TrackScreen onRide={ride} onBack={() => undefined} />)
+    const list = screen.getByRole('menu', { name: 'Moves to charge' })
+    const rows = list.querySelectorAll('button')
+    expect(screen.getByText('Pick moves to charge').closest('button')!.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(rows[0]!)
+    fireEvent.click(rows[1]!)
+    expect(screen.getByText(/2 of 6 picked/)).toBeTruthy()
+    fireEvent.click(screen.getByText(/^Ride it/))
+    expect(ride).toHaveBeenCalledWith([expect.any(String), expect.any(String)])
   })
 
   it('shows the badge case', () => {

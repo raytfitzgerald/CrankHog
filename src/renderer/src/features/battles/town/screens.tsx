@@ -10,11 +10,13 @@ import { liveRow, type HallFriend } from '@core/battles/hub/hall'
 import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_MAX, waitingMoves, type LearnChoice } from '@core/battles/learnset'
 import { askSeconds, effectWords, moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
+import { onTrack, repsFor, trackProblem, trackSeconds, TRACK_MAX_MOVES } from '@core/battles/track'
+import { charges, MAX_CHARGES } from '@core/battles/bank'
 import type { BattleType } from '@core/battles/types'
 import { petBouts } from '../../../battles/bouts'
 import { useGyms } from '../../../battles/gyms'
 import { usePen } from '../../../battles/pen'
-import { setTeam, useTeam, type Member } from '../../../battles/team'
+import { movesOf, setTeam, useTeam, type Member } from '../../../battles/team'
 import { setMoveMemory } from '../../../battles/move-picks'
 import { useCharges } from '../../../battles/bank'
 import { useNow } from '../../../ui/useNow'
@@ -277,6 +279,72 @@ export function MovesScreen({ member, onBack }: { member: Member; onBack: () => 
             onBack={() => setSure(null)}
           />
         </GBox>
+      )}
+    </Panel>
+  )
+}
+
+/* ---------- the training track ---------- */
+
+const minutes = (s: number): string => `${Math.round(s / 60)} min`
+
+/**
+ * Pick up to six of the team's moves and ride a session of exactly those: each rep ridden in its band banks a charge
+ * once the ride is saved. `onRide` starts the session as a workout.
+ */
+export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly string[]) => void; onBack: () => void }) {
+  const { team } = useTeam()
+  const bank = useCharges()
+  const [picked, setPicked] = useState<readonly string[]>([])
+  // every move the team holds, once each, with who knows it
+  const known = new Map<string, string[]>()
+  for (const m of team) for (const id of movesOf(m)) if (onTrack(moveById(id))) known.set(id, [...(known.get(id) ?? []), m.name])
+  const ids = [...known.keys()].sort((a, b) => charges(bank, a) - charges(bank, b))
+  const full = picked.length >= TRACK_MAX_MOVES
+  const items = [
+    ...ids.map((id) => {
+      const m = moveById(id)!
+      const on = picked.includes(id)
+      const reps = repsFor(bank, id)
+      return {
+        key: id,
+        label: (
+          <span className="flex min-w-0 items-baseline gap-[0.5em]">
+            <span className="shrink-0">
+              {on ? '✓ ' : ''}
+              {m.name}
+            </span>
+            <span className="truncate font-sans text-[0.68em] text-ink-dim">
+              {known.get(id)!.join(', ')} · {reps} rep{reps === 1 ? '' : 's'} of {askWords(id)}
+            </span>
+          </span>
+        ),
+        right: `${charges(bank, id)} of ${MAX_CHARGES}`,
+        disabled: !on && full,
+      }
+    }),
+    { key: 'ride', label: picked.length ? `Ride it · ${minutes(trackSeconds(picked, bank))}` : 'Pick moves to charge', disabled: !picked.length },
+  ]
+  return (
+    <Panel title="The training track" right={`${picked.length} of ${TRACK_MAX_MOVES} picked`} onBack={onBack} hint="A pick or drop · B back">
+      <p className="mb-[0.4em] text-[0.8em] text-ink-dim">
+        Pick the moves you want charged and ride exactly those. Each rep you hold in its band banks a charge, up to {MAX_CHARGES} a move. It’s a normal workout,
+        so it counts like any ride.
+      </p>
+      {ids.length ? (
+        <MenuList
+          label="Moves to charge"
+          items={items}
+          onPick={(i) => {
+            const it = items[i]
+            if (!it) return
+            if (it.key === 'ride') return trackProblem(picked) ? undefined : onRide(picked)
+            setPicked((p) => (p.includes(it.key) ? p.filter((x) => x !== it.key) : [...p, it.key]))
+          }}
+          onBack={onBack}
+        />
+      ) : (
+        <p className="text-[0.85em]">Your team has no moves to ride yet. Put three pets on your team at the Pen.</p>
       )}
     </Panel>
   )

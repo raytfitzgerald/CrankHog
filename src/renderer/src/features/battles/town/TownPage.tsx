@@ -37,8 +37,10 @@ import { FightScreen } from './FightScreen'
 import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
 import { pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
+import { trackWorkout } from '@core/battles/track'
+import { startWorkout } from '../../workouts/start'
 import { LiveBout } from './LiveBout'
-import { BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen } from './screens'
+import { BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
 
 type Over =
   | { k: 'talk'; name?: string; lines: readonly string[]; choices?: readonly Choice[]; then?: () => void }
@@ -54,6 +56,7 @@ type Over =
   | { k: 'gym' }
   | { k: 'wild'; rideId: string }
   | { k: 'starter' }
+  | { k: 'track' }
   | { k: 'name'; title: string; placeholder: string; done: (name: string) => void }
 
 /** Where you were and the towns you've been to, kept between visits (this device and profile). */
@@ -356,6 +359,16 @@ export function TownPage() {
       () => say(undefined, ['That didn’t go. Try again in a moment.']),
     )
 
+  // the session goes as a normal workout: the ride banks the moves itself once it's saved
+  const rideTrack = (ids: readonly string[]) => {
+    const w = trackWorkout(ids, bank)
+    if (!w) return
+    void act(async () => {
+      await startWorkout(w)
+      await navigate({ to: '/ride' })
+    })
+  }
+
   const onAction = (t: HubTalk, a: HubAction) => {
     const name = t.name || undefined
     if (a.k === 'rider') {
@@ -435,6 +448,15 @@ export function TownPage() {
         ],
       )
     }
+    if (a.k === 'track')
+      return say(
+        name,
+        [t.says],
+        [
+          { label: 'Set me a session', run: () => (ready ? setOver({ k: 'track' }) : say(name, ['Get a team of three together at the Pen first.'])) },
+          { label: 'Not now', run: close },
+        ],
+      )
     if (a.k === 'board')
       return say(
         name,
@@ -649,6 +671,8 @@ export function TownPage() {
             }}
           />
         )
+      case 'track':
+        return <TrackScreen onBack={close} onRide={rideTrack} />
       case 'name':
         return <NameBox title={over.title} placeholder={over.placeholder} onDone={over.done} onBack={close} />
     }

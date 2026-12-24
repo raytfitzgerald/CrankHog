@@ -130,12 +130,22 @@ const penHome = room('hub.pen', 'Your pen', 13, 9, 6)
 penHome.p.rect(1, 1, 3, 1, 'h').rect(9, 1, 3, 1, 'h').set(1, 4, 'k').set(11, 4, 'k')
 penHome.person({ id: 'keeper', who: 'keeper', name: 'Fen', x: 6, y: 2, dir: 'down', says: 'Your pets are fed and in. Want to see them?', action: { k: 'pen' } })
 penHome.thing(1, 1, 'Your pets’ beds. Straw, mostly.', { k: 'pen' }).thing(9, 1, 'The other beds. Room for plenty more.', { k: 'pen' })
+penHome.person({
+  id: 'coach',
+  who: 'folk.7',
+  name: 'Coach Ada',
+  x: 2,
+  y: 5,
+  dir: 'right',
+  says: 'I run the training track out back. Tell me which moves you want charged and I’ll set you a session of exactly those.',
+  action: { k: 'track' },
+})
 folk(penHome, 'Stable lad', 10, 5, 'left', 'Pets that lose a fight sleep it off until you’ve ridden twenty minutes. Nothing else wakes them. I’ve tried.')
 {
   const door = house(town, 5, 9, 7, 3)
   enter(town, door[0], door[1], penHome)
   town.p.rect(8, 13, 1, 3, 'p').set(11, 13, 's')
-  town.thing(11, 13, 'THE PEN. Your pets, and the keeper, Fen.', { k: 'pen' })
+  town.thing(11, 13, 'THE PEN. Your pets, the keeper Fen, and Coach Ada’s training track.', { k: 'pen' })
 }
 {
   const door = house(town, 12, 2, 6, 3)
