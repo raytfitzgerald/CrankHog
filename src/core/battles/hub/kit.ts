@@ -114,6 +114,8 @@ export const OUTSIDE: Record<string, TileDef> = {
   // a cave you walk into (December 2026): its mouth in a cliff's face, and the bare rock floor inside
   A: T('cavemouth', true),
   a: T('cavestone', true),
+  /** A frozen lake you can walk across. */
+  I: T('ice', true),
 }
 export const INSIDE: Record<string, TileDef> = {
   '#': T('wall', false),

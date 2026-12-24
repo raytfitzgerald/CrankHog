@@ -236,6 +236,56 @@ function cairn(g: G, w: number, h: number, t: number): void {
   }
 }
 
+function glowcaps(g: G, w: number, h: number, t: number): void {
+  // a ring of mushrooms the size of umbrellas, their caps glowing softly and slowly, never blinking
+  const caps: [number, number, number][] = [
+    [10, h - 10, 9],
+    [w - 12, h - 9, 10],
+    [w / 2 - 2, h - 28, 12],
+    [18, h - 30, 7],
+    [w - 16, h - 32, 8],
+    [w / 2 + 4, h - 6, 6],
+  ]
+  shadow(g, w / 2, h - 4, w / 2 - 4, 5)
+  for (const [i, [cx, cy, r]] of caps.map((c, k) => [k, c] as const)) {
+    const glow = 0.25 + 0.12 * Math.sin(t * 0.8 + i * 1.7)
+    disc(g, cx, cy - r * 0.4, r * 1.8, r * 1.1, `rgba(120,255,210,${glow * 0.5})`)
+    box(g, cx - r * 0.18, cy - r * 0.4, r * 0.36, r * 0.9, '#e8e2c8')
+    box(g, cx - r * 0.18, cy - r * 0.4, r * 0.1, r * 0.9, '#c8c0a0')
+    disc(g, cx, cy - r * 0.45, r, r * 0.55, '#3aa88a')
+    disc(g, cx, cy - r * 0.6, r * 0.8, r * 0.35, '#6ae0b8')
+    disc(g, cx - r * 0.4, cy - r * 0.6, r * 0.14, r * 0.1, '#d8fff0')
+    disc(g, cx + r * 0.3, cy - r * 0.7, r * 0.12, r * 0.09, '#d8fff0')
+  }
+}
+
+function aurora(g: G, w: number, h: number, t: number): void {
+  // northern lights pouring down through an arch of old ice, a bell hanging under it; the light drifts slowly
+  for (let i = 0; i < 6; i++) {
+    const x = 8 + (i * (w - 16)) / 5 + Math.sin(t * 0.4 + i) * 2
+    const c = i % 2 ? 'rgba(140,255,190,0.18)' : 'rgba(170,140,255,0.16)'
+    g.fillStyle = c
+    g.fillRect(x - 3, -30, 6, h + 22)
+  }
+  shadow(g, w / 2, h - 2, w / 2 - 2, 4)
+  // the two legs and the curve over them
+  box(g, 4, 10, 9, h - 10, '#bcdcf0')
+  box(g, w - 13, 10, 9, h - 10, '#bcdcf0')
+  box(g, 4, 10, 3, h - 10, '#e8f6ff')
+  box(g, w - 13, 10, 3, h - 10, '#e8f6ff')
+  g.fillStyle = '#bcdcf0'
+  g.beginPath()
+  g.ellipse(w / 2, 14, w / 2 - 4, 18, 0, Math.PI, 0)
+  g.ellipse(w / 2, 14, w / 2 - 13, 10, 0, 0, Math.PI, true)
+  g.fill()
+  box(g, 6, h - 3, w - 12, 3, '#9ac0dc')
+  // the bell
+  box(g, w / 2 - 0.5, 4, 1, 8, '#5a5a62')
+  disc(g, w / 2, 16, 4, 4, '#c8a040')
+  box(g, w / 2 - 4, 16, 8, 3, '#c8a040')
+  disc(g, w / 2, 19, 1.2, 1.2, '#7a5a20')
+}
+
 /** Draws `l` with its footprint's top left at `px`, `py` on the screen, `scale` screen pixels to an art pixel. */
 export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: number, t: number): void {
   const w = l.w * TILE
@@ -247,6 +297,8 @@ export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: n
   else if (l.kind === 'lighthouse') lighthouse(g, w, h, t)
   else if (l.kind === 'saltheaps') saltheaps(g, w, h)
   else if (l.kind === 'hogstone') hogstone(g, w, h)
+  else if (l.kind === 'glowcaps') glowcaps(g, w, h, t)
+  else if (l.kind === 'aurora') aurora(g, w, h, t)
   else cairn(g, w, h, t)
   g.restore()
 }

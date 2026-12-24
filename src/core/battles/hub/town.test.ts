@@ -32,8 +32,8 @@ describe('the town', () => {
     // the first road out is open, and every gym's door can be reached from where the town starts, gates or not
     expect(HUB['hub.town']!.doors.filter((d) => d.to.map === 'hub.route1').every((d) => !d.gate)).toBe(true)
   })
-  it('is a big world: six towns, the roads between them, and rooms to walk into', () => {
-    expect(TOWNS).toHaveLength(6)
+  it('is a big world: eight towns, the roads between them, and rooms to walk into', () => {
+    expect(TOWNS).toHaveLength(8)
     for (const t of TOWNS) expect(tileAt(HUB[t.map]!.map, t.x, t.y)?.walk).toBe(true)
     expect(Object.values(HUB).filter((p) => !p.map.indoors).length).toBeGreaterThanOrEqual(11)
     expect(Object.values(HUB).filter((p) => p.map.indoors).length).toBeGreaterThanOrEqual(25)

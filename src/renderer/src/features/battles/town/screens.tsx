@@ -576,6 +576,10 @@ const SPOTS: Readonly<Record<string, readonly [number, number]>> = {
   'hub.quay': [84, 32],
   'hub.route5': [84, 43],
   'hub.saltpan': [84, 53],
+  'hub.route6': [43, 11],
+  'hub.fern': [36, 14],
+  'hub.route7': [24, 6],
+  'hub.sky': [33, 3],
 }
 const ROADS: readonly (readonly [string, string, string])[] = [
   ['hub.peak', 'hub.crag', 'hub.route4'],
@@ -583,6 +587,8 @@ const ROADS: readonly (readonly [string, string, string])[] = [
   ['hub.town', 'hub.millbrook', 'hub.route1'],
   ['hub.town', 'hub.quay', 'hub.route2'],
   ['hub.quay', 'hub.saltpan', 'hub.route5'],
+  ['hub.millbrook', 'hub.fern', 'hub.route6'],
+  ['hub.peak', 'hub.sky', 'hub.route7'],
 ]
 
 export function MapScreen({

@@ -32,6 +32,10 @@ const FEELS: Readonly<Record<string, Feel>> = {
   'hub.crag': { tint: 'rgba(200,90,40,0.16)', air: 'dust' },
   'hub.route4': { tint: 'rgba(150,170,220,0.14)', air: 'snow' },
   'hub.peak': { tint: 'rgba(190,210,255,0.22)', air: 'snow' },
+  'hub.route6': { tint: 'rgba(70,130,60,0.12)', air: 'leaves' },
+  'hub.fern': { tint: 'rgba(60,150,140,0.18)', air: 'pollen' },
+  'hub.route7': { tint: 'rgba(170,200,255,0.26)', air: 'snow' },
+  'hub.sky': { tint: 'rgba(200,180,255,0.2)', air: 'snow' },
   'hub.cave.crag': { tint: 'rgba(12,8,24,0.32)', air: 'dust' },
 }
 
@@ -61,7 +65,19 @@ export const TOWN_CARDS: readonly TownCard[] = [
   },
   { map: 'hub.saltpan', name: 'Saltpan', tagline: 'Flat, white and fast as far as you can see.', here: ['Wren’s gym on the salt flats'] },
   { map: 'hub.crag', name: 'Crag End', tagline: 'A quarry town at the end of the road, red with dust.', here: ['Brannock’s gym in the quarry'] },
+  {
+    map: 'hub.fern',
+    name: 'Fernhollow',
+    tagline: 'A village under ferns taller than its houses, where the mist never lifts.',
+    here: ['The Glowcap Ring', 'The teahouse', 'Old Marrow, who has seen it all'],
+  },
   { map: 'hub.peak', name: 'The Summit', tagline: 'Snow, thin air, and nobody here by accident.', here: ['The Warden’s summit hut'] },
+  {
+    map: 'hub.sky',
+    name: 'Skyhold',
+    tagline: 'The last place on the map, above the clouds, where the strongest Hoggeymon live.',
+    here: ['The aurora arch', 'Aldous, who held the badge first', 'Epic and legendary Hoggeymon only'],
+  },
 ]
 
 export const townCard = (map: string): TownCard | undefined => TOWN_CARDS.find((c) => c.map === map)

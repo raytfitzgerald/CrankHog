@@ -44,6 +44,24 @@ export const AREAS: readonly Area[] = [
   { map: 'hub.route2', name: 'Gravel Run', levels: [4, 9], guards: ['tr.guard.gravel'], share: 10, line: 'out on Gravel Run' },
   { map: 'hub.quay', name: 'Saltmarsh Quay', levels: [4, 9], guards: ['tr.guard.gravel'], share: 10, line: 'in the marsh grass by the Quay' },
   { map: 'hub.millbrook', name: 'Millbrook', levels: [6, 14], guards: ['tr.guard.millbrook'], share: 11, line: 'in the meadows of Millbrook' },
+  // added later (December 2026) with no share of the ladder, so where every ladder pet lives stays as it was: the wild
+  // ones whose levels meet theirs live here
+  {
+    map: 'hub.route6',
+    name: 'Bramble Way',
+    levels: [12, 18],
+    guards: ['tr.guard.millbrook', 'tr.guard.bramble'],
+    share: 0,
+    line: 'in the brambles of Bramble Way',
+  },
+  {
+    map: 'hub.fern',
+    name: 'Fernhollow',
+    levels: [16, 22],
+    guards: ['tr.guard.millbrook', 'tr.guard.bramble', 'tr.guard.fern'],
+    share: 0,
+    line: 'under the giant ferns of Fernhollow',
+  },
   { map: 'hub.route3', name: 'Pinewood Climb', levels: [22, 30], guards: ['tr.guard.pines'], share: 11, line: 'under the pines of Pinewood Climb' },
   { map: 'hub.crag', name: 'Crag End', levels: [28, 36], guards: ['tr.guard.pines', 'tr.guard.crag'], share: 10, line: 'among the rocks of Crag End' },
   { map: 'hub.route5', name: 'Flats Road', levels: [28, 36], guards: ['tr.guard.gravel', 'tr.guard.flats'], share: 10, line: 'beside the Flats Road' },
@@ -71,6 +89,22 @@ export const AREAS: readonly Area[] = [
     share: 10,
     line: 'in the snow at the Summit',
   },
+  {
+    map: 'hub.route7',
+    name: 'The Frostfall',
+    levels: [62, 74],
+    guards: ['tr.guard.pines', 'tr.guard.crag', 'tr.guard.pass', 'tr.guard.peak', 'tr.guard.frost'],
+    share: 0,
+    line: 'on the ice of the Frostfall',
+  },
+  {
+    map: 'hub.sky',
+    name: 'Skyhold',
+    levels: [72, 88],
+    guards: ['tr.guard.pines', 'tr.guard.crag', 'tr.guard.pass', 'tr.guard.peak', 'tr.guard.frost', 'tr.guard.sky'],
+    share: 0,
+    line: 'above the clouds at Skyhold',
+  },
 ]
 
 const WATER = /eel|seal|penguin|orca|kraken|leviathan|crab|ducks|frog|turtle/i
@@ -85,7 +119,7 @@ export const HOMES: ReadonlyMap<string, string> = (() => {
   const homes = new Map<string, string>()
   let at = 0
   for (const a of AREAS) for (let i = 0; i < a.share && at < order.length; i++) homes.set(order[at++]!.id, a.map)
-  for (; at < order.length; at++) homes.set(order[at]!.id, AREAS[AREAS.length - 1]!.map)
+  for (; at < order.length; at++) homes.set(order[at]!.id, 'hub.peak')
   const rank = (map: string) => AREAS.findIndex((a) => a.map === map)
   for (const k of order) {
     const was = rank(homes.get(k.id)!)

@@ -632,13 +632,111 @@ guard(pines, 'tr.guard.crag', 1, 11, 'down', crag)
 guard(crag, 'tr.guard.pass', 18, 1, 'right', pass)
 guard(pass, 'tr.guard.peak', 9, 1, 'right', peak)
 
+/* ---------- Bramble Way, north out of Millbrook, and Fernhollow at its end (December 2026) ---------- */
+// The gap between Millbrook (up to level 14) and the pines (from 22): a road of brambles and a pond, then a village
+// under giant ferns, with its own trainers, finds from 12 to 22, and the Glowcap Ring.
+
+const bramble = outdoors('hub.route6', 'Bramble Way', 28, 40)
+{
+  const p = bramble.p
+  p.rect(15, 32, 9, 5, ':').rect(8, 21, 8, 6, ':').rect(21, 10, 5, 7, ':').rect(2, 3, 8, 5, ':')
+  p.rect(12, 30, 2, 10, 'p')
+    .rect(5, 30, 9, 2, 'p')
+    .rect(5, 18, 2, 14, 'p')
+    .rect(5, 18, 15, 2, 'p')
+    .rect(18, 6, 2, 14, 'p')
+    .rect(12, 6, 8, 2, 'p')
+    .rect(12, 0, 2, 8, 'p')
+  p.rect(20, 22, 6, 6, 'w').rect(1, 33, 3, 5, 't').rect(22, 2, 4, 4, 't').rect(15, 13, 2, 2, 'O').rect(2, 12, 3, 3, 't')
+  p.rect(8, 10, 6, 1, 'h').rect(22, 36, 4, 1, 'h').rect(8, 35, 2, 2, 'O')
+  p.set(14, 38, 's').set(11, 1, 's')
+}
+bramble.thing(14, 38, 'BRAMBLE WAY. South to Millbrook.', { k: 'map' })
+bramble.thing(11, 1, 'BRAMBLE WAY. North to Fernhollow, under the ferns.', { k: 'map' })
+trainer(bramble, 'tr.hazel', 14, 28, 'left')
+trainer(bramble, 'tr.tansy', 7, 24, 'right')
+mill.p.rect(22, 0, 2, 9, 'p')
+joinNS(bramble, 12, mill, 22)
+
+const fern = outdoors('hub.fern', 'Fernhollow', 44, 32, 'g', 'P')
+{
+  const p = fern.p
+  p.rect(20, 16, 2, 16, 'p').rect(4, 16, 36, 2, 'p')
+  p.rect(4, 22, 10, 6, 'w').rect(24, 27, 9, 3, ':').rect(36, 10, 6, 5, ':')
+  p.rect(14, 22, 4, 3, 'C').set(16, 26, 'k').set(14, 26, 'k')
+  p.rect(12, 3, 2, 2, 'P').set(2, 10, 'O').set(17, 3, 'O').set(26, 4, 'O').set(40, 26, 'O').set(2, 29, 'O').set(38, 4, 'P')
+}
+{
+  const door = house(fern, 4, 4, 7, 3)
+  fern.p.rect(7, 8, 1, 8, 'p')
+  home(fern, door, 'hub.house.tea', 'The teahouse', 'Tea-maker', 'Fern tea. Tastes of the mist. Riders swear it makes them faster. It doesn’t.', (d) => d.p.rect(6, 5, 2, 1, 'T'))
+}
+{
+  const door = house(fern, 30, 4, 6, 2)
+  fern.p.rect(32, 8, 1, 8, 'p')
+  home(fern, door, 'hub.house.f1', 'A fern-thatched house', 'Fern grower', 'I water them, they grow. They don’t stop. Send help.')
+}
+{
+  const door = house(fern, 30, 20, 6, 3)
+  fern.p.rect(33, 24, 1, 2, 'p').rect(22, 25, 12, 1, 'p')
+  home(fern, door, 'hub.house.f2', 'The herbalist’s house', 'Herbalist', 'Everything that glows in the hollow is safe to touch. Nearly everything.')
+}
+mapSign(fern, 23, 30, 'FERNHOLLOW. Bramble Way south to Millbrook.')
+trainer(fern, 'tr.fennel', 26, 12, 'down')
+trainer(fern, 'tr.sorrel', 10, 19, 'up')
+trainer(fern, 'tr.marrow', 36, 18, 'left')
+joinNS(fern, 20, bramble, 12)
+
+/* ---------- past the Summit: the Frostfall, and Skyhold above the clouds (December 2026) ---------- */
+// For the strongest: finds from 62 to 74 on the ice, and only epic and legendary ones up at Skyhold.
+
+const frost = outdoors('hub.route7', 'The Frostfall', 52, 22, 'z', 'k')
+{
+  const p = frost.p
+  p.rect(0, 9, 14, 2, 'p').rect(12, 3, 2, 8, 'p').rect(12, 3, 20, 2, 'p').rect(30, 3, 2, 14, 'p').rect(30, 15, 22, 2, 'p')
+  p.rect(16, 8, 10, 7, 'I').rect(19, 10, 4, 3, 'w').rect(36, 6, 8, 4, 'C').rect(4, 14, 6, 4, 'C').rect(40, 18, 6, 2, 'Z').set(22, 18, 'k').set(44, 12, 'k')
+  p.set(2, 8, 's').set(47, 14, 's')
+}
+frost.thing(2, 8, 'THE FROSTFALL. East to Skyhold. West, back down to the Summit.', { k: 'map' })
+frost.thing(47, 14, 'THE FROSTFALL. Skyhold ahead. Nobody comes back the same.', { k: 'map' })
+trainer(frost, 'tr.halvard', 20, 5, 'down')
+trainer(frost, 'tr.sigrun', 33, 10, 'left')
+joinWE(peak, 9, frost, 9, 2, 'z')
+
+const sky = outdoors('hub.sky', 'Skyhold', 36, 26, 'z', 'k')
+{
+  const p = sky.p
+  p.rect(0, 15, 27, 2, 'p').rect(16, 7, 2, 10, 'p')
+  p.rect(3, 4, 8, 6, ':').rect(22, 19, 10, 4, ':').rect(28, 2, 6, 5, 'C').rect(4, 19, 6, 4, 'C').set(12, 21, 'k').set(31, 10, 'k')
+}
+{
+  const door = house(sky, 24, 10, 6, 2)
+  sky.p.rect(26, 14, 1, 1, 'p')
+  home(sky, door, 'hub.house.sky', 'The last hut', 'Hut keeper', 'Nobody lives up here. I just keep the kettle on in case.')
+}
+mapSign(sky, 2, 14, 'SKYHOLD. The top of the world. The Frostfall back west.')
+trainer(sky, 'tr.vesper', 8, 12, 'right')
+trainer(sky, 'tr.aldous', 20, 8, 'down')
+joinWE(frost, 15, sky, 15)
+
+guard(mill, 'tr.guard.bramble', 24, 1, 'left', bramble)
+guard(bramble, 'tr.guard.fern', 14, 1, 'left', fern)
+guard(peak, 'tr.guard.frost', 27, 8, 'down', frost)
+guard(frost, 'tr.guard.sky', 50, 13, 'down', sky)
+
 // (last, so nobody added before them changes number)
 folk(caves, 'Caver', 24, 12, 'left', 'Whatever lives in the dark patches only comes out for footsteps. Walk slowly.', 1)
 folk(caves, 'Lost miner', 4, 4, 'down', 'I came down for the rubble by the pool. Found something with teeth in it instead.')
 
+folk(bramble, 'Blackberry picker', 22, 18, 'left', 'Best blackberries in the country, and the worst thorns. You can’t have one without the other.')
+folk(fern, 'Mist watcher', 16, 9, 'down', 'The mist lifted once, in 1962. Everybody panicked.', 1)
+folk(fern, 'Forager', 28, 14, 'left', 'The glowcaps light up when something strong walks past. They’ve been bright all week.')
+folk(frost, 'Frozen cyclist', 8, 5, 'down', 'I stopped for a photo. That was in March.')
+folk(sky, 'Cloud reader', 30, 18, 'left', 'Everything up here is the strongest of its kind. The Warden sends riders up to be humbled.', 1)
+
 /* ---------- all of it ---------- */
 
-const OUTDOORS = [town, lane, mill, gravel, quay, flatsRoad, salt, pines, crag, pass, peak]
+const OUTDOORS = [town, lane, mill, gravel, quay, flatsRoad, salt, pines, crag, pass, peak, bramble, fern, frost, sky]
 // each town's landmark stands on tiles nobody walks through, and says its piece from the tile under its middle
 for (const l of LANDMARKS) {
   const d = OUTDOORS.find((o) => o.id === l.map)
@@ -661,4 +759,6 @@ export const TOWNS: readonly { readonly map: string; readonly x: number; readonl
   { map: 'hub.saltpan', x: 19, y: 13 },
   { map: 'hub.crag', x: 21, y: 16 },
   { map: 'hub.peak', x: 14, y: 9 },
+  { map: 'hub.fern', x: 21, y: 19 },
+  { map: 'hub.sky', x: 17, y: 12 },
 ]

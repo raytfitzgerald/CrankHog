@@ -2,7 +2,7 @@
 // walk in and nowhere else, standing on a footprint of tiles nobody walks through. Pen Town has its fountain already.
 // The renderer draws them (features/battles/town/landmarks.ts); they stand in the picture's depth by their bottom row.
 
-export type LandmarkKind = 'waterwheel' | 'lighthouse' | 'saltheaps' | 'hogstone' | 'cairn'
+export type LandmarkKind = 'waterwheel' | 'lighthouse' | 'saltheaps' | 'hogstone' | 'cairn' | 'glowcaps' | 'aurora'
 
 export interface Landmark {
   readonly map: string
@@ -61,6 +61,24 @@ export const LANDMARKS: readonly Landmark[] = [
     w: 2,
     h: 2,
     says: 'The summit cairn. Everyone who rides up here adds a stone. The flags are for the ones who said they would and didn’t.',
+  },
+  {
+    map: 'hub.fern',
+    kind: 'glowcaps',
+    x: 19,
+    y: 11,
+    w: 4,
+    h: 3,
+    says: 'The Glowcap Ring. Mushrooms the size of umbrellas, glowing in a circle. They brighten when something strong walks by. They’re dim for you. For now.',
+  },
+  {
+    map: 'hub.sky',
+    kind: 'aurora',
+    x: 15,
+    y: 4,
+    w: 4,
+    h: 3,
+    says: 'An arch of old ice, and the northern lights pouring through it. Every rider who gets this far rings the bell under it. It hasn’t rung in years.',
   },
 ]
 

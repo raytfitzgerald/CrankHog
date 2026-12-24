@@ -814,6 +814,17 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       }
       return
     }
+    case 'ice': {
+      // a frozen lake: pale blue, a sheen across it and a few hairline cracks
+      rect(g, x, y, TILE, TILE, '#c4e0f2')
+      dith(g, x, y, TILE, TILE, '#aed2ea', 0.25)
+      for (let i = 0; i < TILE; i++) if ((i + tx * 3 + ty * 5) % 11 === 0) rect(g, x + i, y + 3, 3, 1, '#eef8ff')
+      if (hash(tx, ty, 95) > 0.5) {
+        let cx = x + 2 + Math.floor(hash(tx, ty, 96) * 8), cy = y + 2 + Math.floor(hash(tx, ty, 97) * 8)
+        for (let k = 0; k < 6; k++) { px(g, cx, cy, '#8ab4d0'); cx += 1; cy += hash(tx, ty, k + 98) > 0.5 ? 1 : 0 }
+      }
+      return
+    }
     case 'cavestone': {
       // the bare rock floor inside a cave: lighter than the dark patches where things hide, with the odd pebble
       rect(g, x, y, TILE, TILE, '#4a443e')

@@ -1,25 +1,32 @@
 import { describe, expect, it } from 'vitest'
 import { AREAS, canMeet, homeOf, HOMES, petsOf, reachable, wildLevel } from './areas'
 import { grassEncounter } from './catching'
-import { HUB, inGrass } from './hub/town'
+import { HUB, hideAt } from './hub/town'
+import { livingAt, MAP_HABITATS } from './habitats'
+import { ROAMERS } from './roamers'
 import { GUARDS } from './trainers'
 import { ALL_KINDS, petKind } from './pets'
 
 describe('where pets live', () => {
   it('gives every pet a home, and every area its own pets', () => {
     expect(ALL_KINDS.filter((k) => !HOMES.has(k.id))).toEqual([])
-    for (const a of AREAS) expect(petsOf(a.map).length, a.name).toBeGreaterThanOrEqual(5)
+    // areas added later have no share of the ladder: the wild ones whose levels meet theirs live there
+    for (const a of AREAS) if (a.share > 0) expect(petsOf(a.map).length, a.name).toBeGreaterThanOrEqual(5)
+    for (const a of AREAS) {
+      const living = new Set((MAP_HABITATS[a.map] ?? []).flatMap((h) => livingAt(ROAMERS, a, h).map((x) => x.r.id)))
+      expect(living.size, a.name).toBeGreaterThanOrEqual(5)
+    }
   })
 
-  it('names only real road guards and real places, each with long grass to hide in', () => {
+  it('names only real road guards and real places, each with somewhere to hide', () => {
     const guards = new Set(GUARDS.map((g) => g.id))
     for (const a of AREAS) {
       for (const g of a.guards) expect(guards.has(g), g).toBe(true)
       const place = HUB[a.map]!
       expect(place, a.map).toBeTruthy()
-      let grass = 0
-      place.map.rows.forEach((r, y) => [...r].forEach((_, x) => (grass += inGrass(place, x, y) ? 1 : 0)))
-      expect(grass, a.name).toBeGreaterThan(0)
+      let hiding = 0
+      place.map.rows.forEach((r, y) => [...r].forEach((_, x) => (hiding += hideAt(place, x, y) ? 1 : 0)))
+      expect(hiding, a.name).toBeGreaterThan(0)
     }
   })
 
@@ -63,5 +70,18 @@ describe('wild levels', () => {
       expect(top, a.name).toBeGreaterThan(0.03)
       expect(top, a.name).toBeLessThan(0.1)
     }
+  })
+})
+
+describe('the areas added in December', () => {
+  it('fill the gap between Millbrook and the pines, and go past the Summit for the strongest', () => {
+    const at = (map: string) => AREAS.find((a) => a.map === map)!
+    expect(at('hub.route6').levels[0]).toBeLessThanOrEqual(at('hub.millbrook').levels[1])
+    expect(at('hub.fern').levels[1]).toBeGreaterThanOrEqual(at('hub.route3').levels[0])
+    expect(at('hub.route7').levels[0]).toBeGreaterThan(at('hub.peak').levels[1])
+    const sky = at('hub.sky')
+    const there = (MAP_HABITATS[sky.map] ?? []).flatMap((h) => livingAt(ROAMERS, sky, h).map((x) => x.r.rarity))
+    expect(there.length).toBeGreaterThan(0)
+    expect(there.every((r) => r === 'e' || r === 'l')).toBe(true)
   })
 })

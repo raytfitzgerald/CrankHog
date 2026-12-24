@@ -19,7 +19,7 @@ export const HIDE_LETTER: Readonly<Record<Exclude<Habitat, 'grass'>, string>> = 
 }
 
 /** Ground that can take a hiding place. */
-const GROUND = new Set(['g', '_', 'z'])
+const GROUND = new Set(['g', '_', 'z', 'I'])
 
 /** What each prefers to lie beside (letters within a tile), and how big a patch is. */
 const NEAR: Readonly<Record<Exclude<Habitat, 'grass'>, { by: string; size: number }>> = {

@@ -39,6 +39,10 @@ export const MAP_HABITATS: Readonly<Record<string, readonly Habitat[]>> = {
   'hub.saltpan': ['sand', 'water', 'rock'],
   'hub.route4': ['rock', 'snow', 'cave'],
   'hub.peak': ['snow', 'rock', 'cave'],
+  'hub.route6': ['wood', 'grass', 'mud', 'water'],
+  'hub.fern': ['wood', 'water', 'mud', 'cave', 'grass'],
+  'hub.route7': ['snow', 'rock', 'cave', 'water'],
+  'hub.sky': ['snow', 'rock', 'cave', 'grass'],
 }
 
 /** A find at its spot: which Hoggeymon and at what level. */
