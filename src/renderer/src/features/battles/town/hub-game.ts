@@ -7,12 +7,14 @@ import { DIRS, TILE, type Dir } from '@core/world/types'
 import { mapSize } from '@core/world/map'
 import { advance, free, isWalking, position, standing, tryStep, type Walker } from '@core/world/move'
 import { ROAM_JUMP_TILES, stepToward } from '@core/battles/hub/roam'
+import { feelOf } from '@core/battles/hub/feel'
 import { doorAt, facing, HUB, HUB_START, inGrass, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
 import { drawMap } from '../../world-art/tiles'
 import { sprite, withGrid, type SpriteDir } from '../../world-art/cast'
 import type { Look } from '@core/wardrobe/look'
 import { avatarSprite } from './avatar-sprite'
 import { LOOKS } from './looks'
+import { drawAir } from './air'
 
 /**
  * Art pixels to the world's unit in the town: finer than the story's 1.5, so the riders get the avatar's own pixels
@@ -93,6 +95,8 @@ export class HubGame {
       onStep?: (mapId: string, x: number, y: number, grass: boolean) => void
       /** Whether a road guard's door is open to the rider yet. */
       gateOpen?: (trainerId: string) => boolean
+      /** Reduce Motion: what's in the air holds still. */
+      still?: boolean
     } = {},
   ) {
     canvas.width = W
@@ -377,6 +381,7 @@ export class HubGame {
     )
     put('you', this.me, 0)
     who.sort((a, b) => a.y - b.y).forEach((q) => q.draw())
+    if (!this.place.map.indoors) drawAir(g, feelOf(this.place.map.id), W, H, camX, camY, this.time, !!this.opts.still)
     if (this.fade > 0) {
       g.fillStyle = `rgba(0,0,0,${this.fade})`
       g.fillRect(0, 0, W, H)

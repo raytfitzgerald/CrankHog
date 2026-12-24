@@ -193,6 +193,8 @@ export function MovesScreen({ member, onBack }: { member: Member; onBack: () => 
   const nextMove = next ? moveById(next.moveId) : undefined
   const later = learnset(member.id, member.type).find((l) => l.level > member.level)
   const answer = (choice: LearnChoice) => void setMoveMemory(member.uid, answerLearn(member.id, member.type, member.level, mem, choice))
+  // forgetting or letting go is for good, so it's asked twice
+  const [sure, setSure] = useState<LearnChoice | null>(null)
   const held = mem.moves.map((id) => {
     const m = moveById(id)
     const problem = next ? learnProblem(member.id, member.type, member.level, mem, { forget: id }) : null
@@ -248,12 +250,34 @@ export function MovesScreen({ member, onBack }: { member: Member; onBack: () => 
           if (!it) return
           // with room, learning forgets nothing
           if (it.key === 'learn') answer({ forget: '' })
-          else if (it.key === 'go') answer({ letGo: true })
-          else answer({ forget: it.key })
+          else if (it.key === 'go') setSure({ letGo: true })
+          else setSure({ forget: it.key })
         }}
+        active={!sure}
         onBack={onBack}
       />
       <p className="mt-[0.4em] text-[0.7em] text-ink-faint">A move forgotten or let go is gone. Off the bike a move costs a charge, banked by riding it.</p>
+      {sure && next && (
+        <GBox className="absolute right-[4%] bottom-[12%] w-[46%] px-[0.6em] py-[0.4em]" label="Are you sure?">
+          <span className="block text-[0.85em]">
+            {'letGo' in sure
+              ? `Let ${nextMove?.name ?? 'it'} go? It won’t be offered again.`
+              : `Forget ${moveById(sure.forget)?.name ?? 'it'} and learn ${nextMove?.name ?? 'the new move'}? ${member.name} won’t remember it again.`}
+          </span>
+          <MenuList
+            items={[
+              { key: 'yes', label: 'letGo' in sure ? 'Let it go' : 'Forget it' },
+              { key: 'no', label: 'Keep it' },
+            ]}
+            start={1}
+            onPick={(i) => {
+              if (i === 0) answer(sure)
+              setSure(null)
+            }}
+            onBack={() => setSure(null)}
+          />
+        </GBox>
+      )}
     </Panel>
   )
 }

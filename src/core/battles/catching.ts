@@ -11,7 +11,7 @@
 
 import { activePet, canUse, costOf, newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import { charges, type Bank } from './bank'
-import { playTurns, readTurn, turnProblem, type TeamPick, type Turn } from './match'
+import { playTurns, readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { moveById } from './moves'
 import { PET_KINDS, petDef, petKind, type PetKind } from './pets'
 import { clampLevel, MAX_LEVEL, type Stats } from './stats'
@@ -272,7 +272,7 @@ export function startWildFight(e: Encounter, team: readonly TeamPick[]): Bout | 
   if (team.length !== 3) return null
   const mine: BoutPet[] = []
   for (const t of team) {
-    const def = petDef(t.id, clampLevel(t.level))
+    const def = petDef(t.id, clampLevel(t.level), t.moves)
     if (!def) return null
     mine.push(petForBout(def))
   }
@@ -432,9 +432,8 @@ function readCaught(v: unknown): Caught | null {
 }
 
 function readPick(v: unknown): TeamPick | null {
-  if (typeof v !== 'object' || v === null) return null
-  const p = v as Record<string, unknown>
-  return typeof p.id === 'string' && num(p.level) ? { id: p.id, level: clampLevel(p.level) } : null
+  const p = readMatchPick(v)
+  return p ? { ...p, level: clampLevel(p.level) } : null
 }
 
 function readEncounter(v: unknown): Encounter | null {

@@ -206,13 +206,19 @@ export interface BoutRow {
 
 const STATUSES = ['asked', 'on', 'over', 'declined', 'disputed', 'gone', 'cancelled'] as const
 
+/** One pet of a team as kept, its moves with it, or null if it can't be read. The level is left as kept. */
+export function readPick(p: unknown): TeamPick | null {
+  const x = p as { id?: unknown; level?: unknown; moves?: unknown } | null
+  if (typeof x?.id !== 'string' || typeof x.level !== 'number' || !Number.isFinite(x.level)) return null
+  const moves = Array.isArray(x.moves) && x.moves.every((m: unknown) => typeof m === 'string') ? (x.moves as string[]).slice(0, 5) : undefined
+  return moves ? { id: x.id, level: x.level, moves } : { id: x.id, level: x.level }
+}
+
 function readTeam(v: unknown): TeamPick[] | null {
   if (!Array.isArray(v)) return null
   const team = v.flatMap((p: unknown) => {
-    const x = p as { id?: unknown; level?: unknown; moves?: unknown }
-    if (typeof x?.id !== 'string' || typeof x.level !== 'number') return []
-    const moves = Array.isArray(x.moves) && x.moves.every((m: unknown) => typeof m === 'string') ? (x.moves as string[]).slice(0, 5) : undefined
-    return [moves ? { id: x.id, level: x.level, moves } : { id: x.id, level: x.level }]
+    const q = readPick(p)
+    return q ? [q] : []
   })
   return team.length === v.length ? team : null
 }

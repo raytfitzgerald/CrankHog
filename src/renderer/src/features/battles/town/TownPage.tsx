@@ -15,6 +15,7 @@ import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from 
 import { petKind } from '@core/battles/pets'
 import { isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import { beatGuard, useGuards } from '../../../battles/guards'
+import { townCard, type TownCard } from '@core/battles/hub/feel'
 import { profileKey } from '../../../platform/web-profiles'
 import { useCloud } from '../../../cloud/runtime'
 import { useCommunity } from '../../../community/runtime'
@@ -92,6 +93,12 @@ export function TownPage() {
   const [busy, setBusy] = useState(false)
   const [where, setWhere] = useState(first.at?.map ?? 'hub.town')
   const [place, setPlace] = useState('')
+  const [arrived, setArrived] = useState<TownCard | null>(null)
+  useEffect(() => {
+    if (!arrived) return
+    const t = setTimeout(() => setArrived(null), 5000)
+    return () => clearTimeout(t)
+  }, [arrived])
   const [visited, setVisited] = useState<readonly string[]>(first.visited)
   const [size, setSize] = useState({ w: 640, h: 360 })
   const navigate = useNavigate()
@@ -171,11 +178,15 @@ export function TownPage() {
         kept.current = { at: game.current?.where() ?? k.at, visited: visitedNow }
         setVisited(visitedNow)
         writeKept(kept.current)
+        // a town walked into for the first time puts its card up
+        const card = visitedNow !== k.visited ? townCard(out) : undefined
+        if (card) setArrived(card)
       },
       {
         start: first.at ?? undefined,
         onStep: (m, x, y, grass) => stepRef.current(m, x, y, grass),
         gateOpen: (id) => guardsRef.current.includes(id),
+        still: matchMedia('(prefers-reduced-motion: reduce)').matches,
       },
     )
     game.current = g
@@ -517,6 +528,17 @@ export function TownPage() {
           <canvas ref={canvas} className="block h-full w-full" style={{ imageRendering: 'pixelated' }} aria-label={`The town: ${place}`} />
           {!over && (
             <>
+              {arrived && (
+                <div
+                  role="status"
+                  className="pointer-events-none absolute top-[12%] left-1/2 w-[62%] -translate-x-1/2 rounded-[0.5em] border-[0.28em] border-double border-ink bg-panel px-[1em] py-[0.6em] text-center text-ink shadow-[0_0.3em_0_rgba(0,0,0,0.35)]"
+                >
+                  <span className="eyebrow block text-accent">New town</span>
+                  <span className="block font-display text-[2em] leading-tight tracking-wide uppercase">{arrived.name}</span>
+                  <span className="block text-[0.85em] text-ink-dim">{arrived.tagline}</span>
+                  <span className="mt-[0.3em] block font-display text-[0.8em]">{arrived.here.join('  ·  ')}</span>
+                </div>
+              )}
               <div className="pointer-events-none absolute top-[2.5%] left-[2%] rounded-[0.3em] bg-black/45 px-[0.5em] py-[0.1em] font-display text-[0.8em] text-white/90">
                 {place}
               </div>

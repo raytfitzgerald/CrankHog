@@ -77,3 +77,17 @@ describe('five moves in its head', () => {
 function known100(): string[] {
   return knownAt(PET, TYPE, 100)
 }
+
+describe('picked moves in every kind of fight', () => {
+  it('reach a trainer, a gym and a wild pet, as kept and read back', async () => {
+    const { startPractice } = await import('./trainers')
+    const { readGyms } = await import('./gyms')
+    const { readPick } = await import('./match')
+    const pick = knownAt(PET, TYPE, 100).filter((id) => (moveById(id)?.power ?? 0) > 0 && moveById(id)?.kind !== 'dud').slice(-5)
+    const team = [{ id: PET, level: 100, moves: pick }, { id: 'pet.crab', level: 10 }, { id: 'pet.pigeon', level: 10 }]
+    expect(startPractice({ trainerId: 'tr.kit', team, turns: [] })!.a.pets[0]!.moves).toContain(pick[0])
+    expect(readPick(JSON.parse(JSON.stringify(team[0])))).toEqual(team[0])
+    const gyms = readGyms({ badges: [], run: { gymId: 'gym.yard', team, turns: [] } })
+    expect(gyms.run?.team[0]?.moves).toEqual(pick)
+  })
+})

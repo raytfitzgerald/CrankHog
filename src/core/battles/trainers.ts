@@ -252,7 +252,7 @@ export function startPractice(p: Practice): Bout | null {
   const pets = (picks: readonly TeamPick[]): BoutPet[] | null => {
     const out: BoutPet[] = []
     for (const t of picks) {
-      const def = petDef(t.id, clampLevel(t.level))
+      const def = petDef(t.id, clampLevel(t.level), t.moves)
       if (!def) return null
       out.push(petForBout(def))
     }
