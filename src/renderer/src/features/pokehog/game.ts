@@ -6,7 +6,7 @@
 import {
   FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
-  withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
+  withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
 } from '@core/campaign'
 import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, trike as drawTrike, withGrid, type CastDef, type SpriteDir } from '../world-art/cast'
@@ -161,7 +161,13 @@ const PERCH_HEAD = 9
 const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9, kidlet: -15 }
 /** (Chapter 7 round 3) Someone lying in the road drawn this far along it from their tile (px), so all of them is on the road: the night rider, on his back, from his tile into his bike's (gone over on its side out of his way). */
 const LIES_ALONG: Readonly<Record<string, number>> = { nightrider: TP }
-const along = (a: { npc: { id: string }; as?: string; w: Walker }): number => (a.as ?? '').endsWith('.lying') && !isWalking(a.w) ? LIES_ALONG[a.npc.id] ?? 0 : 0
+/** (Chapter 7 round 4) A sooted bike wheeled up or down the map stays side on, as it's pushed beside its rider, never turned face on into a black T. */
+const wheeledDir = (a: { npc: { who: string }; as?: string; w: Walker }, d: Dir): Dir =>
+  (a.as ?? a.npc.who) === 'bike.dark' && (d === 'up' || d === 'down') && (a.w.dir === 'left' || a.w.dir === 'right') ? a.w.dir : d
+/** (Chapter 7 round 4) ...and a bike gone over in the road drawn this far along it (px), so both its wheels are on the road, not the verge. */
+const DOWN_ALONG: Readonly<Record<string, number>> = { 'nightrider.bike': -Math.round(TP * 0.6) }
+const along = (a: { npc: { id: string }; as?: string; w: Walker }): number => isWalking(a.w) ? 0
+  : (a.as ?? '').endsWith('.lying') ? LIES_ALONG[a.npc.id] ?? 0 : (a.as ?? '').endsWith('.down') ? DOWN_ALONG[a.npc.id] ?? 0 : 0
 /**
  * Pip perched on Loin's shoulder in Act II: drawn a size down (units to the art pixel), her feet this far below the top
  * of his sprite (the line of his shoulders), and her middle this far out from his (face on and from behind; side on).
@@ -186,6 +192,13 @@ const PERCH_TOUCH = 12
 const PERCH_CHEST = 15
 /** ...and side on, how far toward his rump from the middle of his head, in grid pixels, so she's behind his ear. */
 const PERCH_BACK_SIDE = 6
+/** (Chapter 7 round 4) Pip riding on Gristle's back after the knife: how far toward his rump side on, and how far her
+ * feet sink below the top of his ink (more side on, where his head stands higher than his back), in grid pixels. */
+const ON_GRISTLE_BACK = 3
+const ON_GRISTLE_SINK = 4
+const ON_GRISTLE_SIDE_DOWN = 3
+/** ...and face on, sat on his back behind his head, this much lower, so only her head shows over it. */
+const ON_GRISTLE_BEHIND_DOWN = 2
 /** On his back, from behind: how much lower than on a shoulder, in grid pixels, so the back of his head is clear. */
 const PERCH_BACK_DOWN = 8
 /**
@@ -1364,7 +1377,7 @@ export class Game {
       return
     }
     const [nx, ny] = ahead(a.w.x, a.w.y, d)
-    a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: d, steps: a.w.steps + 1 }
+    a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: wheeledDir(a, d), steps: a.w.steps + 1 }
   }
 
   /**
@@ -1495,7 +1508,9 @@ export class Game {
       if (!d) { this.arrive(a); continue }
       const [nx, ny] = ahead(a.w.x, a.w.y, d)
       a.was = a.w.dir
-      a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: d, steps: a.w.steps + 1 }
+      // (Chapter 7 round 4) a sooted bike wheeled up or down the map stays side on, as it's pushed beside its rider,
+      // never turned face on into a black T
+      a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: wheeledDir(a, d), steps: a.w.steps + 1 }
     }
   }
 
@@ -2424,7 +2439,23 @@ export class Game {
       }
       const e = this.nudges.ease('pip', toX, toY, dt)
       put(pal.c.who, pal.w, 2.1, 1, true, Math.round(e.x) + (onMe ? grid(9) : 0), Math.round(e.y) + (onMe ? -grid(3) : 0), 0, onMe ? mp.y - 0.02 : undefined)
-      if (this.flags.has('pip')) {
+      if (this.flags.has('pip') && pipOffLoin(this.flags)) {
+        // (Chapter 7 round 4) after the knife Pip won't come down to his shoulder: she rides on Gristle's back instead,
+        // small, a length behind Loin, until Sable's gate puts her back up
+        const gp = position(pal.w)
+        const gs = this.spriteFor(pal.c.who, pal.w.dir, this.frameOf(pal.w, 2.1)), ps = this.spriteFor('pip', pal.w.dir === 'right' ? 'right' : pal.w.dir === 'left' ? 'left' : pal.w.dir, 0, PERCH_U)
+        const gx = Math.round(offX + sx + gp.x * TP + TP / 2 - gs.width / 2) + Math.round(e.x) + (onMe ? grid(9) : 0)
+        const gy = Math.round(offY + gp.y * TP + TP - gs.height + 1) + Math.round(e.y) + (onMe ? -grid(3) : 0)
+        const gb = this.inkBox(gs)
+        // on his back, toward his rump side on (clear of his head), her feet a little into his bristles
+        const rump = pal.w.dir === 'left' ? 1 : pal.w.dir === 'right' ? -1 : 0
+        const x = gx + Math.round((gb.l + gb.r) / 2 - ps.width / 2) + rump * grid(ON_GRISTLE_BACK)
+        const y = gy + gb.t + grid(ON_GRISTLE_SINK) + (pal.w.dir === 'left' || pal.w.dir === 'right' ? grid(ON_GRISTLE_SIDE_DOWN) : 0) + (pal.w.dir === 'down' ? grid(ON_GRISTLE_BEHIND_DOWN) : 0) - PERCH_PIP_FEET
+        // (face on, his head is the top of him: she sits on the back behind it, drawn first, so only her head shows over his)
+        const order = (onMe ? mp.y - 0.02 : gp.y + e.y / TP) + (pal.w.dir === 'down' ? -0.005 : 0.005)
+        people.push({ y: order, draw: () => pg.drawImage(ps, x, y) })
+      }
+      else if (this.flags.has('pip')) {
         // perched small on his shoulder (a size down, drawn at it), her feet on the line of his shoulders and her body out
         // past his cheek, so his eyes and snout are always clear: facing left or right the shoulder behind his snout,
         // face on or from behind the one away from Gristle

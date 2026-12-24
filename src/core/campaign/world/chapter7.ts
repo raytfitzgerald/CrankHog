@@ -28,6 +28,13 @@ const gate = new Painter(24, 14, 'g')
   .set(3, 3, 'n').set(9, 2, 'n').set(12, 10, 'n').set(4, 10, 'n').set(14, 3, 'n')
   .set(2, 9, 'F').set(8, 10, 'F').set(11, 4, 'F').set(13, 9, 'F')
 
+/**
+ * (round 4) After the knife (Chapter 6's waystone) Pip won't come down to Loin's shoulder: she rides on Gristle's back
+ * until she goes back up at Sable's gate (`c7.pip.up`, or `c7.sable.wheel` for a save from before it).
+ */
+export const pipOffLoin = (flags: ReadonlySet<string>): boolean =>
+  flags.has('c6.agathe.dead') && !flags.has('c7.pip.up') && !flags.has('c7.sable.wheel')
+
 /** The bar across a gate of the Family's, two tiles of it, down until somebody lifts it (`up`). */
 const bars = (x: number, when: readonly string[]) => [6, 7].map((y) => ({ who: 'gate.bar', x, y, when }))
 
@@ -152,7 +159,7 @@ const edge = new Painter(24, 14, 'o')
  * except one that's flown on ahead of her (`c7.owl.<n>.away`, after the owls lost and while she rides). */
 // (round 2) still there through what she says after, till the fade she goes in; the lower one sat a little lower on
 // its post, clear of the bar on the gate above it
-const owls = [0, 1].map((i) => ({ who: 'owl', x: 19, y: i ? 8 : 5, dx: 0, dy: i ? 5 : -10, when: ['c7.shadow', '!c7.dawn', '!c7.done', `!c7.owl.${i}.away`] }))
+const owls = [0, 1].map((i) => ({ who: 'owl', x: 19, y: i ? 8 : 5, dx: 0, dy: i ? 7 : -10, when: ['c7.shadow', '!c7.dawn', '!c7.done', `!c7.owl.${i}.away`] }))
 
 export const GLOAM_EDGE: GameMap = {
   id: 'gloamwood.edge',
@@ -193,8 +200,9 @@ export const GLOAM_EDGE: GameMap = {
     ]),
   ],
   things: [
-    // (round 3) "the same number" only once he's read the first one, in the clearing
-    { x: 13, y: 4, talk: [{ when: ['c7.stump.read'], script: 'c7.stump.again' }, { script: 'c7.stump' }] },
+    // (round 3) "the same number" only once he's read the first one, in the clearing (round 4: which only the clearing's
+    // stump sets; this one has its own first look and its own repeat)
+    { x: 13, y: 4, talk: [{ when: ['c7.stump.edge.read'], script: 'c7.stump.edge.again' }, { when: ['c7.stump.read'], script: 'c7.stump.again' }, { script: 'c7.stump.edge' }] },
   ],
 }
 
@@ -239,7 +247,10 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7.gate.shut': [
     { if: ['c7.in'], then: [{ narrate: 'The gate’s shut behind him.' }], else: [
       { narrate: 'Barred, on the far side. Through the gaps in the boards the road goes in under the trees and is gone in a few lengths.' },
-      { if: ['c7.sable.1'], then: [], else: [{ narrate: 'The woman with the lantern watches him try it, and doesn’t say anything.' }] },
+      { if: ['c7.sable.1'], then: [], else: [
+        // (round 4) once Jem has named her, she's Sable
+        { if: ['c7.jem.1'], then: [{ narrate: 'Sable watches him try it, and doesn’t say anything.' }], else: [{ narrate: 'The woman with the lantern watches him try it, and doesn’t say anything.' }] },
+      ] },
     ] },
     { back: true },
   ],
@@ -291,7 +302,9 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { checkpoint: true },
     { narrate: 'Loin spins his back wheel. The freewheel ticks. She listens, and her face does nothing at all.' },
     { if: ['c6.agathe.dead'], then: [
-      { narrate: 'Pip, back on his shoulder for the first time since the waystone, says something to her in pigeon.' },
+      // (round 4) she's ridden on Gristle's back since the waystone (pipOffLoin): up she goes as it's said
+      { set: 'c7.pip.up' },
+      { narrate: 'Pip comes down off Gristle’s back and up onto Loin’s shoulder, the first time since the waystone, and says something to her in pigeon.' },
     ], else: [
       { narrate: 'Pip, on his shoulder, says something to her in pigeon.' },
     ] },
@@ -348,7 +361,10 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7.ashes.lost': [{ narrate: 'The same ring of stones. The same cold ashes. He’s been round once. He knows it now.' }],
   'c7.log': [{ narrate: 'An old oak, down a long time, soft with rot. Something lives in it, and would rather he went on.' }],
   'c7.stump': [{ narrate: 'A stump, cut clean, the rings gone grey. Someone counted them once and scratched the number in the top: 212.' }, { set: 'c7.stump.read' }],
-  'c7.stump.again': [{ narrate: 'Another stump, cut clean. 212, scratched in the top. The same number. He doesn’t look at it again.' }],
+  'c7.stump.again': [{ narrate: 'Another stump, cut clean. 212, scratched in the top. The same number. He doesn’t look at it again.' }, { set: 'c7.stump.edge.read' }],
+  // (round 4) the edge's stump read first: its own line, which doesn't count as the clearing's, and its own repeat
+  'c7.stump.edge': [{ narrate: 'A stump, cut clean, the rings gone grey. Someone counted them once and scratched the number in the top: 212.' }, { set: 'c7.stump.edge.read' }],
+  'c7.stump.edge.again': [{ narrate: '212, scratched in the top. He doesn’t look at it again.' }],
   'c7.cap': [{ narrate: 'The rider’s cap, black, dropped in the road. Inside the band, the Family’s mark. Under it a name, scratched out so hard the cloth’s gone through.' }],
   'c7.rider.bike': [{ narrate: 'His bike, across the road. No lamp on it, and the spokes blacked over with soot so they won’t catch the moon.' }],
 
@@ -374,7 +390,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   // (round 2) a scene of its own, saved as it starts: closing the page in the fight brings it back to the question
   'c7.ambush.ask': [
     { checkpoint: true },
-    { narrate: 'Night riders don’t ride with you. They wait in the dark and hit you once, hard, before you’ve seen them. A sprinter, all of it in the first few seconds.' },
+    { narrate: 'Night riders don’t ride with you. They wait in the dark and hit you once, hard, before you’ve seen them. A sprinter, all of it in the first few seconds. A spinner goes round a sprinter: Bean Carry.' },
     { choice: ['Ride at him (Loin, live on the bike)', 'Not yet'], then: [
       [{ narrate: 'He’s off before Loin’s clipped in, out of the saddle, no light, the gravel coming up off his back wheel.' }, { fight: 'c7-ambush', phase: 2 }],
       [{ narrate: 'Loin backs off into the clearing. The rider doesn’t move. He doesn’t need to.' }],
@@ -395,6 +411,8 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
       { say: 'nightrider', text: 'He said let you by if you were any good. You’re not. Go on.', mood: 0 },
       // (round 2) up off the road, and his bike with him
       { look: 'nightrider', as: 'nightrider' },
+      // (round 4) stood up side on, along the road as it lay, never face on (a black T in the road)
+      { face: 'nightrider.bike', dir: 'left' },
       { look: 'nightrider.bike', as: 'bike.dark' },
       { wait: 0.4 },
       // (round 1) into the oaks beside the road, his bike with him (round 3: picked up off the road first)
@@ -455,7 +473,12 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { if: ['c7-moth.won'], then: [
       { narrate: 'An owlet, down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round, and comes back, and stops on the crate, where a little light shows through the slats, as if it’s never seen anything so edible.' },
     ], else: [
-      { narrate: 'An owlet, down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round, and comes back, and stops on the field mouse.' },
+      // (round 4) the field mouse is in the crate, not out on the grass
+      { if: ['mouse', '!dead:mouse'], then: [
+        { narrate: 'An owlet, down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round, and comes back, and stops on the crate, where something small is rustling in the straw, as if it’s never seen anything so edible.' },
+      ], else: [
+        { narrate: 'An owlet, down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round, and comes back, and stops on Loin, and thinks about it, and decides he’s too big.' },
+      ] },
     ] },
     { set: 'c7.hootlet.1' },
     { run: 'c7.hootlet.ask' },
@@ -584,6 +607,9 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Sitting in the road afterwards, he decides it. The man who killed his brother is wearing his brother’s words to laugh at him.' },
     { narrate: 'It’s the angriest he’s ever been.' },
     { say: 'gristle', text: '...', mood: 1 },
+    // (round 4) and he does: up the road to Loin, right beside him
+    { walk: 'pal', to: [[8, 6]], facing: 'right' },
+    { wait: 0, walks: true },
     { narrate: 'Gristle comes and stands over him in the road till he gets up.' },
     { unset: 'c7.sick' },
     { set: 'c7.shadow' },
@@ -671,7 +697,12 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
         { if: ['c7-sable.under'], then: [
           { say: 'sable', text: 'You sat on my wheel and never once came round. That’s not calm. That’s asleep. Again.', mood: 0 },
         ], else: [
-          { say: 'sable', text: 'You went at the first freewheel like it owed you money. Again. Slower.', mood: 0 },
+          // (round 4) in band but hardly a hit on her (under a quarter of her Legs): sat in, not reckless
+          { if: ['c7-sable.timid'], then: [
+            { say: 'sable', text: 'You sat beside me all the way round and never once had a go. That’s not calm. Again.', mood: 0 },
+          ], else: [
+            { say: 'sable', text: 'You went at the first freewheel like it owed you money. Again. Slower.', mood: 0 },
+          ] },
         ] },
       ] },
       { narrate: 'She’s back by her gate, with the lantern. You can go again.' },
@@ -715,6 +746,8 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
         { walk: 'loin', to: [[22, 7]], facing: 'right' },
         { wait: 0, walks: true },
         { narrate: 'He walks past her and out through the gate. She lets him.' },
+        // (round 4) and turns after him, to the heath, to say the last of it to his back
+        { face: 'sable.far', dir: 'right' },
         { if: ['pip', '!dead:pip'], then: [
           { narrate: 'Pip looks back at her once. Sable says something, too low to hear, and Pip turns her head away again.' },
         ] },
@@ -781,7 +814,16 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7.gristle.with': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle looks at the wall of trees, and then at the woman by the gate, and keeps his length back.' }],
   'c7.gristle.with.twice': [{ narrate: 'Gristle snorts at the dark under the trees.' }],
   'c7.gristle.with.wood': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle doesn’t like the moths, and he doesn’t like the dark, and he doesn’t like the branch that wasn’t there. He stays close.' }],
-  'c7.gristle.with.wood.twice': [{ narrate: 'Gristle presses up against Loin’s leg, which he has never once done before.' }],
+  // (round 4) after the first time, it isn't the first time
+  'c7.gristle.with.wood.twice': [{ if: ['c7.gristle.pressed'], then: [
+    { narrate: 'Gristle stays pressed up against Loin’s leg, and doesn’t look at the trees.' },
+  ], else: [
+    { narrate: 'Gristle presses up against Loin’s leg, which he has never once done before.' },
+    { set: 'c7.gristle.pressed' },
+  ] }],
+  // (round 4) back west on the Sawtooth road or in Bramblecross after Gloamwood: the wood's only a wood now
+  'c7.gristle.with.done.west': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle looks back up the Sawtooth, then at Loin, and keeps his length back.' }],
+  'c7.gristle.with.done.west.twice': [{ narrate: 'Gristle looks east, toward the wood, and doesn’t seem to mind it now.' }],
   'c7.gristle.with.rider': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle is looking at the rider with no light. He knows the smell of a Family rider. He’s been chained up by one.' }],
   'c7.gristle.with.rider.twice': [{ narrate: 'Gristle paws at the road, looking north.' }],
   'c7.gristle.with.edge': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle sniffs at the trees where the masked rider went in. He sniffs for a long time. Then he looks at Loin, as if there’s something he can’t say.' }],

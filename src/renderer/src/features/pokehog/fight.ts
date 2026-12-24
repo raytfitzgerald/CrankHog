@@ -186,6 +186,46 @@ function woodBack(g: CanvasRenderingContext2D, t: number): void {
   }
 }
 
+/** (Chapter 7 round 4) The left edge of the near trunk the owls' branch grows out of (woodBack's front layer: units 211 + 59). */
+const OWL_TRUNK_X = Math.round(S * 211)
+
+/**
+ * (Chapter 7 round 4) The branch Sable's owls sit on: out of a trunk's left edge at `trunkX`, its top at `y`, thick
+ * where it leaves the trunk (with a collar of bark) and tapering to a point at `toX`, a knot and a twig on it, and a
+ * pixel of talon under each owl sat at `perches` (their middles).
+ */
+function owlBranch(g: CanvasRenderingContext2D, trunkX: number, y: number, toX: number, perches: readonly number[]): void {
+  const len = trunkX - toX
+  for (let x = toX; x < trunkX; x++) {
+    const k = (x - toX) / len
+    // its thickness: 1 px at the tip to 5 at the trunk, its underside sagging a little toward the tip
+    const th = Math.max(1, Math.round(1 + k * 4))
+    const sag = Math.round((1 - k) * 1.5)
+    g.fillStyle = '#2a2018'
+    g.fillRect(x, y + sag, 1, th)
+    // the light along its top
+    g.fillStyle = '#3e3022'
+    g.fillRect(x, y + sag, 1, 1)
+  }
+  // the collar where it leaves the trunk, flaring into the bark
+  g.fillStyle = '#2a2018'
+  g.fillRect(trunkX - 3, y - 1, 3, 7)
+  g.fillRect(trunkX - 5, y, 2, 6)
+  // a knot, and a twig off its top near the tip
+  g.fillStyle = '#1c150e'
+  g.fillRect(Math.round(toX + len * 0.62), y + 2, 2, 1)
+  g.fillStyle = '#2a2018'
+  const tw = Math.round(toX + len * 0.2)
+  g.fillRect(tw, y, 1, 1); g.fillRect(tw - 1, y - 1, 1, 1); g.fillRect(tw - 2, y - 2, 1, 1); g.fillRect(tw - 3, y - 3, 1, 1)
+  g.fillRect(tw - 1, y - 3, 1, 1)
+  // talons over the bark, either side of each owl's middle
+  g.fillStyle = '#8a7a5a'
+  for (const px of perches) {
+    const sag = Math.round((1 - (px - toX) / len) * 1.5)
+    g.fillRect(Math.round(px) - 3, y + sag, 2, 1); g.fillRect(Math.round(px) + 1, y + sag, 2, 1)
+  }
+}
+
 /** The riders Loin races who are women, for the fight's lines (Chapter 7 round 1: her owls are "with her"). */
 const SHE = new Set(['Sable', 'Mother Agathe'])
 
@@ -545,12 +585,14 @@ export class FightScreen {
         g.fillStyle = `rgba(255,214,140,${al})`
         g.beginPath(); g.ellipse(lx - 6, ly - 30, rad, rad * 0.9, 0, 0, Math.PI * 2); g.fill()
       }
-      const sab = this.game.figure('sable', 'left', Math.floor(t * 3) % 2 ? 0 : 5, 2)
+      // (Chapter 7 round 4) breathing on frame 1, not the blink frame: her eyes are all there is of her face, so they shut only
+      // for a moment every few seconds
+      const sab = this.game.figure('sable', 'left', t % 4 < 0.2 ? 5 : Math.floor(t * 3) % 2, 2)
       g.drawImage(sab, Math.round(lx - sab.width / 2), Math.round(ly - sab.height))
       const waiting = this.f.bout.b.pets.find((p) => p !== b && p.legs > 0)
       if (waiting) {
-        g.fillStyle = '#2a2018'
-        g.fillRect(268, 66, 46, 4)
+        // (Chapter 7 round 4) out of the trunk to its right, thick there and thin at its end
+        owlBranch(g, OWL_TRUNK_X, 66, 266, [292])
         const ow = this.game.figure('owl', 'down', Math.floor(t * 3) % 2 ? 0 : 1, 1.5)
         g.drawImage(ow, Math.round(292 - ow.width / 2), Math.round(68 - ow.height))
       }
@@ -621,10 +663,8 @@ export class FightScreen {
     // beasts that joined the man phase, watching from the side, beside the man, clear of both status boxes
     // (Chapter 7 round 3) Sable's owls that flew on ahead of her sit on a low branch up the road, ahead of her
     if (this.f.fight.id === 'c7-sable' && this.f.joined.length) {
-      g.fillStyle = '#2a2018'
-      g.fillRect(236, 70, 26 + this.f.joined.length * 26, 4)
-      g.fillStyle = '#3a2c20'
-      g.fillRect(236, 70, 26 + this.f.joined.length * 26, 1)
+      // (Chapter 7 round 4) a real branch: out of the trunk behind her, tapering toward Loin
+      owlBranch(g, OWL_TRUNK_X, 70, 240, this.f.joined.map((_, i) => 256 + i * 26))
       this.f.joined.forEach((_, i) => {
         const ow = this.game.figure('owl', 'down', (beat + i) % 2, 1.5)
         g.drawImage(ow, Math.round(256 + i * 26 - ow.width / 2), Math.round(72 - ow.height))

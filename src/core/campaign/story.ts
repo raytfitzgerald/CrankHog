@@ -252,15 +252,21 @@ export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set
     return { set, unset: over === 'lost' ? [`${id}.close`] : [`${id}.dropped`] }
   }
   // (a win clears a close loss before it: nothing later reads a won ride as close)
-  if (over === 'won') return { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`, ...(f.phase === 2 && f.fight.man ? [`${id}.close`] : [])] }
+  if (over === 'won') return { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`, ...(f.phase === 2 && f.fight.man ? [`${id}.close`, `${id}.timid`] : [])] }
   // (lost on the bike after taking half his Legs or more: close, so the line after can say so, or not)
   const legs = f.phase === 2 ? f.fight.man?.legs : null
   const close = !!legs && f.dealt >= legs * CLOSE_SHARE
-  return close ? { set: [`${id}.lost`, `${id}.done`, `${id}.close`], unset: [] } : { set: [`${id}.lost`, `${id}.done`], unset: [`${id}.close`] }
+  if (close) return { set: [`${id}.lost`, `${id}.done`, `${id}.close`], unset: [`${id}.timid`] }
+  // (Chapter 7 round 4) lost having hardly had a go at him (under a quarter of his Legs): timid, so the line after
+  // doesn't call it reckless
+  const timid = !!legs && f.dealt < legs * TIMID_SHARE
+  return timid ? { set: [`${id}.lost`, `${id}.done`, `${id}.timid`], unset: [`${id}.close`] } : { set: [`${id}.lost`, `${id}.done`], unset: [`${id}.close`, ...(legs ? [`${id}.timid`] : [])] }
 }
 
 /** The share of a man's Legs taken in a lost ride that counts as close. */
 export const CLOSE_SHARE = 0.5
+/** (Chapter 7 round 4) Under this share of a man's Legs taken in a lost ride, Loin never really had a go: timid. */
+export const TIMID_SHARE = 0.25
 
 /** Every story pet in a fight's flags, for the join line: `joins` on a won fight. */
 export function joinsOn(f: StoryFight, over: 'won' | 'lost' | 'ended'): readonly string[] {

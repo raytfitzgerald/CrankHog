@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { activePet, BEATS, canUse, moveById, swapIn } from '../battles'
 import { fightById, menuCursor } from './fights'
-import { answer, call, companionNow, isCheckpoint, MAPS, withPlace, next, npcsShown, objective, pick, RIDES, SCRIPTS, start, timeOfDay, type Beat, type Run } from './world'
-import { benched, loinMoves, playStoryRound, setUpFight, storyTeam, type StoryFight } from './story'
+import { answer, call, pipOffLoin, companionNow, isCheckpoint, MAPS, withPlace, next, npcsShown, objective, pick, RIDES, SCRIPTS, start, timeOfDay, type Beat, type Run } from './world'
+import { benched, fightFlags, loinMoves, TIMID_SHARE, playStoryRound, setUpFight, storyTeam, type StoryFight } from './story'
 
 /** Plays scripts as the game does: every fight won and every ride ridden well, the chosen answers, warps followed. */
 function runAll(id: string, flags: Set<string>, choose: (o: readonly string[]) => number = () => 0, at: { map: string } = { map: '' }): void {
@@ -345,8 +345,8 @@ describe('Chapter 7, round 3', () => {
   it('after Chapter 7, Gristle\u2019s wood and edge lines stay in the wood; the old maps get their own', () => {
     const done = new Set([...C6_DONE, 'c7', 'c7.in', 'c7-ambush.won', 'c7.through', 'c7.shadow', 'c7.choice', 'c7.done'])
     const say = (map: string) => pick(companionNow(done)!.talk, withPlace(done, map))?.script
-    expect(say('sawtooth.road')).toBe('c6.gristle.with.done')
-    expect(say('bramblecross.town')).toBe('c6.gristle.with.done')
+    expect(say('sawtooth.road')).toBe('c7.gristle.with.done.west')
+    expect(say('bramblecross.town')).toBe('c7.gristle.with.done.west')
     expect(say('gloamwood.edge')).toBe('c7.gristle.with.done')
     expect(say('gloamwood.gate')).toBe('c7.gristle.with.done.gate')
     const wood = new Set([...C6_DONE, 'c7', 'c7.in', 'c7-ambush.won'])
@@ -358,7 +358,7 @@ describe('Chapter 7, round 3', () => {
   })
   it('the edge\u2019s stump is \u201cthe same number\u201d only once the first one\u2019s been read', () => {
     const stump = MAPS['gloamwood.edge']!.things!.find((t) => t.x === 13 && t.y === 4)!
-    expect(pick(stump.talk, new Set())?.script).toBe('c7.stump')
+    expect(pick(stump.talk, new Set())?.script).toBe('c7.stump.edge')
     expect(pick(stump.talk, new Set(['c7.stump.read']))?.script).toBe('c7.stump.again')
   })
   it('walked out past her, the heath is ahead of him, not past the gate', () => {
@@ -392,5 +392,84 @@ describe('Chapter 7, round 3', () => {
     // and Gristle on it still takes it, with the moth in the team or not
     expect(foeMoves('c7-hootlet').at(-1)).toBe('won')
     expect(foeMoves('c7-hootlet', new Set([...flags, 'moth', 'c7-moth.won'])).at(-1)).toBe('won')
+  })
+})
+
+describe('Chapter 7, round 4', () => {
+  const said = (script: string, flags: Set<string>, choice = 0) => {
+    const out: string[] = []
+    let run: Run = start(SCRIPTS[script]!, flags)
+    for (let i = 0; i < 80; i++) {
+      const o = next(run); run = o.run
+      for (const f of run.flags) flags.add(f)
+      for (const f of [...flags]) if (!run.flags.has(f)) flags.delete(f)
+      if (o.beat.kind === 'done') break
+      if (o.beat.kind === 'choice') run = answer(run, choice)
+      if (o.beat.kind === 'run') run = call(run, SCRIPTS[o.beat.script]!)
+      if (o.beat.kind === 'narrate' || o.beat.kind === 'say') out.push(o.beat.text)
+    }
+    return out
+  }
+  const lookAt = (map: string, x: number, y: number, flags: Set<string>) =>
+    said(pick(MAPS[map]!.things!.find((t) => t.x === x && t.y === y)!.talk, flags)!.script, flags).join(' ')
+  it('after the knife Pip is off his shoulder till she goes back up at Sable\u2019s gate', () => {
+    const knife = new Set([...C5_DONE, 'c6', 'c6.choice', 'c6.agathe.dead', 'c6.done'])
+    expect(pipOffLoin(knife)).toBe(true)
+    expect(pipOffLoin(new Set([...C6_DONE]))).toBe(false)
+    const flags = new Set([...knife, 'c7', 'c7.jem.in', 'c7.sable.1'])
+    const lines = said('c7.gate.ready', flags, 1)
+    expect(lines.join(' ')).toContain('off Gristle\u2019s back and up onto Loin\u2019s shoulder')
+    expect(pipOffLoin(flags)).toBe(false)
+    // a save from before the flag, past the gate, has her back up too
+    expect(pipOffLoin(new Set([...knife, 'c7.sable.wheel']))).toBe(false)
+  })
+  it('the edge\u2019s stump read on its own never calls itself another stump', () => {
+    const flags = new Set<string>()
+    expect(lookAt('gloamwood.edge', 13, 4, flags)).toContain('A stump, cut clean')
+    expect(flags.has('c7.stump.read')).toBe(false)
+    const again = lookAt('gloamwood.edge', 13, 4, flags)
+    expect(again).not.toContain('Another')
+    expect(again).toContain('212')
+    // read in the clearing first, the edge's is "another", and after that its own repeat
+    const both = new Set<string>()
+    lookAt('gloamwood.clearing', 19, 4, both)
+    expect(lookAt('gloamwood.edge', 13, 4, both)).toContain('Another stump')
+    expect(lookAt('gloamwood.edge', 13, 4, both)).not.toContain('Another')
+  })
+  it('a lost man ride with hardly a hit on him is timid, and Sable says so', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.in', 'c7.through', 'c7.shadow', 'c7.sable.2', 'c7-sable.p1.won'])
+    const f = setUpFight('c7-sable', 2, flags, 7) as StoryFight
+    const legs = f.fight.man!.legs
+    const timid = fightFlags({ ...f, dealt: Math.floor(legs * TIMID_SHARE) - 1 }, 'lost')
+    expect(timid.set).toContain('c7-sable.timid')
+    const some = fightFlags({ ...f, dealt: Math.ceil(legs * TIMID_SHARE) + 1 }, 'lost')
+    expect(some.set).not.toContain('c7-sable.timid')
+    expect(some.unset).toContain('c7-sable.timid')
+    expect(fightFlags(f, 'won').unset).toContain('c7-sable.timid')
+    const sable = said('c7-sable.after', new Set([...flags, 'c7-sable.lost', 'c7-sable.timid'])).join(' ')
+    expect(sable).toContain('never once had a go')
+    expect(sable).not.toContain('owed you money')
+    expect(said('c7-sable.after', new Set([...flags, 'c7-sable.lost'])).join(' ')).toContain('owed you money')
+  })
+  it('lines: the owlet without the moth, the night rider\u2019s counter, the barred gate, Gristle', () => {
+    const wood = new Set([...C6_DONE, 'c7', 'c7.in'])
+    const owl = said('c7.hootlet', new Set(wood), 1).join(' ')
+    expect(owl).toContain('stops on the crate')
+    expect(owl).not.toContain('stops on the field mouse')
+    expect(said('c7.ambush.ask', new Set(wood), 1).join(' ')).toContain('Bean Carry')
+    const gate = new Set([...C6_DONE, 'c7'])
+    expect(said('c7.gate.shut', new Set(gate)).join(' ')).toContain('The woman with the lantern')
+    expect(said('c7.gate.shut', new Set([...gate, 'c7.jem.1'])).join(' ')).toContain('Sable watches him')
+    const g = new Set(wood)
+    expect(said('c7.gristle.with.wood.twice', g).join(' ')).toContain('never once done before')
+    expect(said('c7.gristle.with.wood.twice', g).join(' ')).not.toContain('never once done before')
+    expect(SCRIPTS['c7.gristle.with.done.west.twice']).toBeDefined()
+    expect(said('c7.gristle.with.done.west.twice', new Set()).join(' ')).not.toContain('doesn\u2019t like it')
+  })
+  it('the downed rider\u2019s bike stands side on, and Sable turns after Loin in Don\u2019t', () => {
+    const after = JSON.stringify(SCRIPTS['c7-ambush.after'])
+    expect(after.indexOf('"face":"nightrider.bike"')).toBeGreaterThan(-1)
+    expect(after.indexOf('"face":"nightrider.bike"')).toBeLessThan(after.indexOf('"as":"bike.dark"}'))
+    expect(JSON.stringify(SCRIPTS['c7.listen'])).toContain('{"face":"sable.far","dir":"right"}')
   })
 })
