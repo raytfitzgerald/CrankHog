@@ -471,7 +471,13 @@ function drawParts(p: PetParts, k: Ink, m: Mood): void {
   if (f.has('cold')) for (let i = 0; i < 5; i++) k.mark(oval(4 + i * 6, 4 + (i % 2) * 3 + ((t * 2 + i) % 4), 0.6), '#d7ecfa')
   if (f.has('thumbs')) k.body(`M${hx + hr + 0.6},${hy + 3}h2.2v-2h-0.8v-2.2h-1.4Z`, B, { depth: 0.3 })
   if (f.has('whistle')) for (let i = 0; i < 3; i++) k.mark(oval(hx + hr + 1 + i * 1.5, hy + 1 - i * 2 - ((t * 3) % 1), 0.5), '#eff4fa')
-  if (f.has('talk')) k.body(`M${hx + hr + 2},${hy - 8}h6v4h-4l-1,1.4v-1.4h-1Z`, '#eff4fa', { depth: 0.3 })
+  if (f.has('talk')) {
+    // the speech bubble, on whichever side of the head stays inside the 32-square frame
+    const right = hx + hr + 8 <= 31
+    const bx = right ? hx + hr + 2 : Math.max(1, hx - hr - 8)
+    const by = Math.max(1, hy - 8)
+    k.body(right ? `M${bx},${by}h6v4h-4l-1,1.4v-1.4h-1Z` : `M${bx},${by}h6v4h-1v1.4l-1,-1.4h-4Z`, '#eff4fa', { depth: 0.3 })
+  }
   if (f.has('bolt')) k.body('M26,2L22.6,8.4H26.4L23.4,14L28.8,7H25L27.4,2Z', '#f2c23a', { depth: 0.3, hi: '#fff6d6' })
   if (f.has('ruff')) for (let a = 1.5; a < 4.7; a += 0.4) k.mark(oval(hx + Math.cos(a) * (hr + 0.8), hy + 2 + Math.sin(a) * 2, 1), '#eff4fa')
   if (f.has('djinn')) k.mark(`M12,24Q11,28 14,31Q16,28 18,24Z`, A, 0.8)
