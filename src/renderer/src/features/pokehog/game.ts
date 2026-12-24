@@ -473,19 +473,21 @@ export class Game {
   }
 
   /**
-   * A save from before something was put where Loin stood (the tricycle on the green) loads him inside it: he steps
-   * to the nearest open tile instead, never onto a door or a scene's tile.
+   * A save from before something was put where Loin stood (the tricycle on the green, a map repainted under him, as
+   * the Sawtooth's cliffs were) loads him inside it: he steps to the nearest open tile instead, never onto a door or a
+   * scene's tile.
    */
   private clearSpot(): void {
     const taken = (x: number, y: number) => this.decorShown().some((d) => d.block && covers(d, x, y)) || this.actors.some((a) => a.w.x === x && a.w.y === y)
     const { x, y, dir } = this.player
-    if (!taken(x, y)) return
+    if (!taken(x, y) && tileAt(this.map, x, y)?.walk) return
     const free = (fx: number, fy: number) => !!tileAt(this.map, fx, fy)?.walk && !taken(fx, fy) &&
       !this.map.warps.some((w) => w.x === fx && w.y === fy) && !(this.map.triggers ?? []).some((t) => t.x === fx && t.y === fy)
     // the nearest tile with nobody and nothing round it at all, else the nearest open one with the fewest round it
     const around = (fx: number, fy: number) => { let n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && taken(fx + i, fy + j)) n++; return n }
     let best: { x: number; y: number; score: number } | null = null
-    for (let r = 1; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    // within four tiles as before; a wall of cliff can mean looking a little further
+    for (let r = 1; r <= 8 && !(best && r > 4); r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.abs(dx) + Math.abs(dy) !== r || !free(x + dx, y + dy)) continue
       const n = around(x + dx, y + dy)
       const score = (n ? 100 : 0) + r * 10 + n
