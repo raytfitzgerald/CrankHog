@@ -37,6 +37,11 @@ import { readTeamMembers, readTeamPicks, readTeamUids } from './team'
 import { GUARDS_KEY, readGuards } from './guards'
 import { featsAfterRide } from './feats'
 import type { RideMarks } from '@core/battles/ride-marks'
+import { evolve, knownStages, notNow, readyToEvolve, type StagesOf } from '@core/battles/evolution'
+import { petKind } from '@core/battles/pets'
+import { evolvedMemory } from '@core/battles/evolve'
+import { freshMemory } from '@core/battles/learnset'
+import { MOVES_KEY, readMoveMemories, setMoveMemory } from './move-picks'
 
 export const PEN_KEY = 'battles.pen'
 export const HOG_BALL = 'hog-ball'
@@ -269,3 +274,24 @@ export async function xpFromWin(key: string, foeLevel: number): Promise<Gain[]> 
     return []
   }
 }
+
+/** The evolution lines the app goes by (evolution.ts: a stand-in until the lines land). */
+export const STAGES: StagesOf = knownStages
+
+/** Yes to evolving: it becomes its next stage, keeping its name, look, level, XP and the moves in its head. */
+export async function evolveInPen(uid: string): Promise<void> {
+  const into = await changePen((pen) => {
+    const p = pen.pets.find((x) => x.uid === uid)
+    // asked from the scene, a not now said earlier doesn't hold it back
+    const to = p ? readyToEvolve({ ...p, notNowAt: undefined }, STAGES) : null
+    return { pen: p && to ? evolve({ ...pen, pets: pen.pets.map((x) => (x.uid === uid ? { ...x, notNowAt: undefined } : x)) }, uid, STAGES, Date.now()) : pen, out: to ? { to, kind: p!.kind } : null }
+  })
+  if (!into) return
+  const mems = readMoveMemories((await db().kv.get(MOVES_KEY))?.value)
+  const type = petKind(into.kind)?.type
+  const had = mems[uid] ?? (type ? freshMemory(type) : null)
+  if (had) await setMoveMemory(uid, evolvedMemory(into.to, had))
+}
+
+/** Not now: it asks again after its next level. */
+export const notNowInPen = (uid: string) => changePen((pen) => ({ pen: notNow(pen, uid), out: null }))

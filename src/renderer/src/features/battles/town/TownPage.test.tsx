@@ -73,6 +73,9 @@ vi.mock('../../../battles/pen', () => ({
   letPetGo: vi.fn(),
   startFight: vi.fn(),
   wildTurn: vi.fn(),
+  STAGES: () => [],
+  evolveInPen: vi.fn(),
+  notNowInPen: vi.fn(),
 }))
 vi.mock('../../../hogbucks/shop', () => ({ buyItem: vi.fn(), tapKey: () => 'k', useItem: vi.fn() }))
 vi.mock('../../../hogbucks/store', () => ({ useHogbucks: <T,>(pick: (s: { owned: never[] }) => T) => pick({ owned: [] }) }))

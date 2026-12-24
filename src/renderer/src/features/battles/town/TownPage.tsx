@@ -29,7 +29,9 @@ import { sendWave } from '../../../community/waves'
 import type { Gain } from '@core/battles/earn-xp'
 import type { Bout, SideId } from '@core/battles/bout'
 import { gymTurn, useGyms, walkIn, walkOut } from '../../../battles/gyms'
-import { chooseStarter, foundInGrass, HOG_BALL, keepPet, letPetGo, startFight, usePen, wildTurn, xpFromWin } from '../../../battles/pen'
+import { chooseStarter, evolveInPen, foundInGrass, HOG_BALL, keepPet, letPetGo, notNowInPen, STAGES, startFight, usePen, wildTurn, xpFromWin } from '../../../battles/pen'
+import { pendingEvolutions } from '@core/battles/evolution'
+import { EvolveScene } from './EvolveScene'
 import { picksOf, useTeam } from '../../../battles/team'
 import { buyItem, tapKey, useItem as spendItem } from '../../../hogbucks/shop'
 import { useNow } from '../../../ui/useNow'
@@ -60,6 +62,7 @@ type Over =
   | { k: 'starter' }
   | { k: 'track' }
   | { k: 'name'; title: string; placeholder: string; done: (name: string) => void }
+  | { k: 'evolve'; uid: string; name: string; from: string; into: string }
 
 /** Where you were and the towns you've been to, kept between visits (this device and profile). */
 interface Kept {
@@ -280,6 +283,22 @@ export function TownPage() {
       )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pen === EMPTY_PEN])
+
+  // a Hoggeymon that has reached its next stage asks to evolve as soon as nothing else is open (once a visit each:
+  // a not now that didn't save never asks twice in a row)
+  const askedEvolve = useRef(new Set<string>())
+  useEffect(() => {
+    if (over || busy) return
+    const next = pendingEvolutions(pen, STAGES).find((e) => !askedEvolve.current.has(e.pet.uid))
+    if (!next) return
+    askedEvolve.current.add(next.pet.uid)
+    setOver({ k: 'evolve', uid: next.pet.uid, name: next.pet.name, from: next.pet.kind, into: next.into })
+  }, [pen, over, busy])
+  const evolveNow = (uid: string) => {
+    const e = pendingEvolutions(pen, STAGES).find((x) => x.pet.uid === uid)
+    const p = pen.pets.find((x) => x.uid === uid)
+    if (p && e) setOver({ k: 'evolve', uid, name: p.name, from: p.kind, into: e.into })
+  }
 
   /* ---------- what people and things do ---------- */
 
@@ -626,7 +645,19 @@ export function TownPage() {
           />
         )
       case 'pets':
-        return <PetsScreen onClose={close} onWild={openWild} onStarter={() => setOver({ k: 'starter' })} />
+        return <PetsScreen onClose={close} onWild={openWild} onStarter={() => setOver({ k: 'starter' })} onEvolve={evolveNow} />
+      case 'evolve':
+        return (
+          <EvolveScene
+            key={over.uid}
+            name={over.name}
+            from={over.from}
+            into={over.into}
+            onYes={() => evolveInPen(over.uid)}
+            onNotNow={() => notNowInPen(over.uid)}
+            onClose={close}
+          />
+        )
       case 'badges':
         return <BadgesScreen onClose={close} />
       case 'board':

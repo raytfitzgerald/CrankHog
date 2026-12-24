@@ -81,6 +81,10 @@ export interface Caught {
   readonly look: Look
   readonly xp: number
   readonly caughtAt: number
+  /** When it last evolved (evolution.ts): two devices' copies keep the later stage. */
+  readonly evolvedAt?: number
+  /** The level the rider said not now at: it asks to evolve again once past it. */
+  readonly notNowAt?: number
 }
 
 /** What's kept in the rider's synced kv `battles.pen`. */
@@ -95,6 +99,8 @@ export interface Pen {
   readonly bouts?: readonly string[]
   /** What has earned XP already (earn-xp.ts): rides by id and wins as `day|key`, newest last; absent until the first. */
   readonly earned?: { readonly rides: readonly string[]; readonly wins: readonly string[] }
+  /** Kinds the rider has seen (caught, evolved into, fought): a stage not seen is a silhouette. */
+  readonly seen?: readonly string[]
 }
 
 export const EMPTY_PEN: Pen = { pets: [], encounters: [], rides: [] }
@@ -551,7 +557,16 @@ function readCaught(v: unknown): Caught | null {
   if (typeof v !== 'object' || v === null) return null
   const c = v as Record<string, unknown>
   if (typeof c.uid !== 'string' || typeof c.kind !== 'string' || typeof c.name !== 'string' || !num(c.xp) || !num(c.caughtAt)) return null
-  return { uid: c.uid, kind: c.kind, name: c.name, look: isLook(c.look) ? c.look : 'plain', xp: Math.max(0, c.xp), caughtAt: c.caughtAt }
+  return {
+    uid: c.uid,
+    kind: c.kind,
+    name: c.name,
+    look: isLook(c.look) ? c.look : 'plain',
+    xp: Math.max(0, c.xp),
+    caughtAt: c.caughtAt,
+    ...(num(c.evolvedAt) ? { evolvedAt: c.evolvedAt } : {}),
+    ...(num(c.notNowAt) ? { notNowAt: c.notNowAt } : {}),
+  }
 }
 
 function readPick(v: unknown): TeamPick | null {
@@ -606,7 +621,16 @@ export function readPen(value: unknown): Pen {
   const e = typeof v.earned === 'object' && v.earned !== null ? (v.earned as Record<string, unknown>) : null
   const strs = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((r): r is string => typeof r === 'string').slice(-n) : [])
   const earned = e ? { rides: strs(e.rides, KEPT_EARNED), wins: strs(e.wins, KEPT_EARNED) } : null
-  return { pets, encounters, rides, ...(tired.length ? { tired: Object.fromEntries(tired) } : {}), ...(bouts ? { bouts } : {}), ...(earned ? { earned } : {}) }
+  const seen = Array.isArray(v.seen) ? v.seen.filter((k): k is string => typeof k === 'string') : null
+  return {
+    pets,
+    encounters,
+    rides,
+    ...(tired.length ? { tired: Object.fromEntries(tired) } : {}),
+    ...(bouts ? { bouts } : {}),
+    ...(earned ? { earned } : {}),
+    ...(seen?.length ? { seen } : {}),
+  }
 }
 
 /**
@@ -619,7 +643,22 @@ export function mergePens(a: Pen, b: Pen): Pen {
   const pets = new Map<string, Caught>()
   for (const p of [...a.pets, ...b.pets]) {
     const had = pets.get(p.uid)
-    pets.set(p.uid, !had || p.xp > had.xp ? p : had)
+    if (!had) {
+      pets.set(p.uid, p)
+      continue
+    }
+    // the most XP either has, at the later stage either reached (an evolution on one device isn't lost to XP on the other)
+    const more = p.xp > had.xp ? p : had
+    const later = (p.evolvedAt ?? 0) > (had.evolvedAt ?? 0) ? p : had
+    // a not now said to the stage it is now, the latest either said
+    const said = [p, had].flatMap((x) => (x.kind === later.kind && x.notNowAt !== undefined ? [x.notNowAt] : []))
+    const { notNowAt: _n, evolvedAt: _e, ...base } = more
+    pets.set(p.uid, {
+      ...base,
+      kind: later.kind,
+      ...(later.evolvedAt ? { evolvedAt: later.evolvedAt } : {}),
+      ...(said.length ? { notNowAt: Math.max(...said) } : {}),
+    })
   }
   const rank = { caught: 4, gone: 3, won: 2, open: 1 } as const
   const encounters = new Map<string, Encounter>()
@@ -639,7 +678,8 @@ export function mergePens(a: Pen, b: Pen): Pen {
           wins: [...new Set([...(a.earned?.wins ?? []), ...(b.earned?.wins ?? [])])].slice(-KEPT_EARNED),
         }
       : null
-  return { ...out, ...(Object.keys(tired).length ? { tired } : {}), ...(bouts ? { bouts } : {}), ...(earned ? { earned } : {}) }
+  const seen = a.seen || b.seen ? [...new Set([...(a.seen ?? []), ...(b.seen ?? [])])] : null
+  return { ...out, ...(Object.keys(tired).length ? { tired } : {}), ...(bouts ? { bouts } : {}), ...(earned ? { earned } : {}), ...(seen ? { seen } : {}) }
 }
 
 /** Charges the rider has for a move in a fight, for the move grid. */

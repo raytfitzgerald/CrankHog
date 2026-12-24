@@ -16,7 +16,8 @@ import { charges, MAX_CHARGES } from '@core/battles/bank'
 import type { BattleType } from '@core/battles/types'
 import { petBouts } from '../../../battles/bouts'
 import { useGyms } from '../../../battles/gyms'
-import { usePen } from '../../../battles/pen'
+import { STAGES, usePen } from '../../../battles/pen'
+import { lineFrom, readyToEvolve, seenKinds } from '@core/battles/evolution'
 import { movesOf, setTeam, useTeam, type Member } from '../../../battles/team'
 import { setMoveMemory } from '../../../battles/move-picks'
 import { useCharges } from '../../../battles/bank'
@@ -45,8 +46,23 @@ function hoursLeft(ms: number): string {
 
 /* ---------- your pets ---------- */
 
-export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void; onWild: (rideId: string) => void; onStarter: () => void }) {
+export function PetsScreen({
+  onClose,
+  onWild,
+  onStarter,
+  onEvolve,
+}: {
+  onClose: () => void
+  onWild: (rideId: string) => void
+  onStarter: () => void
+  onEvolve: (uid: string) => void
+}) {
   const pen = usePen()
+  const seen = seenKinds(pen)
+  const readyOf = (uid: string) => {
+    const p = pen.pets.find((x) => x.uid === uid)
+    return p ? readyToEvolve({ ...p, notNowAt: undefined }, STAGES) : null
+  }
   const { members, team } = useTeam()
   const bank = useCharges()
   const now = useNow(30_000)
@@ -68,7 +84,12 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
         icon: <PetIcon id={m.id} size="1.6em" />,
         label: `${on ? '● ' : ''}${m.name}`,
         hint: `${m.name === m.kindName ? '' : `${m.kindName}, `}${TYPE[m.type]}${pet && LOOK_WORDS[pet.look] ? `, ${LOOK_WORDS[pet.look]}` : ''}${m.loan ? ', on loan from the Pen' : ''}${m.tired ? `. Tired: ride ${TIRED_RIDE_MIN} min` : ''}`,
-        right: !m.loan && waitingMoves(m.id, m.type, m.level, m.memory ?? freshMemory(m.type)).length ? `New move · Lv ${m.level}` : `Lv ${m.level}`,
+        right:
+          !m.loan && readyOf(m.uid)
+            ? `Can evolve · Lv ${m.level}`
+            : !m.loan && waitingMoves(m.id, m.type, m.level, m.memory ?? freshMemory(m.type)).length
+              ? `New move · Lv ${m.level}`
+              : `Lv ${m.level}`,
       }
     }),
     ...waiting.map((e) => ({
@@ -151,8 +172,10 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
       {member && (
         <GBox className="absolute right-[4%] bottom-[12%] w-[40%] px-[0.6em] py-[0.4em]" label={member.name}>
           <span className="block font-display text-[0.9em]">{member.name}</span>
+          <EvolveLine kind={member.id} level={member.level} seen={seen} />
           <MenuList
             items={[
+              ...(readyOf(member.uid) && !member.loan ? [{ key: 'evolve', label: 'Evolve', hint: `Into a ${seen.has(readyOf(member.uid)!) ? petKind(readyOf(member.uid)!)?.name : '???'}` }] : []),
               { key: 'team', label: on ? 'Out of your three' : 'Into your three', disabled: !on && member.tired },
               {
                 key: 'moves',
@@ -163,8 +186,10 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
               { key: 'no', label: 'Cancel' },
             ]}
             onPick={(i) => {
-              if (i === 0) void setTeam(on ? ids.filter((u) => u !== member.uid) : [...ids, member.uid].slice(-3))
-              if (i === 1) setMoving(member.uid)
+              const j = readyOf(member.uid) && !member.loan ? i - 1 : i
+              if (j === -1) onEvolve(member.uid)
+              if (j === 0) void setTeam(on ? ids.filter((u) => u !== member.uid) : [...ids, member.uid].slice(-3))
+              if (j === 1) setMoving(member.uid)
               setPicked(null)
             }}
             onBack={() => setPicked(null)}
@@ -172,6 +197,28 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
         </GBox>
       )}
     </Panel>
+  )
+}
+
+/** What a Hoggeymon evolves into, stage by stage: a silhouette and ??? for a stage the rider hasn't seen. */
+function EvolveLine({ kind, level, seen }: { kind: string; level: number; seen: ReadonlySet<string> }) {
+  const line = lineFrom(STAGES, kind)
+  if (!line.length) return null
+  return (
+    <span className="my-[0.2em] flex flex-wrap items-center gap-[0.3em] text-[0.68em] text-ink-dim" aria-label="Evolves into">
+      {line.map((s) => {
+        const known = seen.has(s.into)
+        return (
+          <span key={s.into} className="flex items-center gap-[0.2em]">
+            <span aria-hidden="true">›</span>
+            <PetIcon id={s.into} size="1.8em" hidden={!known} />
+            <span className={level >= s.level ? 'text-accent' : ''}>
+              {known ? petKind(s.into)?.name : '???'} · Lv {s.level}
+            </span>
+          </span>
+        )
+      })}
+    </span>
   )
 }
 
