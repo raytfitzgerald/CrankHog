@@ -26,7 +26,7 @@ const teamPower = (pets: readonly Caught[]) =>
 const guards = GUARDS
 const guardPower = (id: string) => {
   const g = guards.find((t) => t.id === id)!
-  return g.team.reduce((a, k) => a + power(k, g.level), 0)
+  return g.team.reduce((a, k) => a + power(k, g.level!), 0)
 }
 
 interface Rider {
