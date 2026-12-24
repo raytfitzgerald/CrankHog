@@ -3,12 +3,13 @@ import title from './title.jpg'
 import battle from './battle.jpg'
 
 /** Each choice's picture, whole (both are 16:9), brightening on hover. */
-const PICTURE = 'block size-full object-cover opacity-90 transition-[opacity,transform] duration-500 group-hover:scale-[1.03] group-hover:opacity-100 motion-reduce:transition-none'
+const PICTURE =
+  'block size-full object-cover opacity-90 transition-[opacity,transform] duration-500 group-hover:scale-[1.03] group-hover:opacity-100 motion-reduce:transition-none'
 
 /**
  * PokéHog's front door, where the sidebar's Play card leads (Ray, December 2026): the rider picks the campaign (Sir
  * Loin's story, `/pokehog/campaign`, its title screen) or multiplayer, Hoggeymon battles against other riders
- * (`/pokehog/bouts`; its picture is a bout in the pet battles draft's arena).
+ * (`/pokehog/town`, the walking world; its picture is a bout in the pet battles draft's arena).
  */
 export function PokeHogHome() {
   return (
@@ -29,7 +30,7 @@ export function PokeHogHome() {
           </div>
         </Link>
         <Link
-          to="/pokehog/bouts"
+          to="/pokehog/town"
           className="group flex flex-col overflow-hidden rounded-2xl border border-board/15 bg-board/5 shadow-2xl outline-none ring-board/60 hover:bg-board/10 focus-visible:ring-2"
         >
           {/* a look at a bout, from the pet battles draft's arena (the Pen) */}

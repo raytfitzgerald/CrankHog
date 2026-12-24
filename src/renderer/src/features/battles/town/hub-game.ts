@@ -6,7 +6,7 @@
 import { DIRS, TILE, type Dir } from '@core/world/types'
 import { mapSize } from '@core/world/map'
 import { advance, free, isWalking, position, standing, tryStep, type Walker } from '@core/world/move'
-import { doorAt, facing, HUB, HUB_START, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
+import { doorAt, facing, HUB, HUB_START, inGrass, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
 import { drawMap } from '../../world-art/tiles'
 import { sprite, withGrid, type SpriteDir } from '../../world-art/cast'
 import type { Look } from '@core/wardrobe/look'
@@ -49,6 +49,14 @@ export interface HubTalk {
   readonly action?: HubAction
 }
 
+/** Where the rider is: kept between visits, so the town opens where they left it. */
+export interface HubSpot {
+  readonly map: string
+  readonly x: number
+  readonly y: number
+  readonly dir: Dir
+}
+
 interface Actor {
   readonly p: HubPerson
   w: Walker
@@ -79,14 +87,16 @@ export class HubGame {
     private readonly canvas: HTMLCanvasElement,
     private readonly onTalk: (t: HubTalk) => void,
     private readonly onPlace?: (mapId: string, name: string) => void,
+    private readonly opts: { start?: HubSpot; onStep?: (mapId: string, x: number, y: number, grass: boolean) => void } = {},
   ) {
     canvas.width = W
     canvas.height = H
     this.ctx = canvas.getContext('2d')!
     this.ctx.imageSmoothingEnabled = false
-    this.place = HUB[HUB_START.map]!
-    this.me = standing(HUB_START.x, HUB_START.y, HUB_START.dir)
-    this.enter(HUB_START.map, HUB_START.x, HUB_START.y, HUB_START.dir)
+    const from = opts.start && HUB[opts.start.map] ? opts.start : HUB_START
+    this.place = HUB[from.map]!
+    this.me = standing(from.x, from.y, from.dir)
+    this.enter(from.map, from.x, from.y, from.dir)
     window.addEventListener('keydown', this.down)
     window.addEventListener('keyup', this.up)
     this.raf = requestAnimationFrame(this.frame)
@@ -121,6 +131,16 @@ export class HubGame {
     if (look) this.looks.set(key, look)
     else this.looks.delete(key)
     for (const k of [...this.sprites.keys()]) if (k.startsWith(`${key}|`)) this.sprites.delete(k)
+  }
+
+  /** Where the rider stands now. */
+  where(): HubSpot {
+    return { map: this.place.map.id, x: this.me.x, y: this.me.y, dir: this.me.dir }
+  }
+
+  /** Puts the rider somewhere else in the world (the map's Ride there), through black. */
+  warp(to: HubSpot): void {
+    if (HUB[to.map]) this.enter(to.map, to.x, to.y, to.dir)
   }
 
   /** Holds the town still (a bout or a panel up), or lets it go. */
@@ -221,6 +241,9 @@ export class HubGame {
         this.enter(door.to.map, door.to.x, door.to.y, door.to.dir)
         return
       }
+      this.opts.onStep?.(this.place.map.id, this.me.x, this.me.y, inGrass(this.place, this.me.x, this.me.y))
+      // a step can open something (a pet out of the grass): stop here if it did
+      if (this.paused) return
     }
     const dir = this.order[0]
     if (dir && !isWalking(this.me)) this.me = tryStep(this.me, dir, this.place.map, this.taken, !wasWalking)
@@ -301,7 +324,16 @@ export class HubGame {
           g.ellipse(x + s.width / 2, y + s.height - 3, 14, 4, 0, 0, 7)
           g.fill()
           g.drawImage(s, x, y)
-          if (name) label(g, name, x + s.width / 2, y - 3)
+          // in long grass, the blades come up over their feet
+          const tx = Math.round(pos.x)
+          const ty = Math.round(pos.y)
+          if (inGrass(this.place, tx, ty)) {
+            const cut = Math.round(TP * 0.45)
+            g.drawImage(art!, tx * TP, ty * TP + cut, TP, TP - cut, ox + tx * TP, oy + ty * TP + cut, TP, TP - cut)
+          }
+          // names only for whoever's near and in the picture, as a game would
+          const near = Math.abs(pos.x - p.x) <= 4 && Math.abs(pos.y - p.y) <= 3
+          if (name && near && y >= 18 && y + s.height <= H + 4) label(g, name, x + s.width / 2, y - 3)
         },
       })
     }
@@ -316,8 +348,7 @@ export class HubGame {
 }
 
 function label(g: CanvasRenderingContext2D, text: string, cx: number, top: number): void {
-  // never off the top of the picture
-  const y = Math.max(16, top)
+  const y = top
   g.font = '700 13px Saira, sans-serif'
   g.textAlign = 'center'
   g.textBaseline = 'bottom'

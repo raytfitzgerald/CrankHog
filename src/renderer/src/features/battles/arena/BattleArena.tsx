@@ -11,7 +11,24 @@ const SPEEDS = [1, 2, 4] as const
  * The bout in the arena: both pets on their pads, and each new round played out move by move, its numbers the
  * round's own. A round already played when the arena opens isn't played again; the arena starts as the bout stands.
  */
-export function BattleArena({ bout, logs, side, theirs, theme = 'pen', ribbon }: { bout: Bout; logs: readonly BoutEvent[][]; side: SideId; theirs: string; theme?: string; ribbon?: string }) {
+export function BattleArena({
+  bout,
+  logs,
+  side,
+  theirs,
+  theme = 'pen',
+  ribbon,
+  fill = false,
+}: {
+  bout: Bout
+  logs: readonly BoutEvent[][]
+  side: SideId
+  theirs: string
+  theme?: string
+  ribbon?: string
+  /** Fills the box it's in (the town's window), with no rounded frame or Grit line under it: the window shows those. */
+  fill?: boolean
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<ArenaStage | null>(null)
   const seen = useRef<{ bout: Bout; rounds: number } | null>(null)
@@ -56,11 +73,36 @@ export function BattleArena({ bout, logs, side, theirs, theme = 'pen', ribbon }:
 
   const mine = arenaPet(bout, side)
   const them = arenaPet(bout, foe)
+  const speedButton = (
+    <button
+      type="button"
+      onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}
+      className="absolute top-2 right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70"
+      title="Play faster"
+    >
+      {speed}x
+    </button>
+  )
+  if (fill)
+    return (
+      <div className="absolute inset-0 bg-[#05070f]">
+        <canvas ref={canvas} className="block h-full w-full" aria-hidden="true" />
+        {speedButton}
+        <span className="sr-only">
+          Your {mine.name}, Legs {Math.round(mine.pct)} %. {theirs} {them.name}, Legs {Math.round(them.pct)} %.
+        </span>
+      </div>
+    )
   return (
     <div className="space-y-1">
       <div className="relative overflow-hidden rounded-xl bg-[#05070f]">
         <canvas ref={canvas} className="block aspect-video w-full" aria-hidden="true" />
-        <button type="button" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)} className="absolute top-2 right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70" title="Play faster">
+        <button
+          type="button"
+          onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}
+          className="absolute top-2 right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70"
+          title="Play faster"
+        >
           {speed}x
         </button>
       </div>

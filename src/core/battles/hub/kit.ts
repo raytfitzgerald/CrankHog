@@ -1,0 +1,218 @@
+// What the town's maps are made of: the people, things and doors on them, the tiles' letters, and the helpers that
+// build a place out of rectangles and join one map to the next at their edges (December 2026: a far bigger world,
+// towns and the roads between them, walked like a classic monster game; every name and map our own).
+
+import { Painter } from '../../world/paint'
+import type { Dir, GameMap, TileDef } from '../../world/types'
+
+/** What happens when the rider talks to someone or looks at something. */
+export type HubAction =
+  | { readonly k: 'gym'; readonly gymId: string }
+  | { readonly k: 'trainer'; readonly trainerId: string }
+  | { readonly k: 'pen' }
+  | { readonly k: 'board' }
+  | { readonly k: 'desk' }
+  /** The post office: bouts with friends a turn at a time, and challenging one. */
+  | { readonly k: 'post' }
+  /** A map of the whole world on a wall or a signpost. */
+  | { readonly k: 'map' }
+  /** A friend standing in the live hall (hall.ts): challenge them there and then. */
+  | { readonly k: 'friend'; readonly userId: string }
+
+export interface HubPerson {
+  readonly id: string
+  /** Their look, by the renderer's id. */
+  readonly who: string
+  readonly name: string
+  readonly x: number
+  readonly y: number
+  readonly dir: Dir
+  /** Wanders inside this many tiles of home. */
+  readonly wander?: number
+  readonly says: string
+  readonly action?: HubAction
+}
+
+export interface HubThing {
+  readonly x: number
+  readonly y: number
+  readonly says: string
+  readonly action?: HubAction
+}
+
+export interface HubDoor {
+  readonly x: number
+  readonly y: number
+  readonly to: {
+    readonly map: string
+    readonly x: number
+    readonly y: number
+    readonly dir: Dir
+  }
+}
+
+export interface HubPlace {
+  readonly map: GameMap
+  readonly people: readonly HubPerson[]
+  readonly things: readonly HubThing[]
+  readonly doors: readonly HubDoor[]
+}
+
+const T = (art: string, walk: boolean): TileDef => ({ art, walk })
+export const OUTSIDE: Record<string, TileDef> = {
+  g: T('grass', true),
+  p: T('path', true),
+  c: T('cobble', true),
+  t: T('tree', false),
+  R: T('roof', false),
+  H: T('housewall', false),
+  W: T('housewindow', false),
+  d: T('housedoor', true),
+  f: T('fence', false),
+  w: T('water', false),
+  F: T('flowers', true),
+  s: T('sign', false),
+  K: T('barnroof', false),
+  B: T('barnwall', false),
+  o: T('barndoor', true),
+  h: T('hedge', false),
+  ':': T('tallgrass', true),
+  _: T('sand', true),
+  L: T('lamp', false),
+  M: T('mailbox', false),
+  P: T('pine', false),
+  O: T('oak', false),
+  k: T('rock', false),
+  S: T('stall', false),
+  '=': T('bridge', true),
+  z: T('scree', true),
+  Z: T('slab', false),
+  C: T('cliff', false),
+  Y: T('waystone', false),
+  G: T('stonewall', false),
+  U: T('trough', false),
+  e: T('woodpile', false),
+}
+export const INSIDE: Record<string, TileDef> = {
+  '#': T('wall', false),
+  x: T('window', false),
+  '.': T('floor', true),
+  r: T('rug', true),
+  D: T('door', true),
+  b: T('bench', false),
+  T: T('table', false),
+  c: T('chair', false),
+  B: T('bed', false),
+  s: T('shelf', false),
+  v: T('stove', false),
+  d: T('dresser', false),
+  k: T('crates', false),
+  h: T('hay', false),
+  p: T('pigeonholes', false),
+  i: T('photos', false),
+}
+
+/** A place being drawn: its painter, and the doors, people and things put on it. */
+export class Draft {
+  readonly doors: HubDoor[] = []
+  readonly people: HubPerson[] = []
+  readonly things: HubThing[] = []
+  constructor(
+    readonly id: string,
+    readonly name: string,
+    readonly p: Painter,
+    readonly indoors = false,
+  ) {}
+  get w(): number {
+    return this.p.w
+  }
+  get h(): number {
+    return this.p.h
+  }
+  person(p: HubPerson): this {
+    this.people.push(p)
+    return this
+  }
+  thing(x: number, y: number, says: string, action?: HubAction): this {
+    this.things.push(action ? { x, y, says, action } : { x, y, says })
+    return this
+  }
+  door(x: number, y: number, map: string, tx: number, ty: number, dir: Dir): this {
+    this.doors.push({ x, y, to: { map, x: tx, y: ty, dir } })
+    return this
+  }
+  place(): HubPlace {
+    return {
+      map: { id: this.id, name: this.name, rows: this.p.rows(), legend: this.indoors ? INSIDE : OUTSIDE, warps: [], npcs: [], indoors: this.indoors },
+      people: this.people,
+      things: this.things,
+      doors: this.doors,
+    }
+  }
+}
+
+/** Trees (or `ch`) all the way round the edge. */
+export function outdoors(id: string, name: string, w: number, h: number, ground = 'g', edge = 't'): Draft {
+  const p = new Painter(w, h, ground)
+    .rect(0, 0, w, 1, edge)
+    .rect(0, h - 1, w, 1, edge)
+    .rect(0, 0, 1, h, edge)
+    .rect(w - 1, 0, 1, h, edge)
+  return new Draft(id, name, p)
+}
+
+/** A room: walls round it, the door in the bottom wall at `doorX`, windows in the top wall. */
+export function room(id: string, name: string, w: number, h: number, doorX: number): Draft {
+  const p = new Painter(w, h, '.')
+    .rect(0, 0, w, 1, '#')
+    .rect(0, 0, 1, h, '#')
+    .rect(w - 1, 0, 1, h, '#')
+    .rect(0, h - 1, w, 1, '#')
+    .set(doorX, h - 1, 'D')
+  for (let x = 3; x < w - 2; x += 4) p.set(x, 0, 'x')
+  return new Draft(id, name, p, true)
+}
+
+/**
+ * A house: two rows of roof over two of wall, windows in the wall and the door at `doorDx` from its left, opening onto
+ * the tile under it. `barn` draws it as a barn. Returns the door's tile.
+ */
+export function house(d: Draft, x: number, y: number, w: number, doorDx: number, barn = false, doorW = 1): [number, number] {
+  d.p.rect(x, y, w, 2, barn ? 'K' : 'R').rect(x, y + 2, w, 2, barn ? 'B' : 'H')
+  if (!barn)
+    for (let i = 1; i < w - 1; i += 3) {
+      if (i < doorDx - 1 || i > doorDx + doorW) d.p.set(x + i, y + 3, 'W')
+    }
+  for (let i = 0; i < doorW; i++) d.p.set(x + doorDx + i, y + 3, barn ? 'o' : 'd')
+  return [x + doorDx, y + 3]
+}
+
+/** Joins an outdoor door at (x, y) to a room: in at the room's door, out onto the tile under the house's door. */
+export function enter(out: Draft, x: number, y: number, inside: Draft): void {
+  const dx = inside.p.rows()[inside.h - 1]!.indexOf('D')
+  out.door(x, y, inside.id, dx, inside.h - 2, 'up')
+  inside.door(dx, inside.h - 1, out.id, x, y + 1, 'down')
+}
+
+/**
+ * Joins the bottom edge of `north` to the top edge of `south`, `n` tiles wide, at `xn` on the one and `xs` on the
+ * other: the edge opened up with path (or `ground`), each tile a door to the matching one a step in on the other side.
+ */
+export function joinNS(north: Draft, xn: number, south: Draft, xs: number, n = 2, ground = 'p'): void {
+  for (let i = 0; i < n; i++) {
+    north.p.set(xn + i, north.h - 1, ground).set(xn + i, north.h - 2, ground)
+    south.p.set(xs + i, 0, ground).set(xs + i, 1, ground)
+    north.door(xn + i, north.h - 1, south.id, xs + i, 1, 'down')
+    south.door(xs + i, 0, north.id, xn + i, north.h - 2, 'up')
+  }
+}
+
+/** Joins the right edge of `west` to the left edge of `east`, `n` tiles tall, at `yw` and `ye`. */
+export function joinWE(west: Draft, yw: number, east: Draft, ye: number, n = 2, ground = 'p'): void {
+  for (let i = 0; i < n; i++) {
+    west.p.set(west.w - 1, yw + i, ground).set(west.w - 2, yw + i, ground)
+    east.p.set(0, ye + i, ground).set(1, ye + i, ground)
+    west.door(west.w - 1, yw + i, east.id, 1, ye + i, 'right')
+    east.door(0, ye + i, west.id, west.w - 2, yw + i, 'left')
+  }
+}

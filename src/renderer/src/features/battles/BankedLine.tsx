@@ -10,9 +10,7 @@ export function BankedLine({ rideId }: { rideId: string }) {
   return (
     <div className="mt-3 border-t border-line pt-3 text-sm" data-testid="battles-banked">
       <span className="eyebrow mr-2">Moves banked</span>
-      <span className="text-ink-dim">
-        {[...counts].map(([id, n]) => `${moveById(id)?.name ?? id}${n > 1 ? ` ×${n}` : ''}`).join(', ')}
-      </span>
+      <span className="text-ink-dim">{[...counts].map(([id, n]) => `${moveById(id)?.name ?? id}${n > 1 ? ` ×${n}` : ''}`).join(', ')}</span>
     </div>
   )
 }

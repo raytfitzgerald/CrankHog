@@ -771,6 +771,39 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       dith(g, x, y + 13, TILE, 2, '#0a140a', 0.5)
       return
     }
+    // the town's own (pet battles' hub): long grass where pets hide, sand by the sea, a street lamp and a post box
+    case 'tallgrass': {
+      grass(g, x, y, tx, ty)
+      for (let k = 0; k < 4; k++) {
+        const bx = x + 1 + (k % 2) * 8 + Math.floor(hash(tx, ty, k + 30) * 2), by = y + 3 + Math.floor(k / 2) * 6
+        dith(g, bx, by + 5, 6, 2, '#1e3a14', 0.5)
+        for (let b = 0; b < 3; b++) { rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 6, '#2e5a1e'); rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 1.2, '#7ab44e') }
+      }
+      return
+    }
+    case 'sand': {
+      rect(g, x, y, TILE, TILE, '#e2cc94')
+      dith(g, x, y, TILE, TILE, '#d0b878', 0.22)
+      for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 40) * 15), y + Math.floor(hash(tx, ty, k + 44) * 15), k ? '#f4e4b4' : '#b89a5a')
+      return
+    }
+    case 'lamp': {
+      const setts = ground(g, x, y, tx, ty, map)
+      dith(g, x + 4, y + 13, 8, 3, setts ? '#2a241e' : '#1a2a10', 0.5)
+      rect(g, x + 7, y + 3, 2, 12, '#2a2a34'); rect(g, x + 7, y + 3, 1, 12, '#4a4a58')
+      rect(g, x + 5, y + 14, 6, 2, '#2a2a34')
+      rect(g, x + 5, y, 6, 4, '#2a2a34'); rect(g, x + 6, y + 1, 4, 2, '#f4dc8a')
+      dith(g, x + 3, y - 1, 10, 6, '#f4dc8a', 0.12)
+      return
+    }
+    case 'mailbox': {
+      const setts = ground(g, x, y, tx, ty, map)
+      dith(g, x + 3, y + 13, 10, 3, setts ? '#2a241e' : '#1a2a10', 0.5)
+      rect(g, x + 4, y + 3, 8, 12, '#be222a'); rect(g, x + 4, y + 3, 2, 12, '#e04040'); rect(g, x + 10, y + 3, 2, 12, '#7e141a')
+      rect(g, x + 4, y + 2, 8, 2, '#7e141a'); rect(g, x + 5, y + 6, 6, 1, '#1a0a0a')
+      rect(g, x + 6, y + 9, 4, 3, '#e8c95a')
+      return
+    }
     case 'sign': {
       grass(g, x, y, tx, ty)
       rect(g, x + 7, y + 8, 2, 8, '#5a3a20')
