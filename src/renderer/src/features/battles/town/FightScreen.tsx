@@ -72,7 +72,7 @@ export function FightScreen(p: FightProps) {
         bout={bout}
         logs={logs}
         side={side}
-        theirs={p.them === 'The wild' ? 'The wild pet’s' : `${p.them}’s`}
+        theirs={p.them === 'The wild' ? 'The wild Hoggeymon’s' : `${p.them}’s`}
         theme={p.theme}
         ribbon={p.ribbon}
       />

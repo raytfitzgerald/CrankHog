@@ -88,7 +88,7 @@ export function trackWorkout(moveIds: readonly string[], bank: Bank): Workout | 
   return {
     id: `track-${moveIds.join('.')}`.slice(0, 120),
     name: `Training track: ${names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ')}`,
-    description: `Ride each effort in its band and the move banks a charge for pet fights. ${names.join(', ')}.`,
+    description: `Ride each effort in its band and the move banks a charge for Hoggeymon fights. ${names.join(', ')}.`,
     tags: ['pet-battles'],
     sportType: 'bike',
     segments,

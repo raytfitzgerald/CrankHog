@@ -225,7 +225,7 @@ function guardOf(
   won: string,
   lost: string,
 ): Trainer {
-  return { id, name, team, over: 0, level, arena, says: `Nobody goes on to ${past} until they’ve beaten me. My pets are level ${level}.`, won, lost }
+  return { id, name, team, over: 0, level, arena, says: `Nobody goes on to ${past} until they’ve beaten me. My Hoggeymon are level ${level}.`, won, lost }
 }
 
 export const isGuard = (t: Trainer): boolean => t.level !== undefined

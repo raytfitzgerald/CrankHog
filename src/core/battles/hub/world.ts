@@ -129,8 +129,8 @@ gym(town, 'gym.yard', house(town, 4, 2, 6, 2), [9, 6])
 town.p.set(6, 6, 'p')
 const penHome = room('hub.pen', 'Your pen', 13, 9, 6)
 penHome.p.rect(1, 1, 3, 1, 'h').rect(9, 1, 3, 1, 'h').set(1, 4, 'k').set(11, 4, 'k')
-penHome.person({ id: 'keeper', who: 'keeper', name: 'Fen', x: 6, y: 2, dir: 'down', says: 'Your pets are fed and in. Want to see them?', action: { k: 'pen' } })
-penHome.thing(1, 1, 'Your pets’ beds. Straw, mostly.', { k: 'pen' }).thing(9, 1, 'The other beds. Room for plenty more.', { k: 'pen' })
+penHome.person({ id: 'keeper', who: 'keeper', name: 'Fen', x: 6, y: 2, dir: 'down', says: 'Your Hoggeymon are fed and in. Want to see them?', action: { k: 'pen' } })
+penHome.thing(1, 1, 'Your Hoggeymon’s beds. Straw, mostly.', { k: 'pen' }).thing(9, 1, 'The other beds. Room for plenty more.', { k: 'pen' })
 penHome.person({
   id: 'coach',
   who: 'folk.7',
@@ -141,12 +141,12 @@ penHome.person({
   says: 'I run the training track out back. Tell me which moves you want charged and I’ll set you a session of exactly those.',
   action: { k: 'track' },
 })
-folk(penHome, 'Stable lad', 10, 5, 'left', 'Pets that lose a fight sleep it off until you’ve ridden twenty minutes. Nothing else wakes them. I’ve tried.')
+folk(penHome, 'Stable lad', 10, 5, 'left', 'Hoggeymon that lose a fight sleep it off until you’ve ridden twenty minutes. Nothing else wakes them. I’ve tried.')
 {
   const door = house(town, 5, 9, 7, 3)
   enter(town, door[0], door[1], penHome)
   town.p.rect(8, 13, 1, 3, 'p').set(11, 13, 's')
-  town.thing(11, 13, 'THE PEN. Your pets, the keeper Fen, and Coach Ada’s training track.', { k: 'pen' })
+  town.thing(11, 13, 'THE PEN. Your Hoggeymon, the keeper Fen, and Coach Ada’s training track.', { k: 'pen' })
 }
 {
   const door = house(town, 12, 2, 6, 3)
@@ -199,13 +199,13 @@ const post = room('hub.post', 'Post office', 13, 9, 6)
     'hub.house.lark',
     'Lark’s house',
     'Lark',
-    'Long grass is where pets hide. Every bit of country has its own, and the further out you get past the guards, the tougher they are.',
+    'Long grass is where Hoggeymon hide. Every bit of country has its own, and the further out you get past the guards, the tougher they are.',
   )
 }
 {
   const door = house(town, 5, 20, 6, 2)
   town.p.rect(7, 24, 1, 3, 'p')
-  home(town, door, 'hub.house.s1', 'A cottage', 'Granny Wilt', 'In my day we didn’t bank moves. We just rode up the hill and the pets were glad of it.')
+  home(town, door, 'hub.house.s1', 'A cottage', 'Granny Wilt', 'In my day we didn’t bank moves. We just rode up the hill and the Hoggeymon were glad of it.')
 }
 {
   const door = house(town, 12, 20, 6, 3)
@@ -236,7 +236,7 @@ town.p.set(18, 11, 's')
 town.thing(18, 11, 'The noticeboard: who’s top among your friends.', { k: 'board' })
 mapSign(town, 29, 11, 'A map of the whole country, from the Summit down to Saltpan.')
 town.p.set(16, 28, 's')
-town.thing(16, 28, 'Pets hide in long grass like this. Walk through it to find them. The ones out past the road guards are tougher.')
+town.thing(16, 28, 'Hoggeymon hide in long grass like this. Walk through it to find them. The ones out past the road guards are tougher.')
 trainer(town, 'tr.kit', 11, 17, 'left', 2)
 trainer(town, 'tr.moss', 19, 19, 'up', 2)
 trainer(town, 'tr.vee', 28, 15, 'left', 2)
@@ -333,7 +333,7 @@ mill.p.rect(8, 7, 1, 2, 'p')
 {
   const door = house(mill, 35, 11, 6, 2)
   mill.p.rect(37, 15, 1, 5, 'p')
-  home(mill, door, 'hub.house.mb4', 'The vet’s house', 'Vet', 'Pets heal by being ridden with. Not by me. I mostly do paperwork.')
+  home(mill, door, 'hub.house.mb4', 'The vet’s house', 'Vet', 'Hoggeymon heal by being ridden with. Not by me. I mostly do paperwork.')
 }
 mapSign(mill, 21, 8, 'MILLBROOK. The green gym west, the old mill east. Spoke Lane south.')
 folk(mill, 'Market seller', 12, 13, 'left', 'Energy bars. Well. Bars. They have energy in the sense that they exist.')
@@ -386,7 +386,7 @@ gym(quay, 'gym.mast', house(quay, 39, 1, 5, 2), [44, 5])
 {
   const door = house(quay, 4, 3, 6, 2)
   quay.p.rect(6, 7, 1, 2, 'p')
-  home(quay, door, 'hub.house.fish', 'The fishmonger’s', 'Fishmonger', 'Crabs, pet ones, are off the menu. Rook was very clear about that.')
+  home(quay, door, 'hub.house.fish', 'The fishmonger’s', 'Fishmonger', 'Crabs that are Hoggeymon are off the menu. Rook was very clear about that.')
 }
 {
   const door = house(quay, 12, 3, 6, 3)
@@ -580,9 +580,9 @@ const peak = outdoors('hub.peak', 'The Summit', 30, 22, 'z', 'k')
 gym(peak, 'gym.peak', house(peak, 11, 3, 8, 3), [19, 7])
 peak.thing(22, 9, 'A cairn at the very top. Someone has balanced a water bottle on it.')
 peak.p.set(17, 15, 's')
-peak.thing(17, 15, 'Tussock grass. The pets that live up here hide in it out of the wind.')
+peak.thing(17, 15, 'Tussock grass. The Hoggeymon that live up here hide in it out of the wind.')
 mapSign(peak, 7, 10, 'THE SUMMIT. On a clear day you can see Pen Town, the sea at the Quay, and the salt shining at Saltpan.')
-folk(peak, 'Summit hiker', 20, 13, 'left', 'The Warden’s pets have never lost up here. Neither has the wind.', 1)
+folk(peak, 'Summit hiker', 20, 13, 'left', 'The Warden’s Hoggeymon have never lost up here. Neither has the wind.', 1)
 joinNS(peak, 14, pass, 10)
 
 /* ---------- the road guards ---------- */

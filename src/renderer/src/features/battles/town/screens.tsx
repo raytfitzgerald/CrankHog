@@ -75,7 +75,7 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
       key: `wild:${e.rideId}`,
       go: () => onWild(e.rideId),
       icon: <PetIcon id={e.kind} size="1.6em" className="opacity-60 grayscale" />,
-      label: `A wild ${petKind(e.kind)?.name ?? 'pet'}`,
+      label: `A wild ${petKind(e.kind)?.name ?? 'Hoggeymon'}`,
       hint:
         e.state === 'won'
           ? 'Beaten. Keep it with a Hog ball.'
@@ -90,7 +90,7 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
   const mover = members.find((m) => m.uid === moving)
   if (mover) return <MovesScreen member={mover} onBack={() => setMoving(null)} />
   return (
-    <Panel title="Your pets" right={`${team.length} of 3 in your team · ${banked} charge${banked === 1 ? '' : 's'} banked`} onBack={onClose}>
+    <Panel title="Your Hoggeymon" right={`${team.length} of 3 in your team · ${banked} charge${banked === 1 ? '' : 's'} banked`} onBack={onClose}>
       <div className="mb-[0.4em] flex gap-[0.4em]">
         {[0, 1, 2].map((i) => {
           const t = team[i]
@@ -123,7 +123,7 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
         <p className="text-[0.85em] text-ink-dim">Nobody yet. Fen at the Pen in Pen Town has a starter for you.</p>
       ) : (
         <MenuList
-          label="Pets"
+          label="Hoggeymon"
           active={!member}
           items={rows.map((r) => ({
             key: r.key,
@@ -146,7 +146,7 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
         />
       )}
       {pen.pets.length > 0 && (
-        <p className="mt-[0.4em] text-[0.7em] text-ink-faint">Pets level up by riding with them on. Their moves are banked by riding them.</p>
+        <p className="mt-[0.4em] text-[0.7em] text-ink-faint">Hoggeymon level up by riding with them on. Their moves are banked by riding them.</p>
       )}
       {member && (
         <GBox className="absolute right-[4%] bottom-[12%] w-[40%] px-[0.6em] py-[0.4em]" label={member.name}>
@@ -347,7 +347,7 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
           onBack={onBack}
         />
       ) : (
-        <p className="text-[0.85em]">Your team has no moves to ride yet. Put three pets on your team at the Pen.</p>
+        <p className="text-[0.85em]">Your team has no moves to ride yet. Put three Hoggeymon on your team at the Pen.</p>
       )}
     </Panel>
   )
@@ -503,14 +503,14 @@ export function BoardScreen({ me, nameOf, onClose }: { me: string | null; nameOf
             <li key={r.userId} className={`flex items-center justify-between gap-[0.6em] py-[0.15em] ${r.userId === me ? 'text-accent' : ''}`}>
               <span>
                 <span className="font-display text-ink-dim">{n + 1}.</span> {r.userId === me ? 'You' : nameOf(r.userId)}
-                {r.topPet && <span className="text-[0.8em] text-ink-dim"> · brings {petKind(r.topPet)?.name ?? 'a pet'}</span>}
+                {r.topPet && <span className="text-[0.8em] text-ink-dim"> · brings {petKind(r.topPet)?.name ?? 'a Hoggeymon'}</span>}
               </span>
               <span className="font-display">{value(r)}</span>
             </li>
           ))}
         </ol>
       )}
-      <p className="mt-[0.4em] text-[0.7em] text-ink-faint">Rating moves only in ranked bouts, where every pet fights at level 50.</p>
+      <p className="mt-[0.4em] text-[0.7em] text-ink-faint">Rating moves only in ranked bouts, where every Hoggeymon fights at level 50.</p>
     </Panel>
   )
 }
@@ -709,8 +709,8 @@ export function PostScreen({
           <span className="block font-display text-[0.85em]">Ranked or friendly?</span>
           <MenuList
             items={[
-              { key: 'friendly', label: 'Friendly', hint: 'Your pets at their own levels.' },
-              { key: 'ranked', label: 'Ranked', hint: 'Every pet at level 50, and it moves your rating.' },
+              { key: 'friendly', label: 'Friendly', hint: 'Your Hoggeymon at their own levels.' },
+              { key: 'ranked', label: 'Ranked', hint: 'Every Hoggeymon at level 50, and it moves your rating.' },
             ]}
             onPick={(i) => {
               onAsk(step.userId, step.clock, i === 1)
@@ -801,7 +801,7 @@ function SignInPanel({ title, onClose }: { title: string; onClose: () => void })
   })
   return (
     <Panel title={title} onBack={onClose} hint="B back">
-      <p className="text-[0.9em]">Sign in to CrankHog in Settings, Account, to fight your friends. Trainers, the gyms and the wild pets don’t need it.</p>
+      <p className="text-[0.9em]">Sign in to CrankHog in Settings, Account, to fight your friends. Trainers, the gyms and the wild Hoggeymon don’t need it.</p>
     </Panel>
   )
 }

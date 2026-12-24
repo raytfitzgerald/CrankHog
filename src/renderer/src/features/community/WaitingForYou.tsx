@@ -218,8 +218,8 @@ export function WaitingForYou() {
               <span className="min-w-0 flex-1 basis-48">
                 <span className="font-semibold">{them}</span>
                 {b.status === 'asked'
-                  ? ` wants a pet bout${b.turnS === LIVE_TURN_S ? ', on the bike' : ''}.`
-                  : ` is waiting on your turn in a pet bout, round ${b.round}.`}
+                  ? ` wants a Hoggeymon bout${b.turnS === LIVE_TURN_S ? ', on the bike' : ''}.`
+                  : ` is waiting on your turn in a Hoggeymon bout, round ${b.round}.`}
               </span>
               <Button
                 size="sm"

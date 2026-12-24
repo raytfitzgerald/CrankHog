@@ -80,7 +80,7 @@ export const PUSH_ON = 'push-on'
 
 /** The 16 core moves, Push on and the five power skills: the engine's own, balanced by hand. */
 export const CORE_MOVES: readonly Move[] = [
-  { ...m(PUSH_ON, 'Push on', 'diesel', 'strike', 25, 0, [{ s: 30, lo: 75, hi: 90 }], ['hit'], 'A light hit any pet can make, with no charge.'), free: true },
+  { ...m(PUSH_ON, 'Push on', 'diesel', 'strike', 25, 0, [{ s: 30, lo: 75, hi: 90 }], ['hit'], 'A light hit any Hoggeymon can make, with no charge.'), free: true },
   m('snap', 'Snap', 'sprint', 'strike', 40, 2, [{ s: 8, lo: 150, hi: null }], ['hit'], 'Quick hit.'),
   m('jump', 'Jump', 'sprint', 'strike', 65, 4, [{ s: 15, lo: 130, hi: null }], ['hit'], 'Solid hit.'),
   m(
@@ -165,7 +165,7 @@ export const CORE_MOVES: readonly Move[] = [
   ),
   m('breakaway', 'Breakaway', 'sprint', 'skill', 130, 8, [{ s: 15, lo: 160, hi: null }], ['hit', 'goesFirst'], '130 power, always goes first.'),
   m('breakthrough', 'Breakthrough', 'sprint', 'skill', 0, 8, [{ s: 60, lo: 110, hi: null }], ['nextTwoDouble'], 'Your next two hits count double.'),
-  m('second-wind', 'Second wind', 'diesel', 'skill', 0, 8, [{ s: 120, lo: 75, hi: 85 }], ['teamHeal40'], 'Every pet on your team gets 40 % of its Legs back.'),
+  m('second-wind', 'Second wind', 'diesel', 'skill', 0, 8, [{ s: 120, lo: 75, hi: 85 }], ['teamHeal40'], 'Every Hoggeymon on your team gets 40 % of its Legs back.'),
   m('wall-of-legs', 'Wall of legs', 'climb', 'skill', 0, 8, [{ s: 60, lo: 105, hi: null, rpmMax: 70 }], ['blockAll2'], 'Blocks every hit for 2 rounds.'),
 ]
 

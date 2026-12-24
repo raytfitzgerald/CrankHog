@@ -128,7 +128,7 @@ export function petForBout(def: PetDef, opts: { levelCap?: number; level?: numbe
 }
 
 export function newBout(a: readonly BoutPet[], b: readonly BoutPet[]): Bout {
-  if (!a.length || !b.length) throw new Error('A bout needs a pet on each side')
+  if (!a.length || !b.length) throw new Error('A bout needs a Hoggeymon on each side')
   const side = (pets: readonly BoutPet[]): Side => ({ pets: pets.slice(0, TEAM_SIZE), active: 0, grit: START_GRIT, mods: NO_MODS })
   return { a: side(a), b: side(b), round: 1, winner: null }
 }

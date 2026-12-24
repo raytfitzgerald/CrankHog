@@ -258,7 +258,7 @@ export function TownPage() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the pen is read after the town opens
       say(
         'Fen',
-        ['There you are. Nobody walks this country without a pet at their side.', 'I’ve three in the Pen looking for a rider. Come and pick one.'],
+        ['There you are. Nobody walks this country without a Hoggeymon at their side.', 'I’ve three in the Pen looking for a rider. Come and pick one.'],
         [
           { label: 'Pick one now', run: () => setOver({ k: 'starter' }) },
           { label: 'Later', run: close },
@@ -274,7 +274,8 @@ export function TownPage() {
     if (!e) return close()
     const k = petKind(e.kind)
     if (e.state === 'won') return offerBall(rideId)
-    if (!ready) return say(undefined, [`A wild ${k?.name ?? 'pet'} is hiding here, but you need three pets to fight it. Choose them in your pets.`])
+    if (!ready)
+      return say(undefined, [`A wild ${k?.name ?? 'Hoggeymon'} is hiding here, but you need three Hoggeymon to fight it. Choose them in your Hoggeymon.`])
     void (async () => {
       if (!e.turns.length || !e.team.length) {
         const ok = await act(() => startFight(rideId, picksOf(team)))
@@ -285,7 +286,7 @@ export function TownPage() {
   }
   const offerBall = (rideId: string) => {
     const e = pen.encounters.find((x) => x.rideId === rideId)
-    const kn = petKind(e?.kind ?? '')?.name ?? 'pet'
+    const kn = petKind(e?.kind ?? '')?.name ?? 'Hoggeymon'
     say(
       undefined,
       [`The wild ${kn} is worn out.`, balls > 0 ? `Throw a Hog ball? You have ${balls}.` : 'You’re out of Hog balls. Buy one for 150 Hogbucks and throw it?'],
@@ -338,7 +339,7 @@ export function TownPage() {
   const xpLines = (gains: readonly Gain[]): string[] =>
     gains.length
       ? gains.flatMap((g) => [`${g.name} gained ${g.gained} XP.`, ...(g.to > g.from ? [`${g.name} grew to level ${g.to}.`] : [])])
-      : ['Your pets have had all the XP wins give today. Riding with them still counts.']
+      : ['Your Hoggeymon have had all the XP wins give today. Riding with them still counts.']
 
   // a win ends on the town: the fight closes, whoever lost says their piece, then what the team earned
   const finishWin = (key: string, foeLevel: number, who: string | undefined, quip: string) => {
@@ -429,7 +430,7 @@ export function TownPage() {
         {
           label: won ? 'Fight again' : 'Fight',
           run: () => {
-            if (!ready) return say(name, ['You need three pets with you. Pick them first.'])
+            if (!ready) return say(name, ['You need three Hoggeymon with you. Pick them first.'])
             void act(() => walkIn(g.id, picksOf(team)), name).then((ok) => ok && setOver({ k: 'gym' }))
           },
         },
@@ -450,7 +451,7 @@ export function TownPage() {
         name,
         [t.says],
         [
-          { label: 'See your pets', run: () => setOver({ k: 'pets' }) },
+          { label: 'See your Hoggeymon', run: () => setOver({ k: 'pets' }) },
           { label: 'Not now', run: close },
         ],
       )
@@ -526,7 +527,7 @@ export function TownPage() {
       // lives here, once the road guards on the way are beaten
       const w = waitingWild.filter((e) => !e.grass && homeOf(e.kind).map === m)
       const jump = (e: Encounter, line: string) => {
-        const kn = petKind(e.kind)?.name ?? 'pet'
+        const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
         game.current?.pause(true)
         say(
           undefined,
@@ -668,7 +669,7 @@ export function TownPage() {
           <StarterScreen
             onBack={close}
             onPick={(kind) => {
-              const kn = petKind(kind)?.name ?? 'pet'
+              const kn = petKind(kind)?.name ?? 'Hoggeymon'
               setOver({
                 k: 'name',
                 title: `Name your ${kn}`,
@@ -679,7 +680,7 @@ export function TownPage() {
                       ok &&
                       say('Fen', [
                         `${name.trim() || kn} it is. Look after each other.`,
-                        'Ride with your pet on and it levels up. Ride a move and it’s banked for fights. Catch two more on your rides and you’ve a team of three.',
+                        'Ride with your Hoggeymon on and it levels up. Ride a move and it’s banked for fights. Catch two more on your rides and you’ve a team of three.',
                       ]),
                   ),
               })
@@ -771,14 +772,14 @@ export function TownPage() {
               const gains = await xpFromWin(`gym:${g.id}`, g.level)
               say(g.leader, [`That’s it. You beat me.`, `You get the ${g.place.replace(/^The /, '').toLowerCase()} badge.`, ...xpLines(gains)])
             }
-            if (res === 'lost') say(g.leader, ['Not today.', `Your pets are worn out until you’ve ridden ${20} minutes. Come back rested.`])
+            if (res === 'lost') say(g.leader, ['Not today.', `Your Hoggeymon are worn out until you’ve ridden ${20} minutes. Come back rested.`])
           }, g.leader)
         }
         run={[
           {
             label: 'Walk out',
             run: () => void act(walkOut).then(close),
-            warn: `You lose this fight and start ${g.leader}’s gym from the first round next time. Your pets aren’t worn out, and moves you spent stay spent.`,
+            warn: `You lose this fight and start ${g.leader}’s gym from the first round next time. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`,
           },
           { label: 'Back to town, keep the fight', run: close },
         ]}
@@ -790,7 +791,7 @@ export function TownPage() {
     const e = pen.encounters.find((x) => x.rideId === rideId)
     const r = e ? replayWild(e) : null
     if (!e || !r || !e.team.length) return <TalkBox lines={['It’s gone.']} onDone={close} />
-    const kn = petKind(e.kind)?.name ?? 'pet'
+    const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
     return (
       <FightScreen
         bout={r.bout}
@@ -813,7 +814,7 @@ export function TownPage() {
           {
             label: 'Run away',
             run: () => void act(() => letPetGo(rideId)).then(close),
-            warn: `The ${kn} gets away and you won’t see it again. Your pets aren’t worn out, and moves you spent stay spent.`,
+            warn: `The ${kn} gets away and you won’t see it again. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`,
           },
           { label: 'Back to town, keep the fight', run: close },
         ]}
@@ -933,7 +934,7 @@ function StartMenu({
   onClose: () => void
 }) {
   const items = [
-    { key: 'pets' as const, label: 'PETS' },
+    { key: 'pets' as const, label: 'HOGGEYMON' },
     { key: 'post' as const, label: 'BOUTS', right: waiting ? `${waiting}` : undefined },
     { key: 'badges' as const, label: 'BADGES', right: `${badges}` },
     { key: 'board' as const, label: 'BOARD' },

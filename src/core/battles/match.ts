@@ -68,7 +68,7 @@ export const MAX_ROUNDS = 60
 /** Whether a team pick is one this build can fight with: three known pets, no repeats needed. */
 export function teamProblem(team: readonly TeamPick[]): string | null {
   if (team.length !== 3) return 'Pick three pets.'
-  for (const p of team) if (!petDef(p.id, 1)) return 'One of these pets is from a newer version of CrankHog.'
+  for (const p of team) if (!petDef(p.id, 1)) return 'One of these Hoggeymon is from a newer version of CrankHog.'
   return null
 }
 
@@ -77,7 +77,7 @@ export function startMatch(setup: MatchSetup): Bout {
   const pets = (team: readonly TeamPick[]) =>
     team.slice(0, 3).map((p) => {
       const def = petDef(p.id, clampLevel(p.level), p.moves, { live: setup.live })
-      if (!def) throw new Error(`Unknown pet ${p.id}`)
+      if (!def) throw new Error(`Unknown Hoggeymon ${p.id}`)
       return petForBout(def, setup.ranked ? { level: RANKED_LEVEL } : {})
     })
   return newBout(pets(setup.a), pets(setup.b))
@@ -90,7 +90,7 @@ export function turnProblem(bout: Bout, side: SideId, turn: Turn, bank?: Bank): 
   if (turn.kind === 'rest') return null
   if (turn.kind === 'swap') {
     const p = s.pets[turn.to]
-    if (!p) return 'No pet there.'
+    if (!p) return 'No Hoggeymon there.'
     if (turn.to === s.active) return 'Already in.'
     return p.legs > 0 ? null : `${p.name} is bonked.`
   }

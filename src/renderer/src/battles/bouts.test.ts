@@ -64,7 +64,7 @@ describe('pet bouts at runtime', () => {
     expect(newAsks(null, [ask], 'me', due - 1)).toEqual([])
     expect(newAsks([], [ask], 'me', due - 1)).toEqual([ask])
     expect(newAsks([ask], [ask], 'me', due - 1)).toEqual([])
-    expect(askWords(ask, 'Sam').title).toBe('Sam wants a pet bout')
+    expect(askWords(ask, 'Sam').title).toBe('Sam wants a Hoggeymon bout')
   })
   it('lends the Pen’s pets until there are three of the rider’s own', () => {
     const pen = (...kinds: string[]) => membersOf({ pets: kinds.map((kind, i) => ({ uid: `p${i}`, kind, name: kind, look: 'plain', xp: 500, caughtAt: i })), encounters: [], rides: [] }, false)

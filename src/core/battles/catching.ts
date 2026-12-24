@@ -420,7 +420,7 @@ export function takeWildTurn(
   now: number,
 ): { encounter: Encounter; log: BoutEvent[]; problem: string | null; lost: boolean } {
   const replay = replayWild(e)
-  if (!replay) return { encounter: e, log: [], problem: 'This pet is from a newer version of CrankHog.', lost: false }
+  if (!replay) return { encounter: e, log: [], problem: 'This Hoggeymon is from a newer version of CrankHog.', lost: false }
   const problem = wildTurnProblem(e, replay.bout, turn, bank, now)
   if (problem) return { encounter: e, log: [], problem, lost: false }
   const r = playTurns(replay.bout, turn, wildTurn(replay.bout))
