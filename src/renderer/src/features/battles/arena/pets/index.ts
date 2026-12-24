@@ -2,10 +2,11 @@
 import { ducks, geese, goose, phoenix, pigeon } from './birds'
 import { dragon, drake, elder, hatchling } from './dragons'
 import { type Ink, type Mood, oval } from './ink'
-import { crab, dog, drone, ghost, ufo } from './others'
+import { crab, dashHound, dog, drone, longfurter, ghost, ufo } from './others'
 import { LADDER } from '@core/battles/dex/text-ladder'
 import { FEAT_PETS } from '@core/battles/dex/text-feats'
 import { WILD_PETS, type WildPet } from '@core/battles/dex/text-wild'
+import { GROWN_PETS } from '@core/battles/dex/text-grown'
 import { centurion, firstlight, galecrest, longroad, perpetua } from './specials'
 import { partsDrawing } from './parts'
 
@@ -22,7 +23,7 @@ export interface PetDrawing {
 }
 
 /** A wild one: the rarer, the bigger it stands, and a legendary one has a light of its own behind it. */
-function wildDrawing(p: WildPet): PetDrawing {
+function wildDrawing(p: Pick<WildPet, 'body' | 'col' | 'f' | 'rarity'>): PetDrawing {
   const d = partsDrawing({ body: p.body, col: p.col, f: p.f })
   if (p.rarity === 'e') return { ...d, size: 0.92 }
   if (p.rarity !== 'l') return d
@@ -69,4 +70,9 @@ export const PET_DRAWINGS: Readonly<Record<string, PetDrawing>> = {
   ...Object.fromEntries(LADDER.flatMap((p) => (p.body && p.col ? [[p.id, partsDrawing({ body: p.body, col: p.col, f: p.f ?? [] })]] : []))),
   ...Object.fromEntries(FEAT_PETS.map((p) => [p.id, partsDrawing({ body: p.body, col: p.col, f: p.f })])),
   ...Object.fromEntries(WILD_PETS.map((p) => [p.id, wildDrawing(p)])),
+  // the ones you can only grow, bigger the grander the stage
+  ...Object.fromEntries(GROWN_PETS.map((p) => [p.id, wildDrawing({ ...p, rarity: p.stage })])),
+  // the Sausage dog's own line, off its own drawing
+  'pet.frankfurther': { draw: longfurter, h: 58, w: 130, size: 0.86, flies: false },
+  'pet.daschhund': { draw: dashHound, h: 60, w: 156, size: 0.84, flies: false },
 }

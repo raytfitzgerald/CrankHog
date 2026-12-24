@@ -11,6 +11,7 @@ import { LADDER, type LadderPet } from './dex/text-ladder'
 import { FEAT_PETS, type Rarity } from './dex/text-feats'
 import { WILD_PETS } from './dex/text-wild'
 import { HOURS_PETS } from './dex/text-hours'
+import { GROWN_PETS, type GrownPet } from './dex/text-grown'
 
 export interface PetKind {
   readonly id: string
@@ -106,7 +107,7 @@ export const FEAT_KINDS: readonly PetKind[] = FEAT_PETS.map((p) =>
 )
 
 /** A wild one's strength from its rarity, before its own `might`: the commonest under a Pigeon, a legendary past the Dragon. */
-const WILD_TOTAL: Readonly<Record<Rarity, number>> = { c: 360, u: 400, r: 440, e: 480, l: 530 }
+const WILD_TOTAL: Readonly<Record<Rarity, number>> = { c: 360, u: 400, r: 440, e: 470, l: 530 }
 /** The minutes a wild one counts as, for how strong it starts out at level 1 (stats.ts): nobody unlocks it by riding them. */
 const WILD_MIN: Readonly<Record<Rarity, number>> = { c: 60, u: 1000, r: 8000, e: 40000, l: 90000 }
 
@@ -127,8 +128,47 @@ const HOURS_MIN: Readonly<Record<number, number>> = { 5: 20_000, 25: 40_000, 100
 /** The five that hours of riding bring (dex/text-hours.ts), out of ALL_KINDS as well. */
 export const HOURS_KINDS: readonly PetKind[] = HOURS_PETS.map((p) => kind(p.id, p.name, p.type, spread(p.id, p.type, p.total), HOURS_MIN[p.hours]!))
 
+/** A grown one's strength from how grand a stage it is; a ladder one is always a good step past what it grew from. */
+const GROWN_TOTAL: Readonly<Record<GrownPet['stage'], number>> = { u: 415, r: 445, e: 485 }
+const LADDER_STEP = 40
+const LADDER_GROWN_MAX = 525
+/** What a feat's grows to, by its feat's rarity: past anything common the map gives, however far that has grown. */
+const FEAT_GROWN_TOTAL: Readonly<Record<Rarity, number>> = { c: 520, u: 524, r: 529, e: 535, l: 540 }
+/** The first hours one grown: just under the next, which takes twenty hours more. */
+const HOURS_GROWN_TOTAL = 516
+/** The minutes a grown one counts as at the least, for how strong it is at a level (stats.ts), by its stage. */
+const GROWN_MIN: Readonly<Record<GrownPet['stage'], number>> = { u: 1000, r: 8000, e: 40000 }
+
+const FEAT_RARITY = new Map(FEAT_PETS.map((p) => [p.id, p.rarity]))
+const HOURS_IDS = new Set(HOURS_PETS.map((p) => p.id))
+const sum = (b: Stats): number => b.legs + b.punch + b.guard + b.snap
+
+/**
+ * The ones you can only grow (dex/text-grown.ts), out of ALL_KINDS too: never dealt a home, found or brought. Each starts
+ * from what it grew from, so growing never makes one weaker, and what a feat brought stays ahead of the map's.
+ */
+export const GROWN_KINDS: readonly PetKind[] = (() => {
+  const known = new Map([...ALL_KINDS, ...FEAT_KINDS, ...WILD_KINDS, ...HOURS_KINDS].map((k) => [k.id, k]))
+  const ladder = new Set(ALL_KINDS.map((k) => k.id))
+  return GROWN_PETS.map((p) => {
+    const from = known.get(p.from)!
+    const feat = FEAT_RARITY.get(p.from)
+    let total = GROWN_TOTAL[p.stage]
+    if (feat) total = FEAT_GROWN_TOTAL[feat]
+    else if (HOURS_IDS.has(p.from)) total = HOURS_GROWN_TOTAL
+    else if (ladder.has(p.from)) total = Math.min(LADDER_GROWN_MAX, Math.max(total, sum(from.base) + LADDER_STEP))
+    // its lean moves the four about, not the sum, so no grown one ends past the Elder dragon
+    const leaned = spread(p.id, p.type, total)
+    const even = spread(p.id, p.type, (total * total) / leaned.reduce((a, b) => a + b, 0))
+    const k = kind(p.id, p.name, p.type, even, Math.max(from.unlockMin, GROWN_MIN[p.stage]))
+    known.set(k.id, k)
+    if (ladder.has(p.from)) ladder.add(k.id)
+    return k
+  })
+})()
+
 /** Every kind there is. */
-export const EVERY_KIND: readonly PetKind[] = [...ALL_KINDS, ...FEAT_KINDS, ...WILD_KINDS, ...HOURS_KINDS]
+export const EVERY_KIND: readonly PetKind[] = [...ALL_KINDS, ...FEAT_KINDS, ...WILD_KINDS, ...HOURS_KINDS, ...GROWN_KINDS]
 
 const BY_ID = new Map(EVERY_KIND.map((k) => [k.id, k]))
 export const petKind = (id: string): PetKind | undefined => BY_ID.get(id)

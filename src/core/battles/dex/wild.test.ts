@@ -1,26 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import { AREAS } from '../areas'
-import { evolutionOf, evolvedMemory, lineOf } from '../evolve'
+import { evolutionOf, evolvedMemory, lineOf, nextStages } from '../evolve'
 import { HABITATS, livingAt, MAP_HABITATS, RARITY_WEIGHT, type Rarity } from '../habitats'
 import { answerLearn, freshMemory, knownAt, learnset, LIVE_ASK_MAX_S, loadout, mayHold, roleOf, waitingMoves } from '../learnset'
 import { askSeconds, DEX_MOVES, moveById, PUSH_ON, type Effect } from '../moves'
-import { EVERY_KIND, HOURS_KINDS, petKind, WILD_KINDS } from '../pets'
+import { ALL_KINDS, EVERY_KIND, FEAT_KINDS, GROWN_KINDS, HOURS_KINDS, petKind, WILD_KINDS } from '../pets'
+import { powerAt } from '../power'
 import { ROAMERS } from '../roamers'
 import { HOURS_PETS } from './text-hours'
 import { WILD_PETS } from './text-wild'
+import { FEAT_PETS } from './text-feats'
+import { GROWN_PETS, LADDER_LINES } from './text-grown'
 
 const wildIds = new Set([...WILD_PETS, ...HOURS_PETS].map((p) => p.id))
-const NEW_MOVES = DEX_MOVES.filter((m) => m.habitat || (m.onlyPet && wildIds.has(m.onlyPet)))
+const grownIds = new Set(GROWN_PETS.map((p) => p.id))
+const NEW_MOVES = DEX_MOVES.filter((m) => m.habitat || (m.onlyPet && (wildIds.has(m.onlyPet) || grownIds.has(m.onlyPet))))
 const total = (id: string): number => {
   const b = petKind(id)!.base
   return b.legs + b.punch + b.guard + b.snap
 }
 
 describe('the wild Hoggeymon', () => {
-  it('are a hundred and fifty-six, each its own', () => {
-    expect(WILD_PETS).toHaveLength(156)
+  it('are a hundred and sixty-six, each its own', () => {
+    expect(WILD_PETS).toHaveLength(166)
     expect(new Set(EVERY_KIND.map((k) => k.id)).size).toBe(EVERY_KIND.length)
     expect(new Set(EVERY_KIND.map((k) => k.name.toLowerCase())).size).toBe(EVERY_KIND.length)
+    for (const p of GROWN_PETS) expect(`${p.name}${p.blurb}`).not.toMatch(/[—!]/)
     for (const p of WILD_PETS) {
       expect(p.levels[0], p.id).toBeLessThan(p.levels[1])
       expect(p.blurb.length, p.id).toBeGreaterThan(10)
@@ -84,9 +89,11 @@ describe('growing into another', () => {
     expect(evolutionOf('pet.sogsprat', 30)).toBe('pet.dreadpike')
     expect(evolutionOf('pet.dreadpike', 100)).toBeNull()
     expect(evolutionOf('pet.nettlekin', 100)).toBe('pet.stingbriar')
-    expect(evolutionOf('pet.pigeon', 100)).toBeNull()
-    expect(lineOf('pet.thornmonarch').map((p) => p.id)).toEqual(['pet.nettlekin', 'pet.stingbriar', 'pet.thornmonarch'])
-    expect(lineOf('pet.pigeon').map((p) => p.id)).toEqual(['pet.pigeon'])
+    expect(evolutionOf('pet.phoenix', 100)).toBeNull()
+    expect(nextStages('pet.phoenix')).toEqual([])
+    expect(nextStages('pet.pigeon')).toEqual([{ into: 'pet.postmaster', level: 16 }])
+    expect(lineOf('pet.thornmonarch')).toEqual(['pet.nettlekin', 'pet.stingbriar', 'pet.thornmonarch'])
+    expect(lineOf('pet.pigeon')).toEqual(['pet.pigeon'])
   })
 
   it('keeps the moves in its head, what its pool still has to teach, and starts on its own four', () => {
@@ -101,12 +108,69 @@ describe('growing into another', () => {
       for (const l of own) expect(l.level, to).toBeGreaterThan(at)
       expect(own[0]!.level).toBe(at + 1)
     }
+    for (const p of GROWN_PETS) {
+      const own = learnset(p.id, p.type).filter((l) => DEX_MOVES.some((m) => m.id === l.moveId && m.onlyPet === p.id))
+      expect(own, p.id).toHaveLength(4)
+      expect([own[0]!.level, own[3]!.level <= 97], p.id).toEqual([p.at + 1, true])
+      for (const id of knownAt(p.from, p.type, p.at)) expect(mayHold(p.id, p.type, id), `${p.id} ${id}`).toBe(true)
+    }
+    // one of the ladder's that grew past its own moves' levels is still taught all four
+    const elder = waitingMoves('pet.elder', 'climb', 100, evolvedMemory('pet.elder', { moves: freshMemory('climb').moves, offered: 70 }))
+    expect(new Set(elder.map((l) => l.moveId).filter((id) => DEX_MOVES.some((m) => m.id === id && m.onlyPet === 'pet.elder'))).size).toBe(4)
     // one kept from growing until later still gets its first new move
     let mem = freshMemory('diesel')
     for (let i = 0; i < 30 && waitingMoves('pet.sogsprat', 'diesel', 40, mem).length; i++) mem = answerLearn('pet.sogsprat', 'diesel', 40, mem, { letGo: true })
     const grown = evolvedMemory('pet.dreadpike', mem)
     expect(grown.moves).toEqual(mem.moves)
     expect(waitingMoves('pet.dreadpike', 'diesel', 40, grown).map((l) => moveById(l.moveId)!.name)).toContain('Every single laugh')
+  })
+})
+
+/** The one-offs: nothing grows into them and they never change. */
+const NEVER_CHANGE = [
+  // the ladder's great beasts, and there's only one Man with the Hammer
+  ...['phoenix', 'cosmicbike', 'hogspirit', 'summitseraph', 'peaktitan', 'velosphinx', 'nightkitsune', 'hammerman'],
+  // the legendary feats
+  ...['everestbear', 'meteorite', 'bigfootcleat', 'legendaryhog', 'quantumquokka', 'lostcomet', 'crankcroc'],
+  // the legendary wild ones
+  ...['oldfathom', 'grandmothermire', 'thelowlight', 'underking', 'thelongmeadow', 'thewooditself', 'grandfatherscree', 'aurorox', 'thenoon', 'pennyfarthing'],
+  // the hours ones past the first
+  ...['galecrest', 'centurion', 'longroad', 'perpetua'],
+].map((s) => `pet.${s}`)
+
+describe('every Hoggeymon’s line', () => {
+  const steps = EVERY_KIND.flatMap((k) => nextStages(k.id).map((n) => ({ from: k, to: petKind(n.into)!, at: n.level })))
+
+  it('takes in all but the one-offs', () => {
+    const inLine = new Set(steps.flatMap((s) => [s.from.id, s.to.id]))
+    expect(EVERY_KIND.map((k) => k.id).filter((id) => !inLine.has(id)).sort()).toEqual([...NEVER_CHANGE].sort())
+    expect(steps).toHaveLength(WILD_PETS.filter((p) => p.evolves).length + LADDER_LINES.length + GROWN_PETS.length)
+  })
+
+  it('goes one way, later each time, to one type, and always to something stronger there and then', () => {
+    expect(new Set(steps.map((s) => s.to.id)).size).toBe(steps.length)
+    for (const s of steps) {
+      const name = `${s.from.id} > ${s.to.id}`
+      expect(s.to.type, name).toBe(s.from.type)
+      expect(powerAt(s.to.id, s.at), name).toBeGreaterThan(powerAt(s.from.id, s.at))
+      expect(powerAt(s.to.id, 100), name).toBeGreaterThan(powerAt(s.from.id, 100))
+      expect(lineOf(s.to.id).at(-2), name).toBe(s.from.id)
+      for (const n of nextStages(s.to.id)) expect(n.level, name).toBeGreaterThan(s.at)
+    }
+  })
+
+  it('is never easier found further on than at its start, and the grown-only ones are never found or brought', () => {
+    const order = ['c', 'u', 'r', 'e', 'l']
+    const rarity = new Map(ROAMERS.map((r) => [r.id, order.indexOf(r.rarity)]))
+    for (const s of steps) if (rarity.has(s.to.id)) expect(rarity.get(s.to.id), s.to.id).toBeGreaterThan(rarity.get(s.from.id)!)
+    const got = new Set([...ALL_KINDS, ...FEAT_KINDS, ...WILD_KINDS, ...HOURS_KINDS].map((k) => k.id))
+    for (const k of GROWN_KINDS) expect([rarity.has(k.id), got.has(k.id)], k.id).toEqual([false, false])
+  })
+
+  it('leaves a feat’s ahead of any common one from the map, both grown all the way', () => {
+    const end = (id: string): string => nextStages(id).reduce((_, n) => end(n.into), id)
+    const common = Math.max(...WILD_PETS.filter((p) => p.rarity === 'c').map((p) => total(end(p.id))))
+    for (const p of [...FEAT_PETS, ...HOURS_PETS]) expect(total(end(p.id)), p.id).toBeGreaterThan(common)
   })
 })
 
@@ -164,9 +228,9 @@ describe('the wild ones’ moves', () => {
     }
   })
 
-  it('never reach a Hoggeymon that isn’t wild', () => {
-    const wildOnly = new Set(NEW_MOVES.map((m) => m.id))
-    for (const k of EVERY_KIND) if (!wildIds.has(k.id)) expect(learnset(k.id, k.type).filter((l) => wildOnly.has(l.moveId))).toEqual([])
+  it('never reach a Hoggeymon whose line isn’t wild', () => {
+    const wildOnly = new Set(DEX_MOVES.filter((m) => m.habitat || (m.onlyPet && wildIds.has(m.onlyPet))).map((m) => m.id))
+    for (const k of EVERY_KIND) if (!wildIds.has(lineOf(k.id)[0]!)) expect(learnset(k.id, k.type).filter((l) => wildOnly.has(l.moveId))).toEqual([])
   })
 
   it('go into a bout from its head', () => {

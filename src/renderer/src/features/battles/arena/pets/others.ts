@@ -1,29 +1,41 @@
 // The rest of the arena's pets: the sausage dog, the crab, the ghost, the drone and the UFO.
 import { eye, type Ink, limb, mix, oval, type Mood } from './ink'
 
-export function dog(k: Ink, m: Mood): void {
+interface DogLook {
+  /** How much longer than the Sausage dog it is, all of it in the middle. */
+  readonly more: number
+  readonly coat: string
+  readonly dark: string
+  readonly tan: string
+  readonly collar: string
+  /** Worn over the back, drawn after the body. */
+  readonly over?: (k: Ink, m: Mood, x0: number) => void
+}
+
+const dogOf =
+  ({ more, coat, dark, tan, collar, over }: DogLook) =>
+  (k: Ink, m: Mood): void => {
   const b = Math.sin(m.t * 3.4) * 0.6
   const wag = Math.sin(m.t * 11) * 0.32
-  const coat = '#a55a2a'
-  const dark = '#5f2f16'
-  const tan = '#e0a565'
   const leg = (x: number, near: boolean) => {
     const c = near ? coat : mix(coat, '#141a3c', 0.34)
     k.body(limb([[x, -14, 5.4], [x - 0.6, -6, 3.8], [x + 0.6, -3, 3.4]]), c, { depth: 1.6, edge: near })
     k.body(`M${x - 3.6},0Q${x - 4.4},-5 ${x + 1},-5Q${x + 7.4},-4.6 ${x + 7},0Z`, near ? tan : mix(tan, '#141a3c', 0.34), { depth: 1.3 })
     k.line(`M${x + 3},-0.4v-1.7M${x + 5.2},-0.4v-1.5`, '#5f2f16', 0.8)
   }
-  k.at(-38, -23, -0.75 + wag, () => k.body(limb([[2, 0, 3.4], [-7, -0.4, 2.5], [-16, -3.6, 0.9]]), coat, { depth: 1.3 }))
-  leg(-22, false)
+  k.at(-38 - more, -23, -0.75 + wag, () => k.body(limb([[2, 0, 3.4], [-7, -0.4, 2.5], [-16, -3.6, 0.9]]), coat, { depth: 1.3 }))
+  leg(-22 - more, false)
   leg(20, false)
   // the long of it
-  k.body(`M-41,-20C-42,-29 -33,-31 -25,${-30 - b * 0.4}C-10,${-27.6 - b} 6,${-28 - b} 18,-32C28,-34 31,-23 27,-15C22,-8.6 6,-9 -6,-9.6C-18,-9 -28,-8.4 -34,-11C-39,-13 -41,-16 -41,-20Z`, coat, { depth: 3.6 })
+  k.body(`M${-41 - more},-20C${-42 - more},-29 ${-33 - more},-31 ${-25 - more},${-30 - b * 0.4}C${-10 - more},${-27.6 - b} 6,${-28 - b} 18,-32C28,-34 31,-23 27,-15C22,-8.6 6,-9 -6,-9.6C${-18 - more},-9 ${-28 - more},-8.4 ${-34 - more},-11C${-39 - more},-13 ${-41 - more},-16 ${-41 - more},-20Z`, coat, { depth: 3.6 })
   k.mark('M27,-24C28,-17 24,-10 14,-9.4C18,-14 21,-19 21,-26Z', tan)
-  leg(-31, true)
+  if (more > 30) leg(-10 - more / 2, true)
+  leg(-31 - more, true)
   leg(12, true)
+  over?.(k, m, -30 - more)
   // neck, collar, head
   k.body(limb([[20, -23, 9.6], [28, -33, 7.6], [32, -40, 7]]), coat, { depth: 2.4 })
-  k.body('M17.6,-31.6Q26,-24 34,-27.4L35.4,-31.4Q28,-29 20.4,-35.4Z', '#e0383b', { depth: 1.2 })
+  k.body('M17.6,-31.6Q26,-24 34,-27.4L35.4,-31.4Q28,-29 20.4,-35.4Z', collar, { depth: 1.2 })
   k.body(oval(30, -25, 2.8), '#f2c230', { depth: 0.9 })
   k.at(33, -43, m.hurt ? 0.14 : Math.sin(m.t * 1.7) * 0.045, () => {
     if (!m.hurt) {
@@ -42,6 +54,39 @@ export function dog(k: Ink, m: Mood): void {
     k.at(-1, -8, 0.1 + Math.sin(m.t * 3.4 - 0.8) * 0.05, () => k.body('M-3,-3C-10,-1 -14,8 -12,18C-10,23 -3,23 0,18C3,11 5,1 2,-2.4Z', dark, { depth: 2.2, edge: true }))
   })
 }
+
+export const dog = dogOf({ more: 0, coat: '#a55a2a', dark: '#5f2f16', tan: '#e0a565', collar: '#e0383b' })
+
+/** The Sausage dog grown longer, with a race number on. */
+export const longfurter = dogOf({
+  more: 26,
+  coat: '#a55a2a',
+  dark: '#5f2f16',
+  tan: '#e0a565',
+  collar: '#4c95d6',
+  over: (k, m, x0) => {
+    const b = Math.sin(m.t * 3.4) * 0.6
+    k.body(`M${x0 + 14},${-30 - b}h26v15h-26Z`, '#f4f1e6', { depth: 1.2 })
+    k.line(`M${x0 + 22},${-27 - b}v9M${x0 + 29},${-27 - b}h5v4.5h-5v4.5h5`, '#1b1d22', 1.8)
+  },
+})
+
+/** Longer again, dark, and burning along the back. */
+export const dashHound = dogOf({
+  more: 40,
+  coat: '#4a2a24',
+  dark: '#26140f',
+  tan: '#f0953a',
+  collar: '#f2c23a',
+  over: (k, m, x0) => {
+    for (let i = 0; i < 8; i++) {
+      const x = x0 + 2 + i * 7.4
+      const h = 9 + 4 * Math.sin(m.t * 7 + i * 1.7)
+      k.body(`M${x - 4},-28Q${x - 6},${-33 - h * 0.4} ${x - 3},${-31 - h}Q${x + 5},${-33 - h * 0.3} ${x + 4},-28Z`, i % 2 ? '#f0752e' : '#f2c23a', { depth: 1 })
+    }
+    for (let i = 0; i < 3; i++) k.line(`M${x0 - 24 - ((m.t * 40 + i * 9) % 12)},${-26 + i * 8}h12`, '#eff4fa', 1.6, 0.7)
+  },
+})
 
 export function crab(k: Ink, m: Mood): void {
   const b = Math.sin(m.t * 3) * 0.8

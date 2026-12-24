@@ -16,6 +16,8 @@ import { WILD_PETS } from './text-wild'
 import { HOURS_PETS } from './text-hours'
 import { HABITAT_MOVES } from './text-wild-moves'
 import { WILD_SIGNATURES } from './text-wild-signatures'
+import { GROWN_PETS } from './text-grown'
+import { GROWN_SIGNATURES } from './text-grown-signatures'
 
 /** A dex move: a Move, plus where it comes from. */
 export interface DexMove extends Move {
@@ -142,7 +144,7 @@ const asType = (t: string): BattleType => (TYPES.has(t) ? (t as BattleType) : 'd
 
 /** The dex's own lines (past the 16 core moves), the type pools, the habitats' lists and the signatures, in order. */
 export function readDex(): DexMove[] {
-  const types = new Map<string, BattleType>([...LADDER, ...FEAT_PETS, ...WILD_PETS, ...HOURS_PETS].map((p) => [p.id, p.type]))
+  const types = new Map<string, BattleType>([...LADDER, ...FEAT_PETS, ...WILD_PETS, ...HOURS_PETS, ...GROWN_PETS].map((p) => [p.id, p.type]))
   const petType = (id: string) => types.get(id)
   const out: DexMove[] = []
   for (const l of HAND_MOVES.trim().split('\n')) {
@@ -159,7 +161,7 @@ export function readDex(): DexMove[] {
       const [t, n, k, p, a, d] = l.split('|')
       out.push(build(n!, asType(t!), k!, +p!, a!, d!, undefined, h))
     }
-  for (const txt of [...SIGNATURES, ...WILD_SIGNATURES])
+  for (const txt of [...SIGNATURES, ...WILD_SIGNATURES, GROWN_SIGNATURES])
     for (const l of txt.trim().split('\n')) {
       const i = l.indexOf('>')
       const pid = 'pet.' + l.slice(0, i)

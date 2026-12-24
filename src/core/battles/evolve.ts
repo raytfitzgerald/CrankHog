@@ -1,27 +1,59 @@
-// How a wild Hoggeymon grows into another (dex/text-wild.ts `evolves`): once it reaches the level, it can, and it's the
-// same one after, with its name, its looks, its experience and the moves in its head. It keeps the same pool moves to
-// come and starts on its new four signatures (learnset.ts). The app asks here after a level goes up; one that's grown
-// may be due to grow again, so ask until there's nothing.
+// How a Hoggeymon grows into another (Ray, 24 December 2026: "every single hoggemon goes through some sort of evolution
+// cycle (or at least most of them...)"): once it reaches the level, it can, and it's the same one after, with its name,
+// its looks, its experience and the moves in its head. The wild ones' lines are in dex/text-wild.ts (`evolves`), and
+// dex/text-grown.ts has the ladder's own lines and the stages that can only be grown. A line stays one type. The app
+// asks here after a level goes up; one that's grown may be due to grow again, so ask until there's nothing.
 
 import type { MoveMemory } from './learnset'
+import { GROWN_PETS, LADDER_LINES, type GrownPet } from './dex/text-grown'
 import { WILD_PETS, type WildPet } from './dex/text-wild'
 
-const BY_ID = new Map(WILD_PETS.map((p) => [p.id, p]))
-const BEFORE = new Map(WILD_PETS.flatMap((p) => (p.evolves ? [[p.evolves.to, p] as const] : [])))
+const WILD = new Map(WILD_PETS.map((p) => [p.id, p]))
+const GROWN = new Map(GROWN_PETS.map((p) => [p.id, p]))
+
+interface Step {
+  readonly from: string
+  readonly to: string
+  readonly at: number
+}
+
+const STEPS: readonly Step[] = [
+  ...WILD_PETS.flatMap((p) => (p.evolves ? [{ from: p.id, to: p.evolves.to, at: p.evolves.at }] : [])),
+  ...LADDER_LINES.map((l) => {
+    const [from, rest] = l.split('>') as [string, string]
+    const [to, at] = rest.split('@') as [string, string]
+    return { from: `pet.${from}`, to: `pet.${to}`, at: Number(at) }
+  }),
+  ...GROWN_PETS.map((p) => ({ from: p.from, to: p.id, at: p.at })),
+]
+const NEXT = new Map(STEPS.map((s) => [s.from, s]))
+const BEFORE = new Map(STEPS.map((s) => [s.to, s]))
 
 /** A wild one's own line in the list, or undefined for any other Hoggeymon. */
-export const wildPet = (id: string): WildPet | undefined => BY_ID.get(id)
+export const wildPet = (id: string): WildPet | undefined => WILD.get(id)
+
+/** One that can only be grown, or undefined for any that's met, earned or brought by hours. */
+export const grownPet = (id: string): GrownPet | undefined => GROWN.get(id)
 
 /** What one of this level is due to grow into next, or null: an id for petKind. */
 export function evolutionOf(id: string, level: number): string | null {
-  const e = BY_ID.get(id)?.evolves
-  return e && level >= e.at ? e.to : null
+  const s = NEXT.get(id)
+  return s && level >= s.at ? s.to : null
 }
 
-/** Its line up to itself, the first form first. One that isn't wild is a line of its own. */
-export function lineOf(id: string): readonly Pick<WildPet, 'id' | 'evolves'>[] {
-  const out: Pick<WildPet, 'id' | 'evolves'>[] = [BY_ID.get(id) ?? { id }]
-  for (let p = BEFORE.get(id); p; p = BEFORE.get(p.id)) out.unshift(p)
+/** Every stage it can grow into directly, and the level it does: none for one that never changes. */
+export function nextStages(id: string): readonly { readonly into: string; readonly level: number }[] {
+  const s = NEXT.get(id)
+  return s ? [{ into: s.to, level: s.at }] : []
+}
+
+/** The level it grew into this stage at, or null for a first stage. */
+export const grewAt = (id: string): number | null => BEFORE.get(id)?.at ?? null
+
+/** Its line up to itself, the first stage first. */
+export function lineOf(id: string): readonly string[] {
+  const out = [id]
+  for (let s = BEFORE.get(id); s; s = BEFORE.get(s.from)) out.unshift(s.from)
   return out
 }
 
@@ -31,6 +63,6 @@ export function lineOf(id: string): readonly Pick<WildPet, 'id' | 'evolves'>[] {
  * to let go.
  */
 export function evolvedMemory(to: string, mem: MoveMemory): MoveMemory {
-  const at = BEFORE.get(to)?.evolves?.at
-  return at === undefined ? mem : { moves: mem.moves, offered: Math.min(mem.offered, at) }
+  const at = grewAt(to)
+  return at === null ? mem : { moves: mem.moves, offered: Math.min(mem.offered, at) }
 }
