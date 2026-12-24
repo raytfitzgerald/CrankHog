@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readBoutRows, type Turn } from '@core/battles/match'
+import { BATTLE_RULES, readBoutRows, type Turn } from '@core/battles/match'
 
 // A live bout on the bike from getting on to the turn going, with the trainer, the ride and the cloud stood in for.
 const start = Date.parse('2026-12-22T12:00:00Z')
 const raw = {
-  id: 'live', status: 'on', a: 'me', b: 'sam', ranked: false, turn_s: 210, round: 1, due_at: new Date(start + 510_000).toISOString(), winner: null, ended: null, rounds: [] as unknown[], mine: null as unknown, theirs_in: false,
+  id: 'live', status: 'on', a: 'me', b: 'sam', ranked: false, turn_s: 210, rules: BATTLE_RULES, round: 1, due_at: new Date(start + 510_000).toISOString(), winner: null, ended: null, rounds: [] as unknown[], mine: null as unknown, theirs_in: false,
   a_team: [{ id: 'pet.dog', level: 30 }, { id: 'pet.crab', level: 30 }, { id: 'pet.pigeon', level: 30 }],
   b_team: [{ id: 'pet.crab', level: 30 }, { id: 'pet.dog', level: 30 }, { id: 'pet.pigeon', level: 30 }],
 }

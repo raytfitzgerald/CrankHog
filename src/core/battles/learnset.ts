@@ -81,14 +81,27 @@ const usable = (id: string, live: boolean): boolean => {
   return !live || askSeconds(m) <= LIVE_ASK_MAX_S
 }
 
+/** Most moves a pet takes into a bout, besides Push on. */
+export const PICK_MAX = 5
+
+/** Why this pick of moves can't go into a bout, in words, or null when it can. */
+export function pickProblem(petId: string, type: BattleType, level: number, chosen: readonly string[], opts: { live?: boolean } = {}): string | null {
+  const known = new Set(knownAt(petId, type, level))
+  const pick = [...new Set(chosen)].filter((id) => id !== PUSH_ON)
+  if (pick.length === 0) return 'Pick at least one move.'
+  if (pick.length > PICK_MAX) return 'Five moves at most.'
+  if (!pick.every((id) => known.has(id))) return 'It doesn\'t know one of these moves yet.'
+  if (pick.some((id) => moveById(id)?.kind === 'dud')) return 'One of these moves does nothing.'
+  if (opts.live && pick.some((id) => !usable(id, true))) return 'One of these moves is too long for a bout on the bike.'
+  if (!pick.some((id) => (moveById(id)?.power ?? 0) > 0)) return 'Pick at least one move that hits.'
+  return null
+}
+
 /**
  * The five moves a pet takes into a bout, and Push on: the rider's own pick where every one is a move it knows that the
  * bout can use, else its type's core moves and power skill, as before the dex.
  */
 export function loadout(petId: string, type: BattleType, level: number, chosen?: readonly string[], opts: { live?: boolean } = {}): string[] {
-  const known = new Set(knownAt(petId, type, level))
-  const pick = chosen ? [...new Set(chosen)].filter((id) => id !== PUSH_ON) : []
-  const ok =
-    pick.length > 0 && pick.length <= 5 && pick.every((id) => known.has(id) && usable(id, !!opts.live)) && pick.some((id) => (moveById(id)?.power ?? 0) > 0)
-  return [...(ok ? pick : coreFor(type)), PUSH_ON]
+  const ok = !!chosen && pickProblem(petId, type, level, chosen, opts) === null
+  return [...(ok ? [...new Set(chosen)].filter((id) => id !== PUSH_ON) : coreFor(type)), PUSH_ON]
 }

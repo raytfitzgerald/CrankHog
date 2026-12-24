@@ -638,7 +638,7 @@ export function TownPage() {
         side="a"
         them={tr.name}
         theme={tr.arena}
-        ribbon={`PRACTICE  ·  ${tr.name.toUpperCase()}  ·  NOTHING ON IT  ·  `}
+        ribbon={`PRACTICE  ·  ${tr.name.toUpperCase()}  ·  A WIN EARNS XP  ·  `}
         bank={bank}
         practice
         onTurn={(t) => setP(takePracticeTurn(p, t).practice)}

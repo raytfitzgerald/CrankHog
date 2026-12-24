@@ -11,6 +11,7 @@ import { PET_KINDS, petKind } from '@core/battles/pets'
 import { RANKED_LEVEL } from '@core/battles/stats'
 import type { BattleType } from '@core/battles/types'
 import { db } from '../db/db'
+import { MOVES_KEY, readMovePicks } from './move-picks'
 
 export const TEAM_KEY = 'battles.team'
 const PEN_KEY = 'battles.pen'
@@ -34,6 +35,8 @@ export interface Member {
   readonly tired: boolean
   /** Lent by the Pen until the rider has three of their own. */
   readonly loan?: boolean
+  /** The moves the rider picked for it (move-picks.ts); none, its type's core moves. */
+  readonly moves?: readonly string[]
 }
 
 /** Every pet the rider can bring: their pen's, and in a development build every kind at 50 too. */
@@ -75,8 +78,9 @@ export async function setTeam(uids: readonly string[]): Promise<void> {
 }
 
 async function readBoth(): Promise<{ members: Member[]; team: Member[] }> {
-  const [pen, team] = await Promise.all([db().kv.get(PEN_KEY), db().kv.get(TEAM_KEY)])
-  const members = membersOf(pen?.value, import.meta.env.DEV)
+  const [pen, team, picks] = await Promise.all([db().kv.get(PEN_KEY), db().kv.get(TEAM_KEY), db().kv.get(MOVES_KEY)])
+  const moves = readMovePicks(picks?.value)
+  const members = membersOf(pen?.value, import.meta.env.DEV).map((m) => (moves[m.uid] ? { ...m, moves: moves[m.uid] } : m))
   return { members, team: withLoaners(readTeam(team?.value, members), members) }
 }
 
@@ -94,7 +98,8 @@ export async function readTeamPicks(): Promise<TeamPick[]> {
   }
 }
 
-export const picksOf = (team: readonly Member[]): TeamPick[] => team.map((m) => ({ id: m.id, level: m.level }))
+export const picksOf = (team: readonly Member[]): TeamPick[] =>
+  team.map((m) => (m.moves?.length ? { id: m.id, level: m.level, moves: m.moves } : { id: m.id, level: m.level }))
 
 /** The uids on the team now (tired ones are already left out). Never throws. */
 export async function readTeamUids(): Promise<string[]> {

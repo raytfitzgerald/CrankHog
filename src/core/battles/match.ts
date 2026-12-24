@@ -35,15 +35,17 @@ export interface MatchSetup {
   readonly a: readonly TeamPick[]
   readonly b: readonly TeamPick[]
   readonly ranked: boolean
+  /** Fought on the bike: a picked move whose ask runs too long there sends that pet in with its core moves. */
+  readonly live?: boolean
 }
 
 export const OFF_BIKE_CLEAN = 1
 /**
  * The version of the battle rules a bout is replayed with: what a move does, a pet's stats, how a round plays. Both
  * apps must have the same, or they'd find different winners, so an ask carries it and an app with another can't take the
- * bout (*_pet_bouts_ready.sql). Bump it with any change that makes the same turns play out differently.
+ * bout (*_pet_bouts_ready.sql). Bump it with any change that makes the same turns play out differently. 2: a team pick carries each pet's chosen moves.
  */
-export const BATTLE_RULES = 1
+export const BATTLE_RULES = 2
 /**
  * A turn on the bike, in the live hall: 30 s easy after the round before, 15 s to pick, up to two minutes to ride the
  * move, and room to spare (live.ts). Every move in a live bout is ridden there and then, so nothing is spent.
@@ -74,7 +76,7 @@ export function teamProblem(team: readonly TeamPick[]): string | null {
 export function startMatch(setup: MatchSetup): Bout {
   const pets = (team: readonly TeamPick[]) =>
     team.slice(0, 3).map((p) => {
-      const def = petDef(p.id, clampLevel(p.level), p.moves)
+      const def = petDef(p.id, clampLevel(p.level), p.moves, { live: setup.live })
       if (!def) throw new Error(`Unknown pet ${p.id}`)
       return petForBout(def, setup.ranked ? { level: RANKED_LEVEL } : {})
     })
@@ -278,7 +280,7 @@ export function boutView(row: BoutRow, me: string): BoutView | null {
     }
   if (row.status === 'asked') return { side, bout: null, logs: [], next: side === 'b' ? 'answer' : 'wait' }
   if (!row.bTeam) return { side, bout: null, logs: [], next: row.status === 'on' ? 'wait' : 'done' }
-  const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked }, row.rounds)
+  const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked, live: isLiveBout(row) }, row.rounds)
   if (row.status !== 'on') return { side, bout, logs, next: 'done' }
   if (bout.winner) return { side, bout, logs, next: row.claim === side ? 'settling' : 'report' }
   return { side, bout, logs, next: row.mine ? 'wait' : 'go' }

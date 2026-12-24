@@ -7,12 +7,15 @@ import { GYMS, gymOpen } from '@core/battles/gyms'
 import { gymMapId, HUB, outdoorOf, TOWNS } from '@core/battles/hub/town'
 import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
 import { liveRow, type HallFriend } from '@core/battles/hub/hall'
+import { coreFor, knownAt, LIVE_ASK_MAX_S, PICK_MAX, pickProblem } from '@core/battles/learnset'
+import { askSeconds, moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
 import type { BattleType } from '@core/battles/types'
 import { petBouts } from '../../../battles/bouts'
 import { useGyms } from '../../../battles/gyms'
 import { usePen } from '../../../battles/pen'
-import { setTeam, useTeam } from '../../../battles/team'
+import { setTeam, useTeam, type Member } from '../../../battles/team'
+import { setMovePick } from '../../../battles/move-picks'
 import { useCharges } from '../../../battles/bank'
 import { useNow } from '../../../ui/useNow'
 import { rowWords } from '../bout-rows'
@@ -45,6 +48,7 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
   const bank = useCharges()
   const now = useNow(30_000)
   const [picked, setPicked] = useState<string | null>(null)
+  const [moving, setMoving] = useState<string | null>(null)
   const banked = Object.values(bank).reduce((a, n) => a + n, 0)
   const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won'))
   const hasStarter = pen.pets.some((p) => p.uid === 'starter')
@@ -78,6 +82,8 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
   ]
   const member = members.find((m) => m.uid === picked)
   const on = !!member && ids.includes(member.uid)
+  const mover = members.find((m) => m.uid === moving)
+  if (mover) return <MovesScreen member={mover} onBack={() => setMoving(null)} />
   return (
     <Panel title="Your pets" right={`${team.length} of 3 in your team · ${banked} charge${banked === 1 ? '' : 's'} banked`} onBack={onClose}>
       <div className="mb-[0.4em] flex gap-[0.4em]">
@@ -143,16 +149,87 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
           <MenuList
             items={[
               { key: 'team', label: on ? 'Out of your three' : 'Into your three', disabled: !on && member.tired },
+              { key: 'moves', label: 'Moves', hint: member.moves?.length ? 'Your pick' : 'Its usual five', disabled: !!member.loan },
               { key: 'no', label: 'Cancel' },
             ]}
             onPick={(i) => {
               if (i === 0) void setTeam(on ? ids.filter((u) => u !== member.uid) : [...ids, member.uid].slice(-3))
+              if (i === 1) setMoving(member.uid)
               setPicked(null)
             }}
             onBack={() => setPicked(null)}
           />
         </GBox>
       )}
+    </Panel>
+  )
+}
+
+/* ---------- a pet's moves ---------- */
+
+function askWords(id: string): string {
+  const m = moveById(id)
+  if (!m || !m.ask.length) return 'Charged by riding'
+  const s = askSeconds(m)
+  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} ride` : `${s} s ride`
+}
+
+/** Picking the five moves a pet takes into a fight, from everything it knows at its level. */
+export function MovesScreen({ member, onBack }: { member: Member; onBack: () => void }) {
+  const known = knownAt(member.id, member.type, member.level)
+  const usual = coreFor(member.type)
+  const [chosen, setChosen] = useState<readonly string[]>(member.moves?.length ? member.moves : usual)
+  const problem = pickProblem(member.id, member.type, member.level, chosen)
+  const liveOk = pickProblem(member.id, member.type, member.level, chosen, { live: true }) === null
+  const same = chosen.length === usual.length && chosen.every((id) => usual.includes(id))
+  const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= PICK_MAX ? c : [...c, id]))
+  const save = () => {
+    if (problem) return
+    void setMovePick(member.uid, same ? null : chosen).then(onBack)
+  }
+  const items = [
+    {
+      key: 'save',
+      label: 'Keep these moves',
+      hint: problem ?? (liveOk ? undefined : 'Off the bike only: one of them is too long for a bout on the bike.'),
+      disabled: !!problem,
+    },
+    { key: 'usual', label: 'Back to its usual five', disabled: same },
+    ...known.map((id) => {
+      const m = moveById(id)
+      const on = chosen.includes(id)
+      const long = !!m && m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S
+      return {
+        key: id,
+        label: (
+          <span className="flex min-w-0 items-baseline gap-[0.5em]">
+            <span className={`shrink-0 ${on ? 'text-accent' : ''}`}>
+              {on ? '■ ' : '□ '}
+              {m?.name ?? id}
+            </span>
+            <span className="truncate font-sans text-[0.68em] text-ink-dim">{m?.does}</span>
+          </span>
+        ),
+        right: m ? `${TYPE[m.type]} · ${m.power ? `${m.power} power · ` : ''}${m.grit} grit · ${askWords(id)}${long ? ' · off bike' : ''}` : '',
+        disabled: m?.kind === 'dud' || (!on && chosen.length >= PICK_MAX),
+      }
+    }),
+  ]
+  return (
+    <Panel title={`${member.name}'s moves`} right={`${chosen.length} of ${PICK_MAX} picked · ${known.length} known · Lv ${member.level}`} onBack={onBack}>
+      <MenuList
+        label="Moves"
+        items={items}
+        onPick={(i) => {
+          if (i === 0) save()
+          else if (i === 1) setChosen(usual)
+          else toggle(known[i - 2]!)
+        }}
+        onBack={onBack}
+      />
+      <p className="mt-[0.4em] text-[0.7em] text-ink-faint">
+        Pets learn a move at each level on the way up. Push on always comes along. A move off the bike costs a charge, banked by riding it.
+      </p>
     </Panel>
   )
 }

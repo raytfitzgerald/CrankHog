@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readBoutRows } from '@core/battles/match'
+import { BATTLE_RULES, readBoutRows } from '@core/battles/match'
 
 vi.mock('../hogbucks/client', () => ({ call: vi.fn() }))
 vi.mock('../cloud/runtime', () => ({ cloudStore: {}, afterEachSync: vi.fn() }))
@@ -10,7 +10,7 @@ const { askWords, newAsks, readEvery } = await import('./runtime')
 const { readTeam, membersOf, withLoaners } = await import('./team')
 
 const base = {
-  id: 'x', a: 'me', b: 'sam', ranked: false, turn_s: 86400, status: 'on', round: 1, due_at: '2026-12-18T12:00:00Z', winner: null, ended: null, rounds: [], mine: null, theirs_in: false,
+  id: 'x', a: 'me', b: 'sam', ranked: false, turn_s: 86400, rules: BATTLE_RULES, status: 'on', round: 1, due_at: '2026-12-18T12:00:00Z', winner: null, ended: null, rounds: [], mine: null, theirs_in: false,
   a_team: [{ id: 'pet.dragon', level: 50 }, { id: 'pet.ufo', level: 50 }, { id: 'pet.dog', level: 50 }],
   b_team: [{ id: 'pet.ghost', level: 50 }, { id: 'pet.crab', level: 50 }, { id: 'pet.goose', level: 50 }],
 }

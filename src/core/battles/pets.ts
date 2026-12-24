@@ -54,8 +54,8 @@ export const movesForType = (type: BattleType): readonly string[] => coreFor(typ
 
 /** A pet ready for a bout, from its id and level: null for an id this build doesn't know. */
 /** A pet of a level, with the moves the rider picked for it (`chosen`, checked against what it knows) or its core five. */
-export function petDef(id: string, level: number, chosen?: readonly string[]): PetDef | null {
+export function petDef(id: string, level: number, chosen?: readonly string[], opts: { live?: boolean } = {}): PetDef | null {
   const k = petKind(id)
   if (!k) return null
-  return { ...k, level, moves: chosen ? loadout(k.id, k.type, level, chosen) : movesForType(k.type) }
+  return { ...k, level, moves: chosen ? loadout(k.id, k.type, level, chosen, opts) : movesForType(k.type) }
 }

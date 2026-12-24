@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readBoutRows } from '@core/battles/match'
+import { BATTLE_RULES, readBoutRows } from '@core/battles/match'
 
 // The town drawn without a canvas (jsdom): the world can't be walked, but everything over it opens from the menu, in
 // the same window: the post office's bouts, a bout on with my turn to take, the badge case.
@@ -9,6 +9,7 @@ const base = {
   b: 'sam',
   ranked: false,
   turn_s: 60,
+  rules: BATTLE_RULES,
   round: 1,
   due_at: new Date(Date.now() + 60_000).toISOString(),
   winner: null,
