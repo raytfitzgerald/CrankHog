@@ -4,7 +4,7 @@
 // Pen workout), and a bout off the bike spends one each time the move is used.
 // Live boss fights spend none: the rider rides each move there and then.
 
-import { judgeAsk, type Sample } from './clean'
+import { cleanFromInBand, judgeAsk, type Sample } from './clean'
 import { askSeconds, moveById, MOVES, type Move } from './moves'
 
 export const MAX_CHARGES = 3
@@ -22,16 +22,39 @@ export interface Banked {
 
 export const charges = (bank: Bank, moveId: string): number => Math.max(0, Math.min(MAX_CHARGES, bank[moveId] ?? 0))
 
-/** Every time the ride rode the move's ask well enough, one after another, never overlapping. */
-export function effortsIn(move: Move, ride: readonly Sample[], ftp: number): Banked[] {
+/** The most of an ask's seconds that can fall short with it still banked. */
+const MOST_SHORT = (() => {
+  let share = 1
+  while (share > 0 && cleanFromInBand(share - 0.01) >= PASS_CLEAN) share -= 0.01
+  return 1 - share + 0.011
+})()
+
+/** Whether the effort from second `t` could still pass: a quick no once too many of its seconds are short on power, before judging it in full. */
+function couldPass(move: Move, ride: readonly Sample[], t: number, ftp: number): boolean {
+  let left = move.ask.reduce((a, p) => a + p.s, 0) * MOST_SHORT
+  let at = t
+  for (const p of move.ask) {
+    const floor = (p.lo * ftp) / 100
+    for (let i = 0; i < p.s; i++, at++) {
+      const w = ride[at]?.watts
+      if (w !== null && w !== undefined && w < floor && --left < 0) return false
+    }
+    at += p.restS ?? 0
+  }
+  return true
+}
+
+/** Every time the ride rode the move's ask well enough, one after another, never overlapping, up to `most`. */
+export function effortsIn(move: Move, ride: readonly Sample[], ftp: number, most = Infinity): Banked[] {
   const len = askSeconds(move)
   const first = move.ask[0]
   const out: Banked[] = []
   if (!first || len <= 0 || ftp <= 0) return out
   const floor = (first.lo * ftp) / 100
-  for (let t = 0; t + len <= ride.length; t++) {
+  for (let t = 0; t + len <= ride.length && out.length < most; t++) {
     const w = ride[t]?.watts
     if (w === null || w === undefined || w < floor) continue // a quick no before judging the whole ask
+    if (!couldPass(move, ride, t, ftp)) continue
     const j = judgeAsk(move, ride.slice(t, t + len), ftp)
     if (j.judged && j.clean >= PASS_CLEAN) {
       out.push({ moveId: move.id, atS: t, clean: j.clean })
@@ -55,7 +78,7 @@ export function bankRide(
     if (!move || move.free) continue
     const room = MAX_CHARGES - charges(next, id)
     if (room <= 0) continue
-    const found = effortsIn(move, ride, ftp).slice(0, room)
+    const found = effortsIn(move, ride, ftp, room)
     if (found.length) next[id] = charges(next, id) + found.length
     banked.push(...found)
   }
