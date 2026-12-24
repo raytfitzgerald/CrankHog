@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bandAt, EASY_SHARE, fitsClock, livePhase, liveTarget, openedIn, rideMove, secondsUnder, LIVE_EASY_S, LIVE_LEAD_S, LIVE_PICK_S } from './live'
 import { LIVE_TURN_S, playTurns, readTurn, replay, startMatch, TURN_CLOCKS } from './match'
-import { askSeconds, MOVES, moveById } from './moves'
+import { askSeconds, CORE_MOVES, moveById } from './moves'
 
 const snap = moveById('snap')!
 const ftp = 250
@@ -16,7 +16,7 @@ describe('a live round', () => {
     expect(livePhase(2 + LIVE_LEAD_S + askSeconds(snap), true, snap, 2)).toEqual({ k: 'done' })
   })
   it('fits every move in a live turn, with the easy spell and the pick', () => {
-    for (const m of MOVES) expect(LIVE_EASY_S + LIVE_PICK_S + LIVE_LEAD_S + askSeconds(m)).toBeLessThan(LIVE_TURN_S - 15)
+    for (const m of CORE_MOVES) expect(LIVE_EASY_S + LIVE_PICK_S + LIVE_LEAD_S + askSeconds(m)).toBeLessThan(LIVE_TURN_S - 15)
     expect(TURN_CLOCKS.live).toBe(LIVE_TURN_S)
   })
   it('gives a round opened late less easy, never less time to pick, and only moves that still fit', () => {

@@ -1,0 +1,94 @@
+// What a pet knows, by level: its type's four core moves and power skill from the start, then moves from the hand-
+// written dex as it grows, as the old handheld games teach them. Every pet's list is fixed by its id, so every phone
+// agrees on what a pet of a level knows. Signature moves are its own; the rest come from its type's pool.
+//
+// A pet takes five moves into a bout (and Push on): its core five until the rider picks others it knows, at least one
+// of them a hit, and in a live bout only ones whose ask fits a round (LIVE_ASK_MAX_S).
+
+import { CORE_MOVES, DEX_MOVES, moveById, PUSH_ON, askSeconds, type Move } from './moves'
+import type { BattleType } from './types'
+
+/** The longest ask a live bout can ride in a round (a minute's effort, plus a little): longer ones are banked only. */
+export const LIVE_ASK_MAX_S = 90
+
+/** Levels a pet learns its pool moves at, then its four signatures. */
+export const POOL_LEVELS: readonly number[] = [6, 12, 18, 24, 32, 40, 48, 56, 66, 78, 90]
+export const SIGNATURE_LEVELS: readonly number[] = [15, 35, 60, 85]
+
+const SKILL: Readonly<Record<BattleType, string>> = { climb: 'threshold-blast', sprint: 'breakaway', diesel: 'second-wind', spin: 'wall-of-legs' }
+
+const hash = (s: string): number => {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+/** The type's four core moves and its power skill: what every pet knows at level 1. */
+export const coreFor = (type: BattleType): readonly string[] => [
+  ...CORE_MOVES.filter((m) => m.type === type && m.kind !== 'skill' && !m.free).map((m) => m.id),
+  SKILL[type],
+]
+
+const POOLS = new Map<BattleType, Move[]>()
+function poolOf(type: BattleType): Move[] {
+  let p = POOLS.get(type)
+  if (!p) {
+    // the type's dex moves that anyone of it can learn, that a bout can use: hits, guards and tricks, the odd mystery
+    p = DEX_MOVES.filter((m) => m.type === type && !m.onlyPet && m.kind !== 'dud')
+    POOLS.set(type, p)
+  }
+  return p
+}
+
+export interface Learned {
+  readonly level: number
+  readonly moveId: string
+}
+
+const LEARNSETS = new Map<string, readonly Learned[]>()
+
+/** Everything a pet learns, in order: the core at 1, then its pool and signature moves at their levels. */
+export function learnset(petId: string, type: BattleType): readonly Learned[] {
+  const had = LEARNSETS.get(petId)
+  if (had) return had
+  const out: Learned[] = coreFor(type).map((moveId) => ({ level: 1, moveId }))
+  const pool = poolOf(type)
+  const taken = new Set<string>()
+  POOL_LEVELS.forEach((level, i) => {
+    if (!pool.length) return
+    // a fixed walk through the pool from the pet's own seed, the ask getting longer as it grows
+    let n = hash(`${petId}:${i}`) % pool.length
+    for (let tries = 0; tries < pool.length && taken.has(pool[n]!.id); tries++) n = (n + 1) % pool.length
+    taken.add(pool[n]!.id)
+    out.push({ level, moveId: pool[n]!.id })
+  })
+  DEX_MOVES.filter((m) => m.onlyPet === petId).forEach((m, i) => out.push({ level: SIGNATURE_LEVELS[i] ?? 95, moveId: m.id }))
+  out.sort((a, b) => a.level - b.level)
+  LEARNSETS.set(petId, out)
+  return out
+}
+
+/** Moves a pet of this level knows, oldest first. */
+export const knownAt = (petId: string, type: BattleType, level: number): string[] =>
+  learnset(petId, type)
+    .filter((l) => l.level <= level)
+    .map((l) => l.moveId)
+
+const usable = (id: string, live: boolean): boolean => {
+  const m = moveById(id)
+  if (!m || m.kind === 'dud') return false
+  if (!m.ask.length) return !live
+  return !live || askSeconds(m) <= LIVE_ASK_MAX_S
+}
+
+/**
+ * The five moves a pet takes into a bout, and Push on: the rider's own pick where every one is a move it knows that the
+ * bout can use, else its type's core moves and power skill, as before the dex.
+ */
+export function loadout(petId: string, type: BattleType, level: number, chosen?: readonly string[], opts: { live?: boolean } = {}): string[] {
+  const known = new Set(knownAt(petId, type, level))
+  const pick = chosen ? [...new Set(chosen)].filter((id) => id !== PUSH_ON) : []
+  const ok =
+    pick.length > 0 && pick.length <= 5 && pick.every((id) => known.has(id) && usable(id, !!opts.live)) && pick.some((id) => (moveById(id)?.power ?? 0) > 0)
+  return [...(ok ? pick : coreFor(type)), PUSH_ON]
+}

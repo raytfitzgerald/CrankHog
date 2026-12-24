@@ -15,7 +15,8 @@ function drawn(id: string): string {
   c.width = c.height = PX
   const g = c.getContext('2d')
   if (!g) return ''
-  const k = (PX * 0.92) / Math.max(d.w, d.h)
+  // a margin for noses, tails and outlines that reach past the drawing's stated width
+  const k = (PX * 0.78) / Math.max(d.w, d.h)
   const ink = new Ink()
   d.draw(ink, { t: 0, hurt: false, tired: false })
   g.translate(PX / 2, PX - (PX - d.h * k) / 2)

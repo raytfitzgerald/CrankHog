@@ -26,6 +26,8 @@ export type Turn =
 export interface TeamPick {
   readonly id: string
   readonly level: number
+  /** The five moves the rider picked for it; left out, its core five. */
+  readonly moves?: readonly string[]
 }
 
 /** How a bout was set up: each side's three pets by id and level, and whether it's ranked (everyone at 50). */
@@ -72,7 +74,7 @@ export function teamProblem(team: readonly TeamPick[]): string | null {
 export function startMatch(setup: MatchSetup): Bout {
   const pets = (team: readonly TeamPick[]) =>
     team.slice(0, 3).map((p) => {
-      const def = petDef(p.id, clampLevel(p.level))
+      const def = petDef(p.id, clampLevel(p.level), p.moves)
       if (!def) throw new Error(`Unknown pet ${p.id}`)
       return petForBout(def, setup.ranked ? { level: RANKED_LEVEL } : {})
     })
@@ -106,10 +108,15 @@ export function playTurns(bout: Bout, ta: Turn | null, tb: Turn | null): { bout:
       b = swapIn(b, side, t.to)
       return null
     }
-    return t.kind === 'move' ? { moveId: t.moveId, clean: t.clean === undefined ? OFF_BIKE_CLEAN : clampClean(t.clean), overcooked: t.overcooked === true } : null
+    return t.kind === 'move'
+      ? { moveId: t.moveId, clean: t.clean === undefined ? OFF_BIKE_CLEAN : clampClean(t.clean), overcooked: t.overcooked === true }
+      : null
   }
   // on the bike, the seconds each side spent under the floor drain their pet first, as they did while riding
-  for (const [side, t] of [['a', ta], ['b', tb]] as const) {
+  for (const [side, t] of [
+    ['a', ta],
+    ['b', tb],
+  ] as const) {
     const under = t?.kind === 'move' ? Math.min(MAX_UNDER_S, Math.max(0, Math.floor(t.under ?? 0))) : 0
     if (under > 0 && !b.winner) b = drainFloor(b, side, under).bout
   }
@@ -125,7 +132,13 @@ export function playTurns(bout: Bout, ta: Turn | null, tb: Turn | null): { bout:
 export function onPoints(bout: Bout): SideId {
   const left = (side: SideId) => {
     const pets = bout[side].pets
-    return pets.reduce((a, p) => a + Math.max(0, p.legs), 0) / Math.max(1, pets.reduce((a, p) => a + p.stats.legs, 0))
+    return (
+      pets.reduce((a, p) => a + Math.max(0, p.legs), 0) /
+      Math.max(
+        1,
+        pets.reduce((a, p) => a + p.stats.legs, 0),
+      )
+    )
   }
   return left('a') > left('b') ? 'a' : 'b'
 }
@@ -194,8 +207,10 @@ const STATUSES = ['asked', 'on', 'over', 'declined', 'disputed', 'gone', 'cancel
 function readTeam(v: unknown): TeamPick[] | null {
   if (!Array.isArray(v)) return null
   const team = v.flatMap((p: unknown) => {
-    const x = p as { id?: unknown; level?: unknown }
-    return typeof x?.id === 'string' && typeof x.level === 'number' ? [{ id: x.id, level: x.level }] : []
+    const x = p as { id?: unknown; level?: unknown; moves?: unknown }
+    if (typeof x?.id !== 'string' || typeof x.level !== 'number') return []
+    const moves = Array.isArray(x.moves) && x.moves.every((m: unknown) => typeof m === 'string') ? (x.moves as string[]).slice(0, 5) : undefined
+    return [moves ? { id: x.id, level: x.level, moves } : { id: x.id, level: x.level }]
   })
   return team.length === v.length ? team : null
 }
@@ -210,26 +225,30 @@ export function readBoutRows(value: unknown, now = Date.now()): BoutRow[] {
     const aTeam = readTeam(r?.a_team)
     const status = STATUSES.find((s) => s === r?.status)
     if (!r || typeof r.id !== 'string' || typeof r.a !== 'string' || typeof r.b !== 'string' || !aTeam || !status) return []
-    const rounds = Array.isArray(r.rounds) ? r.rounds.map((x: unknown) => (Array.isArray(x) ? ([readTurn(x[0]), readTurn(x[1])] as const) : ([null, null] as const))) : []
-    return [{
-      id: r.id,
-      a: r.a,
-      b: r.b,
-      aTeam,
-      bTeam: readTeam(r.b_team),
-      ranked: r.ranked === true,
-      turnS: typeof r.turn_s === 'number' && CLOCK_SECONDS.includes(r.turn_s) ? r.turn_s : TURN_CLOCKS.relaxed,
-      status,
-      round: typeof r.round === 'number' ? r.round : 1,
-      dueAt: typeof r.due_at === 'string' ? Date.parse(r.due_at) + (typeof r.now_at === 'string' ? now - Date.parse(r.now_at) : 0) : 0,
-      winner: r.winner === 'a' || r.winner === 'b' ? r.winner : null,
-      ended: r.ended === 'won' || r.ended === 'timeout' || r.ended === 'resigned' ? r.ended : null,
-      rounds,
-      mine: readTurn(r.mine),
-      theirsIn: r.theirs_in === true,
-      rules: typeof r.rules === 'number' ? r.rules : 1,
-      claim: r.claim === 'a' || r.claim === 'b' ? r.claim : null,
-    }]
+    const rounds = Array.isArray(r.rounds)
+      ? r.rounds.map((x: unknown) => (Array.isArray(x) ? ([readTurn(x[0]), readTurn(x[1])] as const) : ([null, null] as const)))
+      : []
+    return [
+      {
+        id: r.id,
+        a: r.a,
+        b: r.b,
+        aTeam,
+        bTeam: readTeam(r.b_team),
+        ranked: r.ranked === true,
+        turnS: typeof r.turn_s === 'number' && CLOCK_SECONDS.includes(r.turn_s) ? r.turn_s : TURN_CLOCKS.relaxed,
+        status,
+        round: typeof r.round === 'number' ? r.round : 1,
+        dueAt: typeof r.due_at === 'string' ? Date.parse(r.due_at) + (typeof r.now_at === 'string' ? now - Date.parse(r.now_at) : 0) : 0,
+        winner: r.winner === 'a' || r.winner === 'b' ? r.winner : null,
+        ended: r.ended === 'won' || r.ended === 'timeout' || r.ended === 'resigned' ? r.ended : null,
+        rounds,
+        mine: readTurn(r.mine),
+        theirsIn: r.theirs_in === true,
+        rules: typeof r.rules === 'number' ? r.rules : 1,
+        claim: r.claim === 'a' || r.claim === 'b' ? r.claim : null,
+      },
+    ]
   })
 }
 
@@ -250,7 +269,13 @@ export function boutView(row: BoutRow, me: string): BoutView | null {
   const side: SideId | null = row.a === me ? 'a' : row.b === me ? 'b' : null
   if (!side) return null
   const newer = row.rules !== BATTLE_RULES || teamProblem(row.aTeam) !== null || (row.bTeam !== null && teamProblem(row.bTeam) !== null)
-  if (newer) return { side, bout: null, logs: [], next: row.status === 'on' || (row.status === 'asked' && side === 'b') ? 'update' : row.status === 'asked' ? 'wait' : 'done' }
+  if (newer)
+    return {
+      side,
+      bout: null,
+      logs: [],
+      next: row.status === 'on' || (row.status === 'asked' && side === 'b') ? 'update' : row.status === 'asked' ? 'wait' : 'done',
+    }
   if (row.status === 'asked') return { side, bout: null, logs: [], next: side === 'b' ? 'answer' : 'wait' }
   if (!row.bTeam) return { side, bout: null, logs: [], next: row.status === 'on' ? 'wait' : 'done' }
   const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked }, row.rounds)

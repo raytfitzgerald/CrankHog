@@ -4,7 +4,7 @@
 // the design's (draftwork pet battles); unlock minutes are the minutes ladder's.
 
 import type { PetDef } from './bout'
-import { MOVES } from './moves'
+import { coreFor, loadout } from './learnset'
 import type { Stats } from './stats'
 import type { BattleType } from './types'
 
@@ -16,7 +16,13 @@ export interface PetKind {
   readonly unlockMin: number
 }
 
-const kind = (id: string, name: string, type: BattleType, [legs, punch, guard, snap]: readonly [number, number, number, number], unlockMin: number): PetKind => ({
+const kind = (
+  id: string,
+  name: string,
+  type: BattleType,
+  [legs, punch, guard, snap]: readonly [number, number, number, number],
+  unlockMin: number,
+): PetKind => ({
   id,
   name,
   type,
@@ -43,17 +49,13 @@ export const PET_KINDS: readonly PetKind[] = [
 
 export const petKind = (id: string): PetKind | undefined => PET_KINDS.find((k) => k.id === id)
 
-const SKILL: Readonly<Record<BattleType, string>> = { climb: 'threshold-blast', sprint: 'breakaway', diesel: 'second-wind', spin: 'wall-of-legs' }
-
-/** A type's moves for now: its four core moves and its power skill (moves by pet come with the move dex). */
-export const movesForType = (type: BattleType): readonly string[] => [
-  ...MOVES.filter((m) => m.type === type && m.kind !== 'skill' && !m.free).map((m) => m.id),
-  SKILL[type],
-]
+/** A type's core moves and its power skill: what every pet of it knows at level 1. */
+export const movesForType = (type: BattleType): readonly string[] => coreFor(type)
 
 /** A pet ready for a bout, from its id and level: null for an id this build doesn't know. */
-export function petDef(id: string, level: number): PetDef | null {
+/** A pet of a level, with the moves the rider picked for it (`chosen`, checked against what it knows) or its core five. */
+export function petDef(id: string, level: number, chosen?: readonly string[]): PetDef | null {
   const k = petKind(id)
   if (!k) return null
-  return { ...k, level, moves: movesForType(k.type) }
+  return { ...k, level, moves: chosen ? loadout(k.id, k.type, level, chosen) : movesForType(k.type) }
 }

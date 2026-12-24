@@ -42,7 +42,13 @@ export function effortsIn(move: Move, ride: readonly Sample[], ftp: number, opts
 }
 
 /** Bank a ride: each move it rode gets a charge per effort, up to three. */
-export function bankRide(bank: Bank, ride: readonly Sample[], ftp: number, moveIds: readonly string[], opts: { erg?: boolean } = {}): { bank: Bank; banked: Banked[] } {
+export function bankRide(
+  bank: Bank,
+  ride: readonly Sample[],
+  ftp: number,
+  moveIds: readonly string[],
+  opts: { erg?: boolean } = {},
+): { bank: Bank; banked: Banked[] } {
   const next: Record<string, number> = { ...bank }
   const banked: Banked[] = []
   for (const id of moveIds) {
@@ -70,7 +76,8 @@ export function samplesOf(records: readonly { power: number | null; cadence: num
 }
 
 /** Every move a ride can bank: all but the free one. */
-export const BANKABLE: readonly string[] = MOVES.filter((m) => !m.free).map((m) => m.id)
+/** Moves a ride can bank: everything with an effort to ride (ride-only moves are charged by feats, not efforts). */
+export const BANKABLE: readonly string[] = MOVES.filter((m) => !m.free && m.ask.length > 0).map((m) => m.id)
 
 /**
  * The bank as it's kept (the app's kv `battles.bank`, synced to the rider's
@@ -115,7 +122,12 @@ export function readBankRecord(value: unknown): BankRecord {
  * nothing (`banked` null); one that banked nothing is still noted, so it's
  * never read again.
  */
-export function bankSavedRide(record: BankRecord, rideId: string, ride: readonly Sample[], ftp: number): { record: BankRecord; banked: readonly Banked[] | null } {
+export function bankSavedRide(
+  record: BankRecord,
+  rideId: string,
+  ride: readonly Sample[],
+  ftp: number,
+): { record: BankRecord; banked: readonly Banked[] | null } {
   if (rideId in record.rides) return { record, banked: null }
   const { bank, banked } = bankRide(record.charges, ride, ftp, BANKABLE)
   const ids = [...Object.keys(record.rides), rideId].slice(-KEPT_RIDES)

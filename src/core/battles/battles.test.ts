@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { BANKABLE, bankRide, bankSavedRide, charges, EMPTY_BANK_RECORD, KEPT_RIDES, readBankRecord, effortsIn, MAX_CHARGES, samplesOf, spend } from './bank'
 import { canUse, drainFloor, newBout, petForBout, playRound, strikeDamage, swapIn, type PetDef } from './bout'
 import { battleFtp, cleanFromInBand, judgeAsk, type Sample } from './clean'
-import { askSeconds, moveById, MOVES } from './moves'
+import { askSeconds, CORE_MOVES, moveById, MOVES } from './moves'
 import { ratingSwing } from './rating'
 import { levelOneShare, statAt, statsAt } from './stats'
 import { effectiveness } from './types'
 import { levelForXp, xpForLevel } from './xp'
 
 const pet = (id: string, type: PetDef['type'], over: Partial<PetDef> = {}): PetDef => ({
-  id, name: id, type, base: { legs: 110, punch: 110, guard: 110, snap: 110 }, unlockMin: 10_000, level: 30, moves: ['snap', 'root', 'draft', 'steady-drip'], ...over,
+  id,
+  name: id,
+  type,
+  base: { legs: 110, punch: 110, guard: 110, snap: 110 },
+  unlockMin: 10_000,
+  level: 30,
+  moves: ['snap', 'root', 'draft', 'steady-drip'],
+  ...over,
 })
 const flat = (w: number | null, s: number, rpm: number | null = 90): Sample[] => Array.from({ length: s }, () => ({ watts: w, rpm }))
 
@@ -60,7 +67,13 @@ describe('clean', () => {
   })
   it('caps ERG at 1.00', () => {
     expect(judgeAsk(root, flat(275, 40, 70), 250, { erg: true }).clean).toBe(1)
-    expect(judgeAsk(root, flat(275, 40, 70).map((x) => ({ ...x, erg: true })), 250).clean).toBe(1)
+    expect(
+      judgeAsk(
+        root,
+        flat(275, 40, 70).map((x) => ({ ...x, erg: true })),
+        250,
+      ).clean,
+    ).toBe(1)
   })
   it('judges cadence where the ask sets one', () => {
     expect(judgeAsk(root, flat(275, 40, 95), 250).clean).toBe(0.5)
@@ -87,8 +100,14 @@ describe('bank', () => {
     expect(charges(bank, 'root')).toBe(0)
   })
   it('reads a recorded ride, ERG and all', () => {
-    const recs = [{ power: 300, cadence: 90, targetW: 300 }, { power: null, cadence: null, targetW: null }]
-    expect(samplesOf(recs)).toEqual([{ watts: 300, rpm: 90, erg: true }, { watts: null, rpm: null, erg: false }])
+    const recs = [
+      { power: 300, cadence: 90, targetW: 300 },
+      { power: null, cadence: null, targetW: null },
+    ]
+    expect(samplesOf(recs)).toEqual([
+      { watts: 300, rpm: 90, erg: true },
+      { watts: null, rpm: null, erg: false },
+    ])
     expect(BANKABLE).not.toContain('push-on')
   })
   it('banks a saved ride once, notes it, and keeps the last rides', () => {
@@ -119,7 +138,8 @@ describe('bank', () => {
     expect(petForBout(pet('a', 'spin')).moves).toContain('push-on')
   })
   it('every move has an ask', () => {
-    for (const m of MOVES) expect(askSeconds(m)).toBeGreaterThan(0)
+    for (const m of CORE_MOVES) expect(askSeconds(m)).toBeGreaterThan(0)
+    for (const m of MOVES) if (!m.ask.length) expect(m.kind === 'dud' || !!moveById(m.id)?.rideOnly).toBe(true)
   })
 })
 
@@ -159,7 +179,8 @@ describe('bout', () => {
     const half = playRound(bout, null, null, { extra: [{ side: 'b', name: 'Hound', type: 'sprint', power: 60, punch: 100, deflected: 0.5 }] })
     const dmg = (l: typeof full.log) => l.find((e) => e.k === 'extra')
     expect(dmg(full.log)).toMatchObject({ k: 'extra', name: 'Hound', side: 'b' })
-    const f = dmg(full.log), h = dmg(half.log)
+    const f = dmg(full.log),
+      h = dmg(half.log)
     expect(f && h && f.k === 'extra' && h.k === 'extra' && h.damage).toBe(f && f.k === 'extra' && Math.round(f.damage / 2))
   })
   it('plays capped levels for ranked and campaign caps', () => {
