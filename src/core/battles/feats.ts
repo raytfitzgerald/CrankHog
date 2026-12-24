@@ -366,14 +366,11 @@ export const UNCHECKED_FEATS: Readonly<Record<string, string>> = {
   'pet.sprintshrimp': 'Sprints against a friend: not recorded.',
   'pet.highfivehyena': 'Watchers’ waves: kept only for the ride’s recap on one device.',
   'pet.cheerchinchilla': 'Rides watched: not counted.',
-  'pet.kudoskangaroo': 'Kudos given: in the cloud, not read here yet.',
   'pet.crewcrow': 'Smack board posts: in the cloud, not read here yet.',
   'pet.bettingbeaver': 'Running a crew book: in the cloud, not read here yet.',
-  'pet.duelduck': 'Duels won: in the cloud, not read here yet.',
   'pet.podiumpeacock': 'Crew race wins: in the cloud, not read here yet.',
   'pet.beardedvulture': 'Crew race last places: in the cloud, not read here yet.',
   'pet.legendaryhog': 'Boar chases escaped: in the cloud, not read here yet.',
-  'pet.hrvhamster': 'Sleep: only with Garmin or WHOOP, read from the cloud.',
   'pet.chainlube': 'The bike a ride was on: not kept.',
   'pet.tyrelevertick': 'The bike a ride was on: not kept.',
   'pet.powermeterpanda': 'Pairing a power meter: not recorded.',
@@ -385,8 +382,38 @@ export const UNCHECKED_FEATS: Readonly<Record<string, string>> = {
   'pet.quantumquokka': 'Two devices at once: not recorded.',
 }
 
-/** The feat pets a ride can unlock in this build. */
-export const CHECKED_FEATS: ReadonlySet<string> = new Set(Object.keys(CHECKS))
+/** What the cloud and the rider's watch already know, for the feats that aren't about one ride. */
+export interface FeatCounts {
+  readonly kudosGiven?: number
+  readonly duelsWon?: number
+  /** Nights from Garmin or WHOOP, one source per list (they measure sleep differently, so never mixed). */
+  readonly nights?: readonly (readonly { readonly day: string; readonly sleepS?: number | null; readonly sleepScore?: number | null }[])[]
+}
+
+/** A good night: seven hours or more, and a sleep score of 70 or more where the watch gives one. */
+const goodNight = (n: { sleepS?: number | null; sleepScore?: number | null }) => (n.sleepS ?? 0) >= 7 * 3600 && (n.sleepScore == null || n.sleepScore >= 70)
+
+const COUNTED: Readonly<Record<string, (c: FeatCounts) => boolean>> = {
+  'pet.kudoskangaroo': (c) => (c.kudosGiven ?? 0) >= 100,
+  'pet.duelduck': (c) => (c.duelsWon ?? 0) >= 5,
+  'pet.hrvhamster': (c) =>
+    (c.nights ?? []).some((list) =>
+      runOfDays(
+        list.filter(goodNight).map((n) => Math.floor(Date.parse(`${n.day}T12:00:00Z`) / 86_400_000)),
+        7,
+      ),
+    ),
+}
+
+/** The feats these counts have done that aren't unlocked yet. */
+export function featsOfCounts(c: FeatCounts, unlocked: ReadonlySet<string>): string[] {
+  return Object.entries(COUNTED)
+    .filter(([id, check]) => !unlocked.has(id) && check(c))
+    .map(([id]) => id)
+}
+
+/** The feat pets this build can unlock: from rides, and from the counts. */
+export const CHECKED_FEATS: ReadonlySet<string> = new Set([...Object.keys(CHECKS), ...Object.keys(COUNTED)])
 
 /** The feats this ride does that aren't unlocked yet: `before` is every real ride before it, oldest first. */
 export function featsOfRide(r: FeatRide, before: readonly FeatRide[], unlocked: ReadonlySet<string>): string[] {

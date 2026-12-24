@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHECKED_FEATS, UNCHECKED_FEATS, featsOfHistory, featsOfRide, sightingChance, type Clock, type FeatRide } from './feats'
+import { CHECKED_FEATS, UNCHECKED_FEATS, featsOfCounts, featsOfHistory, featsOfRide, sightingChance, type Clock, type FeatRide } from './feats'
 import { encounterFor } from './catching'
 import { FEAT_PETS } from './dex/text-feats'
 import { ALL_KINDS, FEAT_KINDS, petKind } from './pets'
@@ -96,6 +96,14 @@ describe('feat pets', () => {
       expect.arrayContaining(['pet.gradientgnome', 'pet.summitpuffin', 'pet.rocketroo', 'pet.spareboxbat', 'pet.cosmiccyclops', 'pet.crestcrest']),
     )
     expect(featsOfRide(ride({ movingS: n }), [], new Set())).not.toContain('pet.gradientgnome')
+  })
+
+  it('reads kudos, duels and a week of good sleep from what the cloud and the watch know', () => {
+    expect(featsOfCounts({ kudosGiven: 120, duelsWon: 2 }, new Set())).toEqual(['pet.kudoskangaroo'])
+    const week = Array.from({ length: 7 }, (_, i) => ({ day: `2026-12-${String(10 + i).padStart(2, '0')}`, sleepS: 8 * 3600, sleepScore: 80 }))
+    expect(featsOfCounts({ nights: [week] }, new Set())).toEqual(['pet.hrvhamster'])
+    expect(featsOfCounts({ nights: [week.slice(0, 6)] }, new Set())).toEqual([])
+    expect(featsOfCounts({ nights: [week.map((n, i) => (i === 3 ? { ...n, sleepS: 5 * 3600 } : n))] }, new Set())).toEqual([])
   })
 
   it('turns up on a real ride at its rarity once unlocked', () => {

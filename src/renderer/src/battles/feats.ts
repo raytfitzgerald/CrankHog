@@ -1,7 +1,11 @@
 // The rider's feats (core/battles/feats.ts) kept in synced kv `battles.feats`: the feat pets unlocked, and when. The
 // first look reads the whole history, so feats done before this build count; after that, each saved ride is read
 // against the rides before it.
-import { clockOf, featsOfHistory, featsOfRide, type FeatRide } from '@core/battles/feats'
+import { clockOf, featsOfCounts, featsOfHistory, featsOfRide, type FeatCounts, type FeatRide } from '@core/battles/feats'
+import { duelsWon } from '@core/community/social'
+import { communityStore } from '../community/runtime'
+import { garminHealthDays } from '../health/garmin-health'
+import { whoopHealthDays } from '../health/whoop-health'
 import type { FeatStream } from '@core/battles/feat-streams'
 import type { RideSummary } from '@core/ride/types'
 import { db } from '../db/db'
@@ -63,6 +67,16 @@ export async function featsAfterRide(rideId: string): Promise<string[]> {
     const stream = i < 0 ? undefined : await db().rideStreams.get(rideId)
     const plain = rides.map((r) => featRide(r))
     const fresh = new Set(had ? [] : featsOfHistory(plain))
+    // what the cloud and the rider's watch already know: kudos and duels from the last Community refresh, and sleep
+    // from Garmin or WHOOP where they're connected (each reads only this rider's own, with nothing new asked)
+    const social = communityStore.getState()
+    const counts: FeatCounts = {
+      ...(social.counted && social.profile
+        ? { kudosGiven: social.kudos?.given ?? 0, duelsWon: duelsWon(social.duels, social.scores, social.profile.userId, now) }
+        : {}),
+      nights: await Promise.all([whoopHealthDays(now).catch(() => []), garminHealthDays(now).catch(() => [])]),
+    }
+    featsOfCounts(counts, new Set([...Object.keys(feats.unlocked), ...fresh])).forEach((id) => fresh.add(id))
     if (i >= 0) featsOfRide(featRide(rides[i]!, stream), plain.slice(0, i), new Set([...Object.keys(feats.unlocked), ...fresh])).forEach((id) => fresh.add(id))
     const unlocked = { ...feats.unlocked, ...Object.fromEntries([...fresh].map((id) => [id, now])) }
     if (!had || fresh.size) await db().kv.put({ key: FEATS_KEY, value: { unlocked } })
