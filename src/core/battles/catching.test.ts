@@ -110,8 +110,6 @@ describe('who turns up', () => {
     }
     expect(Math.min(...levels)).toBe(6)
     expect(Math.max(...levels)).toBe(14)
-    // the top of the range is the odd tough one, about one in twenty
-    expect(levels.filter((l) => l > 9).length).toBeLessThan(40)
     expect(grassEncounter('hub.millbrook', [], new Set(), 0, 1)).toBeNull()
     expect(grassEncounter('hub.town', [], new Set(), 0, 1)?.level).toBeGreaterThanOrEqual(2)
   })

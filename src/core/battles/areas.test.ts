@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { AREAS, canMeet, homeOf, HOMES, petsOf, reachable } from './areas'
-import { encounterFor } from './catching'
+import { AREAS, canMeet, homeOf, HOMES, petsOf, reachable, wildLevel } from './areas'
+import { grassEncounter } from './catching'
 import { HUB, inGrass } from './hub/town'
 import { GUARDS } from './trainers'
 import { ALL_KINDS, petKind } from './pets'
@@ -35,11 +35,33 @@ describe('where pets live', () => {
     ).toBe(true)
   })
 
-  it('brings only pets the rider can reach home from a ride', () => {
-    const team = [{ id: 'pet.dog', level: 20 }]
-    for (let i = 0; i < 300; i++) {
-      const e = encounterFor({ id: `a${i}`, km: 40, endedAt: 0, real: true }, 200_000, new Set(), team, [])
-      if (e) expect(homeOf(e.kind).guards).toEqual([])
+  it('finds in the grass only where the guards on the way are beaten', () => {
+    for (const a of AREAS) for (let i = 0; i < 20; i++) expect(!!grassEncounter(a.map, [], new Set(), 0, i)).toBe(a.guards.length === 0)
+  })
+})
+
+describe('wild levels', () => {
+  it("spread over each area's whole range, leaning low, the top about one in twenty", () => {
+    for (const a of AREAS) {
+      const [lo, hi] = a.levels
+      let seed = 1
+      const r = () => {
+        seed = (seed * 16807) % 2147483647
+        return (seed - 1) / 2147483646
+      }
+      const got = Array.from({ length: 4000 }, () => wildLevel(a, r))
+      const counts = new Map<number, number>()
+      got.forEach((l) => counts.set(l, (counts.get(l) ?? 0) + 1))
+      for (let l = lo; l <= hi; l++) expect(counts.get(l) ?? 0, `${a.name} level ${l}`).toBeGreaterThan(0)
+      expect(Math.min(...got)).toBe(lo)
+      expect(Math.max(...got)).toBe(hi)
+      const mean = got.reduce((x, y) => x + y, 0) / got.length
+      expect(mean, a.name).toBeLessThan((lo + hi) / 2)
+      // nothing bunches: no level below the top takes more than half the finds
+      for (let l = lo; l < hi; l++) expect(counts.get(l) ?? 0, `${a.name} level ${l}`).toBeLessThan(got.length / 2)
+      const top = (counts.get(hi) ?? 0) / got.length
+      expect(top, a.name).toBeGreaterThan(0.03)
+      expect(top, a.name).toBeLessThan(0.1)
     }
   })
 })

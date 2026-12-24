@@ -24,12 +24,17 @@ export interface Area {
 /** About one wild pet in this many is a tough one, at the top of its area's levels. */
 export const TOUGH_ONE_IN = 20
 
-/** A wild pet's level here, from a stream of numbers in [0, 1). */
+/** How hard the levels lean to the bottom of an area's range: 1 is even, more is lower. */
+export const LEAN_LOW = 1.4
+
+/**
+ * A wild pet's level here, from a stream of numbers in [0, 1): anywhere from the bottom of the range to one under the
+ * top, the lower ones more often, and the top itself only for the odd tough one.
+ */
 export function wildLevel(a: Area, r: () => number): number {
   const [lo, hi] = a.levels
   if (r() < 1 / TOUGH_ONE_IN) return hi
-  const top = Math.max(lo, hi - 5)
-  return lo + Math.floor(r() * (top - lo + 1))
+  return lo + Math.floor(Math.pow(r(), LEAN_LOW) * (hi - lo))
 }
 
 /** In the order the world opens up, by the guards' levels. */

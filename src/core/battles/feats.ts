@@ -8,6 +8,9 @@
 // of the rider's comes to the same feats from the same rides.
 
 import { FEAT_PETS, RARITY, type FeatPet } from './dex/text-feats'
+import { bursts, crossings, hairpins, longestRun, metresAtGrade, stops, type FeatStream } from './feat-streams'
+import { seedFromId } from '../pixel-road/noise'
+import { weatherTimeline, type WeatherKind } from '../pixel-road/weather'
 
 /** A ride as feats read it: its summary's numbers and its start and end on the rider's clock. */
 export interface FeatRide {
@@ -33,6 +36,14 @@ export interface FeatRide {
   readonly workout: boolean
   readonly ftpRaised: boolean
   readonly notes: string
+  /** FTP the ride was ridden at (its snapshot). */
+  readonly ftpW: number
+  /** Journey climbs it timed (community extras). */
+  readonly climbs: readonly { readonly climbId: string; readonly seconds: number }[]
+  /** Sent on to Strava or intervals.icu. */
+  readonly exported: boolean
+  /** Its own seconds: only the ride just saved carries them (feats read from them never come from history). */
+  readonly stream?: FeatStream
   /** The rider's clock at the start and the end. */
   readonly start: Clock
   readonly end: Clock
@@ -81,6 +92,84 @@ function palindrome(m: number): boolean {
 
 /** Sum of the gels a rider says they had, in notes like "3 gels". */
 const gels = (r: FeatRide) => [...notes(r).matchAll(/(\d+)\s*gels?\b/g)].reduce((a, m) => a + Number(m[1]), 0)
+
+/** The Pixel Road's weather on this ride ("your weather"), with the seconds of each kind it had. */
+export function weatherOf(r: FeatRide): Map<WeatherKind, number> {
+  const tl = weatherTimeline(seedFromId(r.id))
+  const out = new Map<WeatherKind, number>()
+  for (let t = 0; t < r.movingS; t += 30) {
+    const k = tl.at(t).spell.kind
+    out.set(k, (out.get(k) ?? 0) + 30)
+  }
+  return out
+}
+const hadWeather = (r: FeatRide, k: WeatherKind) => (weatherOf(r).get(k) ?? 0) >= 120
+
+/** Days since a new moon, 0 to 29.5 (a known new moon and the mean synodic month: within a day). */
+export const moonAge = (t: number): number => {
+  const month = 29.530588853
+  const age = ((t - Date.UTC(2000, 0, 6, 18, 14)) / 86_400_000) % month
+  return age < 0 ? age + month : age
+}
+
+/** The big meteor showers' peak nights, month and day. */
+const SHOWERS: readonly (readonly [number, number])[] = [
+  [1, 3],
+  [1, 4],
+  [4, 22],
+  [4, 23],
+  [5, 6],
+  [8, 12],
+  [8, 13],
+  [10, 21],
+  [11, 17],
+  [11, 18],
+  [12, 13],
+  [12, 14],
+]
+
+/** The nth weekday (0 Sunday) of a month, or the last with n = -1. */
+function nthDay(y: number, mo: number, dow: number, n: number): number {
+  if (n > 0) {
+    const first = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay()
+    return 1 + ((dow - first + 7) % 7) + (n - 1) * 7
+  }
+  const days = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+  const last = new Date(Date.UTC(y, mo - 1, days)).getUTCDay()
+  return days - ((last - dow + 7) % 7)
+}
+
+/** Public holidays, the US's and the common ones, as [month, day] for a year. */
+function holidays(y: number): [number, number][] {
+  return [
+    [1, 1],
+    [1, nthDay(y, 1, 1, 3)],
+    [5, nthDay(y, 5, 1, -1)],
+    [7, 4],
+    [9, nthDay(y, 9, 1, 1)],
+    [11, 11],
+    [11, nthDay(y, 11, 4, 4)],
+    [12, 24],
+    [12, 25],
+    [12, 26],
+    [12, 31],
+  ]
+}
+
+/** Fitness (42-day load) after each of these rides, oldest first. */
+function fitness(rides: readonly FeatRide[]): number[] {
+  let ctl = 0
+  let at = rides[0]?.startedAt ?? 0
+  return rides.map((x) => {
+    const days = Math.max(0, (x.startedAt - at) / 86_400_000)
+    ctl = ctl * Math.exp(-days / 42) + (x.tss ?? 0) * (1 - Math.exp(-1 / 42))
+    at = x.startedAt
+    return ctl
+  })
+}
+
+const stream = (r: FeatRide) => r.stream
+const sprintW = (r: FeatRide) => r.ftpW * 1.5
 
 type Check = (r: FeatRide, before: readonly FeatRide[]) => boolean
 
@@ -160,10 +249,140 @@ const CHECKS: Readonly<Record<string, Check>> = {
       return all.filter((x) => x.startedAt <= to && x.startedAt > to - 7 * 86_400_000).reduce((a, x) => a + km(x), 0) >= 100
     })
   },
-  'pet.cosmiccyclops': (r) => r.movingS >= 600 && (r.avgCadence ?? 0) >= 99.5 && (r.avgCadence ?? 0) < 100.5,
+  'pet.cosmiccyclops': (r) => {
+    const st = stream(r)
+    return !!st && longestRun(st.cadence.length, (i) => Math.abs(st.cadence[i]! - 100) <= 1) >= 600
+  },
+  // the Pixel Road's weather on the ride
+  'pet.drizzlenewt': (r) => hadWeather(r, 'rain'),
+  'pet.fogmoth': (r) => hadWeather(r, 'fog'),
+  'pet.snowangel': (r) => hadWeather(r, 'snow'),
+  'pet.gustgull': (r) => hadWeather(r, 'dust'),
+  'pet.rainbowcarp': (r) => hadWeather(r, 'rain') && hadWeather(r, 'clear'),
+  // the sky and the calendar
+  'pet.nightjar': (r) => night(r.start) && Math.abs(moonAge(r.startedAt) - 14.77) < 1,
+  'pet.meteorite': (r) => night(r.start) && SHOWERS.some(([mo, d]) => mo === r.start.mo && d === r.start.d),
+  'pet.turkeytrot': (r) => r.start.h < 12 && holidays(r.start.y).some(([mo, d]) => mo === r.start.mo && d === r.start.d),
+  // the history
+  'pet.kommole': (r, b) =>
+    r.climbs.some((c) => {
+      const prior = b.flatMap((x) => x.climbs.filter((y) => y.climbId === c.climbId).map((y) => y.seconds))
+      return prior.length > 0 && c.seconds < Math.min(...prior)
+    }),
+  'pet.ctlcrocodile': (r, b) => {
+    if (b.length < 20) return false
+    const f = fitness([...b, r])
+    return f[f.length - 1]! > Math.max(...f.slice(0, -1))
+  },
+  'pet.spreadsheetspider': (r, b) => r.exported && [...b, r].filter((x) => x.exported).length >= 10,
+  // the ride's own seconds
+  'pet.gradientgnome': (r) => {
+    const st = stream(r)
+    return !!st && longestRun(st.grade.length, (i) => st.grade[i]! > 15) >= 10
+  },
+  'pet.summitpuffin': (r) => {
+    const st = stream(r)
+    return !!st && longestRun(st.altitude.length, (i) => st.altitude[i]! > 2000) >= 10
+  },
+  'pet.kidneyslug': (r) => {
+    const st = stream(r)
+    return !!st && longestRun(st.cadence.length, (i) => st.grade[i]! >= 4 && st.cadence[i]! > 0 && st.cadence[i]! < 60) >= 600
+  },
+  'pet.crestcrest': (r) => {
+    const st = stream(r)
+    return !!st && metresAtGrade(st, 1, 3) >= 20_000
+  },
+  'pet.rocketroo': (r) => {
+    const st = stream(r)
+    return !!st && r.ftpW > 0 && bursts(st, sprintW(r)).length >= 5
+  },
+  'pet.velocisloth': (r) => {
+    const st = stream(r)
+    return !!st && r.movingS >= 4 * 3600 && r.ftpW > 0 && bursts(st, sprintW(r)).some((i) => i >= st.power.length - 600)
+  },
+  'pet.spareboxbat': (r) => {
+    const st = stream(r)
+    return !!st && stops(st, 300).length > 0
+  },
+  'pet.traffictortoise': (r) => {
+    const st = stream(r)
+    return !!st && stops(st, 5).length >= 20
+  },
+  'pet.pickleturtle': (r) => {
+    const st = stream(r)
+    return !!st && r.movingS >= 4 * 3600 && stops(st, 60).some((x) => x.at >= st.ts.length - 3600)
+  },
+  'pet.bonkbagel': (r) => {
+    // ten minutes in a row under half the FTP, after the first hour and a half, the heart well under the first hour's
+    const st = stream(r)
+    if (!st || r.movingS < 2 * 3600 || r.ftpW <= 0) return false
+    let hrSum = 0
+    let hrN = 0
+    for (let i = 600; i < 3600; i++)
+      if (Number.isFinite(st.hr[i]!) && st.hr[i]! > 0) {
+        hrSum += st.hr[i]!
+        hrN++
+      }
+    if (hrN < 600) return false
+    const early = hrSum / hrN
+    return longestRun(st.power.length, (i) => i > 5400 && st.power[i]! < r.ftpW * 0.5 && st.hr[i]! < early - 10) >= 600
+  },
+  'pet.switchgoat': (r) => {
+    const st = stream(r)
+    return !!st && hairpins(st) >= 10
+  },
+  'pet.spaghettisnake': (r) => {
+    const st = stream(r)
+    return !!st && crossings(st) >= 10
+  },
   'pet.tinytiger': (r) => r.movingS > 30 && r.movingS < 300,
   'pet.lostcomet': (r) => km(r) > 300,
   'pet.mimicbottle': (r, b) => /empty (bottle )?cage/.test(notes(r)) && [...b, r].filter((x) => /empty (bottle )?cage/.test(notes(x))).length >= 10,
+}
+
+/**
+ * The feats CrankHog can't check yet, and why: what they need isn't kept (real weather, the bike ridden, who rode
+ * along, where the road was) or lives in the cloud. Their pets stay locked; Ray decides what to do with them.
+ */
+export const UNCHECKED_FEATS: Readonly<Record<string, string>> = {
+  'pet.heatlizard': 'Real air temperature: CrankHog keeps no real weather.',
+  'pet.frostbiteferret': 'Real air temperature: CrankHog keeps no real weather.',
+  'pet.hailhog': 'Hail: the Pixel Road has no hail, and real weather isn’t kept.',
+  'pet.thunderyak': 'Thunderstorms: the Pixel Road has none, and real weather isn’t kept.',
+  'pet.mistralmink': 'Wind direction: not kept.',
+  'pet.headlampcrab': 'Bike lights: not known.',
+  'pet.ghostrider2': 'Rides to work: not marked.',
+  'pet.cablecarcat': 'Ski lifts on a climb: no map data for them.',
+  'pet.gravelgator': 'Road surface: not kept.',
+  'pet.bigfootcleat': 'Off-road: road surface isn’t kept.',
+  'pet.seagullofdoom': 'By the sea: no coastline data.',
+  'pet.mochimole': 'Countries: no borders data.',
+  'pet.drafthedgehog': 'Group rides: who rode along isn’t saved with a ride.',
+  'pet.ducklingdrafter': 'Leading a group: who rode along isn’t saved with a ride.',
+  'pet.groupridegnu': 'Friends riding along: not saved with a ride.',
+  'pet.ghostpacer': 'Ghost races: who won isn’t saved with a ride.',
+  'pet.wingmanwombat': 'Friends riding along: not saved with a ride.',
+  'pet.valentinevulture': 'Friends riding along: not saved with a ride.',
+  'pet.sprintshrimp': 'Sprints against a friend: not recorded.',
+  'pet.highfivehyena': 'Watchers’ waves: kept only for the ride’s recap on one device.',
+  'pet.cheerchinchilla': 'Rides watched: not counted.',
+  'pet.kudoskangaroo': 'Kudos given: in the cloud, not read here yet.',
+  'pet.crewcrow': 'Smack board posts: in the cloud, not read here yet.',
+  'pet.bettingbeaver': 'Running a crew book: in the cloud, not read here yet.',
+  'pet.duelduck': 'Duels won: in the cloud, not read here yet.',
+  'pet.podiumpeacock': 'Crew race wins: in the cloud, not read here yet.',
+  'pet.beardedvulture': 'Crew race last places: in the cloud, not read here yet.',
+  'pet.legendaryhog': 'Boar chases escaped: in the cloud, not read here yet.',
+  'pet.hrvhamster': 'Sleep: only with Garmin or WHOOP, read from the cloud.',
+  'pet.chainlube': 'The bike a ride was on: not kept.',
+  'pet.tyrelevertick': 'The bike a ride was on: not kept.',
+  'pet.powermeterpanda': 'Pairing a power meter: not recorded.',
+  'pet.nbp1': 'The Locker has no bikes to add yet.',
+  'pet.aerohelmetibis': 'What was worn on each ride: not kept.',
+  'pet.sockheightheron': 'The Locker has no socks.',
+  'pet.oddsock': 'The Locker has no socks.',
+  'pet.catchwords': 'Coach lines heard: not counted.',
+  'pet.quantumquokka': 'Two devices at once: not recorded.',
 }
 
 /** The feat pets a ride can unlock in this build. */

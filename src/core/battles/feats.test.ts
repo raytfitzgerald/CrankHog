@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHECKED_FEATS, featsOfHistory, featsOfRide, sightingChance, type Clock, type FeatRide } from './feats'
+import { CHECKED_FEATS, UNCHECKED_FEATS, featsOfHistory, featsOfRide, sightingChance, type Clock, type FeatRide } from './feats'
 import { encounterFor } from './catching'
 import { FEAT_PETS } from './dex/text-feats'
 import { ALL_KINDS, FEAT_KINDS, petKind } from './pets'
@@ -32,6 +32,9 @@ function ride(over: Partial<FeatRide> = {}): FeatRide {
     workout: false,
     ftpRaised: false,
     notes: '',
+    ftpW: 250,
+    climbs: [],
+    exported: false,
     start: at(2026, 6, 3, 9),
     end: at(2026, 6, 3, 10),
     ...over,
@@ -45,6 +48,8 @@ describe('feat pets', () => {
     const ladder = new Set(ALL_KINDS.map((k) => k.id))
     FEAT_KINDS.forEach((k) => expect(ladder.has(k.id)).toBe(false))
     CHECKED_FEATS.forEach((id) => expect(FEAT_PETS.some((p) => p.id === id)).toBe(true))
+    // every feat is either checked or says why it can't be yet
+    FEAT_PETS.forEach((p) => expect(CHECKED_FEATS.has(p.id) !== p.id in UNCHECKED_FEATS).toBe(true))
   })
 
   it('unlock from what a ride did', () => {
@@ -54,7 +59,9 @@ describe('feat pets', () => {
     expect(featsOfRide(ride({ notes: 'Stopped for coffee' }), [], new Set())).toContain('pet.espressoeel')
     expect(featsOfRide(ride({ distanceM: 42_010 }), [], new Set())).toContain('pet.toastertoucan')
     expect(featsOfRide(ride({ distanceM: 12_210 }), [], new Set())).toContain('pet.palindromepig')
-    expect(featsOfRide(ride(), [], new Set())).toEqual([])
+    // an everyday hour unlocks nothing but whatever the Pixel Road's weather did on it
+    const weather = new Set(['pet.drizzlenewt', 'pet.fogmoth', 'pet.snowangel', 'pet.gustgull', 'pet.rainbowcarp'])
+    expect(featsOfRide(ride(), [], new Set()).filter((id) => !weather.has(id))).toEqual([])
   })
 
   it('needs the rides before it for a best, and never unlocks one twice', () => {
@@ -70,6 +77,25 @@ describe('feat pets', () => {
     const got = featsOfHistory(rides)
     expect(got).toContain('pet.springlamb')
     expect(got).toContain('pet.porridgepug')
+  })
+
+  it("reads the ride's own seconds for the ones that need them", () => {
+    const n = 4000
+    const arr = (f: (i: number) => number) => Float64Array.from({ length: n }, (_, i) => f(i))
+    const st = {
+      ts: arr((i) => 1000 * (i + 1) + (i >= 2000 ? 400_000 : 0)),
+      power: arr((i) => (i % 400 < 6 ? 500 : 180)),
+      cadence: arr(() => 100),
+      hr: arr(() => 140),
+      distance: arr((i) => i * 8),
+      altitude: arr((i) => 1900 + i * 0.1),
+      grade: arr((i) => (i > 100 && i < 130 ? 16 : 2)),
+    }
+    const got = featsOfRide(ride({ movingS: n, stream: st }), [], new Set())
+    expect(got).toEqual(
+      expect.arrayContaining(['pet.gradientgnome', 'pet.summitpuffin', 'pet.rocketroo', 'pet.spareboxbat', 'pet.cosmiccyclops', 'pet.crestcrest']),
+    )
+    expect(featsOfRide(ride({ movingS: n }), [], new Set())).not.toContain('pet.gradientgnome')
   })
 
   it('turns up on a real ride at its rarity once unlocked', () => {

@@ -2,6 +2,7 @@
 // first look reads the whole history, so feats done before this build count; after that, each saved ride is read
 // against the rides before it.
 import { clockOf, featsOfHistory, featsOfRide, type FeatRide } from '@core/battles/feats'
+import type { FeatStream } from '@core/battles/feat-streams'
 import type { RideSummary } from '@core/ride/types'
 import { db } from '../db/db'
 
@@ -18,7 +19,7 @@ export function readFeats(v: unknown): Feats {
   return { unlocked: Object.fromEntries(Object.entries(u).filter(([k, t]) => typeof k === 'string' && typeof t === 'number')) }
 }
 
-export function featRide(r: RideSummary): FeatRide {
+export function featRide(r: RideSummary, stream?: FeatStream): FeatRide {
   return {
     id: r.id,
     startedAt: r.startedAt,
@@ -41,6 +42,10 @@ export function featRide(r: RideSummary): FeatRide {
     workout: !!r.workoutId,
     ftpRaised: !!r.ftpTest?.valid && !!r.ftpTest.applied,
     notes: r.notes ?? '',
+    ftpW: r.athlete?.ftpW ?? 0,
+    climbs: r.extras?.climbs ?? [],
+    exported: r.uploads?.strava?.status === 'done' || r.uploads?.intervals?.status === 'done',
+    ...(stream ? { stream } : {}),
     start: clockOf(r.startedAt),
     end: clockOf(r.endedAt),
   }
@@ -53,14 +58,14 @@ export async function featsAfterRide(rideId: string): Promise<string[]> {
     const had = await db().kv.get(FEATS_KEY)
     const feats = readFeats(had?.value)
     const now = Date.now()
-    let fresh: string[]
-    if (!had) fresh = featsOfHistory(rides.map(featRide))
-    else {
-      const i = rides.findIndex((r) => r.id === rideId)
-      fresh = i < 0 ? [] : featsOfRide(featRide(rides[i]!), rides.slice(0, i).map(featRide), new Set(Object.keys(feats.unlocked)))
-    }
-    const unlocked = { ...feats.unlocked, ...Object.fromEntries(fresh.map((id) => [id, now])) }
-    if (!had || fresh.length) await db().kv.put({ key: FEATS_KEY, value: { unlocked } })
+    // the ride just saved is read with its own seconds too; the history only from its summaries
+    const i = rides.findIndex((r) => r.id === rideId)
+    const stream = i < 0 ? undefined : await db().rideStreams.get(rideId)
+    const plain = rides.map((r) => featRide(r))
+    const fresh = new Set(had ? [] : featsOfHistory(plain))
+    if (i >= 0) featsOfRide(featRide(rides[i]!, stream), plain.slice(0, i), new Set([...Object.keys(feats.unlocked), ...fresh])).forEach((id) => fresh.add(id))
+    const unlocked = { ...feats.unlocked, ...Object.fromEntries([...fresh].map((id) => [id, now])) }
+    if (!had || fresh.size) await db().kv.put({ key: FEATS_KEY, value: { unlocked } })
     return Object.keys(unlocked)
   } catch {
     return []
