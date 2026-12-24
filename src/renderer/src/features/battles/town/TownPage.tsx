@@ -31,6 +31,7 @@ import type { Bout, SideId } from '@core/battles/bout'
 import { gymTurn, useGyms, walkIn, walkOut } from '../../../battles/gyms'
 import { chooseStarter, evolveInPen, foundInGrass, HOG_BALL, keepPet, letPetGo, notNowInPen, STAGES, startFight, usePen, wildTurn, xpFromWin } from '../../../battles/pen'
 import { pendingEvolutions } from '@core/battles/evolution'
+import { shopItem } from '@core/hogbucks/shop'
 import { EvolveScene } from './EvolveScene'
 import { picksOf, useTeam } from '../../../battles/team'
 import { buyItem, tapKey, useItem as spendItem } from '../../../hogbucks/shop'
@@ -322,7 +323,7 @@ export function TownPage() {
     const kn = petKind(e?.kind ?? '')?.name ?? 'Hoggeymon'
     say(
       undefined,
-      [`The wild ${kn} is worn out.`, balls > 0 ? `Throw a Hog ball? You have ${balls}.` : 'You’re out of Hog balls. Buy one for 150 Hogbucks and throw it?'],
+      [`The wild ${kn} is worn out.`, balls > 0 ? `Throw a Hog ball? You have ${balls}.` : `You’re out of Hog balls. Buy one for ${shopItem(HOG_BALL)?.price ?? 50} Hogbucks and throw it?`],
       [
         {
           label: balls > 0 ? 'Throw a Hog ball' : 'Buy one and throw it',
