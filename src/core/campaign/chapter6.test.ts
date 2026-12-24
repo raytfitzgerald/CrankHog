@@ -112,7 +112,7 @@ describe('Chapter 6, the Sawtooth', () => {
     expect(flags.has('c6.done')).toBe(true)
     expect(shown('sawtooth.road', flags)).toEqual([])
     expect(loinMoves(flags).map((m) => m.id)).toEqual(expect.arrayContaining(['sawtooth-grind', 'hairpin']))
-    expect(objective(flags)).toContain('Chapter 6')
+    expect(objective(flags)).toContain('Gloamwood')
     expect(pick(MAPS['sawtooth.road']!.triggers!.filter((t) => t.x === 23 && t.y === 6), flags)?.script).toBe('c6.east.later')
     // the town's east road is just the way back up now
     const back = { map: '' }

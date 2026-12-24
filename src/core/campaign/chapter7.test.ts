@@ -1,0 +1,231 @@
+// Chapter 7, Gloamwood: played through as the game plays it, and its fights against the engine.
+import { describe, expect, it } from 'vitest'
+import { activePet, BEATS, canUse, moveById, swapIn } from '../battles'
+import { fightById, menuCursor } from './fights'
+import { answer, call, companionNow, MAPS, withPlace, next, npcsShown, objective, pick, RIDES, SCRIPTS, start, timeOfDay, type Beat, type Run } from './world'
+import { benched, loinMoves, playStoryRound, setUpFight, storyTeam, type StoryFight } from './story'
+
+/** Plays scripts as the game does: every fight won and every ride ridden well, the chosen answers, warps followed. */
+function runAll(id: string, flags: Set<string>, choose: (o: readonly string[]) => number = () => 0, at: { map: string } = { map: '' }): void {
+  expect(SCRIPTS[id], id).toBeDefined()
+  let run: Run = start(SCRIPTS[id]!, flags)
+  for (let i = 0; i < 500; i++) {
+    const out = next(run)
+    run = out.run
+    for (const f of [...flags]) if (!run.flags.has(f)) flags.delete(f)
+    for (const f of run.flags) flags.add(f)
+    const b: Beat = out.beat
+    if (b.kind === 'done') return
+    if (b.kind === 'warp') {
+      at.map = b.to.map
+      const m = MAPS[b.to.map]!
+      expect(m.legend[m.rows[b.to.y]![b.to.x]!]?.walk, `${id} lands on ${b.to.map} ${b.to.x},${b.to.y}`).toBe(true)
+    }
+    if (b.kind === 'choice') run = answer(run, choose(b.options))
+    if (b.kind === 'run') run = call(run, SCRIPTS[b.script]!)
+    if (b.kind === 'ride') {
+      const ride = RIDES[b.ride]!
+      expect(ride, b.ride).toBeDefined()
+      flags.add(ride.flag).add(ride.goodFlag)
+      if (SCRIPTS[`${b.ride}.done`]) runAll(`${b.ride}.done`, flags, choose, at)
+      run = { ...run, flags: new Set(flags) }
+    }
+    if (b.kind === 'fight') {
+      const fight = fightById(b.fight)!
+      if (b.phase === 1 && fight.kind === 'boss') flags.add(`${b.fight}.p1.won`).add(`${b.fight}.down.0`).add(`${b.fight}.down.1`)
+      else {
+        flags.add(`${b.fight}.won`).add(`${b.fight}.done`)
+        for (const j of fight.joins ?? []) flags.add(j)
+      }
+      const after = b.phase === 1 && fight.kind === 'boss' ? `${b.fight}.p1` : `${b.fight}.after`
+      if (SCRIPTS[after]) runAll(after, flags, choose, at)
+      run = { ...run, flags: new Set(flags) }
+    }
+  }
+  throw new Error(`${id} never ends`)
+}
+const talk = (map: string, npc: string, flags: Set<string>, choose?: (o: readonly string[]) => number, at?: { map: string }) => {
+  const n = MAPS[map]!.npcs.find((x) => x.id === npc)
+  expect(n, npc).toBeDefined()
+  runAll(pick(n!.talk, flags)!.script, flags, choose, at)
+}
+const trigger = (map: string, x: number, y: number, flags: Set<string>, at?: { map: string }) => {
+  const t = MAPS[map]!.triggers!.find((o) => o.x === x && o.y === y && pick([o], flags))
+  expect(t, `${map} ${x},${y}`).toBeDefined()
+  runAll(t!.script, flags, undefined, at)
+}
+const shown = (map: string, flags: Set<string>) => npcsShown(MAPS[map]!, flags).map((n) => n.id)
+
+const ACT_ONE = ['c1.awake', 'c1.told', 'c1.haul', 'c1.toll', 'c1.home', 'c1.slice', 'c2', 'c2.lane', 'pip', 'mouse', 'c2-badger.won', 'c2-hester.done', 'c3', 'c3.letter', 'c3-fair.done', 'c4', 'c4.dawn', 'c4.road', 'act1.done']
+const C5_DONE = [...ACT_ONE, 'c5', 'c5-toll-dogs.won', 'c5-toll-riders.won', 'c5-brannock.won', 'c5.choice', 'c5.brannock.wardens', 'c5.unclipped', 'gristle', 'c5-counting-house.won', 'c5.fell', 'c5.ledgers', 'c5.stew', 'c5.done']
+const C6_DONE = [...C5_DONE, 'c6', 'c6-kidlet.won', 'c6.half', 'c6.top', 'c6.gate', 'c6.supper', 'c6.crosses', 'c6.morning', 'c6-agathe.p1.won', 'c6-agathe.won', 'c6.choice', 'c6.agathe.wardens', 'c6.done']
+
+describe('Chapter 7, Gloamwood', () => {
+  it('plays from the Sawtooth\u2019s east road to the far side of the wood', () => {
+    const flags = new Set(C6_DONE)
+    const at = { map: 'sawtooth.road' }
+    trigger('sawtooth.road', 23, 6, flags, at)
+    expect(flags.has('c7')).toBe(true)
+    expect(at.map).toBe('gloamwood.gate')
+    expect(timeOfDay(flags)).toBe('dusk')
+    expect(shown('gloamwood.gate', flags)).toEqual(expect.arrayContaining(['sable.gate', 'jem.gate']))
+    expect(objective(flags, 'gloamwood.gate')).toBeTruthy()
+    expect(pick(companionNow(flags)!.talk, withPlace(flags, 'gloamwood.gate'))?.script).toMatch(/^c7\.gristle/)
+    // the gate is shut until she opens it
+    trigger('gloamwood.gate', 16, 6, flags, at)
+    expect(at.map).toBe('gloamwood.gate')
+    // Sable lets them in at dark: the first stretch of the wood
+    talk('gloamwood.gate', 'sable.gate', flags, () => 0, at)
+    expect(flags.has('c7.jem.in')).toBe(true)
+    expect(flags.has('c7.in')).toBe(true)
+    expect(timeOfDay(flags)).toBe('night')
+    expect(at.map).toBe('gloamwood.clearing')
+    expect(shown('gloamwood.gate', flags)).toEqual([])
+    expect(shown('gloamwood.clearing', flags)).toEqual(expect.arrayContaining(['nightrider', 'moth', 'hootlet']))
+    // the road on is blocked until the night rider's down
+    const before = new Set(flags)
+    trigger('gloamwood.clearing', 13, 0, before, { map: '' })
+    expect(before.has('c7.through')).toBe(false)
+    talk('gloamwood.clearing', 'nightrider', flags)
+    expect(flags.has('c7-ambush.won')).toBe(true)
+    expect(loinMoves(flags).map((m) => m.id)).toContain('ambush')
+    expect(shown('gloamwood.clearing', flags)).not.toContain('nightrider')
+    // the lamp moth and the owlet, the side of the clearing
+    talk('gloamwood.clearing', 'moth', flags)
+    expect(flags.has('moth')).toBe(true)
+    talk('gloamwood.clearing', 'hootlet', flags)
+    expect(flags.has('c7-hootlet.won')).toBe(true)
+    expect(storyTeam(flags).map((p) => [p.id, p.level])).toEqual([['pip', 12], ['gristle', 16], ['moth', 13]])
+    expect(benched(flags)).toEqual(['mouse'])
+    // the second stretch, then the shadow
+    trigger('gloamwood.clearing', 13, 0, flags, at)
+    expect(flags.has('c7.through')).toBe(true)
+    expect(flags.has('c7.shadow')).toBe(true)
+    expect(at.map).toBe('gloamwood.edge')
+    expect(shown('gloamwood.edge', flags)).toEqual(['sable.far'])
+    // Sable at the far gate: her owls, then her
+    talk('gloamwood.edge', 'sable.far', flags, () => 0, at)
+    expect(flags.has('c7-sable.p1.won') && flags.has('c7-sable.won')).toBe(true)
+    expect(flags.has('c7.choice') && flags.has('c7.sable.listened')).toBe(true)
+    expect(flags.has('c7.done')).toBe(true)
+    expect(timeOfDay(flags)).toBe('day')
+    expect(shown('gloamwood.edge', flags)).toEqual([])
+    expect(loinMoves(flags).map((m) => m.id)).toEqual(expect.arrayContaining(['ambush', 'the-long-dark', 'freewheel-click']))
+    expect(pick(MAPS['gloamwood.edge']!.triggers!.filter((t) => t.x === 23 && t.y === 6), flags)?.script).toBe('c7.east.later')
+  })
+
+  it('lets Loin walk away from what she says', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.sable.1', 'c7.in', 'c7-ambush.won', 'c7.through', 'c7.shadow', 'c7.sable.2', 'c7-sable.p1.won', 'c7-sable.won'])
+    runAll('c7.listen', flags, (o) => o.length - 1)
+    expect(flags.has('c7.sable.walked')).toBe(true)
+    expect(flags.has('c7.sable.listened')).toBe(false)
+    expect(flags.has('c7.done')).toBe(true)
+  })
+
+  it('sends a lost second stretch back to the clearing', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.sable.1', 'c7.in', 'c7-ambush.won', 'c7.wood.2', 'c7.wood.2.over'])
+    const at = { map: '' }
+    runAll('c7.wood.2.done', flags, () => 0, at)
+    expect(at.map).toBe('gloamwood.clearing')
+    expect(flags.has('c7.lost.1')).toBe(true)
+    expect(flags.has('c7.through')).toBe(false)
+    expect(flags.has('c7.wood.2.over')).toBe(false)
+  })
+
+  it('has the lamp moth come only to Pip', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.in', 'dead:pip'])
+    runAll(pick(MAPS['gloamwood.clearing']!.npcs.find((n) => n.id === 'moth')!.talk, flags)!.script, flags)
+    expect(flags.has('moth')).toBe(false)
+  })
+
+  it('never shows Sable in two places', () => {
+    const stages = [[], ['c7.sable.1'], ['c7.sable.1', 'c7.in'], ['c7.sable.1', 'c7.in', 'c7.through'], ['c7.sable.1', 'c7.in', 'c7.through', 'c7.shadow'], ['c7.sable.1', 'c7.in', 'c7.through', 'c7.shadow', 'c7.choice', 'c7.done']]
+    for (const s of stages) {
+      const flags = new Set([...C6_DONE, 'c7', ...s])
+      const all = ['gloamwood.gate', 'gloamwood.clearing', 'gloamwood.edge'].flatMap((m) => npcsShown(MAPS[m]!, flags).filter((n) => n.who === 'sable'))
+      expect(all.length, s.join(',')).toBeLessThanOrEqual(1)
+    }
+  })
+})
+
+describe('Chapter 7\u2019s fights: mashing loses, the hint wins', () => {
+  type Act = { m: string | null; sw?: number }
+  const pw = (id: string) => moveById(id)?.power ?? 0
+  const at = (f: StoryFight, id: string) => f.bout.a.pets.findIndex((p) => p.id === id)
+  const up = (f: StoryFight, id: string) => (f.bout.a.pets[at(f, id)]?.legs ?? 0) > 0
+  const step = (f: StoryFight, a: Act) => (a.sw !== undefined ? playStoryRound({ ...f, bout: swapIn(f.bout, 'a', a.sw) }, null) : playStoryRound(f, a.m ? { moveId: a.m, clean: 1 } : null))
+  const play = (f: StoryFight, how: (f: StoryFight, mem: { picked?: string }) => Act) => {
+    const mem = {}
+    for (let i = 0; i < 80; i++) {
+      const out = step(f, how(f, mem))
+      f = out.fight
+      if (out.over) return out.over
+    }
+    return 'long'
+  }
+  const mash = (f: StoryFight, mem: { picked?: string }): Act => {
+    const s = f.bout.a
+    const opts = activePet(s).moves.map((id) => ({ label: moveById(id)?.name ?? id, ok: canUse(s, id), a: { m: id } as Act }))
+    s.pets.forEach((p, i) => { if (i !== s.active && p.legs > 0) opts.push({ label: `Swap to ${p.name}`, ok: true, a: { m: null, sw: i } }) })
+    const i = menuCursor(opts, mem.picked ?? null)
+    mem.picked = opts[i]!.label
+    return opts[i]!.a
+  }
+  const best = (f: StoryFight): Act => {
+    const me = activePet(f.bout.a)
+    const ok = me.moves.filter((id) => canUse(f.bout.a, id) && pw(id) > 0).sort((x, y) => (moveById(y)?.type === me.type ? 1 : 0) - (moveById(x)?.type === me.type ? 1 : 0) || pw(y) - pw(x))
+    return { m: ok[0] ?? 'push-on' }
+  }
+  /** As the hint says: the climber, Gristle, in against a spinner. */
+  const hint = (f: StoryFight): Act => {
+    const foe = activePet(f.bout.b), me = activePet(f.bout.a)
+    if (foe.type === 'spin' && me.id !== 'gristle' && up(f, 'gristle')) return { m: null, sw: at(f, 'gristle') }
+    return best(f)
+  }
+  const teams = [[], ['moth'], ['moth', 'c7-hootlet.won'], ['c7-hootlet.won']]
+  it('Sable\u2019s owls: mashing Z loses, and the free Push on, with any team; Gristle on them, as the hint says, wins', () => {
+    for (const t of teams) {
+      const flags = new Set([...C6_DONE, 'c7', 'c7.in', 'c7-ambush.won', ...t])
+      const owls = () => setUpFight('c7-sable', 1, flags, 7) as StoryFight
+      expect(play(owls(), mash), t.join('+')).toBe('lost')
+      expect(play(owls(), () => ({ m: 'push-on' })), t.join('+')).toBe('lost')
+      expect(play(owls(), hint), t.join('+')).toBe('won')
+    }
+  })
+  it('the owlet and the moth are side fights a team can take', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.in'])
+    for (const id of ['c7-hootlet', 'c7-moth']) expect(play(setUpFight(id, 1, flags, 7) as StoryFight, hint)).toBe('won')
+  })
+  it('the moth joins at a level that puts it on the team over the field mouse', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'moth'])
+    expect(storyTeam(flags).map((p) => p.id)).toEqual(['pip', 'gristle', 'moth'])
+    expect(benched(flags)).toEqual(['mouse'])
+  })
+  it('the moth flies down every pet\u2019s rides to come: it rides in Gloamwood with Pip', () => {
+    expect(RIDES['c7.wood.1']!.world).toBe('gloamwood')
+    expect(RIDES['c7.shadow']!.ghost).toBeDefined()
+  })
+  /** Loin's men, ridden: his biggest move each round, the one that does best against the man's type, ridden at `clean`. */
+  const ride = (f: StoryFight, ids: readonly string[], clean: number) => {
+    for (let i = 0; i < 80; i++) {
+      const foe = activePet(f.bout.b).type
+      const sc = (x: string) => (moveById(x)?.power ?? 0) * (BEATS[moveById(x)!.type as keyof typeof BEATS] === foe ? 2 : BEATS[foe] === moveById(x)!.type ? 0.5 : 1)
+      const m = ids.filter((x) => canUse(f.bout.a, x)).sort((a, b) => sc(b) - sc(a))[0] ?? null
+      const out = playStoryRound(f, m ? { moveId: m, clean } : null)
+      f = out.fight
+      if (out.over) return { over: out.over, rounds: i + 1 }
+    }
+    return { over: 'long', rounds: 80 }
+  }
+  it('the night rider takes more than one ride, and Sable more than three; both can be ridden down at 70 %', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.in'])
+    const ids = loinMoves(flags).map((m) => m.moveId)
+    expect(ride(setUpFight('c7-ambush', 2, flags, 7) as StoryFight, ids, 1).rounds).toBeGreaterThan(1)
+    expect(ride(setUpFight('c7-ambush', 2, flags, 7) as StoryFight, ids, 0.7).over).toBe('won')
+    const later = new Set([...flags, 'c7-ambush.won'])
+    const more = loinMoves(later).map((m) => m.moveId)
+    expect(ride(setUpFight('c7-sable', 2, later, 7) as StoryFight, more, 1).rounds).toBeGreaterThan(3)
+    expect(ride(setUpFight('c7-sable', 2, later, 7) as StoryFight, more, 0.7).over).toBe('won')
+    expect(ride(setUpFight('c7-sable', 2, later, 7) as StoryFight, ['push-on'], 1).over).toBe('lost')
+  })
+})

@@ -708,6 +708,40 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       dith(g, x + 4, y + 3, 4, 8, '#4a7a52', 0.3)
       return
     }
+    case 'oak': {
+      // (Chapter 7) Gloamwood's old oaks, packed close: a canopy that runs on into the next oak's, so the wood reads as
+      // one dark roof of leaves; where it meets open ground its edge is lobed, and a trunk shows under the last row
+      const oak = (dx: number, dy: number) => at(dx, dy) === 'oak'
+      grass(g, x, y, tx, ty)
+      const h = Math.floor(hash(tx, ty) * 1000)
+      const below = oak(0, 1)
+      if (!below) { dith(g, x + 1, y + 12, 14, 4, '#0a140a', 0.6); rect(g, x + 6 + (h % 3), y + 10, 3, 6, '#3e2a1a'); rect(g, x + 6 + (h % 3), y + 10, 1, 6, '#5a3e26') }
+      const l = oak(-1, 0) ? -2 : 1, r = oak(1, 0) ? TILE + 2 : TILE - 1, t = oak(0, -1) ? -2 : 1, b = below ? TILE + 2 : 12
+      rect(g, x + l, y + t, r - l, b - t, '#1c3418')
+      oval(g, x + 5 + (h % 4), y + 5 + ((h >> 2) % 3), 5, 4, '#26441e')
+      oval(g, x + 11 - ((h >> 4) % 3), y + 9, 4, 3, '#26441e')
+      dith(g, x + 2 + (h % 5), y + 2, 5, 3, '#3a6030', 0.4)
+      if (!below) for (let i = 0; i < 4; i++) oval(g, x + 2 + i * 4, y + 12, 2.4, 1.6, '#1c3418')
+      if (!oak(0, -1)) for (let i = 0; i < 4; i++) oval(g, x + 2 + i * 4, y + 1, 2.4, 1.8, '#1c3418')
+      return
+    }
+    case 'branch': {
+      // a branch down across the way, as thick as a man, the leaves still green on it
+      paintTile(g, 'path', x, y, tx, ty, map)
+      dith(g, x, y + 11, TILE, 4, '#1a1a14', 0.45)
+      rect(g, x - 1, y + 6, TILE + 2, 5, '#4a3220'); rect(g, x - 1, y + 6, TILE + 2, 1, '#6a4a30'); rect(g, x - 1, y + 10, TILE + 2, 1, '#2e1e12')
+      px(g, x + 4, y + 8, '#2e1e12'); px(g, x + 11, y + 7, '#2e1e12')
+      oval(g, x + 3, y + 4, 3, 2.4, '#2e5a24'); oval(g, x + 12, y + 5, 3.4, 2.6, '#2e5a24'); oval(g, x + 8, y + 12, 3, 2, '#3e7a30')
+      return
+    }
+    case 'firering': {
+      // a ring of stones on the grass, ashes in it gone cold a long time ago
+      grass(g, x, y, tx, ty)
+      oval(g, x + 8, y + 9, 6, 4.4, '#2a2622'); oval(g, x + 8, y + 9, 4.4, 3, '#4a4440'); dith(g, x + 5, y + 7, 6, 4, '#6a6460', 0.35)
+      for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; oval(g, x + 8 + Math.cos(a) * 6, y + 9 + Math.sin(a) * 4.4, 1.6, 1.2, '#8a8478'); px(g, x + 7.6 + Math.cos(a) * 6, y + 8.6 + Math.sin(a) * 4.4, '#a8a296') }
+      rect(g, x + 6, y + 8, 3, 1, '#2a1a12'); rect(g, x + 8, y + 10, 2, 1, '#2a1a12')
+      return
+    }
     case 'drop': return drop(g, x, y, tx, ty, map)
     case 'rail': return rail(g, x, y, tx, ty, map)
     case 'cross': {

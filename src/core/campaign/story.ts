@@ -18,6 +18,8 @@ export const STORY_PETS: Readonly<Record<string, PetDef>> = {
   mouse: { id: 'mouse', name: 'The field mouse', type: 'spin', base: { legs: 75, punch: 80, guard: 75, snap: 120 }, unlockMin: 500, level: 6, moves: ['whirl', 'spin-up', 'smooth-operator'] },
   // Brannock's razorback, who chose to come (Chapter 5)
   gristle: { id: 'gristle', name: 'Gristle', type: 'climb', base: { legs: 110, punch: 105, guard: 115, snap: 70 }, unlockMin: 2000, level: 13, moves: ['root', 'grind-down', 'dig-in', 'switchback'] },
+  // the lamp moth in Gloamwood, who came for Pip's sake (Chapter 7): light, quick, and nothing hits it twice
+  moth: { id: 'moth', name: 'The lamp moth', type: 'spin', base: { legs: 80, punch: 95, guard: 75, snap: 125 }, unlockMin: 1500, level: 12, moves: ['cyclone', 'whirl', 'spin-up', 'smooth-operator'] },
 }
 
 /**
@@ -25,15 +27,34 @@ export const STORY_PETS: Readonly<Record<string, PetDef>> = {
  * three learn the kidlet on the Sawtooth's switchbacks, if they stop for it (a hard one: two levels each, listed twice).
  */
 const KIDLET = ['c6-kidlet.won', 'c6-kidlet.won']
-const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = { pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET], mouse: ['c5-toll-dogs.won', ...KIDLET], gristle: KIDLET }
+/** Gloamwood's owlet, a level each for whoever's with Loin then (the moth too, if it's come). */
+const HOOTLET = 'c7-hootlet.won'
+const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = {
+  pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET, HOOTLET], mouse: ['c5-toll-dogs.won', ...KIDLET, HOOTLET], gristle: [...KIDLET, HOOTLET], moth: [HOOTLET],
+}
 
-/** The pets with Loin now, in the order they joined, at the levels their fights have earned. */
+/** How many pets fight at once (boss.ts teamFor). */
+export const TEAM_SIZE = 3
+
+/**
+ * The pets with Loin now, in the order they joined, at the levels their fights have earned. With more than three
+ * (the lamp moth, in Chapter 7), the lowest levels sit out in the crate, the latest to join first when levels tie.
+ */
 export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
-  return Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`)).map((id) => {
+  const all = Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`)).map((id) => {
     const p = STORY_PETS[id] as PetDef
     const ups = (LEVEL_UPS[id] ?? []).filter((f) => flags.has(f)).length
     return ups ? { ...p, level: p.level + ups } : p
   })
+  if (all.length <= TEAM_SIZE) return all
+  const keep = new Set([...all].map((p, i) => ({ p, i })).sort((a, b) => b.p.level - a.p.level || a.i - b.i).slice(0, TEAM_SIZE).map((x) => x.p.id))
+  return all.filter((p) => keep.has(p.id))
+}
+
+/** The pets in the crate who aren't fighting: the ones storyTeam leaves out. */
+export function benched(flags: ReadonlySet<string>): string[] {
+  const team = new Set(storyTeam(flags).map((p) => p.id))
+  return Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`) && !team.has(id))
 }
 
 /* ---------- Loin's moves ---------- */
@@ -74,6 +95,10 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   { id: 'supper-first', name: 'Supper First', moveId: 'spin-up', ask: '3:00 at 65 %', lo: 0.6, hi: 0.7, seconds: 180, from: 'c6.supper' },
   { id: 'sawtooth-grind', name: 'Sawtooth Grind', moveId: 'threshold-blast', ask: '3:00 at 95 %, under 75 rpm', lo: 0.92, hi: 0.98, seconds: 180, from: 'c6.choice' },
   { id: 'hairpin', name: 'Hairpin', moveId: 'breakthrough', ask: '40 s at 120 %', lo: 1.15, hi: 1.25, seconds: 40, from: 'c6.choice' },
+  // Gloamwood's: the night rider's, taken off him in the clearing; Sable's two, from the far gate
+  { id: 'ambush', name: 'Ambush', moveId: 'cyclone', ask: '15 s at 160 %', lo: 1.55, hi: null, seconds: 15, from: 'c7-ambush.won' },
+  { id: 'the-long-dark', name: 'The Long Dark', moveId: 'wall-of-legs', ask: '10:00 at 75 %', lo: 0.72, hi: 0.78, seconds: 600, from: 'c7.choice' },
+  { id: 'freewheel-click', name: 'Freewheel Click', moveId: 'rattle', ask: '30 s at 70 %', lo: 0.65, hi: 0.75, seconds: 30, from: 'c7.choice' },
 ]
 
 /** The far rows picked fast: Bean Carry's band is wider either side, so it rides clean more often. */
@@ -104,6 +129,10 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   'Door guard': { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'doorguard' },
   // she climbs like a diesel and comes down like a sprinter: every hairpin a Root, then a long grind back to the wheel
   'Mother Agathe': { moves: ['root', 'grind-down', 'long-pull', PUSH_ON], type: 'climb', who: 'agathe' },
+  // no light, out of the dark and hard at once: a sprinter, all of it in the first few seconds
+  'Family night rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'nightrider' },
+  // easy beside you as long as it takes, then round you at the tick of a freewheel
+  Sable: { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'sable' },
 }
 
 /** The cast id that draws a man. */

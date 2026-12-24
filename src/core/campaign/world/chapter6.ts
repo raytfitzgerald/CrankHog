@@ -313,7 +313,7 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
   'c6.into': [{ warp: { map: 'sawtooth.road', x: 3, y: 6, dir: 'right' } }],
   'c6.east': [{ narrate: 'The road on east goes into the trees, toward Gloamwood. Not today. The mountain first.' }, { back: true }],
   'c6.east.top': [{ narrate: 'The road on east, into the trees. Not yet. Agathe first.' }, { back: true }],
-  'c6.east.later': [{ narrate: 'The road on east, into Gloamwood. Chapter 7 isn’t built yet; this is as far as the story goes for now.' }, { back: true }],
+  'c6.east.later': [{ if: ['c7'], then: [{ run: 'c7.into' }], else: [{ run: 'c7.open' }] }],
   'c6.waystone': [{ narrate: 'THE SAWTOOTH. HILL FARMS. Under it somebody has cut, deeper and more recently: ALL OF IT UP.' }],
   'c6.waystone.after': [{ narrate: 'THE SAWTOOTH. HILL FARMS. ALL OF IT UP. There’s a scrape on the stone at handlebar height, where she leaned her bike.' }],
   'c6.waystone.dead': [{ narrate: 'THE SAWTOOTH. HILL FARMS. ALL OF IT UP. Her bike is still against it, where she leaned it. Nobody’s come for it.' }],

@@ -11,6 +11,7 @@ import { type TalkRule } from '../../world/types'
  */
 export function objective(flags: Flags, map?: string): string | null {
   const has = (f: string) => flags.has(f)
+  if (has('c7')) return chapterSeven(has, map)
   if (has('c6')) return chapterSix(has, map)
   if (has('c5')) return chapterFive(has, map)
   if (has('act1.done')) return null
@@ -44,9 +45,24 @@ export function objective(flags: Flags, map?: string): string | null {
   return null
 }
 
+/** Chapter 7's lines: the gate at dusk, the wood, the rider with no light, the Hogfather, Sable at the far gate. */
+function chapterSeven(has: (f: string) => boolean, map?: string): string | null {
+  if (has('c7.done')) return 'That\u2019s Chapter 7. The heath is east, past Sable\u2019s gate, when the next chapter\u2019s built.'
+  if (has('c7.choice')) return null
+  if (has('c7-sable.p1.won') || has('c7-sable.p1.lost')) return 'Sable, at her gate. Again, when you\u2019re ready.'
+  if (has('c7.shadow')) return 'Sable\u2019s at the far gate, east. Nobody goes out by it who panics.'
+  if (has('c7.through')) return null
+  if (has('c7.in')) {
+    if (!has('c7-ambush.won')) return has('c7-ambush.lost') ? 'The rider with no light is still in the road north. Again, when you\u2019re ready.' : 'A rider with no light, in the road north.'
+    return map === 'gloamwood.clearing' ? 'On north through the wood. Easy, or it\u2019ll turn you round.' : 'On through the wood.'
+  }
+  if (has('c7.sable.1')) return 'Sable\u2019s heard your wheel. Talk to her when you\u2019re ready to ride in.'
+  return 'Sable, at the gate, with the lantern. She lets riders in at dark, one at a time.'
+}
+
 /** Chapter 6's lines: the climb, the gate, supper, the crosses, the cot, the morning, the descent. */
 function chapterSix(has: (f: string) => boolean, map?: string): string | null {
-  if (has('c6.done')) return 'That\u2019s Chapter 6. Gloamwood is east along the Sawtooth road, when the next chapter\u2019s built.'
+  if (has('c6.done')) return 'Gloamwood is east along the Sawtooth road. The Family only opens it at dark.'
   if (has('c6-agathe.won')) return null
   if (has('c6.morning')) return map === 'sawtooth.farm' ? 'Agathe\u2019s waiting in the yard. The price of supper.' : 'Agathe\u2019s out in the yard, waiting.'
   if (has('c6.crosses')) return map === 'sawtooth.house' ? 'Bed. The cot by the stove.' : 'Bed. The cot by Agathe\u2019s stove.'
@@ -150,7 +166,7 @@ export const COMPANIONS: readonly Companion[] = [
   // (film round 8: not while the short version's line has her up on the last hook in the barn)
   { id: 'pip.after', who: 'pip', when: ['c4.dawn', '!c4.road', '!c4.ny.3', '!c4.pip.hook'], talk: [{ script: 'c4.pip' }] },
   // Act II: Gristle a length behind once he's chosen to come; Pip until then (she rides on Loin's shoulder after that)
-  { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c6.done', 'at:sawtooth.house'], script: 'c6.gristle.with.done.house' }, { when: ['c6.done', AT_TOP], script: 'c6.gristle.with.done.top' }, { when: ['c6.done', 'at:sawtooth.hairpin'], script: 'c6.gristle.with.done.hairpin' }, { when: ['c6.done', 'at:sawtooth.road'], script: 'c6.gristle.with.done' }, { when: ['c6.done', 'at:bramblecross.town'], script: 'c6.gristle.with.done' }, { when: ['c6.done'], script: 'c6.gristle.with.done.in' }, { when: ['c6.morning', AT_TOP], script: 'c6.gristle.with.morning' }, { when: ['c6.crosses', AT_TOP], script: 'c6.gristle.with.night' }, { when: ['c6.top', 'at:sawtooth.house'], script: 'c6.gristle.with.house' }, { when: ['c6.top', AT_TOP], script: 'c6.gristle.with.farm' }, { when: ['c6', 'at:sawtooth.hairpin', '!c6-kidlet.won', '!c6.supper'], script: 'c6.gristle.with.kidlet' }, { when: ['c6', 'at:sawtooth.hairpin'], script: 'c6.gristle.with.hairpin' }, { when: ['c6', 'at:sawtooth.road'], script: 'c6.gristle.with' }, { when: ['c6', 'at:bramblecross.town'], script: 'c6.gristle.with.town' }, { when: ['c6'], script: 'c6.gristle.with.in' }, { when: ['c5.done'], script: 'c5.gristle.with.morning' }, { when: ['c5.stew'], script: 'c5.gristle.with.stew' }, { when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { when: ['c5.gristle.with.1'], script: 'c5.gristle.with.again' }, { script: 'c5.gristle.with' }] },
+  { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c7.done'], script: 'c7.gristle.with.done' }, { when: ['c7.shadow'], script: 'c7.gristle.with.edge' }, { when: ['c7.through'], script: 'c7.gristle.with.edge' }, { when: ['c7.in', '!c7-ambush.won', 'at:gloamwood.clearing'], script: 'c7.gristle.with.rider' }, { when: ['c7.in'], script: 'c7.gristle.with.wood' }, { when: ['c7', 'at:gloamwood.gate'], script: 'c7.gristle.with' }, { when: ['c6.done', 'at:sawtooth.house'], script: 'c6.gristle.with.done.house' }, { when: ['c6.done', AT_TOP], script: 'c6.gristle.with.done.top' }, { when: ['c6.done', 'at:sawtooth.hairpin'], script: 'c6.gristle.with.done.hairpin' }, { when: ['c6.done', 'at:sawtooth.road'], script: 'c6.gristle.with.done' }, { when: ['c6.done', 'at:bramblecross.town'], script: 'c6.gristle.with.done' }, { when: ['c6.done'], script: 'c6.gristle.with.done.in' }, { when: ['c6.morning', AT_TOP], script: 'c6.gristle.with.morning' }, { when: ['c6.crosses', AT_TOP], script: 'c6.gristle.with.night' }, { when: ['c6.top', 'at:sawtooth.house'], script: 'c6.gristle.with.house' }, { when: ['c6.top', AT_TOP], script: 'c6.gristle.with.farm' }, { when: ['c6', 'at:sawtooth.hairpin', '!c6-kidlet.won', '!c6.supper'], script: 'c6.gristle.with.kidlet' }, { when: ['c6', 'at:sawtooth.hairpin'], script: 'c6.gristle.with.hairpin' }, { when: ['c6', 'at:sawtooth.road'], script: 'c6.gristle.with' }, { when: ['c6', 'at:bramblecross.town'], script: 'c6.gristle.with.town' }, { when: ['c6'], script: 'c6.gristle.with.in' }, { when: ['c5.done'], script: 'c5.gristle.with.morning' }, { when: ['c5.stew'], script: 'c5.gristle.with.stew' }, { when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { when: ['c5.gristle.with.1'], script: 'c5.gristle.with.again' }, { script: 'c5.gristle.with' }] },
   { id: 'pip.act2', who: 'pip', when: ['c5', '!gristle'], talk: [{ when: ['c5-brannock.won'], script: 'c5.pip.after' }, { script: 'c5.pip' }] },
 ]
 

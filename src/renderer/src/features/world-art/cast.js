@@ -91,6 +91,8 @@ const NPCS=[
  ['wenna','Wenna Hale','Bramblecross','Keeps the Toll Gate inn. Has heard every story in the valley twice and believes about half.','"Stew\'s a penny."',{hide:'#d0a090',sh:'#ac7c6c',dk:'#865c4e',snout:'#dcb2a2',shirt:'#6a3a5a',shirt2:'#4a2840',pants:'#3a3040',tusk:1,hair:'bun',hairC:'#3a2a2a',kerchief:'#e8c95a',apron:true,apronC:'#e8e2d2'}],
  ['jem','Jem Coker','On the road','A drover. Has walked cattle past every farm in the valley for twenty years, and drinks at the Toll Gate in between.','"Best beans in the valley."',{hide:'#b8907a',sh:'#946e5a',dk:'#6e5040',snout:'#c8a08a',shirt:'#6a5a3a',shirt2:'#4a3e26',pants:'#4a4030',tusk:3,whisk:true,hat:'brim',hatC:'#5a4a30',band:'#3a2a1a',heavy:true}],
  ['agathe','Mother Agathe','The Sawtooth','Keeps a farm at the top of the Sawtooth with two old dogs. Everyone in the valley says the Family\'s money goes up the mountain to her.','"Sit down before you fall down."',{hide:'#c8a08a',sh:'#a07a66',dk:'#7a5a4a',snout:'#d8b4a0',shirt:'#5a6a4a',shirt2:'#3e4a32',pants:'#3a3a32',tusk:2,hair:'bun',hairC:'#b8b4ac',apron:true,apronC:'#d8d0bc',item:'spoon',size:1.28,heavy:true,big:true}],
+ ['sable','Sable','Gloamwood','Keeps the gates of Gloamwood for the Family and lets riders in at dusk, one at a time, by the sound of their freewheel. Nobody can say how old she is.','"Wheel."',{hide:'#9a8a86',sh:'#7a6a68',dk:'#5a4c4c',snout:'#a89894',shirt:'#22242e',shirt2:'#14161c',pants:'#1a1c24',tusk:0,robe:true,hat:'hood',hatC:'#262834',band:'#262834',item:'lantern',itemBack:true,thin:true,tall:true}],
+ ['nightrider','Family night rider','Gloamwood','Rides Gloamwood with no light. Waits in the dark for anyone the Family wants stopped, and hits them once, hard.','"Lights off."',{hide:'#8a7a6e',sh:'#6a5a50',dk:'#4a3e36',snout:'#9a8a7e',shirt:'#16161c',shirt2:'#0c0c10',pants:'#16161c',tusk:2,hat:'cap',hatC:'#0e0e12',hair:'tuft',hairC:'#1a1614',scar:true}],
 ];
 C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
@@ -139,6 +141,9 @@ const ANIMALS={
  moss:{name:'Moss',role:'The Sawtooth. Agathe\'s grey dog, shaggy, half blind, and he bites. Runs down the mountain beside her every morning.'},
  yarddog:{name:'Yard dog',role:'Bramblecross. One of Brannock\'s toll dogs: brindle, heavy in the jaw, a brass ring on its collar. Taught not to bark.'},
  bracken:{name:'Bracken',role:'Barnaby\'s sheepdog. Follows him everywhere on the farm. Goes missing on midsummer night.'},
+ owl:{name:'Barn owl',role:'Gloamwood. One of Sable\'s two barn owls. A white heart of a face, and it never makes a sound.'},
+ hootlet:{name:'A hootlet',role:'Gloamwood. An owlet down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round.'},
+ moth:{name:'The lamp moth',role:'Gloamwood. A moth the size of your hand that glows like a lantern turned down low. Likes Pip. Not Loin.'},
 };
 
 /* ---------- overworld sprite: 24 x 30, chibi top-down. dir: 0 down, 1 left, 2 up (right is left mirrored) ---------- */
@@ -203,8 +208,14 @@ function sprite(o,dir,fr){
  // tail on the back
  if(dir===2){p(11,ty+7,o.sh);p(12,ty+6,o.sh);p(13,ty+7,o.sh)}
  // head
- const hy=8+by+bob*.5;head(K,o,dir,hy,fr);
+ const hy=8+by+bob*.5;head(K,o,dir,hy,fr);if(o.hat==='hood')hood(K,o,dir,hy,fr);
  outline(c);return c}
+/* (Chapter 7) Sable's hood: deep, over the ears, the face in its shadow with only the eyes showing, pale */
+function hood(K,o,dir,hy,fr){const {r,e,t,p}=K;const H=o.hatC,HD=shade(o.hatC);
+ if(dir===2){e(12,hy-1,8.6,7.8,H);t([[4,hy+2],[20,hy+2],[18,hy+8],[6,hy+8]],H);r(11.5,hy-7,1,13,HD);return}
+ if(dir===1){e(13,hy-1,8,7.6,H);t([[6,hy+3],[20,hy+2],[19,hy+8],[8,hy+8]],H);e(7.6,hy+1,4,4.6,'#0c0c12');if(fr!==5){p(6.4,hy,'#d8dce8');p(8.6,hy,'#d8dce8')}return}
+ e(12,hy-1,9,7.8,H);t([[3,hy+2],[21,hy+2],[19,hy+8],[5,hy+8]],H);r(3.6,hy-1,1,8,HD);r(19.4,hy-1,1,8,HD);
+ e(12,hy+1.4,5.6,5,'#0c0c12');if(fr!==5){p(9.6,hy,'#d8dce8');p(14,hy,'#d8dce8')}}
 /* Hester asleep across someone's arms, in her dungarees as she fell asleep, her head at their shoulder and her feet out
    the other side */
 function carried(K,dir,ay){const {r,e,p}=K;const H=C.hester,gown=H.dungarees,gownD=shade(H.dungarees);
@@ -332,6 +343,36 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   e(8,16,3.2,3,'#9aa2b0');e(9.4,18.6,2.6,1.4,'#5aa88a');d(9.4,18.6,2.6,1,'#9a6ab0',.5);r(4.2,16,1.8,1,'#e8c0a0');p(7,15,NIGHT);p(6.6,15.6,'#e88a2a');
   if(up){t([[10,17],[12.6,7.4],[15.4,8.6],[17,17]],'#7a8290');r(12.6,9,2,1,'#4a5260');r(13.4,11.6,2,1,'#4a5260')}
   else{t([[10,18.4],[12.2,26.6],[15,25.6],[17,18.4]],'#7a8290');r(12.6,23,2,1,'#4a5260');r(13.4,20.6,2,1,'#4a5260')}
+  outline(c);return c}
+ /* (Chapter 7) Gloamwood's birds: Sable's barn owls, tall, a white heart of a face on a gold-buff back; the hootlet a
+    ball of grey fluff with eyes too big for it. dir 1 side on, 2 from behind */
+ if(id==='owl'||id==='hootlet'){const sm=id==='hootlet',k=sm?.7:1,cx=12,base=27,BK=sm?'#8a8a90':'#c89a5a',BD=sm?'#6a6a72':'#a07440',FC=sm?'#c8c4bc':'#f4efe4',hb=bob*.5;
+  const Y=(v)=>base-(base-v)*k;
+  r(cx-2.4*k,Y(26)+0,1.4,1.6,'#e8b45a');r(cx+1*k,Y(26),1.4,1.6,'#e8b45a');
+  K.s(cx,Y(20)+hb,6*k,7*k,BK,BD,null,.3);
+  if(dir!==2){for(let i=0;i<4;i++)p(cx-2*k+i*1.3*k,Y(21+(i%2))+hb,BD);e(cx,Y(22)+hb,3.6*k,4.4*k,sm?'#a8a4a0':'#f0e6d0')}
+  else{for(let i=0;i<5;i++)p(cx-3*k+i*1.5*k,Y(18+(i%2)*2)+hb,'#f4efe4')}
+  const hy=Y(12)+hb;K.s(cx,hy,6.2*k,5.6*k,BK,BD,null,.3);
+  if(dir===2){r(cx-.5,hy-3*k,1,5*k,BD);outline(c);return c}
+  if(dir===1){e(cx-1.6*k,hy+.4,4*k,4.4*k,FC);r(cx-5.4*k,hy+1,1,1.6,'#c8a060');if(!blink){e(cx-2.6*k,hy-.2,1.2*k,1.3*k,NIGHT);p(cx-2.8*k,hy-.6,'#fff')}outline(c);return c}
+  /* the heart-shaped face, two black eyes (bigger on the hootlet), a pale beak between them */
+  e(cx-2.2*k,hy+.4,3.2*k,4.4*k,FC);e(cx+2.2*k,hy+.4,3.2*k,4.4*k,FC);t([[cx-5.4*k,hy-3*k],[cx,hy-1*k],[cx+5.4*k,hy-3*k],[cx,hy-4.6*k]],BK);
+  if(!blink){const er=sm?1.8:1.2;e(cx-2.2*k,hy,er*k,er*1.1*k,NIGHT);e(cx+2.2*k,hy,er*k,er*1.1*k,NIGHT);p(cx-2.6*k,hy-.6,'#fff');p(cx+1.8*k,hy-.6,'#fff')}else{r(cx-3.4*k,hy,2.4*k,.8,NIGHT);r(cx+1*k,hy,2.4*k,.8,NIGHT)}
+  r(cx-.5,hy+1.6*k,1,1.8*k,'#d8b07a');
+  if(sm){t([[cx-5*k,hy-4.4*k],[cx-3.6*k,hy-7.2*k],[cx-2.6*k,hy-4.6*k]],BK);t([[cx+5*k,hy-4.4*k],[cx+3.6*k,hy-7.2*k],[cx+2.6*k,hy-4.6*k]],BK)}
+  outline(c);return c}
+ /* the lamp moth: broad wings like old paper with the light coming through, a fat furred body, feathered feelers, and
+    a glow round it that pulses slowly (frames); it flutters a pixel up and down */
+ if(id==='moth'){const fy=fr%2?-1:0,open=fr%4<2,cy=18+fy,W1='#d8c48a',W2='#b8a060',GL='#fff0b0';
+  for(const [a,rr] of [[.22,10],[.14,8]]){g.fillStyle=`rgba(255,226,140,${a})`;const u=K.px(1);g.beginPath();g.ellipse(12*u,cy*u,rr*u,rr*.8*u,0,0,Math.PI*2);g.fill()}
+  const ww=open?8:6;
+  if(dir===1){t([[12,cy],[12-ww*.4,cy-ww],[12+ww*.8,cy-ww*.6]],W1);t([[12,cy+1],[12+ww*.6,cy+4],[12-ww*.2,cy+5]],W2);e(12,cy+.5,2.4,4,'#8a6a40');r(9,cy-3,3,.6,'#6a4a2a');p(10,cy-1,NIGHT);outline(c);return c}
+  t([[12,cy-1],[12-ww,cy-5],[12-ww-1,cy+1],[12-2,cy+2]],W1);t([[12,cy-1],[12+ww,cy-5],[12+ww+1,cy+1],[12+2,cy+2]],W1);
+  t([[12,cy+1],[12-ww*.7,cy+5],[12-2,cy+6]],W2);t([[12,cy+1],[12+ww*.7,cy+5],[12+2,cy+6]],W2);
+  /* the eyes on its wings, glowing */
+  e(12-ww*.55,cy-1.6,1.6,1.4,GL);e(12+ww*.55,cy-1.6,1.6,1.4,GL);p(12-ww*.55,cy-1.6,'#e8a040');p(12+ww*.55,cy-1.6,'#e8a040');
+  K.s(12,cy+1,1.8,4.4,'#a07a48','#6a4a2a',null,.3);for(let i=0;i<3;i++)r(10.8,cy+i*1.6,2.4,.5,'#6a4a2a');
+  if(dir!==2){t([[11.4,cy-3],[8.4,cy-7],[9.4,cy-7.4]],'#8a6a40');t([[12.6,cy-3],[15.6,cy-7],[14.6,cy-7.4]],'#8a6a40');if(!blink){p(11,cy-2.6,NIGHT);p(12.6,cy-2.6,NIGHT)}}
   outline(c);return c}
  if(id==='pip'){ // pigeon, hops
   const hop=fr%4===1?2:0;K.s(12,22-hop,5,4,'#8a92a0','#6a7280',null,.3);
@@ -534,8 +575,13 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  // tusks
  if(o.tusk){const L=1+o.tusk*.8;r(13,29-L*.3,2,L,'#f4efe4');r(25,29-L*.3,2,L,'#f4efe4');r(13,29-L*.3,1,1,'#fff')}
  if(o.whisk)for(const [y,dx] of [[24,0],[26,1]]){r(3+dx,y,7,.6,'#e8e0d0');r(30-dx,y,7,.6,'#e8e0d0')}
+ // (Chapter 7) a hood over all of it: the face gone into its shadow, the eyes pale in the dark
+ if(o.hat==='hood'){const HH=o.hatC,HD=shade(o.hatC);K.s(20,16,19,17,HH,HD,null,.3);K.t([[1,22],[39,22],[40,40],[0,40]],HH);K.t([[20,22],[39,22],[40,40],[20,40]],HD);
+  e(20,22,11,12,'#08080c');K.d(20,22,12.6,13.4,'#08080c',.5);for(let y=4;y<14;y+=3)r(5+y*.3,y,.8,2,HD);
+  if(!blink){r(14.6,19.4,2.6,1.2,'#d8dce8');r(22.8,19.4,2.6,1.2,'#d8dce8');r(15.4,19.6,1,.8,'#8a94b0');r(23.6,19.6,1,.8,'#8a94b0')}
+  if(o.robe){r(19,33,2,7,'#8a7a50')}}
  // daylight from the top left; grey light on Loin after the night
- light(g,K,4,4,35,o.after?'rgba(200,212,232,.16)':'rgba(255,240,200,.22)');
+ light(g,K,4,4,35,o.hat==='hood'?'rgba(200,210,240,.08)':o.after?'rgba(200,212,232,.16)':'rgba(255,240,200,.22)');
  frame(g,n);return c}
 function leaderFace(g,K,m,t){const {r,e,p}=K;const tilt=m===2?1:0;
  r(0,0,40,40,'#120c14');K.d(20,16,24,18,'#2a1a24',.5);
@@ -561,6 +607,24 @@ function leaderFace(g,K,m,t){const {r,e,p}=K;const tilt=m===2?1:0;
  light(g,K,10,5,35,'rgba(255,230,190,.18)')}
 function animalPortrait(id,m,t){const blink=!RM&&t>0&&(Math.floor(t*10)%41===0);return keep('a|'+id+'|'+m+'|'+(blink?1:0)+'|'+SC,()=>drawAnimalPortrait(id,m,blink))}
 function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,p}=K;
+ /* (Chapter 7) Gloamwood's: the owls' white hearts of faces, the hootlet's eyes, the moth's lit wings, all on the dark of the wood */
+ if(id==='owl'||id==='hootlet'){const sm=id==='hootlet';r(0,0,40,40,'#141c2a');d(20,14,26,18,'#1e2a3a',.5);
+  const BK=sm?'#8a8a90':'#c89a5a',BD=sm?'#6a6a72':'#a07440',FC=sm?'#d0ccc4':'#f4efe4';
+  K.s(20,38,16,10,BK,BD,null,.3);K.s(20,20,15,14,BK,BD,null,.3);
+  if(sm){K.t([[6,12],[9,2],[13,9]],BK);K.t([[34,12],[31,2],[27,9]],BK);for(let i=0;i<8;i++)r(7+i*3.4,7+(i%2),1,2,'#a8a8b0')}
+  K.t([[6,10],[20,15],[34,10],[20,6]],BK);e(13.5,21,7.6,10,FC);e(26.5,21,7.6,10,FC);K.d(20,24,12,9,sm?'#b8b4ac':'#e8dcc4',.3);
+  const er=sm?4.6:3;if(!blink){e(13.5,20,er,er*1.1,NIGHT);e(26.5,20,er,er*1.1,NIGHT);r(12,18,1.6,1.6,'#fff');r(25,18,1.6,1.6,'#fff');if(m===1){r(13.5,19.4,2,1,'#e8a040');r(26.5,19.4,2,1,'#e8a040')}}else{r(9,20,9,1,NIGHT);r(22,20,9,1,NIGHT)}
+  K.t([[18.6,24],[21.4,24],[20,29]],'#d8b07a');for(let i=0;i<6;i++)p(10+i*4,35+(i%2),BD);
+  light(g,K,30,6,30,'rgba(255,230,160,.10)');frame(g,n);return c}
+ if(id==='moth'){r(0,0,40,40,'#101624');const u=K.px(1);for(const [a,rr] of [[.18,22],[.12,16]]){g.fillStyle=`rgba(255,226,140,${a})`;g.beginPath();g.ellipse(20*u,21*u,rr*u,rr*.85*u,0,0,Math.PI*2);g.fill()}
+  const W1='#d8c48a',W2='#b8a060',GL='#fff0b0';
+  K.t([[20,18],[2,6],[0,24],[16,24]],W1);K.t([[20,18],[38,6],[40,24],[24,24]],W1);K.t([[20,22],[4,32],[16,36]],W2);K.t([[20,22],[36,32],[24,36]],W2);
+  for(const x of [6,10,30,34])r(x,10,.8,12,'#c8b070');
+  e(9,15,3.6,3.2,GL);e(31,15,3.6,3.2,GL);e(9,15,1.6,1.4,'#e8a040');e(31,15,1.6,1.4,'#e8a040');
+  K.s(20,24,4,11,'#a07a48','#6a4a2a',null,.3);for(let i=0;i<4;i++)r(16.6,20+i*3.4,6.8,1,'#6a4a2a');K.s(20,12,4.4,4,'#b08a58','#7a5a34',null,.3);
+  K.t([[18,9],[11,1],[13,1]],'#8a6a40');K.t([[22,9],[29,1],[27,1]],'#8a6a40');for(let i=0;i<5;i++){r(12+i*1.2,2+i*1.4,1.6,.6,'#8a6a40');r(26.4-i*1.2,2+i*1.4,1.6,.6,'#8a6a40')}
+  if(!blink){e(17.6,12,1.4,1.4,NIGHT);e(22.4,12,1.4,1.4,NIGHT);r(17,11.4,.8,.8,'#fff');r(21.8,11.4,.8,.8,'#fff')}
+  frame(g,n);return c}
  if(id==='hens'||id==='nettle'||id==='soot'||id==='kidlet'){r(0,0,40,40,'#2e4a3a');d(20,14,26,18,'#3e6a4a',.5);
   if(id==='hens'){K.s(20,30,13,9,'#c8783a','#a05a2a',null,.3);K.s(17,15,7,7,'#c8783a','#a05a2a',null,.3);K.t([[13,9],[15,4],[17,8],[19,3],[21,8]],'#d82a2a');K.t([[10,15],[5,17],[10,18]],'#e8a82a');e(11,20,1.6,2.6,'#d82a2a');if(!blink){e(14,13,1.6,1.6,'#f4efe4');r(14,13,1,1,NIGHT)}}
   if(id==='nettle'){K.s(20,24,10,12,'#e8e2d2','#c8bfa8',null,.3);K.t([[12,14],[8,2],[15,11]],'#8a7a5a');K.t([[25,11],[32,2],[28,14]],'#8a7a5a');e(8,16,4,2,'#e8e2d2');e(32,16,4,2,'#e8e2d2');if(!blink){r(13,18,3,1.6,'#8a6a2a');r(24,18,3,1.6,'#8a6a2a');r(13.5,18,2,1,NIGHT);r(24.5,18,2,1,NIGHT)}r(17,30,6,1.4,'#6a5a4a');r(19,33,2,6,'#c8bfa8');K.t([[22,30],[33,26],[34,30],[24,33]],'#be222a');r(30,25,3,1,'#e8c95a')}
@@ -607,7 +671,7 @@ function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2
   if(dog&&m===1){r(18,32,4,4,'#e86a7a')}if(yd){r(8,40,24,2.4,'#5a3a20');e(20,42,2.4,2.4,'#d8b84a')}if(m===0&&!dog){K.t([[9,14],[17,16],[17,17],[9,15.6]],'#1a0e08');K.t([[23,16],[31,14],[31,15.6],[23,17]],'#1a0e08')}}
  light(g,K,4,4,35,'rgba(255,240,200,.22)');
  frame(g,n);return c}
-const AMOODS={hens:['Scratching'],nettle:['Chewing a hat'],soot:['Watching the loft'],pip:['Disapproving','Head on one side','Carrying a note'],mouse:['Curious','With cheese','In the crate'],gristle:['Glaring','Calm','On the chain'],bracken:['Alert','Happy','Waiting'],yarddog:['Guarding'],bell:['Watching'],moss:['Growling'],kidlet:['Butting']};
+const AMOODS={hens:['Scratching'],nettle:['Chewing a hat'],soot:['Watching the loft'],pip:['Disapproving','Head on one side','Carrying a note'],mouse:['Curious','With cheese','In the crate'],gristle:['Glaring','Calm','On the chain'],bracken:['Alert','Happy','Waiting'],yarddog:['Guarding'],bell:['Watching'],moss:['Growling'],kidlet:['Butting'],owl:['Watching','Hunting'],hootlet:['Glaring'],moth:['Glowing']};
 /* the portrait's frame: Night round the edge and a gold line inside it, top and left, as thick as the grid allows */
 function frame(g,n){n=g.canvas.width;const b=Math.max(1,Math.round(SC*1.4)),l=Math.max(1,Math.round(SC*.7));g.fillStyle=NIGHT;g.fillRect(0,0,n,b);g.fillRect(0,n-b,n,b);g.fillRect(0,0,b,n);g.fillRect(n-b,0,b,n);g.fillStyle='#c9a86a';g.fillRect(b,b,n-2*b,l);g.fillRect(b,b,l,n-2*b)}
 /* daylight from the top left, a soft spot over the whole portrait (the one smooth thing in it, as before) */

@@ -65,8 +65,9 @@ export interface StoryRide {
    */
   readonly grade?: 'descents' | 'climb' | 'rows' | 'rolling' | 'switchbacks' | 'switchbacks.steeper' | 'switchbacks.top'
   /** Where it's ridden, when not the valley's farmland: up the Sawtooth, the Pixel Road's mountains, with nobody's
-   * cabin in the pines; `mountains.top`, the last set, above the tree line, rock only. */
-  readonly world?: 'mountains' | 'mountains.top'
+   * cabin in the pines; `mountains.top`, the last set, above the tree line, rock only; `gloamwood`, the wood east of it,
+   * all pines and no cabins, ridden at night. */
+  readonly world?: 'mountains' | 'mountains.top' | 'gloamwood'
   /** A cadence the ride asks to stay under, rpm: shown with the cadence, and the stand-in's legs turn under it. */
   readonly cadenceUnder?: number
   /** A second rider, further back on your wheel. */
@@ -377,6 +378,77 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     goodLine: { at: 1, who: 'loin', text: '...' },
     flag: 'c6.climb.3',
     goodFlag: 'c6.climb.3.steady',
+  },
+  'c7.wood.1': {
+    id: 'c7.wood.1',
+    title: 'Gloamwood: into the dark',
+    brief: '15 minutes easy, at 60 to 75 %, in the dark. Ride it too hard and the wood turns you round. The red bar fills when you ride angry.',
+    minutes: 15,
+    low: 0.6,
+    high: 0.75,
+    world: 'gloamwood',
+    grade: 'rolling',
+    pip: true,
+    fury: 0.85,
+    lines: [
+      { at: 0.08, who: 'loin', text: '...' },
+      { at: 0.3, who: 'loin', text: 'Easy. She said easy.', when: 'hard' },
+      { at: 0.3, who: 'loin', text: 'Trees. Trees. Trees.', when: 'in' },
+      { at: 0.55, who: 'loin', text: 'That oak. I passed that oak.', when: 'hard' },
+      { at: 0.75, who: 'loin', text: 'The moths are watching the bird. Not me. Fine.' },
+    ],
+    goodShare: 0.6,
+    goodLine: { at: 1, who: 'loin', text: '...' },
+    flag: 'c7.wood.1',
+    goodFlag: 'c7.wood.1.easy',
+  },
+  'c7.wood.2': {
+    id: 'c7.wood.2',
+    title: 'Gloamwood: on through',
+    brief: '15 minutes easy, at 60 to 75 %. Ride it too hard and the wood brings you back to the clearing. The red bar fills when you ride angry.',
+    minutes: 15,
+    low: 0.6,
+    high: 0.75,
+    world: 'gloamwood',
+    grade: 'rolling',
+    pip: true,
+    fury: 0.85,
+    lines: [
+      { at: 0.1, who: 'loin', text: '...' },
+      { at: 0.35, who: 'loin', text: 'Lights. On the road. The moths.', if: ['c7-moth.won'] },
+      { at: 0.5, who: 'loin', text: 'Slower. Or round again.', when: 'hard' },
+      { at: 0.5, who: 'loin', text: 'Easy. Easy. The wood keeps the ones who hurry.', when: 'in' },
+      { at: 0.85, who: 'loin', text: 'The ashes again. No. No. Not again.', when: 'hard' },
+    ],
+    goodShare: 0.6,
+    goodLine: { at: 1, who: 'loin', text: '...' },
+    flag: 'c7.wood.2',
+    goodFlag: 'c7.wood.2.easy',
+  },
+  'c7.shadow': {
+    id: 'c7.shadow',
+    title: 'Gloamwood: the masked rider',
+    brief: 'As hard and as long as you can, with nobody to pace. He sits on your wheel. Stop when you have to.',
+    minutes: 20,
+    open: { stopAfter: 3 },
+    ghost: 'leader',
+    ghostAt: 'behind',
+    world: 'gloamwood',
+    // (low enough he never comes round however it's ridden: he sits on the wheel the whole way)
+    low: 0.2,
+    high: 2,
+    lines: [
+      { at: 0.03, who: 'loin', text: 'You. YOU.' },
+      { at: 0.12, who: 'loin', text: 'Come round. Come round, you coward.' },
+      { at: 0.25, who: 'loin', text: '...' },
+      { at: 0.4, who: 'loin', text: 'Why won\u2019t you come round.' },
+      { at: 0.6, who: 'loin', text: '...' },
+    ],
+    goodShare: 0,
+    goodLine: { at: 1, who: 'loin', text: '...' },
+    flag: 'c7.shadow.ridden',
+    goodFlag: 'c7.shadow.all',
+    fury: 1.0,
   },
 }
 
