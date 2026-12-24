@@ -6,7 +6,7 @@
 /* eslint-disable */
 import { ARENA_THEMES } from './arenas.js'
 import { backdropKit, DISPLAY } from './backdrop.js'
-import { Ink } from './pets'
+import { frameOf, Ink } from './pets'
 
   const AW = 320, AH = 180
   const TC = { sprint: '#e88826', climb: '#37b858', diesel: '#2997fe', spin: '#a26ad5' }
@@ -47,7 +47,9 @@ import { Ink } from './pets'
     const reduce = opts.reduce ?? matchMedia('(prefers-reduced-motion: reduce)').matches
     const BEATS = { sprint: 'diesel', diesel: 'climb', climb: 'spin', spin: 'sprint' }
     const mk = (v, base, side) => { const u = v.art.size * (side > 0 ? 1 : FAR)
-      return { k: v.id, art: v.art, u, layer: document.createElement('canvas'), hurtT: -9, at: { ...base, h: v.art.h * u }, lift: v.art.flies ? (side > 0 ? 9 : 7) : 0, side, ox: 0, oy: 0, rot: 0, sc: 1, flash: 0, alpha: 1, legs: v.pct, shown: v.pct, lag: v.pct, n: v.name, sp: v.kind, t: v.type, lv: v.level, max: v.max || 0, guard: 0, pending: [], clean: 1 } }
+      // how far it reaches from its middle, whatever sticks out of it, so its layer always holds the whole of it at any turn
+      const [fx0, fy0, fx1, fy1] = frameOf(v.art), mid = v.art.h / 2, reach = Math.hypot(Math.max(-fx0, fx1), Math.max(Math.abs(fy0 + mid), Math.abs(fy1 + mid))) * u
+      return { reach, painted: -9, k: v.id, art: v.art, u, layer: document.createElement('canvas'), hurtT: -9, at: { ...base, h: v.art.h * u }, lift: v.art.flies ? (side > 0 ? 9 : 7) : 0, side, ox: 0, oy: 0, rot: 0, sc: 1, flash: 0, alpha: 1, legs: v.pct, shown: v.pct, lag: v.pct, n: v.name, sp: v.kind, t: v.type, lv: v.level, max: v.max || 0, guard: 0, pending: [], clean: 1 } }
     let me = null, foe = null
     // clock and tweens
     let clock = 0, speed = 1; const waits = [], tws = []
@@ -302,16 +304,21 @@ import { Ink } from './pets'
     let ribText = opts.ribbon || 'CRANKHOG PEN  ·  CLEAN WINS  ·  ', rib = ribbon(ribText, S)
     /** A pet, drawn afresh each frame on a layer of its own, so a flash or the arena's light only falls on the pet. */
     const drawPet = (p) => {
-      const cx = p.at.x + p.ox, cy = p.at.y - p.lift + p.oy, half = Math.max(p.art.w, p.art.h) * p.u * 0.86, px = Math.ceil(half * 2 * S * Math.max(1, p.sc)), up = p.at.h * 0.5
-      if (p.layer.width !== px) p.layer.width = p.layer.height = px
-      const L = p.layer.getContext('2d'); L.setTransform(1, 0, 0, 1, 0, 0); L.globalAlpha = 1; L.globalCompositeOperation = 'source-over'; L.clearRect(0, 0, px, px)
-      if (p.flash > 0) p.hurtT = T
-      const ink = new Ink(); p.art.draw(ink, { t: reduce ? 0 : T + (p.side > 0 ? 0 : 1.3), hurt: T - p.hurtT < 0.4, tired: p.shown < 25 })
-      L.translate(px / 2, px / 2); L.rotate(p.rot); L.scale(p.side * p.u * p.sc * S, p.u * p.sc * S); L.translate(0, up / p.u); ink.draw(L, 1.1 / p.u)
-      // the arena's light: from above, and the ground's shade below
-      L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = 'source-atop'
-      const lit = L.createLinearGradient(0, px * 0.2, 0, px * 0.8); lit.addColorStop(0, th.lit || 'rgba(255,246,214,.12)'); lit.addColorStop(0.5, 'rgba(255,246,214,0)'); lit.addColorStop(1, th.shade || 'rgba(9,14,34,.3)'); L.fillStyle = lit; L.fillRect(0, 0, px, px)
-      if (p.flash > 0) { L.globalAlpha = p.flash * 0.8; L.fillStyle = '#fff'; L.fillRect(0, 0, px, px) }
+      const cx = p.at.x + p.ox, cy = p.at.y - p.lift + p.oy, half = p.reach, px = Math.ceil(half * 2 * S * Math.max(1, p.sc)), up = p.at.h * 0.5
+      // painting one is work for the graphics chip, so thirty times a second is plenty unless it's being thrown about
+      const still = p.layer.height === px && !p.flash && !p.flashed && !p.rot && p.sc === 1 && T >= p.painted && T - p.painted < 0.03
+      if (!still) {
+        p.painted = T; p.flashed = p.flash > 0 || p.rot !== 0 || p.sc !== 1
+        if (p.layer.width !== px || p.layer.height !== px) p.layer.width = p.layer.height = px
+        const L = p.layer.getContext('2d'); L.setTransform(1, 0, 0, 1, 0, 0); L.globalAlpha = 1; L.globalCompositeOperation = 'source-over'; L.clearRect(0, 0, px, px)
+        if (p.flash > 0) p.hurtT = T
+        const ink = new Ink(); p.art.draw(ink, { t: reduce ? 0 : T + (p.side > 0 ? 0 : 1.3), hurt: T - p.hurtT < 0.4, tired: p.shown < 25 })
+        L.translate(px / 2, px / 2); L.rotate(p.rot); L.scale(p.side * p.u * p.sc * S, p.u * p.sc * S); L.translate(0, up / p.u); ink.draw(L, 1.1 / p.u)
+        // the arena's light: from above, and the ground's shade below
+        L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = 'source-atop'
+        const lit = L.createLinearGradient(0, px * 0.2, 0, px * 0.8); lit.addColorStop(0, th.lit || 'rgba(255,246,214,.12)'); lit.addColorStop(0.5, 'rgba(255,246,214,0)'); lit.addColorStop(1, th.shade || 'rgba(9,14,34,.3)'); L.fillStyle = lit; L.fillRect(0, 0, px, px)
+        if (p.flash > 0) { L.globalAlpha = p.flash * 0.8; L.fillStyle = '#fff'; L.fillRect(0, 0, px, px) }
+      }
       const put = (x, y, a) => { ctx.globalAlpha = a; ctx.drawImage(p.layer, x * S - px / 2, (y - up) * S - px / 2) }
       if (p.ghosts) p.ghosts.slice(-6).forEach(([gx, gy], i) => put(p.at.x + gx, p.at.y - p.lift + gy, (0.12 + i * 0.05) * p.alpha))
       // its shadow, softer and smaller the higher it is
@@ -369,8 +376,8 @@ import { Ink } from './pets'
       const nflash = reduce || !th.crowd ? 0 : Math.floor(hype * 8); ctx.fillStyle = '#fff'; for (let i = 0; i < nflash; i++) if (Math.random() < 0.15) { const fx2 = Math.random() * AW, fy = 26 + Math.random() * 46; ctx.globalAlpha = 0.9; ctx.fillRect(fx2 * S, fy * S, S, S); ctx.globalAlpha = 0.25; ctx.fillRect((fx2 - 1) * S, (fy - 1) * S, 3 * S, 3 * S) } ctx.globalAlpha = 1
       // scoreboard
       if (th.board) { ctx.save(); ctx.beginPath(); ctx.rect(114 * S, 4 * S, 92 * S, 26 * S); ctx.clip(); ctx.fillStyle = '#0b1430'; ctx.fillRect(114 * S, 4 * S, 92 * S, 26 * S)
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = TC[me.t]; ctx.font = DISPLAY(7.4 * S); ctx.fillText(short(me.n), 136 * S, 11 * S); ctx.fillStyle = TC[foe.t]; ctx.fillText(short(foe.n), 184 * S, 11 * S)
-      ctx.fillStyle = '#eff4fa'; ctx.fillText('VS', 160 * S, 11 * S); ctx.font = DISPLAY(9 * S); ctx.fillStyle = '#f2c23a'; const hp = (p) => (p.max ? Math.round((p.shown * p.max) / 100) : Math.round(p.shown)); ctx.fillText(`${hp(me)}  ·  ${hp(foe)}`, 160 * S, 22 * S)
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = TC[me.t]; ctx.font = DISPLAY(7.4 * S); ctx.fillText(short(me.n), 135 * S, 11 * S, 38 * S); ctx.fillStyle = TC[foe.t]; ctx.fillText(short(foe.n), 185 * S, 11 * S, 38 * S)
+      ctx.fillStyle = '#eff4fa'; ctx.font = DISPLAY(5.6 * S); ctx.fillText('VS', 160 * S, 11 * S); ctx.font = DISPLAY(9 * S); ctx.fillStyle = '#f2c23a'; const hp = (p) => (p.max ? Math.round((p.shown * p.max) / 100) : Math.round(p.shown)); ctx.fillText(`${hp(me)}  ·  ${hp(foe)}`, 160 * S, 22 * S)
       ctx.restore(); ctx.textAlign = 'left' }
       // LED ribbon
       if (th.ribbon) { ribbonX = (ribbonX + real * 30) % rib.w; ctx.save(); ctx.beginPath(); ctx.rect(0, 75.5 * S, AW * S, 9.5 * S); ctx.clip(); for (let x = -ribbonX; x < AW; x += rib.w) ctx.drawImage(rib.c, x * S, 75.2 * S); ctx.restore() }

@@ -438,10 +438,17 @@ aren't the Locker's pixel art, as they stand large there and small pixel art
 blown up looks blocky.
 
 - Everything is drawn in code at the screen's own resolution. Never a picture
-  stretched up, never speckled texture, and no generated art.
-- A pet keeps the shape and colours it has in the Locker, with a Night outline
-  round the whole of it, a lit edge from above and a shaded one below. A pet
-  with no drawing yet falls back to its Locker art.
+  stretched up, and no generated art.
+- A Hoggeymon is one body, never cut paper (Ray, December 2026): its shapes are
+  painted together (`arena/pets/paint.ts`), so parts of one colour melt into
+  each other, the light runs over the whole of it from above, and it has a hide
+  (fur, feathers, scales, stone and so on) that follows the form. Markings stay
+  inside the body; spikes, teeth, fins and beaks curve. The outline is the
+  part's own colour gone dark, uneven, and heavier underneath. Eyes stay sharp.
+- It keeps the shape and colours it has in the Locker. One with no drawing yet
+  falls back to its Locker art, and with no WebGL 2 the shapes are drawn flat.
+- Nothing is ever cut off: size a canvas for one from `frameOf`, never from its
+  stated width and height.
 - Under Reduce Motion the pets and the arena's own life hold still.
 
 ## Hogbucks

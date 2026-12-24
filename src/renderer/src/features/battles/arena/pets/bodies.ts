@@ -426,7 +426,7 @@ export const WILD_BODIES: Readonly<Record<string, WildBody>> = {
         [8 + sw * 0.5, 12, 0.5],
         [12.6 + sw * 0.8, 7.6, 0.9],
       ] as const)
-        k.at(x, y, a, () => k.body('M1,-2.4L-4.6,-1.4L1,2.4Z', b.accent, { depth: 0.4 }))
+        k.at(x, y, a, () => k.body('M2,-3C-0.6,-2.8 -3.4,-3.2 -6,-5.2C-4.6,-1.6 -2,1.8 2,3.2Z', b.accent, { depth: 0.4 }))
       k.body(limb(neck), b.main, lit(b, 1.7))
       for (const [x, y, a] of [
         [12.6, 27.6, 0.1],
@@ -434,8 +434,8 @@ export const WILD_BODIES: Readonly<Record<string, WildBody>> = {
         [13 + sw * 0.4, 19.4, 0.5],
         [15.4 + sw * 0.6, 15.6, 0.9],
       ] as const)
-        k.at(x, y, a, () => k.line('M-1,0Q1.4,1 3.4,0', b.accent, 1.4))
-      k.body(`M-6,${28.6}Q-2,${26.4 + sw * 0.3} 3,28Q9,${25.6 - sw * 0.3} 15,28Q21,${26 + sw * 0.3} 25,${28.6}Q22,32 10,32Q-3,32 -6,${28.6}Z`, '#4c95d6', { depth: 0.8, hi: '#c9ecff' })
+        k.at(x, y, a, () => k.mark('M-1.4,-0.9Q2,0.8 5,-0.8L5,1.6Q1.6,2.6 -1.4,-0.9Z', mix(b.accent, '#fff4d8', 0.35)))
+      k.body(`M-6,${28.6}Q-2,${26.4 + sw * 0.3} 3,28Q9,${25.6 - sw * 0.3} 15,28Q21,${26 + sw * 0.3} 25,${28.6}Q22,32 10,32Q-3,32 -6,${28.6}Z`, '#3f86c8', { depth: 0.8, hi: '#c9ecff', hide: 'water' })
       k.body(`M${15 + sw},${4 + bob}Q${21 + sw},${1 + bob} ${25 + sw},${5 + bob}L${32 + sw},${7.6 + bob}Q${33 + sw},${10 + bob} ${30.6 + sw},${10.8 + bob}L${18 + sw},${13.4 + bob}Q${13 + sw},${10 + bob} ${15 + sw},${4 + bob}Z`, b.main, lit(b, 1.3))
       k.line(`M${31.6 + sw},${10 + bob}Q${27 + sw},${10.4 + bob} ${22.6 + sw},${10 + bob}`, NIGHT, 0.6)
       k.mark(oval(30.4 + sw, 7.8 + bob, 0.5), NIGHT)
@@ -611,7 +611,7 @@ export const WILD_BODIES: Readonly<Record<string, WildBody>> = {
         b.main,
         lit(b, 1.4),
       )
-      k.mark(oval(16.4, 21 + bob, 2.8, 5.6), b.accent)
+      k.mark(oval(16.2, 22.4 + bob, 2.8, 4.6), b.accent)
       k.body(oval(19.4, 9.4 + bob, 5.2, 4.6), b.main, lit(b, 1.1))
       k.body(oval(23, 11 + bob, 2.6, 2), b.accent, { depth: 0.5 })
       k.mark(oval(24.8, 9.8 + bob, 0.9, 0.7), NIGHT)
@@ -938,13 +938,23 @@ export function wildFeatures(f: ReadonlySet<string>, b: BodyKit, H: Head, back: 
   if (f.has('lure')) {
     const w = Math.sin(t * 2.2) * 1
     k.line(`M${hx - 0.5},${wy + 0.6}Q${hx + 3},${wy - 8} ${hx + hr + 4 + w},${wy - 2}`, NIGHT, 0.9)
-    k.mark(oval(hx + hr + 4 + w, wy - 1.4, 3.4), '#fff2a8', 0.28 + 0.1 * Math.sin(t * 4))
+    k.glow(hx + hr + 4 + w, wy - 1.4, 6, '#ffe89a', 0.7 + 0.15 * Math.sin(t * 4))
     k.body(oval(hx + hr + 4 + w, wy - 1.4, 1.6), '#ffe26a', { depth: 0.4 })
   }
   if (f.has('teeth')) {
     const y = hy + hr * 0.55
-    k.mark(`M${hx - hr * 0.2},${y}H${hx + hr * 1.05}V${y + 1.9}H${hx - hr * 0.2}Z`, NIGHT)
-    for (let i = 0; i < 4; i++) k.mark(`M${hx - hr * 0.1 + i * hr * 0.29},${y}l${hr * 0.13},1.5l${hr * 0.13},-1.5Z`, BONE)
+    // a mouth curling up at the cheek, red inside, with teeth of all lengths from both jaws
+    const [x0, x1] = [hx - hr * 0.35, hx + hr * 1.1]
+    const w = x1 - x0
+    k.sharp(() => {
+      k.mark(`M${x0},${y - 0.5}Q${x0 + w * 0.5},${y + 0.5} ${x1},${y - 0.1}Q${x0 + w * 0.62},${y + 3} ${x0},${y - 0.5}Z`, '#2a0d18')
+      k.mark(`M${x0 + w * 0.3},${y + 0.9}Q${x0 + w * 0.6},${y + 0.7} ${x0 + w * 0.8},${y + 0.8}Q${x0 + w * 0.58},${y + 2} ${x0 + w * 0.3},${y + 0.9}Z`, '#9c3346')
+      for (const [i, l] of [0.8, 1.5, 1, 1.7, 1.1, 0.8].entries()) {
+        const x = x0 + w * (0.16 + i * 0.145)
+        const at = y - 0.5 + Math.sin(((x - x0) / w) * Math.PI) * 0.72
+        k.mark(`M${x - 0.42},${at}Q${x - 0.3},${at + l * 0.7} ${x - 0.1},${at + l}Q${x + 0.4},${at + l * 0.5} ${x + 0.42},${at}Z`, i % 2 ? BONE : '#d8ccb0')
+      }
+    })
   }
   if (f.has('fangs')) for (const dx of [0.3, 0.8]) k.body(`M${hx + hr * dx},${hy + hr * 0.6}l0.6,3l0.9,-3Z`, BONE, { depth: 0.2 })
   if (f.has('moss')) for (let i = 0; i < 6; i++) k.body(oval(7 + i * 2.6, top + 1.4 + (i % 2) * 0.8 + bob, 1.9, 1.3), i % 2 ? '#4fa860' : '#7cc47f', { depth: 0.4 })
@@ -955,7 +965,7 @@ export function wildFeatures(f: ReadonlySet<string>, b: BodyKit, H: Head, back: 
       [16.4, 0.8],
     ] as const)
       k.at(x, top + 2 + bob, 0, () => {
-        k.body('M-0.7,0.4V-3H0.7V0.4Z', BONE, { depth: 0.2 })
+        k.body('M-0.7,0.4V-3H0.7V0.4Z', BONE, { depth: 0.2, hide: 'plain' })
         k.body('M-2.6,-2.6Q0,-6.4 2.6,-2.6Z', b.accent, { depth: 0.4 })
       }, s)
   if (f.has('crystals'))
@@ -991,7 +1001,7 @@ export function wildFeatures(f: ReadonlySet<string>, b: BodyKit, H: Head, back: 
       k.line(p, NIGHT, 1.9)
       k.line(p, '#d9b98a', 1)
     }
-  if (f.has('spikes')) for (let x = 5; x < 20; x += 3) k.body(`M${x},${top + 2 + bob}l0.6,-4.6l2.2,4.2Z`, b.accent, { depth: 0.4 })
+  if (f.has('spikes')) for (let x = 5; x < 20; x += 3) k.body(`M${x - 0.8},${top + 3 + bob}Q${x},${top - 0.6 + bob} ${x - 1.2},${top - 3.4 - (x % 2) + bob}Q${x + 2.4},${top - 0.8 + bob} ${x + 2.4},${top + 3 + bob}Z`, b.accent, { depth: 0.4 })
   if (f.has('sail')) {
     k.body(`M4,${top + 4 + bob}C5,${top - 8 + bob} 15,${top - 9 + bob} 19,${top + 3 + bob}Z`, b.accent, { depth: 0.8 })
     for (const x of [8, 11.6, 15]) k.line(`M${x},${top + 2.4 + bob}L${x - 0.8},${top - 4.4 + bob}`, mix(b.accent, NIGHT, 0.35), 0.5)
@@ -1008,7 +1018,7 @@ export function wildFeatures(f: ReadonlySet<string>, b: BodyKit, H: Head, back: 
       k.line(oval(hx + hr + 1.4 + (i % 2) * 2.2 - i * 0.4, hy - y, 0.7 + (i % 3) * 0.35), '#c9ecff', 0.45)
     }
   if (f.has('embers'))
-    for (let i = 0; i < 6; i++) k.mark(oval(5 + i * 4, top - 1 - ((t * 4 + i * 2.7) % 7), 0.55), i % 2 ? '#ffd257' : '#f0752e', 0.95)
+    for (let i = 0; i < 6; i++) k.glow(5 + i * 4, top - 1 - ((t * 4 + i * 2.7) % 7), 1.4, i % 2 ? '#ffd257' : '#f0752e')
   if (f.has('icicles')) for (let i = 0; i < 6; i++) k.body(`M${6 + i * 2.8},${top + 8.4 + bob}l0.9,${3.6 + (i % 3)}l0.9,${-3.6 - (i % 3)}Z`, '#d7f0ff', { depth: 0.3, lo: '#77c3ff' })
   if (f.has('bell')) {
     k.line(`M${hx - hr * 0.8},${hy + hr * 0.8}Q${hx},${hy + hr * 1.3} ${hx + hr * 0.7},${hy + hr * 0.8}`, '#a33a3a', 1)
@@ -1029,9 +1039,9 @@ export function wildFeatures(f: ReadonlySet<string>, b: BodyKit, H: Head, back: 
   }
   if (f.has('chain'))
     for (let i = 0; i < 7; i++) k.body(oval(6 + i * 2.6, top + 6 + Math.sin(i * 0.9) * 1.4 + bob, 1.5, 0.9), i % 2 ? '#9aa3b0' : '#6b7a90', { depth: 0.3 })
-  if (f.has('scar')) k.line(`M${hx - hr * 0.5},${hy - hr * 0.1}l${hr * 0.42},${hr * 0.8}M${hx - hr * 0.55},${hy + hr * 0.42}l${hr * 0.46},${-hr * 0.16}`, '#ffc9ba', 0.55)
+  if (f.has('scar')) k.line(`M${hx - hr * 0.5},${hy - hr * 0.1}l${hr * 0.42},${hr * 0.8}M${hx - hr * 0.55},${hy + hr * 0.42}l${hr * 0.46},${-hr * 0.16}`, '#ffc9ba', 0.42, 0.75)
   if (f.has('frill')) for (let i = 0; i < 6; i++) k.at(hx - hr * 0.3, hy, 2 + i * 0.44, () => k.body(`M${hr * 0.6},-1L${hr + 4.4},0L${hr * 0.6},1.4Z`, b.accent, { depth: 0.4 }))
-  if (f.has('lights')) for (let i = 0; i < 6; i++) k.mark(oval(5 + i * 3.2, top + 6 + (i % 2) * 2.4 + bob, 0.85), '#8ff5ff', 0.55 + 0.45 * Math.sin(t * 3 + i))
+  if (f.has('lights')) for (let i = 0; i < 6; i++) k.glow(5 + i * 3.2, top + 6 + (i % 2) * 2.4 + bob, 2.6, '#8ff5ff', 0.7 + 0.3 * Math.sin(t * 3 + i))
   if (f.has('twigs')) {
     k.line(`M${hx - 2},${wy + 1}l-2.6,-5l-1.6,-0.6M${hx - 3.4},${wy - 2}l1.6,-2.4M${hx + 1},${wy + 0.6}l1.2,-5.4M${hx + 1.8},${wy - 2.4}l2.4,-1.6`, '#7a5232', 1)
   }
@@ -1042,7 +1052,7 @@ export function wildFeatures(f: ReadonlySet<string>, b: BodyKit, H: Head, back: 
   }
   if (f.has('lantern')) {
     k.line(`M${back[0] - 1},${back[1] - 2}L${back[0] - 3},${top - 4}`, '#7a5232', 1)
-    k.mark(oval(back[0] - 3, top - 1.4, 3.6), '#ffe26a', 0.28)
+    k.glow(back[0] - 3, top - 1.4, 6.5, '#ffe26a', 0.7)
     k.body(`M${back[0] - 4.6},${top - 3.4}h3.2v4h-3.2Z`, '#ffe26a', { depth: 0.4, lo: '#f0752e' })
   }
   if (f.has('smoke')) for (let i = 0; i < 4; i++) k.mark(oval(hx - 2 - i * 1.4 + Math.sin(t + i), wy - 2 - ((t * 2 + i * 2.2) % 8), 1.4 + i * 0.3), '#9aa3b0', 0.5)
