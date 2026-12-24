@@ -159,7 +159,7 @@ const edge = new Painter(24, 14, 'o')
  * except one that's flown on ahead of her (`c7.owl.<n>.away`, after the owls lost and while she rides). */
 // (round 2) still there through what she says after, till the fade she goes in; the lower one sat a little lower on
 // its post, clear of the bar on the gate above it
-const owls = [0, 1].map((i) => ({ who: 'owl', x: 19, y: i ? 8 : 5, dx: 0, dy: i ? 7 : -10, when: ['c7.shadow', '!c7.dawn', '!c7.done', `!c7.owl.${i}.away`] }))
+const owls = [0, 1].map((i) => ({ who: 'owl', x: 19, y: i ? 8 : 5, dx: i ? 0 : 3, dy: i ? 7 : -10, when: ['c7.shadow', '!c7.dawn', '!c7.done', `!c7.owl.${i}.away`] }))
 
 export const GLOAM_EDGE: GameMap = {
   id: 'gloamwood.edge',
@@ -490,7 +490,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { run: 'c7.moth.ask' },
   ],
   'c7.moth.again': [
-    { narrate: 'The big moth is back on the grass, glowing, as if nothing happened. Pip is already over there.' },
+    { narrate: 'The big moth is back on the grass, glowing, as if nothing happened. Pip leans out to it from his shoulder.' },
     { run: 'c7.moth.ask' },
   ],
   // (round 2) a scene of its own, saved as it starts: closing the page in the fight brings it back to the question
@@ -504,6 +504,10 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c7-moth.after': [
     { if: ['c7-moth.won'], then: [
+      // (round 8) off the grass as it goes into the crate
+      { fade: 'out' },
+      { leave: 'moth' },
+      { fade: 'in' },
       { narrate: 'It doesn’t go up into the dark. It goes into the crate, and settles in the corner by the field mouse, and turns its light right down to sleep.' },
       { narrate: 'The lamp moth comes with him. Where it goes, the others light the road.' },
       // (round 1) four in the crate: say who sits out
@@ -547,6 +551,8 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c7-hootlet.after': [
     { if: ['c7-hootlet.won'], then: [
+      { walk: 'hootlet', path: ['up'], off: true },
+      { wait: 0, walks: true },
       { narrate: 'The owlet goes up into the oaks in a huff of feathers and doesn’t come back down.' },
       { if: ['c7-moth.won'], then: [
         // (round 1) the moth's level from the owlet only when it was there for it
@@ -756,13 +762,12 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   // (round 1) whichever owl flew on with her is back on its post (round 2: both, said as both; after the ride's told)
   'c7.owls.back': [
-    { if: ['c7.owl.0.away', 'c7.owl.1.away'], then: [{ narrate: 'Her owls drop back onto their gateposts as if they never left.' }], else: [
-      { if: ['c7.owl.0.away'], then: [{ narrate: 'Her owl drops back onto its gatepost as if it never left.' }], else: [
-        { if: ['c7.owl.1.away'], then: [{ narrate: 'Her owl drops back onto its gatepost as if it never left.' }] },
+    // (round 8) back on the posts before the line says so
+    { if: ['c7.owl.0.away', 'c7.owl.1.away'], then: [{ unset: 'c7.owl.0.away' }, { unset: 'c7.owl.1.away' }, { narrate: 'Her owls drop back onto their gateposts as if they never left.' }], else: [
+      { if: ['c7.owl.0.away'], then: [{ unset: 'c7.owl.0.away' }, { narrate: 'Her owl drops back onto its gatepost as if it never left.' }], else: [
+        { if: ['c7.owl.1.away'], then: [{ unset: 'c7.owl.1.away' }, { narrate: 'Her owl drops back onto its gatepost as if it never left.' }] },
       ] },
     ] },
-    { unset: 'c7.owl.0.away' },
-    { unset: 'c7.owl.1.away' },
   ],
   'c7.listen': [
     { camera: 'sable.far' },
