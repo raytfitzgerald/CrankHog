@@ -393,7 +393,7 @@ export class HubGame {
     const lt = this.opts.still ? 0 : this.time
     for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt) })
     who.sort((a, b) => a.y - b.y).forEach((q) => q.draw())
-    if (!this.place.map.indoors) drawAir(g, feelOf(this.place.map.id), W, H, camX, camY, this.time, !!this.opts.still)
+    if (!this.place.map.indoors || feelOf(this.place.map.id).tint) drawAir(g, feelOf(this.place.map.id), W, H, camX, camY, this.time, !!this.opts.still)
     if (this.fade > 0) {
       g.fillStyle = `rgba(0,0,0,${this.fade})`
       g.fillRect(0, 0, W, H)

@@ -16,7 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
-import { enter, house, joinNS, joinWE, outdoors, room as bareRoom, type Draft, type HubAction, type HubPlace } from './kit'
+import { cave, enter, enterCave, house, joinNS, joinWE, outdoors, room as bareRoom, type Draft, type HubAction, type HubPlace } from './kit'
 import type { Dir } from '../../world/types'
 
 const gymTail = (gymId: string) => gymId.replace(/^gym\./, '')
@@ -547,6 +547,39 @@ folk(crag, 'Miner', 16, 17, 'left', 'The quarry’s all climbers. Something quic
 folk(crag, 'Old climber', 28, 11, 'down', 'The Summit’s up the pass. The Warden only fights riders with seven badges.')
 joinWE(crag, 14, pines, 12)
 
+/* ---------- the quarry caves, under Crag End's south cliff ---------- */
+
+const CAVE_ROWS = [
+  'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC',
+  'CCCCvvvaaaCCCCCCCCCaaaaavvvvCC',
+  'CCCvvvaaaaaaCCCCCCaaaaaaavvvvC',
+  'CCvvaaaaaaaaaCCCCaaaaaCCaaavvC',
+  'CCaaaaaCCaaaaaaaaaaaaCCCCaaaaC',
+  'CCaaaaCCCCaaaaaaaaaaaCCCaaaaCC',
+  'CCCaaaaCCaaaawwwwaaaaaaaaaaCCC',
+  'CCCCaaaaaaaawwwwwwaaaannnaaaCC',
+  'CCnnnaaaaaaawwwwwwaaannnnnaaaC',
+  'CnnnnnaaaaaaawwwwaaaaannnaaaaC',
+  'CCnnnaaaCCaaaaaaaaaaaaaaaaCCCC',
+  'CCCaaaaCCCCaaaaaaaaCCaaaaaaCCC',
+  'CCCaaaaaCCaaaaaaaaCCCCaaaaaaCC',
+  'CCvvvaaaaaaaCCaaaaaCCaaaavvvaC',
+  'CCvvvvaaaaaCCCCaaaaaaaaavvvvvC',
+  'CCCvvaaaaaaaCCaaaaaaaaaaavvvCC',
+  'CCCCaaaaaaaaaaaaaCCaaaaaaaaCCC',
+  'CCCCCaaaCCaaaaaaCCCCaaaaaCCCCC',
+  'CCCCCCaaCCCaaaaaaCCaaaaaCCCCCC',
+  'CCCCCCCaaaaaaaaaaaaaaaCCCCCCCC',
+  'CCCCCCCCCCCCaaaaaaaCCCCCCCCCCC',
+  'CCCCCCCCCCCCCCACCCCCCCCCCCCCCC',
+]
+const caves = cave('hub.cave.crag', 'The quarry caves', 30, 22, 14)
+CAVE_ROWS.forEach((row, y) => [...row].forEach((ch, x) => caves.p.set(x, y, ch)))
+ROOMS.push(caves)
+enterCave(crag, 7, 27, caves)
+crag.p.set(6, 27, 's')
+crag.thing(6, 27, 'THE QUARRY CAVES. Mind your head. Something lives in the dark down there.')
+
 /* ---------- Switchback Pass, up to the Summit ---------- */
 
 const pass = outdoors('hub.route4', 'Switchback Pass', 24, 44, 'z', 'C')
@@ -598,6 +631,10 @@ guard(town, 'tr.guard.pines', 1, 15, 'down', pines)
 guard(pines, 'tr.guard.crag', 1, 11, 'down', crag)
 guard(crag, 'tr.guard.pass', 18, 1, 'right', pass)
 guard(pass, 'tr.guard.peak', 9, 1, 'right', peak)
+
+// (last, so nobody added before them changes number)
+folk(caves, 'Caver', 24, 12, 'left', 'Whatever lives in the dark patches only comes out for footsteps. Walk slowly.', 1)
+folk(caves, 'Lost miner', 4, 4, 'down', 'I came down for the rubble by the pool. Found something with teeth in it instead.')
 
 /* ---------- all of it ---------- */
 

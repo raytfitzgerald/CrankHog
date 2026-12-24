@@ -32,11 +32,12 @@ const FEELS: Readonly<Record<string, Feel>> = {
   'hub.crag': { tint: 'rgba(200,90,40,0.16)', air: 'dust' },
   'hub.route4': { tint: 'rgba(150,170,220,0.14)', air: 'snow' },
   'hub.peak': { tint: 'rgba(190,210,255,0.22)', air: 'snow' },
+  'hub.cave.crag': { tint: 'rgba(12,8,24,0.32)', air: 'dust' },
 }
 
 const PLAIN: Feel = { tint: null, air: 'none' }
 
-/** The feel of an outdoor map; indoors is plain. */
+/** The feel of an outdoor map or a cave; indoors is plain. */
 export const feelOf = (map: string): Feel => FEELS[map] ?? PLAIN
 
 export const TOWN_CARDS: readonly TownCard[] = [

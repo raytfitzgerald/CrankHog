@@ -814,6 +814,28 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       }
       return
     }
+    case 'cavestone': {
+      // the bare rock floor inside a cave: lighter than the dark patches where things hide, with the odd pebble
+      rect(g, x, y, TILE, TILE, '#4a443e')
+      dith(g, x, y, TILE, TILE, '#3c3732', 0.3)
+      dith(g, x, y, TILE, TILE, '#5a544c', 0.08)
+      if (hash(tx, ty, 91) > 0.55) {
+        const bx = x + 2 + Math.floor(hash(tx, ty, 92) * 11), by = y + 2 + Math.floor(hash(tx, ty, 93) * 11)
+        rect(g, bx, by, 2, 1, '#6a645a'); px(g, bx, by + 1, '#2e2a26')
+      }
+      return
+    }
+    case 'cavemouth': {
+      // a way into the rock: the cliff round a dark arch, or from inside, the daylight coming in
+      cliff(g, x, y, tx, ty, map)
+      const inside = map.indoors === true
+      const c = inside ? '#c8b890' : '#0e0c0b'
+      rect(g, x + 3, y + 5, TILE - 6, TILE - 5, c)
+      rect(g, x + 4, y + 3, TILE - 8, 2, c)
+      rect(g, x + 6, y + 2, TILE - 12, 1, c)
+      if (!inside) rect(g, x + 4, y + TILE - 3, TILE - 8, 3, '#1c1916')
+      return
+    }
     case 'dunes': {
       rect(g, x, y, TILE, TILE, '#e2cc94')
       dith(g, x, y, TILE, TILE, '#d0b878', 0.22)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GYMS } from '../gyms'
 import { GUARDS, TRAINERS, practiceLevel, replayPractice, takePracticeTurn } from '../trainers'
 import { tileAt } from '../../world/map'
-import { facing, gymMapId, HUB, HUB_START, hubPlace, hubProblems, outdoorOf, TOWNS } from './town'
+import { facing, gymMapId, HUB, HUB_START, hideAt, hubPlace, hubProblems, outdoorOf, TOWNS } from './town'
 
 describe('the town', () => {
   it('is well made: every door lands on floor, everyone and everything can be reached', () => {
@@ -79,5 +79,17 @@ describe('practice with a trainer', () => {
       p = takePracticeTurn(p, id ? { kind: 'move', moveId: id } : { kind: 'rest' }).practice
     }
     expect(replayPractice(p)!.bout.winner).not.toBeNull()
+  })
+})
+
+describe('the quarry caves', () => {
+  it('are walked into from Crag End, count as Crag End, and hide cave and rock Hoggeymon', () => {
+    const cave = hubPlace('hub.cave.crag')!
+    expect(outdoorOf('hub.cave.crag')).toBe('hub.crag')
+    expect(hubPlace('hub.crag')!.doors.some((d) => d.to.map === 'hub.cave.crag')).toBe(true)
+    const kinds = new Set<string>()
+    cave.map.rows.forEach((row, y) => [...row].forEach((_, x) => kinds.add(hideAt(cave, x, y) ?? '')))
+    expect(kinds.has('cave')).toBe(true)
+    expect(kinds.has('rock')).toBe(true)
   })
 })

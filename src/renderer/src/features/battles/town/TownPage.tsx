@@ -558,7 +558,9 @@ export function TownPage() {
       if (!hide || over || finding.current) return
       // a pet that followed you home from a ride waits in the grass where it lives; any other step may find one that
       // lives here, once the road guards on the way are beaten
-      const w = waitingWild.filter((e) => !e.grass && homeOf(e.kind).map === m)
+      // a cave counts as the place outside it
+      const area = outdoorOf(m)
+      const w = waitingWild.filter((e) => !e.grass && homeOf(e.kind).map === area)
       const jump = (e: Encounter, line: string) => {
         const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
         game.current?.pause(true)
@@ -573,7 +575,7 @@ export function TownPage() {
       }
       if (hide === 'grass' && w.length && Math.random() < GRASS_CHANCE) return jump(w[0]!, 'A wild {pet} jumps out of the grass. It followed you home from your ride.')
       finding.current = true
-      void foundInGrass(m, hide)
+      void foundInGrass(area, hide)
         .then((e) => e && !overRef.current && jump(e, `A wild {pet} ${OUT_OF[hide]}. Level ${e.level}.`))
         .finally(() => (finding.current = false))
     }

@@ -111,6 +111,9 @@ export const OUTSIDE: Record<string, TileDef> = {
   y: T('drift', true),
   j: T('bracken', true),
   V: T('veg', true),
+  // a cave you walk into (December 2026): its mouth in a cliff's face, and the bare rock floor inside
+  A: T('cavemouth', true),
+  a: T('cavestone', true),
 }
 export const INSIDE: Record<string, TileDef> = {
   '#': T('wall', false),
@@ -141,6 +144,8 @@ export class Draft {
     readonly name: string,
     readonly p: Painter,
     readonly indoors = false,
+    /** A cave: indoors (it belongs to the place outside), but drawn with the outdoor tiles. */
+    readonly cave = false,
   ) {}
   get w(): number {
     return this.p.w
@@ -169,7 +174,7 @@ export class Draft {
   }
   place(): HubPlace {
     return {
-      map: { id: this.id, name: this.name, rows: this.p.rows(), legend: this.indoors ? INSIDE : OUTSIDE, warps: [], npcs: [], indoors: this.indoors },
+      map: { id: this.id, name: this.name, rows: this.p.rows(), legend: this.indoors && !this.cave ? INSIDE : OUTSIDE, warps: [], npcs: [], indoors: this.indoors },
       people: this.people,
       things: this.things,
       doors: this.doors,
@@ -197,6 +202,25 @@ export function room(id: string, name: string, w: number, h: number, doorX: numb
     .set(doorX, h - 1, 'D')
   for (let x = 3; x < w - 2; x += 4) p.set(x, 0, 'x')
   return new Draft(id, name, p, true)
+}
+
+/** A cave: rock all round, bare stone underfoot, its way out at the bottom at `doorX`, lit from that mouth. */
+export function cave(id: string, name: string, w: number, h: number, doorX: number): Draft {
+  const p = new Painter(w, h, 'a')
+    .rect(0, 0, w, 1, 'C')
+    .rect(0, 0, 1, h, 'C')
+    .rect(w - 1, 0, 1, h, 'C')
+    .rect(0, h - 1, w, 1, 'C')
+    .set(doorX, h - 1, 'A')
+  return new Draft(id, name, p, true, true)
+}
+
+/** Joins a cave mouth in an outdoor cliff's face at (x, y) to a cave: in at its mouth, out onto the tile below. */
+export function enterCave(out: Draft, x: number, y: number, inside: Draft): void {
+  out.p.set(x, y, 'A')
+  const dx = inside.p.rows()[inside.h - 1]!.indexOf('A')
+  out.door(x, y, inside.id, dx, inside.h - 2, 'up')
+  inside.door(dx, inside.h - 1, out.id, x, y + 1, 'down')
 }
 
 /**
