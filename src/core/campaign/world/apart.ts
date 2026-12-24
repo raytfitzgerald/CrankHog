@@ -117,7 +117,7 @@ export const WIDE_DECOR: ReadonlySet<string> = new Set(['trike', 'trike.bits', '
  * the door guard's dropped hat against the wall): nothing stands up off them, so nobody steps aside for them and Pip
  * stays in sight on the tile above them.
  */
-export const LOW_DECOR: ReadonlySet<string> = new Set(['bike.rider.down', 'trike.bits', 'hat.dropped'])
+export const LOW_DECOR: ReadonlySet<string> = new Set(['bike.rider.down', 'trike.bits', 'hat.dropped', 'bowl'])
 
 /** Whether a piece of dressing covers a tile: its own, and for a wide one the tiles either side of it. */
 export function covers(d: { readonly who: string; readonly x: number; readonly y: number }, x: number, y: number): boolean {

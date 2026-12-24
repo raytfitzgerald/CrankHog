@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
 import { S } from '../../world-art/grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r'])
 
 const NIGHT = '#111d36'
 
@@ -299,6 +299,44 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(6, 22, 12, 3, '#7a2a2a'); r(6, 22, 12, 1, '#9a4a3a'); r(11, 21, 2, 4, '#5a1a1a')
       r(7, 25, 10, 1, '#e8e2d2')
       break
+    case 'bowl':
+      // Moss's tin bowl by the door, his name painted on it
+      o(12, 24, 5.5, 2.4, '#7a7e88'); o(12, 23.4, 4.6, 1.7, '#3a3e46'); r(8, 24, 8, 1.2, '#9aa0ac')
+      r(10, 25, 4, 0.6, '#c8b45a')
+      break
+    case 'bowls':
+    case 'bowls.empty':
+      // (Chapter 6 round 2) supper on her table: two bowls of soup with spoons, and the loaf on its board between them
+      // (empty and clean, set out, if he let her go home)
+      for (const cx of [6.5, 17.5]) {
+        o(cx, 21, 4, 1.8, '#d8d0c0'); o(cx, 20.6, 3.2, 1.2, id === 'bowls' ? '#c8984a' : '#a8a090')
+        if (id === 'bowls') o(cx - 0.8, 20.4, 1, 0.4, '#e0b868')
+        r(cx + 2.4, 18.4, 0.7, 2.4, '#8a6a42')
+      }
+      if (id === 'bowls') { r(9.5, 21.5, 5, 1, '#6a4a2a'); o(12, 20, 2.6, 1.6, '#b07838'); o(11.6, 19.5, 1.8, 0.8, '#d8a058') }
+      break
+    case 'bowls.l':
+    case 'bowls.r': {
+      // (round 2, seen in play) supper either side of the middle of the table, where he sits and her across, so neither
+      // of them stands over it: a bowl of soup and its spoon on each, and the loaf on its board at the left
+      const cx = id === 'bowls.l' ? 14 : 8, y = 21
+      o(cx, y, 4, 1.8, '#d8d0c0'); o(cx, y - 0.4, 3.2, 1.2, '#c8984a'); o(cx - 0.8, y - 0.6, 1, 0.4, '#e0b868')
+      r(cx + 4.4, y - 2.6, 0.7, 2.6, '#8a6a42')
+      // (round 3) the loaf's board wholly on the table, whose left end is this tile's left edge (4 units in), and clear of it by a unit or two
+      if (id === 'bowls.l') { r(6.3, y + 1.5, 3.8, 1, '#6a4a2a'); o(8.2, y, 1.9, 1.5, '#b07838'); o(7.9, y - 0.5, 1.3, 0.7, '#d8a058') }
+      break
+    }
+    case 'chair.in':
+      // (round 2) his chair pushed in under the table edge for the night: only its back and legs below the table
+      r(5, 13, 14, 2, '#8a5e38'); r(5, 13, 14, 1, '#a87a4a'); r(6, 15, 2, 8, '#5a3a20'); r(16, 15, 2, 8, '#5a3a20')
+      r(8, 17, 8, 1, '#7a5434'); r(6, 23, 2, 5, '#3e2814'); r(16, 23, 2, 5, '#3e2814')
+      break
+    case 'lamp.cup':
+      // on the table through the night: an oil lamp turned low, its glass lit, and her cup beside it
+      r(7, 22, 8, 1.2, '#5a3a20'); r(8.5, 16, 5, 6, '#f2c060'); r(9.5, 16.6, 3, 4.6, '#ffe8a0'); r(10.5, 13.6, 1, 2.4, '#3a3a46')
+      r(8.5, 15.4, 5, 0.8, '#3a3a46'); r(8, 21.4, 6, 1, '#3a3a46')
+      r(15, 19, 3.4, 3.4, '#e8e2d2'); r(15, 19, 3.4, 0.8, '#ffffff'); r(18.4, 19.8, 1, 1.6, '#e8e2d2')
+      break
     case 'cart':
       // Coyle's handcart, back from the village for them (film round 6): side on, its two shafts out to the left where
       // he holds them, the bed of rough boards, one big spoked wheel, a sack folded in it
@@ -395,8 +433,16 @@ function grave(u: number, empty = false): HTMLCanvasElement {
  */
 function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
   if (id === 'bike.rider' && (dir === 0 || dir === 2)) return endOn(dir, u)
+  // (Chapter 6 round 5) Agathe's, wheeled up or down a path, end on too, in its dull green, so it keeps to its own tile
+  if (id === 'bike.agathe' && (dir === 0 || dir === 2)) return endOn(dir, u, false, AGATHE_FRAME)
+  // (round 7) the same bike wheeled by her, the free way: side on going along the road (and lifted down off the
+  // waystone into it, facing the way she goes), end on going up the path; game.ts draws it behind her on the road
+  if (id === 'bike.agathe.wheel' && dir === 2) return endOn(2, u, false, AGATHE_FRAME)
   if (id === 'bike.rider.near') return endOn(dir === 0 ? 0 : 2, u, true)
-  const art = withGrid(u, () => id === 'bike.rider' || id === 'bike.rider.down'
+  const art = withGrid(u, () => id === 'bike.agathe' || id === 'bike.agathe.wheel'
+    // Agathe's: a big heavy frame painted a long time ago, the green gone dull
+    ? bike({ ...AGATHE_FRAME, crate: false })
+    : id === 'bike.rider' || id === 'bike.rider.down'
     ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
     : trike({ bits: id === 'trike.bits' }))
   const [c, g] = canvas(36, 30, u)
@@ -455,9 +501,12 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
  * oval, the bars across over it with their grips, the saddle and the far wheel above, foreshortened. Facing down the
  * bars are nearest; facing up the saddle is.
  */
-function endOn(dir: SpriteDir, u: number, nearOnly = false): HTMLCanvasElement {
+/** Agathe's bike's paint: frame, dark and light. */
+const AGATHE_FRAME = { frame: '#3a5a3a', dark: '#22381f', light: '#5e805a' } as const
+
+function endOn(dir: SpriteDir, u: number, nearOnly = false, paint: { frame: string; dark: string; light: string } = { frame: '#23262e', dark: '#111318', light: '#4a505c' }): HTMLCanvasElement {
   const [c, , r] = canvas(36, 30, u)
-  const FR = '#23262e', DK = '#111318', LT = '#4a505c', TY = '#24242e'
+  const FR = paint.frame, DK = paint.dark, LT = paint.light, TY = '#24242e'
   const down = dir === 0
   // only the near wheel, for a rider sat astride it end on: drawn over him, between his legs
   if (nearOnly) {
@@ -493,7 +542,7 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   let c = cache.get(key)
   if (!c) {
     c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u)
-      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') ? onTile(id, dir, u) : dressing(id, u)
+      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id === 'bike.agathe' || id === 'bike.agathe.wheel' ? onTile(id, dir, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c

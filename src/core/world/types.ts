@@ -119,6 +119,8 @@ export interface GameMap {
   readonly decor?: readonly Decor[]
   /** Indoors or out: the renderer's light and the sound. */
   readonly indoors?: boolean
+  /** Its houses' windows stay lit at night as well as at dusk (a lamp left burning in the kitchen). */
+  readonly nightLamps?: boolean
 }
 
 /** A line of a script. */

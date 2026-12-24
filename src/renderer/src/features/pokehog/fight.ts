@@ -5,14 +5,14 @@
 
 import { activePet, canUse, costOf, moveById, swapIn, type BoutEvent, type BoutPet } from '@core/battles'
 import {
-  CLOSE_AT, cleanAt, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
+  CLOSE_AT, cleanAt, guardFirst, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
 import { animalPortrait, ANIMALS, portrait, withGrid } from '../world-art/cast'
 import { H, S, UI, W } from '../world-art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { propPortrait, PROPS } from './art/props'
-import { CHOICE_GUARD, COUNTDOWN, type Game, type Input } from './game'
+import { CHOICE_GUARD, COUNTDOWN, type Game, type Input, type OptionHit } from './game'
 
 const NIGHT = '#111d36'
 const PAPER = '#f4efe4'
@@ -23,6 +23,8 @@ const FACE_GRID = 0.9
 
 interface Option {
   readonly label: string
+  /** (Chapter 6 round 2) the move's type, or the pet's for a swap, tagged beside the name in the list. */
+  readonly tag?: string
   readonly detail: string
   readonly cost: number | null
   readonly ok: boolean
@@ -48,6 +50,8 @@ interface Line {
 const LOIN_DOES: Readonly<Record<string, string>> = {
   'keep-going': 'A light hit. Always there, however spent you are.',
   'breathe-out': 'You get 40 % of your Legs back.',
+  // (Chapter 6 round 3) an easy ride that sharpens him, not one that heals: said as what it does
+  'supper-first': 'Snap up: you\u2019re quicker for 2 rounds.',
 }
 
 /** What a move's after-effect does, said when it happens. `{me}` the one who moved, `{foe}` the other. */
@@ -77,20 +81,17 @@ interface Riding {
 /** The art for a fighter, by its bout id and name. */
 /** Moves shown at once in the menu; it scrolls past that, so it never covers the status boxes. */
 const ROWS = 4
+/** A row of the move list, on the grid. */
+const MENU_ROW = 16.5
+/** The move list box's frame, drawn round it, on the grid. */
+const MENU_FRAME = 3
+/** Where the list's scroll arrows' column starts, on the grid (they're drawn from 451.5). */
+const ARROW_X = 448
 /**
  * How much higher Loin's bike stands in a race than a pet stands: his wheels clear of the menu's top edge (189), his
  * head clear of the round's banner above him (which ends at 95).
  */
 const RACE_LIFT = 8
-
-/** A guard move blocks the round it's in, so it's told first: the reason before its effect, never "Half of it blocked" ahead of "Dig in". */
-export function guardFirst(log: readonly BoutEvent[]): readonly BoutEvent[] {
-  const i = log.findIndex((e) => e.k === 'move' && moveById(e.move)?.kind === 'guard')
-  if (i <= 0) return log
-  let j = i + 1
-  while (j < log.length && log[j]!.k !== 'move') j++
-  return [...log.slice(i, j), ...log.slice(0, i), ...log.slice(j)]
-}
 
 function artOf(p: BoutPet, side: 'a' | 'b', f: StoryFight, loin = 'loin'): string {
   if (f.phase === 2) return side === 'a' ? loin : manArt(f.fight.man?.name ?? '')
@@ -105,6 +106,47 @@ function beastArt(name: string): string {
   if (n.startsWith('yard dog')) return 'yarddog'
   if (n.startsWith('kidlet')) return 'kidlet'
   return ['bracken', 'gristle', 'pip', 'mouse', 'bell', 'moss'].includes(n) ? n : 'badger'
+}
+
+/** Where a fight is fought: Chapter 6's are up the Sawtooth (the switchbacks, and the ride down), its dogs in Agathe's yard. */
+type FightPlace = 'hills' | 'mountain' | 'yard'
+export function fightPlace(id: string, phase: 1 | 2): FightPlace {
+  if (id === 'c6-agathe') return phase === 1 ? 'yard' : 'mountain'
+  if (id === 'c6-kidlet') return 'mountain'
+  return 'hills'
+}
+
+/** The Sawtooth behind a fight: grey peaks with snow on them, and scree for the ground; the yard adds the fence and the house. */
+function mountainBack(g: CanvasRenderingContext2D, place: 'mountain' | 'yard', night: boolean): void {
+  const far = night ? '#2a3450' : '#8a94a8', snow = night ? '#8a94b0' : '#eef2f6', near = night ? '#3a3a48' : '#7a7470'
+  // the far peaks: a saw's teeth, a few of them tall enough to hold snow
+  const peak = (x: number) => { const u = x / S, k = (u % 46) / 46, tooth = k < 0.5 ? k * 2 : (1 - k) * 2; return S * (78 - tooth * (22 + ((Math.floor(u / 46) * 7) % 13))) }
+  hills(g, far, W, H, peak)
+  g.fillStyle = snow
+  for (let x = 0; x < W; x++) { const y = Math.round(peak(x)); if (y < S * 62) g.fillRect(x, y, 1, Math.round(S * 62) - y) }
+  // the near slope, scree with a dither of stones; the yard's is grass, as on the map (Chapter 6 round 2)
+  const ground = place === 'yard' ? (night ? '#26382a' : '#5b8a3c') : near
+  hills(g, ground, W, H, (x) => S * (96 + Math.sin(x / S / 30) * 4 - x / W * 10))
+  g.fillStyle = place === 'yard' ? (night ? '#1e2e22' : '#4a7530') : (night ? '#2a2a34' : '#5a5450')
+  for (let y = Math.round(S * 92); y < H; y += 5) for (let x = (y * 7) % 11; x < W; x += 13) g.fillRect(x, y, 2, 1)
+  if (place !== 'yard') return
+  // the yard's fence across the back, and the farmhouse with its windows in the middle distance, clear of the round's
+  // banner on the left (round 2: it sat behind the banner)
+  const post = night ? '#3a2e24' : '#6a4a2a'
+  g.fillStyle = post
+  for (let x = Math.round(S * 4); x < W; x += Math.round(S * 14)) g.fillRect(x, Math.round(S * 84), Math.round(S * 1.5), Math.round(S * 12))
+  g.fillRect(0, Math.round(S * 87), W, Math.round(S * 1.2))
+  g.fillRect(0, Math.round(S * 92), W, Math.round(S * 1.2))
+  const X0 = 140
+  const wall = night ? '#4a4038' : '#c8b494', roof = night ? '#2a2228' : '#6a3a30'
+  g.fillStyle = wall
+  g.fillRect(Math.round(S * X0), Math.round(S * 70), Math.round(S * 46), Math.round(S * 26))
+  tri(g, [[S * (X0 - 4), S * 71], [S * (X0 + 23), S * 54], [S * (X0 + 50), S * 71]], roof)
+  g.fillStyle = night ? '#e8c060' : '#4a6a8a'
+  g.fillRect(Math.round(S * (X0 + 8)), Math.round(S * 78), Math.round(S * 8), Math.round(S * 7))
+  g.fillRect(Math.round(S * (X0 + 30)), Math.round(S * 78), Math.round(S * 8), Math.round(S * 7))
+  g.fillStyle = night ? '#2a2018' : '#5a3e28'
+  g.fillRect(Math.round(S * (X0 + 19)), Math.round(S * 82), Math.round(S * 7), Math.round(S * 14))
 }
 
 /** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
@@ -301,7 +343,10 @@ export class FightScreen {
     if (out.over) {
       this.over = out.over
       const foe = activePet(this.f.bout.b).name
-      if (out.over === 'won') this.say(this.f.phase === 1 ? `${foe} gives up.` : `${foe} is done.`)
+      // (Chapter 6 round 2) both down in the one round: the story's rule gives it to the rider, and says so
+      const both = this.f.bout.a.pets.every((p) => p.legs <= 0)
+      if (out.over === 'won' && both) this.say(this.f.phase === 1 ? `${foe} and your last pet go down together. ${foe} gives up first.` : `${foe} is done. So are you, but ${foe} went first.`)
+      else if (out.over === 'won') this.say(this.f.phase === 1 ? `${foe} gives up.` : `${foe} is done.`)
       else if (out.over === 'lost') this.say(this.f.phase === 1 ? 'Your pets are spent.' : 'Loin can\u2019t go on.')
       else this.say(this.f.dealt >= CLOSE_AT ? 'The line. You were right there.' : 'The line. Not close enough.')
     }
@@ -315,10 +360,10 @@ export class FightScreen {
         const m = moveById(id)
         const cost = m ? costOf(side, m) : null
         const ok = canUse(side, id)
-        return { label: m?.name ?? id, detail: `${TYPE_WORD[m?.type ?? ''] ?? 'A'} move. ${m?.does ?? ''}`, cost, ok, why: ok ? undefined : `Needs ${cost ?? 0} Grit. ${pet.name} has ${side.grit}; Grit comes back 2 a round.`, act: () => this.play(id) }
+        return { label: m?.name ?? id, tag: TYPE_WORD[m?.type ?? ''], detail: `${TYPE_WORD[m?.type ?? ''] ?? 'A'} move. ${m?.does ?? ''}`, cost, ok, why: ok ? undefined : `Needs ${cost ?? 0} Grit. ${pet.name} has ${side.grit}; Grit comes back 2 a round.`, act: () => this.play(id) }
       })
       side.pets.forEach((p, i) => {
-        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
+        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, tag: TYPE_WORD[p.type], detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
       })
       return out
     }
@@ -328,7 +373,9 @@ export class FightScreen {
       const ok = canUse(side, m.moveId)
       return {
         label: m.name,
-        detail: `${m.ask}. ${LOIN_DOES[m.id] ?? mv?.does ?? ''}`,
+        tag: TYPE_WORD[mv?.type ?? ''],
+        // the type first, as a pet's moves have it, so the fight's talk of what works on whom can be acted on
+        detail: `${TYPE_WORD[mv?.type ?? ''] ? `${TYPE_WORD[mv?.type ?? '']} move. ` : ''}${m.ask}. ${LOIN_DOES[m.id] ?? mv?.does ?? ''}`,
         cost,
         ok,
         why: ok ? undefined : `Needs ${cost ?? 0} Grit. You have ${side.grit}; Grit comes back 2 a round.`,
@@ -430,13 +477,16 @@ export class FightScreen {
     // the light where it's fought: Act I's midsummer night is dark, Chapter 5's market day isn't
     const night = this.f.fight.chapter === 4 || timeOfDay(this.game.flags) === 'night'
     sky(g, night ? '#0c1428' : '#8ac8e8', night ? '#1e2a48' : '#d8ecf4', 150, W, H)
-    for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
+    const place = fightPlace(this.f.fight.id, this.f.phase)
+    if (place === 'hills') for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
+    else mountainBack(g, place, night)
     // the two patches of ground they stand on
     // in a race Loin's patch sits higher, so the move menu's box (taller than the telling's) never cuts into his wheels
     const race = this.f.phase === 2
     const ay = race ? RACE_LIFT : 0
-    oval(g, 348, 122, 60, 13.5, '#4a7530')
-    oval(g, 132, 189 - ay, 72, 15, '#4a7530')
+    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#4a7530' : '#6a6460'
+    oval(g, 348, 122, 60, 13.5, patch)
+    oval(g, 132, 189 - ay, 72, 15, patch)
     const a = this.onField('a'), b = this.onField('b')
     // people breathe on frame 5; for the animals that's a blink, so they bob on frame 1 instead
     const beat = Math.floor(t * 3) % 2
@@ -468,6 +518,73 @@ export class FightScreen {
     })
   }
 
+  /** (Chapter 6 round 5) Where the move list's rows were last drawn, on the grid, by the move's place in the list. */
+  private rowsAt: { i: number; x: number; y: number; w: number; h: number }[] = []
+
+  /** Whether the move menu is up and can be picked from. */
+  private get menuOpen(): boolean {
+    return !this.lines.length && !this.riding && !this.over && !this.done && this.menuAt >= 0
+  }
+
+  /**
+   * The move drawn at a point on the grid, if the menu's up; 'up' or 'down' on the list's scroll arrows; 'off' anywhere
+   * else while the menu's up (Chapter 6 round 6: a near miss never takes the picked move); null with no menu.
+   */
+  optionAt(x: number, y: number): OptionHit {
+    if (!this.menuOpen) return null
+    const r = this.rowsAt.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+    if (!r) return 'off'
+    // the arrows' own column, beside the first and last rows of a list that scrolls: (round 7) theirs even once the
+    // list can't go further that way, so tapping an arrow until the list stops never picks or takes the end row
+    if (x >= ARROW_X) {
+      const n = this.options().length, rows = Math.min(ROWS, n)
+      if (n > rows && r.i === this.top) return 'up'
+      if (n > rows && r.i === this.top + rows - 1) return 'down'
+    }
+    return r.i
+  }
+
+  /**
+   * (Chapter 6 round 6) The list scrolled a row up or down (the mouse wheel, a click on an arrow), the picked move kept
+   * in view: it moves with the list only when it would go out of it. Says whether anything moved.
+   */
+  scrollMenu(by: -1 | 1): boolean {
+    if (!this.menuOpen) return false
+    const opts = this.options(), rows = Math.min(ROWS, opts.length)
+    const top = Math.max(0, Math.min(opts.length - rows, this.top + by))
+    if (top === this.top) return false
+    this.top = top
+    this.choice = Math.max(top, Math.min(top + rows - 1, this.choice))
+    this.picked = opts[this.choice]?.label ?? null
+    return true
+  }
+
+  /**
+   * (Chapter 6 round 6) Whether a point on the grid is over the move list's box, while the menu's up: (round 7) its
+   * 3-unit frame too, as drawn, so the wheel there scrolls the list rather than the page.
+   */
+  overMenu(x: number, y: number): boolean {
+    if (!this.menuOpen) return false
+    const rows = Math.min(ROWS, this.options().length)
+    return x >= 270 - MENU_FRAME && x < 462 + MENU_FRAME && y >= 255 - rows * MENU_ROW - MENU_FRAME && y < 258 + MENU_FRAME
+  }
+
+  /**
+   * A tap or click on a move: one that isn't picked is picked (its help comes up, nothing is ridden), the picked one is
+   * taken as Z takes it, with Z's guards. Null when the menu isn't up.
+   */
+  tapOption(i: number): 'pick' | 'take' | null {
+    if (!this.menuOpen) return null
+    const n = this.options().length
+    if (i < 0 || i >= n) return null
+    if (i === this.choice) return 'take'
+    this.choice = i
+    if (this.choice < this.top) this.top = this.choice
+    if (this.choice > this.top + ROWS - 1) this.top = this.choice - ROWS + 1
+    this.picked = this.options()[i]?.label ?? null
+    return 'pick'
+  }
+
   /** The boxes, on the game's grid (the page has it scaled to the screen). */
   drawUi(g: CanvasRenderingContext2D): void {
     const a = this.onField('a'), b = this.onField('b')
@@ -482,15 +599,16 @@ export class FightScreen {
     const head = `${name.toUpperCase()}  \u00b7  ROUND ${round}`
     const hw = Math.ceil(g.measureText(head).width) + 12
     g.fillStyle = 'rgba(17,29,54,.6)'
-    g.fillRect(18, 80, hw, 15)
+    g.fillRect(18, 83, hw, 15)
     g.fillStyle = PAPER
-    g.fillText(head, 24, 81.5)
+    g.fillText(head, 24, 84.5)
     const line = this.lines[0]
     if (line !== undefined) {
       this.game.frame(g, 18, 198, 444, 57)
       this.game.write(g, line.s.slice(0, Math.floor(this.shown)), 30, 207, 420)
       return
     }
+    this.rowsAt = []
     if (this.riding) return this.drawRiding(g)
     if (this.over) return
     const opts = this.options()
@@ -502,29 +620,59 @@ export class FightScreen {
     const foe = activePet(this.f.bout.b)
     if (next) {
       const nm = this.moveName('b', next.moveId)
-      const tell = `${foe.name} looks ready to: ${nm}`
+      const ty = TYPE_WORD[moveById(next.moveId)?.type ?? '']
+      const tell = `${foe.name} looks ready to: ${nm}${ty ? ` (${ty.toLowerCase()})` : ''}`
       g.font = '10.5px "Atkinson Hyperlegible", system-ui, sans-serif'
       const tw = Math.ceil(g.measureText(tell).width) + 12
       g.fillStyle = 'rgba(17,29,54,.78)'
-      g.fillRect(18, 61, tw, 16)
+      // (round 5) as much air above it, under the foe's box, as below it, over the round's banner
+      g.fillRect(18, 63, tw, 16)
       g.fillStyle = PAPER
-      g.fillText(tell, 24, 63.5)
+      g.fillText(tell, 24, 65.5)
     }
     const rows = Math.min(ROWS, opts.length)
-    const ROW = 16.5
+    const ROW = MENU_ROW
     this.game.frame(g, 270, 255 - rows * ROW, 192, rows * ROW + 3)
     const y0 = 256.5 - rows * ROW
     // the scroll arrows sit in a column of their own inside the box, beside the first and last rows, clear of its edge
     if (this.top > 0) tri(g, [[451.5, y0 + 9], [455.25, y0 + 4.5], [459, y0 + 9]], '#9a9a9a')
     if (this.top + rows < opts.length) { const yb = y0 + (rows - 1) * ROW; tri(g, [[451.5, yb + 6], [455.25, yb + 10.5], [459, yb + 6]], '#9a9a9a') }
+    // (round 4) one type size for the whole list: the size the longest name needs to keep its tag, so no one name
+    // ("Smooth operator") comes out smaller than the rest
+    let px = 12.75
+    const crowds = (o: Option, size: number): boolean => {
+      if (!o.tag) return false
+      g.font = '600 9.75px "Saira Condensed", system-ui, sans-serif'
+      const tagW = g.measureText(o.tag.toUpperCase()).width
+      g.font = `${size}px "Atkinson Hyperlegible", system-ui, sans-serif`
+      return 286.5 + g.measureText(o.label).width + 6 >= (o.cost !== null ? 447 - 39 : 447) - tagW
+    }
+    while (px > 10.5 && opts.some((o) => crowds(o, px))) px -= 0.75
     opts.slice(this.top, this.top + rows).forEach((o, k) => {
       const i = k + this.top
       const y = y0 + k * ROW
+      // (round 6) the first and last rows reach the box's edges, so a tap on its frame is on a row, never off the list
+      const top = k === 0 ? 255 - rows * ROW : y, bottom = k === rows - 1 ? 258 : y + ROW
+      this.rowsAt.push({ i, x: 270, y: top, w: 192, h: bottom - top })
       if (i === this.choice) tri(g, [[276, y + 3.75], [281.25, y + 7.5], [276, y + 11.25]], NIGHT)
-      g.font = '12.75px "Atkinson Hyperlegible", system-ui, sans-serif'
       g.fillStyle = o.ok ? NIGHT : '#9a9a9a'
-      g.fillText(o.label, 286.5, y + 1.5)
+      // its type, small, between the name and the cost, so the hint's talk of types can be followed down the list; a long
+      // name ("Smooth operator") narrows a little to make room for it rather than lose it (Chapter 6 round 3)
+      const tx = o.cost !== null ? 447 - 39 : 447
+      g.font = '600 9.75px "Saira Condensed", system-ui, sans-serif'
+      const tagW = o.tag ? g.measureText(o.tag.toUpperCase()).width : 0
+      g.font = `${px}px "Atkinson Hyperlegible", system-ui, sans-serif`
+      const lw = g.measureText(o.label).width
+      g.fillText(o.label, 286.5, y + 1.5 + (12.75 - px) / 2)
+      g.font = '12.75px "Atkinson Hyperlegible", system-ui, sans-serif'
       if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 447, y + 1.5); g.textAlign = 'left' }
+      if (o.tag && 286.5 + lw + 6 < tx - tagW) {
+        g.font = '600 9.75px "Saira Condensed", system-ui, sans-serif'
+        g.textAlign = 'right'
+        g.fillStyle = o.ok ? '#5a6070' : '#b0b0b0'
+        g.fillText(o.tag.toUpperCase(), tx, y + 3)
+        g.textAlign = 'left'
+      }
     })
     // the footer only where the move's words leave room for it
     if (used <= 2) {
@@ -548,7 +696,15 @@ export class FightScreen {
     g.textBaseline = 'top'
     // the name and level inside the box's right edge: "The" goes first ("Field mouse"), then the type shrinks
     const lv = p.id === 'loin' || p.id.startsWith('man-') ? '' : `Lv ${p.level}`
-    const room = 180 - 45 - 6
+    // (Chapter 6 round 3) every fighter but Loin wears its own type, small at the box's right, so a move's tag can be
+    // weighed against it mid-fight (the tell names the move's type, which isn't always its own)
+    const tag = p.id === 'loin' ? '' : (TYPE_WORD[p.type] ?? '').toUpperCase()
+    g.font = '700 8px "Atkinson Hyperlegible", system-ui, sans-serif'
+    const tagW = tag ? g.measureText(tag).width + 6 : 0
+    if (tag) { g.fillStyle = '#5a6070'; g.textAlign = 'right'; g.fillText(tag, x + 176, y + 6.5); g.textAlign = 'left' }
+    g.font = '700 13.5px "Saira Condensed", system-ui, sans-serif'
+    g.fillStyle = NIGHT
+    const room = 180 - 45 - 6 - tagW
     const fits = (n: string) => g.measureText(lv ? `${n}  ${lv}` : n).width <= room
     let name = p.name
     if (!fits(name) && /^The /.test(name)) name = name.slice(4, 5).toUpperCase() + name.slice(5)
@@ -573,6 +729,43 @@ export class FightScreen {
     g.font = '9px "Atkinson Hyperlegible", system-ui, sans-serif'
     g.fillStyle = '#3a3f4a'
     g.fillText(`Legs ${Math.round(legs)}/${Math.round(p.stats.legs)}  \u00b7  Grit ${grit}`, x + 45, y + 30)
+  }
+
+  /**
+   * (Chapter 6 round 1) what the small type in the picture says, for the room under it on a phone held upright, where
+   * the boxes' 9 px lines come out at 5 px: both sides' Legs and Grit, the move under the cursor and what the foe looks
+   * ready to do, or the effort being ridden. Words only; the bars and the menu stay in the picture.
+   */
+  phoneNote(): readonly string[] {
+    const a = this.onField('a'), b = this.onField('b')
+    const legsOf = (p: BoutPet, side: 'a' | 'b') => Math.round(this.shownLegs.get(`${side}:${p.id}`) ?? p.legs)
+    const endless = this.f.phase === 2 && this.f.fight.man?.legs === null
+    const typed = (p: BoutPet) => (p.id === 'loin' ? p.name : `${p.name} (${(TYPE_WORD[p.type] ?? p.type).toLowerCase()})`)
+    const foeLine = endless ? `${typed(b)}: how close you are, ${Math.round(Math.min(1, this.f.dealt / CLOSE_AT) * 100)} %`
+      : `${typed(b)}: Legs ${legsOf(b, 'b')}/${Math.round(b.stats.legs)} · Grit ${this.shownGrit.get('b') ?? this.f.bout.b.grit}`
+    const out = [foeLine, `${typed(a)}: Legs ${legsOf(a, 'a')}/${Math.round(a.stats.legs)} · Grit ${this.shownGrit.get('a') ?? this.f.bout.a.grit}`]
+    // (Chapter 6 round 5) the round's telling too, the line up in the picture, in the phone's own type
+    const line = this.lines[0]
+    if (line?.s) out.push(line.s)
+    if (this.lines.length || this.over) return out
+    const r = this.riding
+    if (r) {
+      const left = Math.max(0, r.move.seconds - r.done)
+      const now = r.samples.at(-1) ?? (this.game.auto ? r.move.lo : this.game.power)
+      out.push(`${r.move.name}: ${r.move.ask}. ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} to go, ${Math.round(now * 100)} % FTP now.`)
+      return out
+    }
+    const opts = this.options()
+    // (Chapter 6 round 3) the moves listed under the copy, as the canvas list has them but readable on a phone: '> ' for
+    // the one picked, '- ' for the rest, each with its type and what it costs, so they can be compared without scrolling
+    // (round 4) '>' or '-', then ' ' for a move that can be played now or '~' for one it can't (greyed, as the canvas
+    // greys it); a swap worded as its help and the canvas word it ("Swap to the field mouse", round 5), and "free" written as the canvas writes it
+    opts.forEach((o, i) => out.push(`${i === this.choice ? '>' : '-'}${o.ok ? ' ' : '~'}${[o.label, o.tag?.toLowerCase(), o.cost === null ? null : o.cost ? `${o.cost} Grit` : 'free'].filter(Boolean).join(' \u00b7 ')}`))
+    const sel = opts[this.choice]
+    if (sel) out.push(`${sel.label}: ${sel.why ? `${sel.detail} ${sel.why}` : sel.detail}`)
+    const next = foeAction(this.f.bout, 'b')
+    if (next) { const ty = TYPE_WORD[moveById(next.moveId)?.type ?? '']; out.push(`${activePet(this.f.bout.b).name} looks ready to: ${this.moveName('b', next.moveId)}${ty ? ` (${ty.toLowerCase()})` : ''}`) }
+    return out
   }
 
   private drawRiding(g: CanvasRenderingContext2D): void {

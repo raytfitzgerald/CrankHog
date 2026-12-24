@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -88,6 +88,8 @@ interface Actor {
   toward?: string
   /** Seconds left of coming into sight (out of a door mid-scene). */
   appear?: number
+  /** The way they were facing (or going) before the step they're on, on a walk the scene didn't wait for. */
+  was?: Dir
 }
 
 interface RideState {
@@ -131,7 +133,13 @@ const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith(
  */
 const OWN_LIGHT = new Set(['hat.dropped'])
 const OWN_LIGHT_TINT = (night: boolean, people: string) => (night ? people : 'rgba(40,30,48,.2)')
-const FLAT = new Set(['startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden', 'hat.dropped'])
+const FLAT = new Set(['bowl', 'startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden', 'hat.dropped'])
+/** The title's options in words. */
+const TITLE_LABELS: Record<'continue' | 'new' | 'keep' | 'again', string> = { continue: 'Continue', new: 'New game', keep: 'Keep my save', again: 'Start again' }
+
+/** What's under a tap on the picture while a list is up: an option's place, off the rows, a scroll arrow, or no list at all. */
+export type OptionHit = number | 'off' | 'up' | 'down' | null
+
 /** How fast someone walks in a scene, in tiles a second. */
 const SCENE_WALK = 3.5
 /**
@@ -141,7 +149,11 @@ const SCENE_WALK = 3.5
 const CHAIN_HAND: readonly [number, number] = [12, 22]
 const CHAIN_COLLAR: Readonly<Record<Dir, readonly [number, number]>> = { left: [5, 22], right: [19, 22], down: [10, 20.5], up: [9, 18.5] }
 /** Lying in a ditch: how much lower than his tile's foot someone lies, in grid pixels, so he lies in it, not on its bank. */
-const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9 }
+// (Chapter 6 round 3) and the kidlet stands up on its slab, hooves on the rock's lit top, not on the scree in front of it
+/** (Chapter 6 round 7) Agathe's bike wheeled the free way, behind her on the road: this far ahead of her middle and up its far side, in units. */
+const WHEEL_LEAD = 9
+const WHEEL_RISE = 6
+const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9, kidlet: -15 }
 /**
  * Pip perched on Loin's shoulder in Act II: drawn a size down (units to the art pixel), her feet this far below the top
  * of his sprite (the line of his shoulders), and her middle this far out from his (face on and from behind; side on).
@@ -461,19 +473,21 @@ export class Game {
   }
 
   /**
-   * A save from before something was put where Loin stood (the tricycle on the green) loads him inside it: he steps
-   * to the nearest open tile instead, never onto a door or a scene's tile.
+   * A save from before something was put where Loin stood (the tricycle on the green, a map repainted under him, as
+   * the Sawtooth's cliffs were) loads him inside it: he steps to the nearest open tile instead, never onto a door or a
+   * scene's tile.
    */
   private clearSpot(): void {
     const taken = (x: number, y: number) => this.decorShown().some((d) => d.block && covers(d, x, y)) || this.actors.some((a) => a.w.x === x && a.w.y === y)
     const { x, y, dir } = this.player
-    if (!taken(x, y)) return
+    if (!taken(x, y) && tileAt(this.map, x, y)?.walk) return
     const free = (fx: number, fy: number) => !!tileAt(this.map, fx, fy)?.walk && !taken(fx, fy) &&
       !this.map.warps.some((w) => w.x === fx && w.y === fy) && !(this.map.triggers ?? []).some((t) => t.x === fx && t.y === fy)
     // the nearest tile with nobody and nothing round it at all, else the nearest open one with the fewest round it
     const around = (fx: number, fy: number) => { let n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && taken(fx + i, fy + j)) n++; return n }
     let best: { x: number; y: number; score: number } | null = null
-    for (let r = 1; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    // within four tiles as before; a wall of cliff can mean looking a little further
+    for (let r = 1; r <= 8 && !(best && r > 4); r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.abs(dx) + Math.abs(dy) !== r || !free(x + dx, y + dy)) continue
       const n = around(x + dx, y + dy)
       const score = (n ? 100 : 0) + r * 10 + n
@@ -553,28 +567,49 @@ export class Game {
       const doorway = (x: number, y: number) => !this.loading && !!tileAt(this.map, x, y)?.walk && !this.actors.some((a) => a.w.x === x && a.w.y === y) &&
         [...this.map.warps, ...(this.map.triggers ?? [])].some((w) => w.x === x && w.y === y)
       const behind = back[this.player.dir]
+      // (Chapter 6 round 3) never put down on a scene's tile (the farm gate's gap), nor on the mat inside a door
+      const onTrigger = (x: number, y: number) => (this.map.triggers ?? []).some((t) => t.x === x && t.y === y)
+      const byWarp = (x: number, y: number) => this.map.warps.some((w) => Math.abs(w.x - x) + Math.abs(w.y - y) <= 1)
+      // (Chapter 6 round 4) a tile to his side, where the length off to that side isn't free: better there than put
+      // down ahead of him, in the way he's going
+      let near: [number, number] | null = null
       for (const d of tries) {
         const [ax, ay] = ahead(this.player.x, this.player.y, d)
         const [bx, by] = ahead(ax, ay, d)
+        if (d === this.player.dir && near) { this.pal = { c, w: standing(near[0], near[1], this.player.dir) }; return }
+        // (Chapter 6 round 4) indoors, a length behind him would be just inside the door (the counting house, where Loin
+        // comes in two tiles from it): beside him instead, clear of the door
+        if (d === behind && this.map.indoors && byWarp(bx, by)) {
+          const beside = side[this.player.dir].map((k) => ahead(this.player.x, this.player.y, k)).find(([cx, cy]) => free(cx, cy) && !byWarp(cx, cy))
+          if (beside) { this.pal = { c, w: standing(beside[0], beside[1], this.player.dir) }; this.palHeld = true; return }
+        }
+        if (d !== behind && d !== this.player.dir && !near && free(ax, ay) && !byWarp(ax, ay)) near = [ax, ay]
         // indoors, the door straight behind him a tile back: he's come in on Loin's heels and stands just inside it,
         // straight behind him and clear of the door, until Loin moves off (he never stands in a door in the wall)
         // a corner behind him, inside the door's twin, where there's one: straight behind, his head and mane would be
         // over Loin's legs
         if (d === behind && this.map.indoors && free(ax, ay) && doorway(bx, by)) {
+          // (Chapter 6 round 3) beside Loin, clear of the doormat, where there's room: not stood on the threshold
+          const beside = side[this.player.dir].map((k) => ahead(this.player.x, this.player.y, k)).find(([cx, cy]) => free(cx, cy) && !byWarp(cx, cy))
+          if (beside) { this.pal = { c, w: standing(beside[0], beside[1], this.player.dir) }; this.palHeld = true; return }
           const corner = side[this.player.dir].map((k) => ahead(ax, ay, k)).find(([cx, cy]) => free(cx, cy) && doorway(...ahead(cx, cy, d)))
           const [hx, hy] = corner ?? [ax, ay]
           this.pal = { c, w: standing(hx, hy, this.player.dir) }; this.palHeld = true; return
         }
         // (the tile between them his trail, as if Loin had just come that way; out of a door in a wall, never on its
         // step, parked in the doorway: a length off to Loin's side instead)
-        const onStep = d === behind && !this.map.indoors && this.map.warps.some((w) => !this.onEdge(w.x, w.y) && Math.abs(w.x - bx) + Math.abs(w.y - by) === 1)
-        if (!onStep && free(ax, ay) && (free(bx, by) || (d === behind && doorway(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
+        // (Chapter 6 round 2: or the door itself, a length behind him, as out of Agathe's kitchen onto the path)
+        const onStep = d === behind && !this.map.indoors && this.map.warps.some((w) => !this.onEdge(w.x, w.y) && Math.abs(w.x - bx) + Math.abs(w.y - by) <= 1)
+        // (never parked on a way off the map's edge: Loin turning straight round would walk into him there, with nowhere
+        // for him to make way to; a tile behind instead)
+        if (!onStep && d === behind && free(ax, ay) && doorway(bx, by) && this.onEdge(bx, by)) { this.pal = { c, w: standing(ax, ay, this.player.dir) }; return }
+        if (!onStep && free(ax, ay) && (free(bx, by) || (d === behind && doorway(bx, by) && !onTrigger(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
         if (d !== behind) continue
         // the door straight behind him: in its twin, or on the road beside it before the grass, a corner off him
         const art = tileAt(this.map, ax, ay)?.art
         const twin = side[this.player.dir].map((k) => ahead(ax, ay, k)).filter(([dx, dy]) => doorway(dx, dy))
           .sort((p, q) => Number(tileAt(this.map, q[0], q[1])?.art === art) - Number(tileAt(this.map, p[0], p[1])?.art === art))[0]
-        if (doorway(ax, ay) && twin) { this.pal = { c, w: standing(twin[0], twin[1], this.player.dir) }; return }
+        if (doorway(ax, ay) && twin && !this.onEdge(twin[0], twin[1]) && !onTrigger(twin[0], twin[1])) { this.pal = { c, w: standing(twin[0], twin[1], this.player.dir) }; return }
       }
     }
     for (const d of tries) {
@@ -1013,7 +1048,7 @@ export class Game {
       return
     }
     if (this.pal && this.pal.w.x === ax && this.pal.w.y === ay && !(ax === this.player.x && ay === this.player.y)) {
-      const rule = pick(this.pal.c.talk, this.flags)
+      const rule = pick(this.pal.c.talk, withPlace(this.flags, this.map.id))
       if (rule) this.talkToPal(rule.script)
       return
     }
@@ -1029,7 +1064,7 @@ export class Game {
     // (on his way somewhere, where he's going counts too: a Z as he comes round to where Loin faces still reaches him)
     const bound = this.palRoute[this.palRoute.length - 1]
     if (g && (this.facesGristleAt(g.w.x, g.w.y) || (!!bound && this.facesGristleAt(bound[0], bound[1])))) {
-      const rule = pick(g.c.talk, this.flags)
+      const rule = pick(g.c.talk, withPlace(this.flags, this.map.id))
       if (rule) { this.talkToPal(rule.script); return }
     }
     // nothing ahead: what he's standing on (the marigolds), then Pip beside him, then where to go
@@ -1044,7 +1079,7 @@ export class Game {
     // (and not straight after the picture changes hands, nor one of a mash: a Z still pressed from the film, or kept on
     // after her box closed, is for nobody; film round 9)
     if (p && !meant && off <= 1 && palPastHandoff(this.time, this.handAt, this.zGap, this.palSettled)) {
-      const said = pick(p.c.talk, this.flags)
+      const said = pick(p.c.talk, withPlace(this.flags, this.map.id))
       if (said) { this.talkToPal(said.script); return }
     }
     this.showHint()
@@ -1202,10 +1237,14 @@ export class Game {
         // walking back into Gristle: he makes way, a step aside while Loin waits for him, or backing off ahead as Loin
         // comes on; nowhere to go, Loin stays (never through each other)
         const [ix, iy] = ahead(before.x, before.y, input.dir)
-        const gWay = pal && pal.c.who === 'gristle' && !isWalking(pal.w) && pal.w.x === ix && pal.w.y === iy && !palAt(ix, iy) &&
+        let gWay = pal && pal.c.who === 'gristle' && !isWalking(pal.w) && pal.w.x === ix && pal.w.y === iy && !palAt(ix, iy) &&
           !(input.fresh && before.dir !== input.dir) && free(this.map, ix, iy, (x, y) => this.taken(x, y)) ? this.gristleWay(input.dir) : undefined
         if (gWay?.aside) this.gristleGo(gWay.to, input.dir)
-        const blocked = (x: number, y: number) => leaving(x, y) || (gWay !== undefined && (gWay === null || gWay.aside) && x === ix && y === iy)
+        // (on a way off the map or a scene's tile with nowhere to make way to, he and Loin swap: Loin steps through and
+        // Gristle takes the tile Loin left, so turning straight round at an edge never meets an invisible wall)
+        const swap = gWay === null && !!pal && [...this.map.warps, ...(this.map.triggers ?? [])].some((t) => t.x === ix && t.y === iy)
+        if (swap && pal) { this.gristleGo([before.x, before.y], input.dir); gWay = undefined }
+        const blocked = (x: number, y: number) => (!swap && leaving(x, y)) || (gWay !== undefined && (gWay === null || gWay.aside) && x === ix && y === iy)
         this.player = tryStep(this.player, input.dir, this.map, (x, y) => this.taken(x, y) || palAt(x, y) || blocked(x, y), input.fresh)
         if (input.fresh && !isWalking(this.player) && this.player.dir !== before.dir) this.turnedAt = this.time
         if (isWalking(this.player)) {
@@ -1272,6 +1311,7 @@ export class Game {
 
   private walkOn(b: Extract<Beat, { kind: 'walk' }>, dt: number): void {
     if (b.who === 'loin') { this.walkLoin(b, dt); return }
+    if (b.who === 'pal') { this.walkPal(b, dt); return }
     const a = this.actors.find((x) => x.npc.id === b.who)
     if (!a) { this.walkLeft = null; this.step(); return }
     if (!this.walkLeft) {
@@ -1303,6 +1343,28 @@ export class Game {
     }
     const [nx, ny] = ahead(a.w.x, a.w.y, d)
     a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: d, steps: a.w.steps + 1 }
+  }
+
+  /**
+   * (Chapter 6 round 4) whoever walks with Loin, walked by the scene along its path (Gristle making way at the crosses),
+   * at a walk, turning as it says at the end; nobody walks with him: nothing.
+   */
+  private walkPal(b: Extract<Beat, { kind: 'walk' }>, dt: number): void {
+    const p = this.pal
+    if (!p) { this.walkLeft = null; this.step(); return }
+    if (!this.walkLeft) this.walkLeft = [...b.path]
+    p.w = advance(p.w, dt, SCENE_WALK)
+    if (isWalking(p.w)) return
+    const d = this.walkLeft.shift()
+    if (!d) {
+      this.walkLeft = null
+      if (b.facing) p.w = { ...p.w, dir: b.facing }
+      this.palTrail = []; this.palRoute = []; this.palHeld = false
+      this.step()
+      return
+    }
+    const [nx, ny] = ahead(p.w.x, p.w.y, d)
+    p.w = { x: nx, y: ny, fromX: p.w.x, fromY: p.w.y, t: 0, dir: d, steps: p.w.steps + 1 }
   }
 
   /**
@@ -1402,6 +1464,7 @@ export class Game {
       const d = a.route.shift()
       if (!d) { this.arrive(a); continue }
       const [nx, ny] = ahead(a.w.x, a.w.y, d)
+      a.was = a.w.dir
       a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: d, steps: a.w.steps + 1 }
     }
   }
@@ -1742,6 +1805,51 @@ export class Game {
     this.wantSave = true
   }
 
+  /** (Chapter 6 round 5) Where the options now up were drawn, on the grid: a choice's, the title's (a fight keeps its own). */
+  private optionRows: { x: number; y: number; w: number; h: number }[] = []
+
+  /**
+   * The option drawn at a point on the grid (a choice's, the title's or a fight's move). (Chapter 6 round 6) While a
+   * list is up, anywhere that isn't one of its rows is 'off', so a tap there does nothing and a near miss never takes the
+   * picked one; a fight's list also has its scroll arrows ('up', 'down'). Null with no list up.
+   */
+  optionAt(x: number, y: number): OptionHit {
+    if (this.fight) return this.fight.optionAt(x, y)
+    if (!this.title && this.beat?.kind !== 'choice') return null
+    const i = this.optionRows.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+    return i < 0 ? 'off' : i
+  }
+
+  /** (Chapter 6 round 6) A fight's move list scrolled a row (the mouse wheel over it, a click on an arrow). */
+  scrollMenu(by: -1 | 1): boolean {
+    return !!this.fight?.scrollMenu(by)
+  }
+
+  /** (Chapter 6 round 6) Whether a point on the grid is over a fight's move list while it's up (the wheel scrolls it there). */
+  overMenu(x: number, y: number): boolean {
+    return !!this.fight?.overMenu(x, y)
+  }
+
+  /**
+   * (Chapter 6 round 5) A tap or click on an option: one that isn't picked is picked (and nothing is taken), the one
+   * that's picked already is taken as Z takes it, with Z's own guards. Says which, or null when no list is up.
+   */
+  tapOption(i: number): 'pick' | 'take' | null {
+    if (this.fight) return this.fight.tapOption(i)
+    if (this.title) {
+      const n = this.titleOptions().length
+      if (i < 0 || i >= n) return null
+      if (i === this.title.sel) return 'take'
+      this.title.sel = i
+      return 'pick'
+    }
+    const b = this.beat
+    if (b?.kind !== 'choice' || i < 0 || i >= b.options.length) return null
+    if (i === this.choice) return 'take'
+    this.choice = i
+    return 'pick'
+  }
+
   /** What the title offers: Continue and New game, or, asked first, Keep my save and Start again. */
   titleOptions(): ('continue' | 'new' | 'keep' | 'again')[] {
     const t = this.title
@@ -1828,12 +1936,15 @@ export class Game {
   private spriteFor(who: string, dir: Dir, frame: number, u = S): HTMLCanvasElement {
     // (sat down where they stood: their own sprite, its legs put into the ground where it's drawn)
     if (who.endsWith('.sat')) who = who.slice(0, -'.sat'.length)
-    const key = `${who}.${dir}.${frame}.${u}`
+    // (Chapter 6 round 2) on a bike: both hands on the bars, so nothing in them (Agathe's spoon)
+    const onBike = who.endsWith('.onbike')
+    if (onBike) who = who.slice(0, -'.onbike'.length)
+    const key = `${who}.${dir}.${frame}.${u}${onBike ? '.onbike' : ''}`
     let s = this.sprites.get(key)
     if (!s) {
       const d = DIR_INDEX[dir]
       const base = who.endsWith('.asleep') ? this.asleep(who.slice(0, -'.asleep'.length), u)
-        : PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite((C[who] ?? C.loin) as CastDef, d, frame)))
+        : PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite(onBike ? { ...((C[who] ?? C.loin) as CastDef), item: undefined } : (C[who] ?? C.loin) as CastDef, d, frame)))
       if (dir === 'right') {
         s = document.createElement('canvas')
         s.width = base.width
@@ -1955,7 +2066,9 @@ export class Game {
     if (!art) { art = drawMap(this.map); this.art.set(this.map.id, art) }
     const { w, h } = mapSize(this.map)
     // the camera on someone, or on the middle of several (`a+b`)
-    const held = this.camOn ? this.camOn.split('+').flatMap((id) => this.actors.filter((a) => a.npc.id === id).map((a) => position(a.w))) : []
+    // (someone by their id, or a tile by its "x,y": the farm up the yard as it's named, with nobody stood there)
+    const tileOf = (id: string) => { const m = /^(\d+),(\d+)$/.exec(id); return m ? [{ x: Number(m[1]), y: Number(m[2]) }] : null }
+    const held = this.camOn ? this.camOn.split('+').flatMap((id) => tileOf(id) ?? this.actors.filter((a) => a.npc.id === id).map((a) => position(a.w))) : []
     const p = held.length ? { x: held.reduce((t, q) => t + q.x, 0) / held.length, y: held.reduce((t, q) => t + q.y, 0) / held.length } : position(this.player)
     // with a box up, Loin sits in the middle of what the box leaves, and the map may slide up under the box
     // (a fade between lines keeps the lift: out, as the line before had it; in, as the line after will, so the fade is
@@ -2136,11 +2249,23 @@ export class Game {
       a.w.x === me.x && a.w.y === me.y - 1)
     const upBy = Math.round(this.nudges.ease('wheel.gristle', 0, upOn ? -WHEEL_GRISTLE_UP : 0, dt).y)
     const wheelUp = (a: Actor) => a.npc.id === 'gristle' ? upBy : 0
+    // (Chapter 6 round 7) Agathe's bike wheeled the free way goes a tile behind its own: lifted down off the waystone
+    // into her tile, side on behind her along the road (its bars at her hand, her legs over it), and out to her right
+    // hand on the first step up the path, where it goes on end on in the column beside her
+    const wheelBack = (a: Actor): number => {
+      if (a.as !== 'bike.agathe.wheel' || !isWalking(a.w)) return 0
+      const t = a.w.t
+      return a.w.dir === 'right' ? 1 : a.w.dir === 'down' ? t : a.w.dir === 'up' && a.was === 'right' ? 1 - t : 0
+    }
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
       const who = a.as ?? a.npc.who, onGround = who.endsWith('.sat') && !isWalking(a.w)
-      put(who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, (shifts.get(a) ?? 0) + standOff(a), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a), onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
-        lift ? position(a.w).y : wheeled(a) ? position(a.w).y - 0.05 : undefined)
+      const back = wheelBack(a)
+      // (on the road it's also a little ahead and up the road's far side, so it's the far side of her, its bars at her
+      // hands, rather than round her legs)
+      const lead = back * (TP - grid(WHEEL_LEAD)), rise = Math.round(back * grid(WHEEL_RISE))
+      put(who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, (shifts.get(a) ?? 0) + standOff(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
+        lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : undefined)
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
     const bn = this.actors.find((a) => a.npc.id === 'brannock'), gs = this.actors.find((a) => a.npc.id === 'gristle')
@@ -2208,7 +2333,11 @@ export class Game {
         people.push({ y: me.y + 1, draw: () => this.drawHand(pg, shoulder, hand, typeof def.shirt === 'string' ? def.shirt : '#4a6a3a', typeof def.hide === 'string' ? def.hide : '#c9a080') })
       }
     }
-    else put(this.lookOf('loin'), this.player, 0, 1, true, lx, ly, 0, ly ? mp.y : undefined)
+    else {
+      // at a chair the scene walked him to (supper across from Agathe), he sits in it as she does
+      const onChair = !isWalking(me) && chairs.some((c) => c.x === me.x && c.y === me.y)
+      put(this.lookOf('loin'), this.player, 0, 1, true, lx, ly, onChair ? 5 : 0, ly ? mp.y : undefined)
+    }
     const bob = grid(Math.sin(this.time * 5) * 1.5)
     // Gristle in Pip's place, his own size, as on the bridge: he walks a length behind (palFollow), never hops or bobs,
     // and he's never on anyone's shoulder. Closer than a length (Loin turned back to him), he stands off: back off
@@ -2349,7 +2478,9 @@ export class Game {
     pg.clearRect(0, 0, W, H)
     people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
     this.drawLight(g)
-    if (!this.map.indoors && timeOfDay(this.flags) === 'dusk') this.drawLitWindows(g, offX + sx, offY)
+    if (!this.map.indoors && (timeOfDay(this.flags) === 'dusk' || (this.map.nightLamps && timeOfDay(this.flags) === 'night'))) this.drawLitWindows(g, offX + sx, offY)
+    if (this.map.indoors && timeOfDay(this.flags) === 'night') this.drawDarkWindows(g, offX + sx, offY)
+    if (this.flags.has('night')) this.drawGlows(g, offX + sx, offY)
     ownLight.forEach((d) => d())
     pg.globalCompositeOperation = 'source-atop'
     pg.fillStyle = tint
@@ -2466,6 +2597,41 @@ export class Game {
         g.fillRect(x + u(4), y + u(4), u(8), u(2))
         g.fillStyle = '#6a4a2a'
         g.fillRect(x + u(7), y + u(4), u(1), u(7))
+      }
+    })
+  }
+
+  /** At night a lantern or a lamp set down makes its own ring of warm light round it, dithered like the rest. */
+  private drawGlows(g: CanvasRenderingContext2D, ox: number, oy: number): void {
+    // (Chapter 6 round 3) and a lantern carried goes with whoever carries it, the light on the hand it's in
+    const carried = this.actors.filter((a) => (a.as ?? '').endsWith('.lantern')).map((a) => { const q = position(a.w); return { who: 'lantern', x: q.x + 0.3, y: q.y } })
+    for (const d of [...this.decorShown(), ...carried]) {
+      if (d.who !== 'lantern' && d.who !== 'lamp.cup') continue
+      const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2, R = TP * (d.who === 'lantern' ? 2.6 : 2)
+      g.fillStyle = 'rgba(255,196,110,.22)'
+      for (let y = Math.floor(cy - R); y < cy + R; y++) for (let x = Math.floor(cx - R); x < cx + R; x++) {
+        const k = Math.hypot(x - cx, y - cy) / R
+        if (k < 1 && (BAYER[(y & 3) * 4 + (x & 3)] ?? 1) < (1 - k) * 0.9) g.fillRect(x, y, 1, 1)
+      }
+    }
+  }
+
+  /** A room's windows at night, from inside: the panes dark, a star or two in them, never the day's blue. */
+  private drawDarkWindows(g: CanvasRenderingContext2D, ox: number, oy: number): void {
+    const u = (v: number) => Math.round(v * S)
+    this.map.rows.forEach((row, ty) => {
+      for (let tx = 0; tx < row.length; tx++) {
+        if (tileAt(this.map, tx, ty)?.art !== 'window') continue
+        const x = ox + tx * TP, y = oy + ty * TP
+        if (x < -TP || x > W || y < -TP || y > H) continue
+        g.fillStyle = '#16203a'
+        g.fillRect(x + u(4), y + u(3), u(8), u(6))
+        g.fillStyle = '#2a3658'
+        g.fillRect(x + u(4), y + u(3), u(8), u(1))
+        g.fillStyle = '#7a5a3a'
+        g.fillRect(x + u(7), y + u(3), u(1), u(6))
+        g.fillStyle = '#c8d0e0'
+        g.fillRect(x + u(5) + ((tx * 3) % 2) * u(4), y + u(5), 1, 1)
       }
     })
   }
@@ -2942,7 +3108,7 @@ export class Game {
     const look = as ?? this.lookOf(who)
     const def = (C[look] ?? C.loin) as CastDef
     const pants = typeof def.pants === 'string' ? def.pants : '#3a3a4a'
-    const top = this.spriteFor(look, 'right', 0, S * k)
+    const top = this.spriteFor(def.item ? `${look}.onbike` : look, 'right', 0, S * k)
     const bx = x + 3 * k, by = y + 30 * k // the bike's corner
     const cx = bx + 25.5 * k, cy = by + 26.25 * k // the crank
     const hip = { x: bx + 18 * k, y: by + 4.5 * k }
@@ -2968,8 +3134,33 @@ export class Game {
     g.drawImage(this.bikeFor(who === 'loin' && noCrate ? 'loin.bare' : packed ? 'loin.packet' : who, k), bx, by)
     const cut = Math.round(36 * k)
     g.drawImage(top, 0, 0, top.width, cut, Math.round(hip.x - 19.5 * k), Math.round(hip.y - 33 * k), top.width, cut)
+    // (Chapter 6 round 3) an apron on the bike that reads as one, side on: its bib up the front of her body under the
+    // chin, on a strap round the neck, over the near sleeve; its skirt hanging from the waist over the front
+    // of the near thigh, below the top tube, its hem flapping a little with the pedals.
+    const ac = def.apron ? (typeof def.apronC === 'string' ? def.apronC : '#e8e2d2') : ''
+    const poly = (pts: readonly (readonly [number, number])[], fill: string) => {
+      const o = Math.max(1, Math.round(k))
+      const path = (dx: number, dy: number) => { g.beginPath(); pts.forEach(([px, py], i) => { const X = Math.round(hip.x + px * k) + dx, Y = Math.round(hip.y + py * k) + dy; if (i) g.lineTo(X, Y); else g.moveTo(X, Y) }); g.closePath(); g.fill() }
+      g.fillStyle = '#111d36'
+      for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]] as const) path(dx, dy)
+      g.fillStyle = fill; path(0, 0)
+    }
     this.drawArm(g, def, who === 'coyle', bx, by, hip, k)
+    if (ac) {
+      // the strap, round the back of the neck to the bib's top corner, then the bib down the front of her chest
+      poly([[2.5, -7.6], [8.5, -7.2], [8.5, -6.2], [2.5, -6.6]], ac)
+      poly([[6.4, -7.4], [11.4, -7], [11.8, 0.2], [6, 0.4]], ac)
+      g.fillStyle = 'rgba(0,0,0,0.12)'
+      g.fillRect(Math.round(hip.x + 6.4 * k), Math.round(hip.y - 3.2 * k), Math.round(5 * k), Math.max(1, Math.round(k * 0.6)))
+    }
     leg(crank, pants)
+    if (ac) {
+      const flap = Math.sin(crank * 2) * 0.8
+      poly([[1, -0.6], [12.6, -0.2], [14.4 + flap, 8.6], [8 + flap * 0.5, 9.4 + flap * 0.3], [2.2, 7.6]], ac)
+      // a fold down it, and the shadow along the hem
+      g.fillStyle = 'rgba(0,0,0,0.14)'
+      g.fillRect(Math.round(hip.x + 7 * k), Math.round(hip.y + 1 * k), Math.max(1, Math.round(k)), Math.round(7 * k))
+    }
   }
 
   /**
@@ -3026,6 +3217,7 @@ export class Game {
   /** The screen: the world on the game's grid, shown at twice its size, then the boxes and words over it on the same grid. */
   draw(g: CanvasRenderingContext2D, world: CanvasRenderingContext2D, worldCanvas: HTMLCanvasElement): void {
     world.imageSmoothingEnabled = false
+    this.optionRows = []
     if (this.title) { this.drawTitle(g, world, worldCanvas); return }
     if (this.ride) this.drawRide(world)
     else if (this.fight) this.fight.drawWorld(world)
@@ -3178,7 +3370,7 @@ export class Game {
     g.font = font(13.5, 600, true)
     g.fillText(SCRIPTS['c5.open'] ? 'HOGFATHER\u2019S DEBT \u00b7 ACTS I AND II' : 'HOGFATHER\u2019S DEBT \u00b7 ACT I', 240, 66)
     g.textAlign = 'left'
-    const labels: Record<string, string> = { continue: 'Continue', new: 'New game', keep: 'Keep my save', again: 'Start again' }
+    const labels = TITLE_LABELS
     const options = this.titleOptions()
     const w = 216, x = 246, rows = options.length
     const note = t.save ? this.saveWords(t.save) : null
@@ -3191,7 +3383,12 @@ export class Game {
       if (i === t.sel) tri(g, [[x + 9, oy + 3], [x + 15, oy + 7.5], [x + 9, oy + 12]], '#111d36')
       g.font = font(13.5, i === t.sel ? 600 : 400)
       g.fillStyle = '#111d36'
-      g.fillText(labels[o] ?? o, x + 21, oy)
+      g.fillText(labels[o], x + 21, oy)
+      // (round 6) the note under Continue is part of its row, and the first and last rows reach the box's edges, so a
+      // tap on the frame or the note is on a row, never off the list taking the picked one
+      const tall = o === 'continue' && note ? 36 : 21
+      const top = i === 0 && !t.confirm ? y : oy - 3, bottom = i === rows - 1 ? y + h : oy - 3 + tall
+      this.optionRows.push({ x, y: top, w, h: bottom - top })
       oy += 21
       // the save's chapter and minutes go under Continue, the line they describe
       if (o === 'continue' && note) { this.text(g, note, x + 21, oy - 4.5, w - 30, 10.5, '#6a6f7a'); oy += 15 }
@@ -3312,13 +3509,37 @@ export class Game {
     return { name: b.kind === 'say' ? this.subName(b.who) : '', text: b.text, italic: b.kind === 'narrate', waits: this.subBreak && !this.more.length && up >= 0.6 }
   }
 
+  /**
+   * (Chapter 6 round 2) A scene's line or question on the map, for the page to show under the picture on a phone held
+   * upright, where the box's type is too small to read: the line as it stands (name, words, italic for the telling), or
+   * the question with its answers and the one picked. Null in the film (its subtitle does this), a ride or a fight.
+   */
+  get phoneLine(): { name: string; text: string; italic: boolean; options: readonly string[] | null; picked: number } | null {
+    // (Chapter 6 round 6) the title's menu too, so it gets the copy's big rows: the save it would go on with, or the
+    // question before it's wiped
+    const t = this.title
+    if (t) {
+      const note = t.save ? this.saveWords(t.save) : null
+      const text = t.confirm ? `Start again? Your save goes: ${note ?? ''}.` : note ? `Your save: ${note}.` : ''
+      return { name: '', text, italic: false, options: this.titleOptions().map((o) => TITLE_LABELS[o]), picked: t.sel }
+    }
+    const b = this.beat
+    if (!b || this.stage || this.ride || this.fight) return null
+    if (b.kind === 'say' || b.kind === 'narrate') return { name: b.kind === 'say' ? this.subName(b.who) : '', text: b.text, italic: b.kind === 'narrate', options: null, picked: 0 }
+    if (b.kind === 'choice') {
+      const q = this.asked
+      return { name: q && q.kind === 'say' ? this.subName(q.who) : '', text: q?.text ?? '', italic: !!q && q.kind === 'narrate', options: b.options, picked: this.choice }
+    }
+    return null
+  }
+
   /** A line as a subtitle: the speaker's name first, if anyone speaks. */
   private subText(b: Extract<Beat, { kind: 'say' | 'narrate' }>, text = b.text): string {
     if (b.kind !== 'say') return text
     return `${this.subName(b.who)}: ${text}`
   }
   private subName(who: string): string {
-    return who === 'leader' ? 'The leader' : (C[who]?.name ?? who)
+    return who === 'leader' ? 'The leader' : ((ANIMAL_IDS.has(who) ? ANIMALS[who]?.name : C[who]?.name) ?? who)
   }
 
   /** The film's black bars over a still shown in the night, so it keeps the film's frame. */
@@ -3416,6 +3637,9 @@ export class Game {
       b.options.forEach((o, i) => {
         if (i === this.choice) tri(g, [[x + 9, oy + 3], [x + 15, oy + 7.5], [x + 9, oy + 12]], '#111d36')
         this.text(g, o, x + 21, oy, tw, 13.5)
+        // (round 6) the first and last rows reach the box's edges, so a tap on its frame is on a row
+        const top = i === 0 ? y : oy - 3, bottom = i === b.options.length - 1 ? y + h : oy - 3 + (tall[i] ?? 24)
+        this.optionRows.push({ x, y: top, w, h: bottom - top })
         oy += tall[i] ?? 24
       })
     }
@@ -3429,7 +3653,7 @@ export class Game {
 
   /** Where a ride goes, in the corner as the app names a ride's world and weather. */
   private rideWhere(ride: StoryRide): string {
-    const place = ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
+    const place = ride.world ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
       : ride.grade === 'climb' ? 'The long hill' : ride.scene === 'fair' || ride.title.startsWith('The Fair') ? 'The Fair' : ride.arrive === 'bridge' ? 'The Bramblecross road'
         : ride.open ? 'Up the valley' : ride.ghost === 'coyle' ? 'The valley loop' : 'The valley road'
     const l = this.rideLight()
@@ -3513,7 +3737,10 @@ export class Game {
     const speed: Readout = { label: 'Speed', value: (imperial ? speedKmh / 1.609344 : speedKmh).toFixed(1), unit: imperial ? 'mph' : 'km/h', accent: tok('speed') }
     const dist: Readout = { label: 'Distance', value: (v.distM / (imperial ? 1609.344 : 1000)).toFixed(2), unit: imperial ? 'mi' : 'km', accent: tok('line') }
     const climbed: Readout = { label: 'Climbed', value: String(Math.round(imperial ? v.climbedM * 3.28084 : v.climbedM)), unit: imperial ? 'ft' : 'm', accent: tok('line') }
-    const cadence: Readout = { label: 'Cadence', value: v.cadence ? String(v.cadence) : null, unit: 'rpm', accent: tok('cadence') }
+    // a ride that asks for a low cadence says so under it, and the number goes to a warning over it
+    const under = ride.cadenceUnder
+    const cadence: Readout = { label: 'Cadence', value: v.cadence ? String(v.cadence) : null, unit: 'rpm', accent: tok('cadence'),
+      ...(under ? { sub: `Under ${under}`, tone: v.cadence > under ? tok('warn') : v.cadence ? tok('good') : undefined } : {}) }
     // the rider's own heart rate, where a strap is on (the app's devices chip shows the same); a dash otherwise
     const hr: Readout = { label: 'Heart rate', value: this.heartRate !== null && this.heartRate > 0 ? String(Math.round(this.heartRate)) : null, unit: 'bpm', accent: tok('hr') }
     const gNow = v.gradeNow()

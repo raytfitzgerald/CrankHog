@@ -67,7 +67,7 @@ export class RideView {
     this.reduced = reduced
     let seed = 0
     for (const ch of ride.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0
-    this.world = valleyWorld(seed % 100000)
+    this.world = valleyWorld(seed % 100000, ride.world ? 'mountains' : 'meadow')
   }
 
   /** Ride seconds `rideS` ridden at `share` of FTP, and `dt` real seconds gone (the camera and the cranks run on real time). */
@@ -75,7 +75,7 @@ export class RideView {
     const g = gradeAt(this.ride.grade, this.distM)
     this.share = share
     this.speedMps = rolling ? speedFor(share, g) : 0
-    this.cadence = rolling ? cadenceFor(share) : 0
+    this.cadence = rolling ? cadenceFor(share, this.ride.cadenceUnder) : 0
     if (rideS > 0) {
       const before = this.distM
       this.distM += this.speedMps * rideS
@@ -162,6 +162,8 @@ export class RideView {
       // the distance boards are pokeHog's own (game.ts drawBoards), low enough that a rider's head never cuts one
       boards: null,
       road: this.road,
+      // (Chapter 6 round 2) the Sawtooth: no cabins in its pines, and above the trees for the last set
+      ...(this.ride.world ? { wild: this.ride.world === 'mountains.top' ? 'rock' as const : 'pines' as const } : {}),
       packs: light.golden ? { sunset: true } : null,
     }, this.caches)
     this.rowLum.clear()

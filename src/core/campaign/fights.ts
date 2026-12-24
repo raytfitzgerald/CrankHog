@@ -20,6 +20,11 @@ export interface Beast {
   readonly level: number
   /** A type whose strikes glance off it (battles' GLANCE): Gristle's hide against spinners. */
   readonly glances?: BattleType
+  /** The level its card shows, when its numbers are those of a higher one (Chapter 6 round 3: the kidlet is hard by its type, not its age). */
+  readonly shown?: number
+  /** Legs on top of its level's, and a share off its Punch (Chapter 6 round 3: the kidlet lasts longer and hits a little softer). */
+  readonly extraLegs?: number
+  readonly softer?: number
 }
 
 export interface Man {
@@ -68,9 +73,11 @@ export const FIGHTS: readonly Fight[] = [
   // (a spinner glances off his hide)
   { id: 'c5-brannock', chapter: 5, kind: 'boss', name: 'Brannock on the bridge', beastsName: 'Gristle on the bridge', beasts: [{ ...b('Gristle', 'climb', 8), glances: 'spin' }], man: { name: 'Brannock', legs: 240, grade: 2, tss: 45 } },
   { id: 'c5-counting-house', chapter: 5, kind: 'man', name: 'The counting house', man: { name: 'Door guard', legs: 110, grade: 1, called: 'the door guard' } },
-  { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [b('Kidlet', 'climb', 13)] },
+  // (Chapter 6 round 2) a spinner glances right off its hard little head: Pip and the mouse sent at it one after the
+  // other (Z mashed) lose it; Gristle on it, saving his Grit for the big moves, wins it
+  { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [{ ...b('Kidlet', 'climb', 19), glances: 'spin', shown: 14, extraLegs: 20, softer: 0.15 }] },
   { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },
-  { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 14), b('Moss', 'diesel', 14)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },
+  { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 15), b('Moss', 'diesel', 15)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },
   { id: 'c7-ambush', chapter: 7, kind: 'man', name: 'Night ambushes', man: { name: 'Family night rider', legs: 80, grade: 2 } },
   { id: 'c7-hootlet', chapter: 7, kind: 'wild', name: 'Hootlets in the canopy', beasts: [b('Hootlet', 'spin', 16)] },
   { id: 'c7-moth', chapter: 7, kind: 'beast', name: 'The lamp moth', beasts: [b('Lamp moth', 'spin', 16)], joins: ['moth'] },
@@ -84,7 +91,7 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c10-fans', chapter: 10, kind: 'man', name: 'Fans on the road', man: { name: 'A fan', legs: 90, grade: 2 } },
   { id: 'c11-raid', chapter: 11, kind: 'set', name: 'The dawn raid' },
   { id: 'c11-dogs', chapter: 11, kind: 'beast', name: 'The counting house dogs', beasts: [b('Yard dog', 'sprint', 22), b('Yard dog', 'sprint', 22), b('Yard dog', 'sprint', 22)] },
-  { id: 'c12-agathe-dogs', chapter: 12, kind: 'beast', name: "Agathe's dogs, feral", beasts: [b('Bell', 'climb', 25), b('Moss', 'diesel', 25)] },
+  { id: 'c12-agathe-dogs', chapter: 12, kind: 'beast', name: "Agathe's dogs, feral", beasts: [b('Bell', 'climb', 15), b('Moss', 'diesel', 15)] },
   { id: 'c12-quartermaster', chapter: 12, kind: 'man', name: "The quartermaster's men", man: { name: "Quartermaster's guard", legs: 200, grade: 3 } },
   { id: 'c12-sawtooth', chapter: 12, kind: 'set', name: 'The Sawtooth, again' },
   { id: 'c13-duel', chapter: 13, kind: 'boss', name: 'The Hogfather, the duel', beasts: [b('Black lurcher', 'sprint', 26), b('Black lurcher', 'climb', 26)], man: { name: 'The Hogfather', legs: null, grade: 6, tss: 85 } },

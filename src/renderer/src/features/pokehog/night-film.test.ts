@@ -978,6 +978,8 @@ describe('film round 10', () => {
     expect(roomShows({ film: true, riding: false, today: 'x' })).toBe('subtitle')
     expect(roomShows({ film: false, riding: true, today: 'x' })).toBe('ride')
     expect(roomShows({ film: false, riding: false, today: null })).toBe('empty')
+    expect(roomShows({ film: false, riding: false, talking: true, today: 'x' })).toBe('line')
+    expect(roomShows({ film: true, riding: false, talking: true, today: 'x' })).toBe('subtitle')
   })
 })
 

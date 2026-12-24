@@ -7,7 +7,10 @@ import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
+import { MOVE_LINE, MoveList } from './MoveList'
 import { roomKept, roomShows } from './phone-room'
+import { TouchPad, type Pad } from './TouchPad'
+import { useCoarsePointer } from './use-coarse-pointer'
 
 /** How long after a tap on the film the page's game buttons ignore a tap. */
 const FILM_TAP_GUARD_MS = 700
@@ -20,8 +23,22 @@ const SAVE_KEY = profileKey('pokehog.save')
 const CUT_KEY = profileKey('pokehog.rideCut')
 /** The app's top strip, where the piggy bank and the devices chip float over the page (AppShell's h-11), and a little room. */
 const CHIP_STRIP = 48
+/** A window this tall or shorter is a short one (the page's gaps close up, and on a phone it opens on the picture). */
+const SHORT_WINDOW = 740
+/** On a short phone the picture's top goes this close under the app's top bar (no chip over its corner there). */
+const SHORT_STRIP = 2
+/** Whether the game is up on a short phone: a short window, the picture narrower than the game's grid. */
+function shortPhone(view: HTMLCanvasElement | null): boolean {
+  return !!view && window.innerHeight <= SHORT_WINDOW && view.getBoundingClientRect().width < W
+}
+/** How far under the scroller's top the picture's top is kept clear (of the devices chip, or on a short phone the bar). */
+function stripFor(view: HTMLCanvasElement | null): number {
+  return shortPhone(view) ? SHORT_STRIP : CHIP_STRIP
+}
 /** How long after the player last scrolled the page before a scene's next line or act may bring the picture back. */
 const SCROLL_REST_MS = 1500
+/** How far the mouse wheel goes (in pixels) to scroll a fight's move list one row (a mouse's notch is 100). */
+const WHEEL_NOTCH = 50
 /** A save stamped with the time it's kept, as one the game made itself would be. */
 const stampedNow = (s: SaveGame): SaveGame => ({ ...s, at: Date.now() })
 
@@ -64,8 +81,8 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The Toll Gate inn, after the ledgers', save: { v: 1, chapter: 5, map: 'bramblecross.inn', x: 6, y: 6, dir: 'up', flags: [...A1_DONE, ...C5_DITCH, 'c5-counting-house.won', 'c5.fell', 'c5.shelf.halden', 'c5.shelf.pan', 'c5.shelf.sawtooth', 'c5.shelf.valley', 'c5.ledgers', 'dusk'], at: 0 } },
   { label: 'Chapter 6, the Sawtooth road', save: { v: 1, chapter: 6, map: 'sawtooth.road', x: 3, y: 6, dir: 'right', flags: [...C5_DONE, 'c6'], at: 0 } },
   { label: 'The hairpin, halfway up', save: { v: 1, chapter: 6, map: 'sawtooth.hairpin', x: 4, y: 11, dir: 'up', flags: [...C5_DONE, 'c6', 'c6.climb.1', 'c6.half'], at: 0 } },
-  { label: 'Agathe’s gate, at the top', save: { v: 1, chapter: 6, map: 'sawtooth.farm', x: 10, y: 12, dir: 'up', flags: C6_TOP, at: 0, resume: 'c6.gate' } },
-  { label: 'Agathe’s kitchen, at night', save: { v: 1, chapter: 6, map: 'sawtooth.house', x: 12, y: 3, dir: 'up', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'night'], at: 0 } },
+  { label: 'Agathe’s gate, at the top', save: { v: 1, chapter: 6, map: 'sawtooth.farm', x: 10, y: 11, dir: 'up', flags: C6_TOP, at: 0, resume: 'c6.gate' } },
+  { label: 'Agathe’s kitchen, at night', save: { v: 1, chapter: 6, map: 'sawtooth.house', x: 2, y: 2, dir: 'left', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'night'], at: 0 } },
   { label: 'Agathe in the morning (a boss fight)', save: { v: 1, chapter: 6, map: 'sawtooth.farm', x: 10, y: 10, dir: 'up', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'c6.morning'], at: 0 } },
   { label: 'The foot of the Sawtooth, the choice', save: { v: 1, chapter: 6, map: 'sawtooth.road', x: 12, y: 6, dir: 'right', flags: [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'c6.morning', 'c6-agathe.p1.won', 'c6-agathe.won', 'c6-agathe.done'], at: 0, resume: 'c6.foot' } },
 ]
@@ -129,13 +146,32 @@ export function CampaignPage() {
   const shownW = shown.w
   /** The film's subtitle, shown under the picture on a narrow screen (a phone held upright), where the bar's type is too small. */
   const [sub, setSub] = useState<Game['subtitle']>(null)
+  /** A fight's small type, for the room under the picture on a narrow screen. */
+  const [fightNote, setFightNote] = useState<readonly string[] | null>(null)
+  const [phoneLine, setPhoneLine] = useState<Game['phoneLine']>(null)
   const subOutside = useRef(false)
   const subBox = useRef<HTMLDivElement>(null)
   /** Whether the night's film is up (its subtitles' room is kept under it the whole time, so nothing below moves). */
   const [filmUp, setFilmUp] = useState(false)
   /** When a tap last went to the film (performance.now()): New game, Load and the jumps ignore a tap just after one. */
   const filmTapAt = useRef(-1e9)
+  /** The touch pad's way into the game's input (set while the game runs). */
+  const pad = useRef<Pad | null>(null)
+  const coarse = useCoarsePointer()
   useEffect(() => { subOutside.current = shownW < W }, [shownW])
+  // (Chapter 6 round 3) the copy box under the picture keeps one height, so nothing under it moves; when what's in it
+  // is longer (a choice with many options, a fight's move list), it scrolls, back to the top for a new line and to the
+  // option picked whenever the pick moves, so the picked option is never cut off
+  const lineText = phoneLine?.text ?? ''
+  useEffect(() => { if (subBox.current) subBox.current.scrollTop = 0 }, [lineText])
+  useEffect(() => {
+    const box = subBox.current
+    const el = box?.querySelector<HTMLElement>('[data-picked]')
+    if (!box || !el) return
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop, bottom = top + el.offsetHeight
+    if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + 4
+    else if (top < box.scrollTop) box.scrollTop = Math.max(0, top - 4)
+  }, [phoneLine, fightNote])
 
   // (before the first paint, so a phone never sees the wide layout and then the room under the picture come in)
   useLayoutEffect(() => {
@@ -214,21 +250,54 @@ export function CampaignPage() {
     let tapId = -1
     let touchAt = -1e9
     let tappedAt = -1e9
-    const lineUp = () => { const s = gm.subtitle; return s ? `${s.name}|${s.text}` : null }
+    // (Chapter 6 round 1) everywhere else a tap on the picture is Z too: a line goes on, a choice is taken, a move is
+    // picked, someone is talked to; only a film's act with no line up takes no tap
+    const lineUp = () => { const s = gm.subtitle; return s ? `${s.name}|${s.text}` : gm.stage ? null : 'tap' }
     const inFilm = (t: EventTarget | null) => t instanceof Node && (view.contains(t) || !!subBox.current?.contains(t))
+    // (Chapter 6 round 5) a tap or click on an option (a choice's, a fight's move, the title's), in the picture or in the
+    // copy under it, picks that one; a second on the same one takes it, as A does. A tap anywhere else in the copy box
+    // while options are listed there does nothing, so a near miss never takes the highlighted one.
+    // (Chapter 6 round 6) the picture keeps the same rule: while a list is up in it (a choice and its question, a
+    // fight's menu, the title), a tap or click that isn't on one of its rows does nothing; on a fight list's ▲ or ▼ it
+    // scrolls the list
+    let tapOpt: number | null = null
+    const onGrid = (e: { clientX: number; clientY: number }): [number, number] | null => {
+      const r = view.getBoundingClientRect()
+      if (!r.width || !r.height) return null
+      return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]
+    }
+    const optionUnder = (e: PointerEvent): number | null | 'none' | 'up' | 'down' => {
+      const t = e.target
+      if (t instanceof Element && subBox.current?.contains(t)) {
+        const row = t.closest<HTMLElement>('[data-opt]')
+        if (row) return Number(row.dataset.opt)
+        return subBox.current.querySelector('[data-opt]') ? 'none' : null
+      }
+      if (t !== view) return null
+      const at = onGrid(e)
+      if (!at) return null
+      const hit = gm.optionAt(at[0], at[1])
+      return hit === 'off' ? 'none' : hit
+    }
     const onTapDown = (e: PointerEvent) => {
       tapLine = null
+      tapOpt = null
       if (!e.isPrimary || e.button > 0) return
       if (e.pointerType !== 'mouse') touchAt = performance.now()
       else if (performance.now() - touchAt < 800) return
       if (!inFilm(e.target)) return
       filmTapAt.current = performance.now()
+      const opt = optionUnder(e)
+      if (opt === 'none') return
+      if (opt === 'up' || opt === 'down') { gm.scrollMenu(opt === 'up' ? -1 : 1); return }
+      tapOpt = opt
       tapLine = lineUp()
       tapId = e.pointerId
     }
     const onTap = (e: PointerEvent) => {
-      const line = tapLine
+      const line = tapLine, opt = tapOpt
       tapLine = null
+      tapOpt = null
       if (inFilm(e.target)) filmTapAt.current = performance.now()
       if (!line || e.pointerId !== tapId || !inFilm(e.target)) return
       if (e.pointerType !== 'mouse') touchAt = performance.now()
@@ -236,10 +305,38 @@ export function CampaignPage() {
       const now = performance.now()
       if (now - tappedAt < 250) return
       tappedAt = now
+      if (opt !== null) {
+        // (the finger must come up on the option it went down on)
+        if (optionUnder(e) !== opt) return
+        if (gm.tapOption(opt) === 'take') act = true
+        return
+      }
       act = true
     }
     window.addEventListener('pointerdown', onTapDown)
     window.addEventListener('pointerup', onTap)
+    // (Chapter 6 round 6) the mouse wheel over a fight's move list scrolls the list, a row a notch, not the page
+    let wheelBy = 0
+    const onWheel = (e: WheelEvent) => {
+      const at = onGrid(e)
+      if (!at || !gm.overMenu(at[0], at[1])) { wheelBy = 0; return }
+      e.preventDefault()
+      wheelBy += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY
+      // (one row at most a wheel event, so a mouse's notch is a row and a trackpad's swipe a few)
+      if (Math.abs(wheelBy) >= WHEEL_NOTCH) {
+        const by = wheelBy > 0 ? 1 : -1
+        wheelBy = 0
+        gm.scrollMenu(by)
+      }
+    }
+    view.addEventListener('wheel', onWheel, { passive: false })
+    // the on-screen pad on a touch screen: the arrows walk while held, A is Z, B is X
+    pad.current = {
+      press: (d) => { if (!held.includes(d)) { held.push(d); fresh = true; tapped = d } if (d === 'up') up = true; if (d === 'down') down = true },
+      release: (d) => { const i = held.indexOf(d); if (i >= 0) held.splice(i, 1) },
+      act: () => { act = true },
+      cancel: () => { cancel = true },
+    }
 
     // saves by itself whenever a scene ends, Loin walks onto another map, or a ride or fight is over (at once, with the
     // scene after it to play on loading), so closing the page never loses the story or a ride
@@ -265,6 +362,8 @@ export function CampaignPage() {
     let last = performance.now()
     let frame = 0
     let lastSub = ''
+    let lastNote = ''
+    let lastLine = ''
     let lastFilm = false
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000)
@@ -288,6 +387,11 @@ export function CampaignPage() {
       const st = gm.subOutside ? gm.subtitle : null
       const subKey = st ? `${st.name}|${st.text}|${st.waits}` : ''
       if (subKey !== lastSub) { lastSub = subKey; setSub(st) }
+      const pl = gm.subOutside ? gm.phoneLine : null
+      const lineKey = pl ? `${pl.name}|${pl.text}|${pl.options?.join('|') ?? ''}|${pl.picked}` : ''
+      if (lineKey !== lastLine) { lastLine = lineKey; setPhoneLine(pl) }
+      const note = gm.subOutside && gm.fight ? gm.fight.phoneNote().join('\n') : ''
+      if (note !== lastNote) { lastNote = note; setFightNote(note ? note.split('\n') : null) }
       const film = !!gm.stage
       if (film !== lastFilm) { lastFilm = film; setFilmUp(film) }
       gm.draw(g, world, worldCanvas)
@@ -300,9 +404,11 @@ export function CampaignPage() {
       window.removeEventListener('pagehide', onHide)
       window.removeEventListener('pointerup', onTap)
       window.removeEventListener('pointerdown', onTapDown)
+      view.removeEventListener('wheel', onWheel)
       window.removeEventListener('keydown', onDown)
       window.removeEventListener('keyup', onUp)
       gm.onChange = () => {}
+      pad.current = null
       game.current = null
       autosaveRef.current = null
     }
@@ -318,16 +424,31 @@ export function CampaignPage() {
     if (!el || !scroller) return
     const box = el.getBoundingClientRect(), port = scroller.getBoundingClientRect()
     const top = box.top - port.top, bottom = box.bottom - port.top
+    const strip = stripFor(canvas.current)
     // (only with most of the picture in view: scrolled on down to the panel under it, it's left where it is)
     // (a jump from the panel under it brings it all the way back up)
     let by = 0
-    if (top < CHIP_STRIP && (bring || top > -box.height / 3)) by = top - CHIP_STRIP
-    else if (top >= CHIP_STRIP && bottom > scroller.clientHeight) by = Math.min(bottom - scroller.clientHeight + 8, top - CHIP_STRIP)
+    if (top < strip && (bring || top > -box.height / 3)) by = top - strip
+    else if (top >= strip && bottom > scroller.clientHeight) by = Math.min(bottom - scroller.clientHeight + 8, top - strip)
     if (Math.abs(by) < 1) return
     weScrolled.current = performance.now()
     scroller.scrollBy({ top: by })
   })
   useEffect(() => { bringBack.current = () => clearChip(true) })
+  // (Chapter 6 round 7) on a short phone the page opens with the picture's top just under the app's top bar, so the
+  // whole picture and the pad under it show without nudging the page (the heading goes up out of the way)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const el = room.current, view = canvas.current
+      const scroller = el?.closest('.overflow-auto')
+      if (!el || !view || !scroller || !shortPhone(view)) return
+      const by = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - SHORT_STRIP
+      if (by < 1) return
+      weScrolled.current = performance.now()
+      scroller.scrollBy({ top: by })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [])
   const playing = view.riding || view.busy
   useEffect(() => {
     if (!playing) return
@@ -382,11 +503,12 @@ export function CampaignPage() {
   }
   const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
 
-  const shows = roomShows({ film: filmUp, riding: view.riding, today: view.today })
+  const shows = roomShows({ film: filmUp, riding: view.riding, fighting: !!fightNote, talking: !!phoneLine, today: view.today })
   return (
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
       <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 and 6 of Act II. Work in progress." />
-      <div className="flex flex-col gap-4">
+      {/* (Chapter 6 round 6) a little closer on a short phone, so the pad under the picture clears the app's bottom bar */}
+      <div className="flex flex-col gap-4 [@media(max-height:740px)]:gap-1">
         {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
             stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}
         <div ref={room} className="w-full max-w-[960px] scroll-mt-12">
@@ -405,8 +527,42 @@ export function CampaignPage() {
               to the last, whatever loaded or jumped, so nothing below it ever moves: the film's subtitles while it's up,
               else where to go next (a scene's lines are read in the game's own box, so it never says turn the phone) */}
           {roomKept(shownW < W) && (
-            <div ref={subBox} className="mt-2 h-[8.5em] cursor-pointer select-none overflow-hidden text-base leading-snug text-ink" aria-live="polite">
+            // (Chapter 6 round 5) a little taller, so a fight keeps four moves in view under the three lines kept for the help
+            // (round 6: on a short phone the pad is made smaller instead, so the four moves stay)
+            <div ref={subBox} className="mt-2 h-[12em] cursor-pointer select-none overflow-y-auto text-base leading-snug text-ink" aria-live="polite">
               {shows === 'ride' && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
+              {shows === 'fight' && fightNote && (
+                // (Chapter 6 round 4) the box doesn't scroll in a fight: Legs, the picked move's help and the foe's tell stay
+                // at the top, and the moves under them scroll by themselves, one column as the canvas and the pad have them
+                <div className="flex h-full flex-col text-sm">
+                  {fightNote.filter((l) => !MOVE_LINE.test(l)).slice(0, 2).map((l, i) => <p key={i} className="shrink-0 font-display text-ink">{l}</p>)}
+                  {/* (round 5) the picked move's help keeps room for three lines whatever its length, so the list under it never hops */}
+                  {fightNote.some((l) => MOVE_LINE.test(l))
+                    ? fightNote.filter((l) => !MOVE_LINE.test(l)).slice(2).map((l, i) => <p key={i} className={`mt-0.5 shrink-0 text-xs text-ink-dim ${i === 0 ? 'min-h-[3lh]' : ''}`}>{l}</p>)
+                    // (round 5) no menu: the round's telling (or the effort being ridden) in the copy's own type
+                    : fightNote.slice(2).map((l, i) => <p key={i} className="mt-1 shrink-0 text-ink">{l}</p>)}
+                  {fightNote.some((l) => MOVE_LINE.test(l)) && <MoveList lines={fightNote.filter((l) => MOVE_LINE.test(l))} />}
+                </div>
+              )}
+              {shows === 'line' && phoneLine && (
+                <div>
+                  {phoneLine.text && (
+                    <p className={phoneLine.italic ? 'italic' : ''}>
+                      {phoneLine.name && <span className="font-semibold text-accent">{phoneLine.name}: </span>}
+                      {phoneLine.text}
+                    </p>
+                  )}
+                  {phoneLine.options && (
+                    <ul className="mt-1 text-sm">
+                      {phoneLine.options.map((o, i) => (
+                        <li key={i} data-opt={i} data-picked={i === phoneLine.picked ? '' : undefined} className={`py-0.5 ${i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}`}>
+                          <span aria-hidden className="inline-block w-4 align-middle text-[0.75em] leading-none">{i === phoneLine.picked ? '\u25b6' : ''}</span>{o}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               {shows === 'next' && (
                 <div>
                   <div className="eyebrow mb-1">Next</div>
@@ -423,6 +579,7 @@ export function CampaignPage() {
             </div>
           )}
         </div>
+        {coarse && <TouchPad pad={pad} />}
         <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <div className="eyebrow mb-2">Game</div>

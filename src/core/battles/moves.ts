@@ -68,7 +68,7 @@ export const MOVES: readonly Move[] = [
   m('double-kick', 'Double kick', 'sprint', 'strike', 45, 6, [{ s: 8, lo: 150, hi: null, restS: 20 }, { s: 8, lo: 150, hi: null }], ['hit', 'twoHits'], 'Two hits.'),
   m('rattle', 'Rattle', 'sprint', 'trick', 0, 3, [{ s: 12, lo: 140, hi: null }], ['foeGritUp2'], "Foe's next move costs 2 more Grit."),
   m('root', 'Root', 'climb', 'strike', 55, 3, [{ s: 40, lo: 105, hi: 115, rpmMax: 75 }], ['hit'], 'Steady hit.'),
-  m('grind-down', 'Grind down', 'climb', 'strike', 80, 5, [{ s: 60, lo: 100, hi: 108, rpmMax: 70 }], ['hit', 'foeGuardDown'], "Hit, and the foe's Guard down a step."),
+  m('grind-down', 'Grind down', 'climb', 'strike', 80, 5, [{ s: 60, lo: 100, hi: 108, rpmMax: 70 }], ['hit', 'foeGuardDown'], 'Hit, and the foe\u2019s guard down a step.'),
   m('dig-in', 'Dig in', 'climb', 'guard', 0, 3, [{ s: 45, lo: 95, hi: 105, rpmMax: 75 }], ['blockHalf'], 'Blocks half of this round.'),
   m('switchback', 'Switchback', 'climb', 'trick', 0, 3, [{ s: 10, lo: 120, hi: null, restS: 0 }, { s: 10, lo: 85, hi: 95, restS: 0 }, { s: 10, lo: 120, hi: null, restS: 0 }, { s: 10, lo: 85, hi: 95, restS: 0 }, { s: 10, lo: 120, hi: null, restS: 0 }, { s: 10, lo: 85, hi: 95 }], ['foeSnapDown'], "The foe's Snap down for 2 rounds."),
   m('steady-drip', 'Steady drip', 'diesel', 'strike', 35, 1, [{ s: 60, lo: 85, hi: 92 }], ['hit', 'gritBack1'], 'Light hit, 1 Grit back.'),

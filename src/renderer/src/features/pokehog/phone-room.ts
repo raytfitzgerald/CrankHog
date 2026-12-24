@@ -3,7 +3,7 @@
 // never moves (film round 10: after a reload in the yard it was gone and the Game panel jumped 64 px).
 
 /** What the room under the picture shows: the film's subtitle, the ride's note, where to go next, or nothing (kept empty). */
-export type RoomShows = 'subtitle' | 'ride' | 'next' | 'empty'
+export type RoomShows = 'subtitle' | 'ride' | 'fight' | 'line' | 'next' | 'empty'
 
 /** Whether the room is there at all: on a narrow screen, always. */
 export function roomKept(narrow: boolean): boolean {
@@ -12,11 +12,16 @@ export function roomKept(narrow: boolean): boolean {
 
 /**
  * What it shows: the subtitle while the film is up; the note to turn the phone only on a ride, whose cockpit is too
- * small to read upright (a scene's lines are read in the game's own box, so never for those); else what's next.
+ * small to read upright; a fight's note; a scene's line or question on the map (Chapter 6 round 2: the box's type was
+ * 7 px on a phone); else what's next.
  */
-export function roomShows(o: { film: boolean; riding: boolean; today: string | null }): RoomShows {
+export function roomShows(o: { film: boolean; riding: boolean; fighting?: boolean; talking?: boolean; today: string | null }): RoomShows {
   if (o.film) return 'subtitle'
+  // (Chapter 6 round 1) a fight's small type, Legs and Grit and the move's help, is read here in the page's own type
+  if (o.fighting) return 'fight'
   if (o.riding) return 'ride'
+  // (Chapter 6 round 2) a scene's line or question on the map: the box's 7 px type, read here in the page's own
+  if (o.talking) return 'line'
   return o.today ? 'next' : 'empty'
 }
 
