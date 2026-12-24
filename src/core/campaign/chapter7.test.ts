@@ -473,3 +473,50 @@ describe('Chapter 7, round 4', () => {
     expect(JSON.stringify(SCRIPTS['c7.listen'])).toContain('{"face":"sable.far","dir":"right"}')
   })
 })
+
+describe('Chapter 7, round 5', () => {
+  const said = (script: string, flags: Set<string>, choice = 0) => {
+    const out: string[] = []
+    let run: Run = start(SCRIPTS[script]!, flags)
+    for (let i = 0; i < 80; i++) {
+      const o = next(run); run = o.run
+      for (const f of run.flags) flags.add(f)
+      for (const f of [...flags]) if (!run.flags.has(f)) flags.delete(f)
+      if (o.beat.kind === 'done') break
+      if (o.beat.kind === 'choice') run = answer(run, choice)
+      if (o.beat.kind === 'run') run = call(run, SCRIPTS[o.beat.script]!)
+      if (o.beat.kind === 'narrate' || o.beat.kind === 'say') out.push(o.beat.text)
+    }
+    return out
+  }
+  const lookAt = (map: string, x: number, y: number, flags: Set<string>) =>
+    said(pick(MAPS[map]!.things!.find((t) => t.x === x && t.y === y)!.talk, flags)!.script, flags).join(' ')
+  const knife = [...C5_DONE, 'c6', 'c6.choice', 'c6.agathe.dead', 'c6.done']
+  it('a reload in the wheel scene after the knife still puts Pip back up, once', () => {
+    const flags = new Set([...knife, 'c7', 'c7.jem.in', 'c7.sable.1'])
+    const lines = said('c7.gate.ready.resumed', flags, 1).join(' ')
+    expect(lines).toContain('off Gristle\u2019s back and up onto Loin\u2019s shoulder')
+    expect(flags.has('c7.pip.up')).toBe(true)
+    expect(pipOffLoin(flags)).toBe(false)
+    // already up: not again; and never without the knife
+    expect(said('c7.gate.ready.resumed', flags, 1).join(' ')).not.toContain('off Gristle\u2019s back')
+    expect(said('c7.gate.ready.resumed', new Set([...C6_DONE, 'c7', 'c7.sable.1']), 1).join(' ')).not.toContain('off Gristle\u2019s back')
+  })
+  it('the knife line puts her on Gristle\u2019s back; the fence by day; the clearing stump\u2019s repeat; Listen even', () => {
+    expect(JSON.stringify(SCRIPTS)).toContain('Pip goes up on the waystone, and from there onto Gristle\u2019s back')
+    expect(lookAt('gloamwood.gate', 16, 4, new Set(['c7']))).toContain('into the dark')
+    expect(lookAt('gloamwood.gate', 16, 4, new Set(['c7', 'c7.done']))).toContain('by day, it\u2019s only trees')
+    const s = new Set<string>()
+    expect(lookAt('gloamwood.clearing', 19, 4, s)).toContain('Someone counted them')
+    expect(lookAt('gloamwood.clearing', 19, 4, s)).toBe('212, scratched in the top. He doesn\u2019t look at it again.')
+    const all = JSON.stringify(SCRIPTS)
+    expect(all).not.toContain('because Loin put him there')
+    expect(all).not.toContain('She lifts the bar and he goes through')
+  })
+  it('the night rider and his bike go off together, and Pip turns back west in Don\u2019t', () => {
+    const after = JSON.stringify(SCRIPTS['c7-ambush.after'])
+    expect(after).toContain('{"walk":"nightrider","path":["left","left"],"off":true,"together":true}')
+    expect(after).toContain('{"walk":"nightrider.bike","path":["up","left","left"],"off":true,"together":true}')
+    expect(JSON.stringify(SCRIPTS)).toContain('{"face":"pip","dir":"left"}')
+  })
+})

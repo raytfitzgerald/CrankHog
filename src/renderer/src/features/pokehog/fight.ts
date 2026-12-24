@@ -191,10 +191,10 @@ const OWL_TRUNK_X = Math.round(S * 211)
 
 /**
  * (Chapter 7 round 4) The branch Sable's owls sit on: out of a trunk's left edge at `trunkX`, its top at `y`, thick
- * where it leaves the trunk (with a collar of bark) and tapering to a point at `toX`, a knot and a twig on it, and a
- * pixel of talon under each owl sat at `perches` (their middles).
+ * where it leaves the trunk (with a collar of bark) and tapering to a point at `toX`, a knot and a twig on it (the owls
+ * and their talons go on it with `owlOnBranch`).
  */
-function owlBranch(g: CanvasRenderingContext2D, trunkX: number, y: number, toX: number, perches: readonly number[]): void {
+function owlBranch(g: CanvasRenderingContext2D, trunkX: number, y: number, toX: number): void {
   const len = trunkX - toX
   for (let x = toX; x < trunkX; x++) {
     const k = (x - toX) / len
@@ -218,12 +218,38 @@ function owlBranch(g: CanvasRenderingContext2D, trunkX: number, y: number, toX: 
   const tw = Math.round(toX + len * 0.2)
   g.fillRect(tw, y, 1, 1); g.fillRect(tw - 1, y - 1, 1, 1); g.fillRect(tw - 2, y - 2, 1, 1); g.fillRect(tw - 3, y - 3, 1, 1)
   g.fillRect(tw - 1, y - 3, 1, 1)
-  // talons over the bark, either side of each owl's middle
-  g.fillStyle = '#8a7a5a'
-  for (const px of perches) {
-    const sag = Math.round((1 - (px - toX) / len) * 1.5)
-    g.fillRect(Math.round(px) - 3, y + sag, 2, 1); g.fillRect(Math.round(px) + 1, y + sag, 2, 1)
+}
+
+/** (Chapter 7 round 5) How many blank rows a picture has under its lowest ink, cached per picture. */
+const blankUnder = new WeakMap<HTMLCanvasElement, number>()
+function blankBottom(c: HTMLCanvasElement): number {
+  const had = blankUnder.get(c)
+  if (had !== undefined) return had
+  let n = 0
+  const d = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data
+  if (d) {
+    for (let y = c.height - 1; y >= 0; y--) {
+      let ink = false
+      for (let x = 0; x < c.width && !ink; x++) ink = (d[(y * c.width + x) * 4 + 3] ?? 0) > 0
+      if (ink) break
+      n++
+    }
   }
+  blankUnder.set(c, n)
+  return n
+}
+
+/**
+ * (Chapter 7 round 5) An owl sat on the branch `owlBranch` drew (same `trunkX`, `y`, `toX`), its middle at `px`: its
+ * lowest ink on the bark's top where it sags there (not its picture's blank bottom rows), and its talons over the bark
+ * in front of it, either side of its middle.
+ */
+function owlOnBranch(g: CanvasRenderingContext2D, ow: HTMLCanvasElement, trunkX: number, y: number, toX: number, px: number): void {
+  const sag = Math.round((1 - (px - toX) / (trunkX - toX)) * 1.5)
+  const top = y + sag
+  g.drawImage(ow, Math.round(px - ow.width / 2), top + 1 + blankBottom(ow) - ow.height)
+  g.fillStyle = '#8a7a5a'
+  g.fillRect(Math.round(px) - 3, top, 2, 1); g.fillRect(Math.round(px) + 1, top, 2, 1)
 }
 
 /** The riders Loin races who are women, for the fight's lines (Chapter 7 round 1: her owls are "with her"). */
@@ -592,9 +618,8 @@ export class FightScreen {
       const waiting = this.f.bout.b.pets.find((p) => p !== b && p.legs > 0)
       if (waiting) {
         // (Chapter 7 round 4) out of the trunk to its right, thick there and thin at its end
-        owlBranch(g, OWL_TRUNK_X, 66, 266, [292])
-        const ow = this.game.figure('owl', 'down', Math.floor(t * 3) % 2 ? 0 : 1, 1.5)
-        g.drawImage(ow, Math.round(292 - ow.width / 2), Math.round(68 - ow.height))
+        owlBranch(g, OWL_TRUNK_X, 66, 266)
+        owlOnBranch(g, this.game.figure('owl', 'down', Math.floor(t * 3) % 2 ? 0 : 1, 1.5), OWL_TRUNK_X, 66, 266, 292)
       }
     }
     // people breathe on frame 5; for the animals that's a blink, so they bob on frame 1 instead
@@ -664,10 +689,9 @@ export class FightScreen {
     // (Chapter 7 round 3) Sable's owls that flew on ahead of her sit on a low branch up the road, ahead of her
     if (this.f.fight.id === 'c7-sable' && this.f.joined.length) {
       // (Chapter 7 round 4) a real branch: out of the trunk behind her, tapering toward Loin
-      owlBranch(g, OWL_TRUNK_X, 70, 240, this.f.joined.map((_, i) => 256 + i * 26))
+      owlBranch(g, OWL_TRUNK_X, 70, 240)
       this.f.joined.forEach((_, i) => {
-        const ow = this.game.figure('owl', 'down', (beat + i) % 2, 1.5)
-        g.drawImage(ow, Math.round(256 + i * 26 - ow.width / 2), Math.round(72 - ow.height))
+        owlOnBranch(g, this.game.figure('owl', 'down', (beat + i) % 2, 1.5), OWL_TRUNK_X, 70, 240, 256 + i * 26)
       })
     } else this.f.joined.forEach((p, i) => {
       const s = this.game.figure(beastArt(p.name), 'left', beat)

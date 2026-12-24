@@ -199,6 +199,18 @@ const ON_GRISTLE_SINK = 4
 const ON_GRISTLE_SIDE_DOWN = 3
 /** ...and face on, sat on his back behind his head, this much lower, so only her head shows over it. */
 const ON_GRISTLE_BEHIND_DOWN = 2
+/** (round 5) ...and from behind, this much lower, so she sits down on his spine with his head and ears clear above her. */
+const ON_GRISTLE_BEHIND_UP = 7
+/** (round 5) ...drawn this many units to the art pixel, a size smaller than on Loin's shoulder: a bird riding a boar. */
+const ON_GRISTLE_U = 0.8
+/** (Chapter 7 round 5) Gristle pressed up against Loin in the clearing after the night rider: how far his feet stand
+ * from Loin's, in grid pixels, beside him, above him (his feet at the top of Loin's head) and below him. */
+const PRESSED_SIDE = 20
+const PRESSED_UP = 36
+const PRESSED_DOWN = 16
+/** (round 5) Her hop from Gristle's back up onto Loin's shoulder at Sable's gate: how long, in seconds, and how high it arcs, in grid pixels. */
+const PIP_HOP_S = 0.45
+const PIP_HOP_UP = 14
 /** On his back, from behind: how much lower than on a shoulder, in grid pixels, so the back of his head is clear. */
 const PERCH_BACK_DOWN = 8
 /**
@@ -382,6 +394,11 @@ export class Game {
    * his chest; picked again only once both have stopped, the first seat that keeps her off everyone else's picture.
    */
   private perchSeat: Seat | null = null
+  /** (Chapter 7 round 5) Where Pip last sat on Gristle's back, and when, and her hop from there up to Loin's shoulder. */
+  private pipRode: { x: number; y: number; t: number } | null = null
+  private pipHop: { x: number; y: number; t: number } | null = null
+  /** (Chapter 7 round 5) Which way Pip faces on his shoulder when a scene turns her, not the way he does (null: his way). */
+  private pipFaces: Dir | null = null
   /** Dev and demo controls for a story ride: power as a share of FTP, auto-ride, and how fast ride time runs. */
   power = 0.65
   auto = true
@@ -718,6 +735,8 @@ export class Game {
         if (sc) this.run = call(this.run, sc)
         continue
       }
+      // (Chapter 7 round 5) `face: 'pip'` turns her on Loin's shoulder for a line or two, until the scene ends
+      if (b.kind === 'face' && b.who === 'pip') { this.pipFaces = b.dir; continue }
       if (b.kind === 'face') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.w = { ...a.w, dir: b.dir }; continue }
       if (b.kind === 'shake') { this.shakeFor = b.seconds; continue }
       if (b.kind === 'leave') {
@@ -756,6 +775,7 @@ export class Game {
       if (b.kind === 'done') {
         const back = this.resume.pop()
         if (back) { this.run = { ...back, flags: this.flags }; continue }
+        this.pipFaces = null
         this.run = null; this.beat = null; this.lastBox = false; this.resumeId = null; this.sceneStart = null; this.camOn = null; this.asked = null; this.sceneEndedAt = this.time; this.talkRun = false; this.refreshActors(); this.showHint(); this.onChange(); return
       }
       if (b.kind === 'end') {
@@ -2437,29 +2457,38 @@ export class Game {
         toX = this.walkable(pal.w.x + gdx, pal.w.y) ? gdx * DIAG_OFF_X : 0
         toY = this.walkable(pal.w.x, pal.w.y - 1) ? -DIAG_OFF_Y : 0
       }
+      // (Chapter 7 round 5) pressed up against Loin, as the line says, while they stand together in the clearing
+      // (he keeps his length back as he follows, so from a tile or two off in a straight line, he's drawn in that close)
+      if (this.flags.has('c7.gristle.pressed') && this.map.id === 'gloamwood.clearing' && still && !isWalking(pal.w) && !isWalking(me) &&
+        (gdx === 0) !== (gdy === 0) && Math.abs(gdx) + Math.abs(gdy) <= 2) {
+        toX = gdx ? -Math.sign(gdx) * (Math.abs(gdx) * TP - PRESSED_SIDE) : 0
+        toY = gdy ? -Math.sign(gdy) * (Math.abs(gdy) * TP - (gdy < 0 ? PRESSED_UP : PRESSED_DOWN)) : 0
+      }
       const e = this.nudges.ease('pip', toX, toY, dt)
       put(pal.c.who, pal.w, 2.1, 1, true, Math.round(e.x) + (onMe ? grid(9) : 0), Math.round(e.y) + (onMe ? -grid(3) : 0), 0, onMe ? mp.y - 0.02 : undefined)
       if (this.flags.has('pip') && pipOffLoin(this.flags)) {
         // (Chapter 7 round 4) after the knife Pip won't come down to his shoulder: she rides on Gristle's back instead,
         // small, a length behind Loin, until Sable's gate puts her back up
         const gp = position(pal.w)
-        const gs = this.spriteFor(pal.c.who, pal.w.dir, this.frameOf(pal.w, 2.1)), ps = this.spriteFor('pip', pal.w.dir === 'right' ? 'right' : pal.w.dir === 'left' ? 'left' : pal.w.dir, 0, PERCH_U)
+        const gs = this.spriteFor(pal.c.who, pal.w.dir, this.frameOf(pal.w, 2.1)), ps = this.spriteFor('pip', pal.w.dir, 0, ON_GRISTLE_U)
         const gx = Math.round(offX + sx + gp.x * TP + TP / 2 - gs.width / 2) + Math.round(e.x) + (onMe ? grid(9) : 0)
         const gy = Math.round(offY + gp.y * TP + TP - gs.height + 1) + Math.round(e.y) + (onMe ? -grid(3) : 0)
         const gb = this.inkBox(gs)
         // on his back, toward his rump side on (clear of his head), her feet a little into his bristles
         const rump = pal.w.dir === 'left' ? 1 : pal.w.dir === 'right' ? -1 : 0
         const x = gx + Math.round((gb.l + gb.r) / 2 - ps.width / 2) + rump * grid(ON_GRISTLE_BACK)
-        const y = gy + gb.t + grid(ON_GRISTLE_SINK) + (pal.w.dir === 'left' || pal.w.dir === 'right' ? grid(ON_GRISTLE_SIDE_DOWN) : 0) + (pal.w.dir === 'down' ? grid(ON_GRISTLE_BEHIND_DOWN) : 0) - PERCH_PIP_FEET
+        const y = gy + gb.t + grid(ON_GRISTLE_SINK) + (pal.w.dir === 'left' || pal.w.dir === 'right' ? grid(ON_GRISTLE_SIDE_DOWN) : 0) + (pal.w.dir === 'down' ? grid(ON_GRISTLE_BEHIND_DOWN) : 0) + (pal.w.dir === 'up' ? grid(ON_GRISTLE_BEHIND_UP) : 0) - Math.round(PERCH_PIP_FEET * ON_GRISTLE_U / PERCH_U)
         // (face on, his head is the top of him: she sits on the back behind it, drawn first, so only her head shows over his)
         const order = (onMe ? mp.y - 0.02 : gp.y + e.y / TP) + (pal.w.dir === 'down' ? -0.005 : 0.005)
         people.push({ y: order, draw: () => pg.drawImage(ps, x, y) })
+        this.pipRode = { x, y, t: this.time }
+        this.pipHop = null
       }
       else if (this.flags.has('pip')) {
         // perched small on his shoulder (a size down, drawn at it), her feet on the line of his shoulders and her body out
         // past his cheek, so his eyes and snout are always clear: facing left or right the shoulder behind his snout,
         // face on or from behind the one away from Gristle
-        const ls = this.spriteFor(this.lookOf('loin'), me.dir, 0), ps = this.spriteFor('pip', me.dir, 0, PERCH_U)
+        const ls = this.spriteFor(this.lookOf('loin'), me.dir, 0), ps = this.spriteFor('pip', this.pipFaces ?? me.dir, 0, PERCH_U)
         // the shoulder away from him wherever he stands to a side; straight behind or ahead of Loin, the one behind
         // Loin's snout (face on, his right). She moves only once they've both stopped, never mid-step
         const gx = ddx * TP + e.x
@@ -2532,7 +2561,17 @@ export class Game {
           this.perchSeat = pickSeat(seats, hits) ?? side(want)
         }
         const at0 = seatAt(this.perchSeat, lx, ly) ?? seatAt('low', lx, ly) ?? seatAt('back', lx, ly)
-        if (at0) people.push({ y: at0.order, draw: () => pg.drawImage(ps, at0.x, at0.y) })
+        // (Chapter 7 round 5) just off Gristle's back (she sat there the frame before): she hops up, in an arc, to the seat
+        if (this.pipRode && this.time - this.pipRode.t < 0.25) this.pipHop = { x: this.pipRode.x, y: this.pipRode.y, t: this.time }
+        this.pipRode = null
+        const hop = this.pipHop, hk = hop ? (this.time - hop.t) / PIP_HOP_S : 1
+        if (hk >= 1) this.pipHop = null
+        if (at0 && hop && hk < 1) {
+          const k = hk * hk * (3 - 2 * hk)
+          const hx = Math.round(hop.x + (at0.x - hop.x) * k), hy = Math.round(hop.y + (at0.y - hop.y) * k - Math.sin(Math.PI * hk) * grid(PIP_HOP_UP))
+          people.push({ y: mp.y + 0.03, draw: () => pg.drawImage(ps, hx, hy) })
+        }
+        else if (at0) people.push({ y: at0.order, draw: () => pg.drawImage(ps, at0.x, at0.y) })
       }
     }
     else if (pal && pipTo && !(shoulder && !sat)) {

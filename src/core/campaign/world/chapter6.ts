@@ -740,7 +740,7 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
         { fade: 'out' },
         { set: 'c6.agathe.dead' },
         { narrate: 'It isn’t quick. She’s a big woman, and she doesn’t make it easy, and she never once looks away.' },
-        { narrate: 'Gristle watches all of it. Pip goes up on the waystone and won’t come down to his shoulder for a long time, and when she does, she doesn’t look at him.' },
+        { narrate: 'Gristle watches all of it. Pip goes up on the waystone, and from there onto Gristle’s back, and won’t come down to his shoulder for a long time, and when she does, she doesn’t look at him.' },
         { leave: 'agathe.foot' }, { fade: 'in' },
       ],
     ] },
