@@ -4032,7 +4032,7 @@ export class Game {
 
   /** Where a ride goes, in the corner as the app names a ride's world and weather. */
   private rideWhere(ride: StoryRide): string {
-    const place = ride.world === 'gloamwood' ? 'Gloamwood' : ride.world ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
+    const place = ride.id === 'c8.bracket' ? 'The Pan' : ride.id.startsWith('c8.') ? 'The heath' : ride.world === 'gloamwood' ? 'Gloamwood' : ride.world ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
       : ride.grade === 'climb' ? 'The long hill' : ride.scene === 'fair' || ride.title.startsWith('The Fair') ? 'The Fair' : ride.arrive === 'bridge' ? 'The Bramblecross road'
         : ride.open ? 'Up the valley' : ride.ghost === 'coyle' ? 'The valley loop' : 'The valley road'
     const l = this.rideLight()

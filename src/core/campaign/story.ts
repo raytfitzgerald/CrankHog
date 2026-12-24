@@ -20,6 +20,8 @@ export const STORY_PETS: Readonly<Record<string, PetDef>> = {
   gristle: { id: 'gristle', name: 'Gristle', type: 'climb', base: { legs: 110, punch: 105, guard: 115, snap: 70 }, unlockMin: 2000, level: 13, moves: ['root', 'grind-down', 'dig-in', 'switchback'] },
   // the lamp moth in Gloamwood, who came for Pip's sake (Chapter 7): light, quick, and nothing hits it twice
   moth: { id: 'moth', name: 'The lamp moth', type: 'spin', base: { legs: 80, punch: 95, guard: 75, snap: 125 }, unlockMin: 1500, level: 12, moves: ['cyclone', 'whirl', 'spin-up', 'smooth-operator'] },
+  // Fenn Dacre's whippet, given into Loin's keeping on the Pan (Chapter 8): all speed, and no use in a cell
+  squall: { id: 'squall', name: 'Squall', type: 'sprint', base: { legs: 80, punch: 115, guard: 70, snap: 120 }, unlockMin: 1500, level: 16, moves: ['snap', 'jump', 'double-kick', 'rattle'] },
 }
 
 /**
@@ -29,8 +31,10 @@ export const STORY_PETS: Readonly<Record<string, PetDef>> = {
 const KIDLET = ['c6-kidlet.won', 'c6-kidlet.won']
 /** Gloamwood's owlet, a level each for whoever's with Loin then (the moth too, if it had come by then: round 1). */
 const HOOTLET = 'c7-hootlet.won'
+/** The Pan's salt crab (Chapter 8): a level each for whoever fights it, Squall too if it's after the final. */
+const CRAB = 'c8-crab.won'
 const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = {
-  pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET, HOOTLET], mouse: ['c5-toll-dogs.won', ...KIDLET, HOOTLET], gristle: [...KIDLET, HOOTLET], moth: ['c7.hootlet.moth'],
+  pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET, HOOTLET, CRAB], mouse: ['c5-toll-dogs.won', ...KIDLET, HOOTLET, CRAB], gristle: [...KIDLET, HOOTLET, CRAB], moth: ['c7.hootlet.moth', 'c8.crab.moth'], squall: ['c8.crab.squall'],
 }
 
 /** How many pets fight at once (boss.ts teamFor). */
@@ -101,6 +105,13 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   // (and Sable's two are a diesel's, as she is: sitting in for as long as it takes, and the tick of a freewheel)
   { id: 'the-long-dark', name: 'The Long Dark', moveId: 'tempo-wall', ask: '10:00 at 75 %', lo: 0.72, hi: 0.78, seconds: 600, from: 'c7.choice' },
   { id: 'freewheel-click', name: 'Freewheel Click', moveId: 'draft', ask: '30 s at 70 %', lo: 0.65, hi: 0.75, seconds: 30, from: 'c7.choice' },
+  // the road company's (Chapter 8): the line, Isolde's pull, Wren's bet, and the Pan's two. Engine moves no earlier
+  // move of Loin's plays as, so each keeps its own name in a fight (the dex's, under the story's names)
+  { id: 'pace-line', name: 'Pace Line', moveId: 'dx.draft-line', ask: '2:00 at 60 %, sat in', lo: 0.55, hi: 0.65, seconds: 120, from: 'c8.form' },
+  { id: 'warden-pull', name: 'Warden Pull', moveId: 'dx.crosswind', ask: '10:00 at 95 %', lo: 0.92, hi: 0.98, seconds: 600, from: 'c8.drills' },
+  { id: 'standing-start', name: 'Standing Start', moveId: 'dx.out-of-the-saddle', ask: '12 s all out, from a standstill', lo: 1.5, hi: null, seconds: 12, from: 'c8-wren.won' },
+  { id: 'drag-race', name: 'Drag Race', moveId: 'dx.launch-code', ask: '25 s at 150 %', lo: 1.45, hi: null, seconds: 25, from: 'c8.choice' },
+  { id: 'into-the-wind', name: 'Into the Wind', moveId: 'dx.headwind', ask: '3:00 at 95 %, into it', lo: 0.92, hi: 0.98, seconds: 180, from: 'c8.choice' },
 ]
 
 /** The far rows picked fast: Bean Carry's band is wider either side, so it rides clean more often. */
@@ -135,6 +146,12 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   'The night rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'nightrider' },
   // easy beside you as long as it takes, then round you at the tick of a freewheel
   Sable: { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'sable' },
+  // the heath's hold-up: Family road riders, sprinters, as the toll-riders are, and three of them
+  'Family rider': { moves: ['snap', 'jump', 'rattle', PUSH_ON], type: 'sprint', who: 'tollrider' },
+  // a courier's sprint, all of it at once off the line, and nothing she'll let you have back
+  Wren: { moves: ['snap', 'jump', 'double-kick', PUSH_ON], type: 'sprint', who: 'wren' },
+  // nine years unbeaten on the Pan: the best sprinter in the valley, and in heat two his brother's fans at his back
+  'Fenn Dacre': { moves: ['snap', 'jump', 'breakaway', 'rattle', PUSH_ON], type: 'sprint', who: 'fenn' },
 }
 
 /** The cast id that draws a man. */

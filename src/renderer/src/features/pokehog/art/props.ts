@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
 import { S } from '../../world-art/grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down', 'tent', 'tent.big', 'banner', 'fan'])
 
 const NIGHT = '#111d36'
 
@@ -395,6 +395,50 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(7, 22, 8, 1.2, '#5a3a20'); r(8.5, 16, 5, 6, '#f2c060'); r(9.5, 16.6, 3, 4.6, '#ffe8a0'); r(10.5, 13.6, 1, 2.4, '#3a3a46')
       r(8.5, 15.4, 5, 0.8, '#3a3a46'); r(8, 21.4, 6, 1, '#3a3a46')
       r(15, 19, 3.4, 3.4, '#e8e2d2'); r(15, 19, 3.4, 0.8, '#ffffff'); r(18.4, 19.8, 1, 1.6, '#e8e2d2')
+      break
+    case 'tent':
+    case 'tent.big': {
+      // (Chapter 8) the road company's tents on the heath: a Warden ridge tent seen from the front, canvas the colour of
+      // oats gone grey with weather, its door flap tied back on the dark inside, guy ropes pegged out either side.
+      // Isolde's is taller, in the Wardens' blue, with a gold pennant on its pole
+      const big = id === 'tent.big'
+      const top = big ? 4 : 9, CV = big ? '#2a5080' : '#b8ae94', SH = big ? '#1e3a60' : '#948a70', LT = big ? '#3e6aa0' : '#d0c8ae'
+      r(1, 27, 22, 1, '#5a3a20'); r(0, 26, 2, 1, '#3e2814'); r(22, 26, 2, 1, '#3e2814')
+      for (let y = top; y < 27; y++) {
+        const k = (y - top) / (27 - top), half = 1 + k * 10
+        r(12 - half, y, half, 1, LT); r(12, y, half, 1, CV)
+        if (y > top + 1) r(12 + half - 1, y, 1, 1, SH)
+      }
+      // the doorway: a dark triangle, the flap folded back to one side
+      for (let y = top + (27 - top) * 0.45; y < 27; y += 1) {
+        const k = (y - top - (27 - top) * 0.45) / ((27 - top) * 0.55), half = 0.5 + k * 3.5
+        r(12 - half, y, half * 2, 1, '#1a1612')
+      }
+      r(14, top + (27 - top) * 0.5, 3, (27 - top) * 0.5, SH)
+      r(11.5, top - 2, 1, 3, '#5a3a20')
+      if (big) { r(12.5, top - 2, 5, 2, '#d8b84a'); r(12.5, top - 1, 4, 1, '#b8983a') }
+      // guy ropes out to their pegs
+      for (let i = 0; i < 6; i++) { r(1 + i * 0.6, 26 - i * 1.8, 0.6, 0.6, '#8a7a5a'); r(22.4 - i * 0.6, 26 - i * 1.8, 0.6, 0.6, '#8a7a5a') }
+      break
+    }
+    case 'banner':
+      // (Chapter 8) the Wardens' banner on its pole: a gold wheel on blue, a gold fringe, the pole polished till it shines
+      r(4, 2, 2, 26, '#8a6a42'); r(4, 2, 1, 26, '#c8a46a'); r(3, 1, 4, 2, '#d8b84a'); r(2, 27, 6, 1, '#5a3a20')
+      r(6, 4, 14, 14, '#2a5080'); r(6, 4, 14, 1, '#3e6aa0'); r(19, 4, 1, 14, '#1e3a60')
+      for (let i = 0; i < 7; i++) r(6 + i * 2, 18, 1, 2, '#d8b84a')
+      o(13, 11, 4.2, 4.2, '#d8b84a'); o(13, 11, 3, 3, '#2a5080'); o(13, 11, 1, 1, '#d8b84a')
+      r(12.5, 7, 1, 8, '#d8b84a'); r(9, 10.5, 8, 1, '#d8b84a')
+      break
+    case 'fan':
+      // (Chapter 8) one of Ivo's fans at the end of the Pan: a big wooden frame with four canvas sails on a hub, a crank
+      // at the back for whoever he's paid to turn it, to throw a wall of wind down the strip at the wrong rider
+      r(10, 12, 4, 16, '#6a4a2a'); r(10, 12, 1, 16, '#8a6a42'); r(5, 26, 14, 2, '#5a3a20'); r(7, 22, 10, 1, '#5a3a20')
+      for (const [dx, dy, w, h] of [[-1, -11, 2, 10], [-1, 1, 2, 10], [-11, -1, 10, 2], [1, -1, 10, 2]] as const) {
+        r(12 + dx, 12 + dy, w, h, '#4a3018')
+      }
+      r(12.8, 2, 4, 9, '#e4dcc4'); r(13, 13, 9, 4, '#e4dcc4'); r(7.2, 13.2, 4, 9, '#e4dcc4'); r(2, 7.2, 9, 4, '#e4dcc4')
+      r(12.8, 2, 4, 1, '#c8bea4'); r(21, 13, 1, 4, '#c8bea4'); r(7.2, 21.2, 4, 1, '#c8bea4'); r(2, 10.2, 9, 1, '#c8bea4')
+      o(12, 12, 1.8, 1.8, '#2a2a34'); r(15, 17, 1, 4, '#3a3a46'); r(15, 20, 3, 1, '#3a3a46')
       break
     case 'cart':
       // Coyle's handcart, back from the village for them (film round 6): side on, its two shafts out to the left where
