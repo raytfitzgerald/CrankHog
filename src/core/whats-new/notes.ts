@@ -24,7 +24,6 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       'Home’s track shows the Hogbucks each friend earned this week, with a crown for the week’s leader.',
       'After a poor night from Garmin or WHOOP, Home’s headline and suggested workout say go easy, and FTP tests wait for a better day.',
       'Planned sessions show their shape and steps on the calendar, and a training plan’s workouts open to them.',
-      'WHOOP’s morning check-in offers a text only where texts can be sent.',
       'A coach chat message sent the moment the page opened is no longer lost.',
     ],
   },
