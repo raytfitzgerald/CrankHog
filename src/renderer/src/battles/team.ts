@@ -6,12 +6,13 @@
 // before anything is caught.
 import { useLiveQuery } from 'dexie-react-hooks'
 import { isTired, pickOf, readPen } from '@core/battles/catching'
+import { freshMemory, type MoveMemory } from '@core/battles/learnset'
 import type { TeamPick } from '@core/battles/match'
 import { PET_KINDS, petKind } from '@core/battles/pets'
 import { RANKED_LEVEL } from '@core/battles/stats'
 import type { BattleType } from '@core/battles/types'
 import { db } from '../db/db'
-import { MOVES_KEY, readMovePicks } from './move-picks'
+import { MOVES_KEY, readMoveMemories } from './move-picks'
 
 export const TEAM_KEY = 'battles.team'
 const PEN_KEY = 'battles.pen'
@@ -35,8 +36,8 @@ export interface Member {
   readonly tired: boolean
   /** Lent by the Pen until the rider has three of their own. */
   readonly loan?: boolean
-  /** The moves the rider picked for it (move-picks.ts); none, its type's core moves. */
-  readonly moves?: readonly string[]
+  /** What it holds in its head (move-picks.ts): its five moves, and how far it's been asked to learn. */
+  readonly memory?: MoveMemory
 }
 
 /** Every pet the rider can bring: their pen's, and in a development build every kind at 50 too. */
@@ -79,8 +80,8 @@ export async function setTeam(uids: readonly string[]): Promise<void> {
 
 async function readBoth(): Promise<{ members: Member[]; team: Member[] }> {
   const [pen, team, picks] = await Promise.all([db().kv.get(PEN_KEY), db().kv.get(TEAM_KEY), db().kv.get(MOVES_KEY)])
-  const moves = readMovePicks(picks?.value)
-  const members = membersOf(pen?.value, import.meta.env.DEV).map((m) => (moves[m.uid] ? { ...m, moves: moves[m.uid] } : m))
+  const memories = readMoveMemories(picks?.value)
+  const members = membersOf(pen?.value, import.meta.env.DEV).map((m) => (memories[m.uid] ? { ...m, memory: memories[m.uid] } : m))
   return { members, team: withLoaners(readTeam(team?.value, members), members) }
 }
 
@@ -98,8 +99,17 @@ export async function readTeamPicks(): Promise<TeamPick[]> {
   }
 }
 
+/** Its five moves, the core five when it's never been asked. */
+export const movesOf = (m: Member): readonly string[] => (m.memory ?? freshMemory(m.type)).moves
+
+/** The team as picks for a fight; a pet still on its core five goes without its moves, as before the picker. */
 export const picksOf = (team: readonly Member[]): TeamPick[] =>
-  team.map((m) => (m.moves?.length ? { id: m.id, level: m.level, moves: m.moves } : { id: m.id, level: m.level }))
+  team.map((m) => {
+    const moves = movesOf(m)
+    const core = freshMemory(m.type).moves
+    const same = moves.length === core.length && moves.every((id) => core.includes(id))
+    return same ? { id: m.id, level: m.level } : { id: m.id, level: m.level, moves }
+  })
 
 /** The uids on the team now (tired ones are already left out). Never throws. */
 export async function readTeamUids(): Promise<string[]> {

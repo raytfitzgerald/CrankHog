@@ -2,8 +2,9 @@
 // written dex as it grows, as the old handheld games teach them. Every pet's list is fixed by its id, so every phone
 // agrees on what a pet of a level knows. Signature moves are its own; the rest come from its type's pool.
 //
-// A pet takes five moves into a bout (and Push on): its core five until the rider picks others it knows, at least one
-// of them a hit, and in a live bout only ones whose ask fits a round (LIVE_ASK_MAX_S).
+// A pet holds five moves (and Push on), its core five to begin with; as it levels into a new one the rider forgets one
+// to make room or lets it go (MoveMemory). It fights with those five where they're moves it knows, at least one a hit,
+// and in a live bout only ones whose ask fits a round (LIVE_ASK_MAX_S); otherwise with its core five.
 
 import { CORE_MOVES, DEX_MOVES, moveById, PUSH_ON, askSeconds, type Move } from './moves'
 import type { BattleType } from './types'
@@ -104,4 +105,48 @@ export function pickProblem(petId: string, type: BattleType, level: number, chos
 export function loadout(petId: string, type: BattleType, level: number, chosen?: readonly string[], opts: { live?: boolean } = {}): string[] {
   const ok = !!chosen && pickProblem(petId, type, level, chosen, opts) === null
   return [...(ok ? [...new Set(chosen)].filter((id) => id !== PUSH_ON) : coreFor(type)), PUSH_ON]
+}
+
+/**
+ * What a pet holds in its head: five moves at most (Push on besides), and how far through its learnset the rider has
+ * been asked. As it levels into a new move, the rider either finds room for it by forgetting one, or lets it go; a move
+ * forgotten or let go is gone (Ray, 24 December 2026).
+ */
+export interface MoveMemory {
+  readonly moves: readonly string[]
+  /** The learnset level up to which every move has been offered and answered. */
+  readonly offered: number
+}
+
+/** A pet that's never been asked holds its type's core five. */
+export const freshMemory = (type: BattleType): MoveMemory => ({ moves: coreFor(type), offered: 1 })
+
+/** The moves waiting for an answer, oldest first: learned on the way up to `level`, past what's been offered. */
+export function waitingMoves(petId: string, type: BattleType, level: number, mem: MoveMemory): Learned[] {
+  // a dud is a joke in the dex, never offered: it would leave the pet fighting with its core five
+  return learnset(petId, type).filter((l) => l.level > mem.offered && l.level <= level && !mem.moves.includes(l.moveId) && moveById(l.moveId)?.kind !== 'dud')
+}
+
+export type LearnChoice = { readonly forget: string } | { readonly letGo: true }
+
+/** Why this answer to the first waiting move can't be taken, or null when it can. */
+export function learnProblem(petId: string, type: BattleType, level: number, mem: MoveMemory, choice: LearnChoice): string | null {
+  const next = waitingMoves(petId, type, level, mem)[0]
+  if (!next) return 'Nothing to learn.'
+  if ('letGo' in choice) return null
+  if (mem.moves.length < PICK_MAX) return null
+  if (!mem.moves.includes(choice.forget)) return 'It doesn’t know that move.'
+  const hits = (id: string) => (moveById(id)?.power ?? 0) > 0
+  const left = mem.moves.filter((id) => id !== choice.forget)
+  if (!hits(next.moveId) && !left.some(hits)) return 'That would leave it with nothing that hits.'
+  return null
+}
+
+/** Answer the first waiting move: learn it, forgetting one when the five are full, or let it go. */
+export function answerLearn(petId: string, type: BattleType, level: number, mem: MoveMemory, choice: LearnChoice): MoveMemory {
+  if (learnProblem(petId, type, level, mem, choice)) return mem
+  const next = waitingMoves(petId, type, level, mem)[0]!
+  if ('letGo' in choice) return { moves: mem.moves, offered: next.level }
+  const kept = mem.moves.length < PICK_MAX ? mem.moves : mem.moves.filter((id) => id !== choice.forget)
+  return { moves: [...kept, next.moveId], offered: next.level }
 }

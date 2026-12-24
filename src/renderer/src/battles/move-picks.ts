@@ -1,32 +1,36 @@
-// The moves each of the rider's pets takes into a fight, kept in kv `battles.moves` (synced, so every device of theirs
-// brings the same) as the pen's ids to up to five move ids. A pet with no pick, or a pick it can't use (core/battles/
-// learnset.ts), fights with its type's core moves.
-import { PICK_MAX } from '@core/battles/learnset'
+// What each of the rider's pets holds in its head (core/battles/learnset.ts MoveMemory: five moves, and how far through
+// its learnset it's been asked), kept in kv `battles.moves` (synced, so every device of theirs agrees) by the pen's ids.
+// A pet with no record holds its type's core five.
+import { PICK_MAX, type MoveMemory } from '@core/battles/learnset'
 import { db } from '../db/db'
 
 export const MOVES_KEY = 'battles.moves'
 
-export type MovePicks = Readonly<Record<string, readonly string[]>>
+export type MoveMemories = Readonly<Record<string, MoveMemory>>
 
-/** What's kept, cleaned: only strings, five at most a pet. */
-export function readMovePicks(value: unknown): MovePicks {
+const readIds = (ids: unknown): string[] =>
+  Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length < 80))].slice(0, PICK_MAX) : []
+
+/** What's kept, cleaned: five moves at most a pet. A bare list (the first build of the picker) has been asked nothing. */
+export function readMoveMemories(value: unknown): MoveMemories {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  const out: Record<string, string[]> = {}
-  for (const [uid, ids] of Object.entries(value as Record<string, unknown>)) {
-    if (!Array.isArray(ids)) continue
-    const clean = [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length < 80))].slice(0, PICK_MAX)
-    if (clean.length) out[uid] = clean
+  const out: Record<string, MoveMemory> = {}
+  for (const [uid, v] of Object.entries(value as Record<string, unknown>)) {
+    const raw = Array.isArray(v) ? { moves: v, offered: 1 } : (v as { moves?: unknown; offered?: unknown } | null)
+    if (!raw || typeof raw !== 'object') continue
+    const moves = readIds(raw.moves)
+    const offered = typeof raw.offered === 'number' && Number.isFinite(raw.offered) ? Math.max(1, Math.min(100, Math.floor(raw.offered))) : 1
+    if (moves.length) out[uid] = { moves, offered }
   }
   return out
 }
 
-/** Sets one pet's moves, or with null puts it back on its core moves. */
-export async function setMovePick(uid: string, ids: readonly string[] | null): Promise<void> {
+/** Keeps one pet's memory. */
+export async function setMoveMemory(uid: string, mem: MoveMemory): Promise<void> {
   const d = db()
   await d.transaction('rw', d.kv, async () => {
-    const next: Record<string, readonly string[]> = { ...readMovePicks((await d.kv.get(MOVES_KEY))?.value) }
-    if (ids && ids.length) next[uid] = [...new Set(ids)].slice(0, PICK_MAX)
-    else delete next[uid]
+    const next: Record<string, MoveMemory> = { ...readMoveMemories((await d.kv.get(MOVES_KEY))?.value) }
+    next[uid] = { moves: [...new Set(mem.moves)].slice(0, PICK_MAX), offered: mem.offered }
     await d.kv.put({ key: MOVES_KEY, value: next })
   })
 }

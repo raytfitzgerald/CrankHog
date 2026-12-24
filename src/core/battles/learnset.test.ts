@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coreFor, knownAt, LIVE_ASK_MAX_S, loadout, pickProblem } from './learnset'
+import { answerLearn, coreFor, freshMemory, knownAt, learnProblem, LIVE_ASK_MAX_S, loadout, pickProblem, waitingMoves } from './learnset'
 import { askSeconds, moveById, PUSH_ON } from './moves'
 import { replay, startMatch } from './match'
 
@@ -40,3 +40,40 @@ describe('picking moves', () => {
     expect(replay({ a, b, ranked: false }, []).bout.a.pets[0]!.moves).toContain(long)
   })
 })
+
+describe('five moves in its head', () => {
+  const fresh = freshMemory(TYPE)
+
+  it('offers each move it levels into, oldest first', () => {
+    expect(waitingMoves(PET, TYPE, 1, fresh)).toEqual([])
+    const at12 = waitingMoves(PET, TYPE, 12, fresh)
+    expect(at12.map((l) => l.level)).toEqual([6, 12])
+  })
+
+  it('learns by forgetting one, or lets it go for good', () => {
+    const first = waitingMoves(PET, TYPE, 12, fresh)[0]!
+    const forget = fresh.moves.find((id) => (moveById(id)?.power ?? 0) > 0)!
+    const learned = answerLearn(PET, TYPE, 12, fresh, { forget })
+    expect(learned.moves).toHaveLength(5)
+    expect(learned.moves).toContain(first.moveId)
+    expect(learned.moves).not.toContain(forget)
+    expect(learned.offered).toBe(6)
+    const gone = answerLearn(PET, TYPE, 12, fresh, { letGo: true })
+    expect(gone.moves).toEqual(fresh.moves)
+    expect(waitingMoves(PET, TYPE, 12, gone).map((l) => l.moveId)).not.toContain(first.moveId)
+    expect(pickProblem(PET, TYPE, 12, learned.moves)).toBeNull()
+  })
+
+  it('never forgets its last move that hits for one that doesn’t', () => {
+    const quiet = known100().filter((id) => (moveById(id)?.power ?? 0) === 0)
+    const hit = fresh.moves.find((id) => (moveById(id)?.power ?? 0) > 0)!
+    const mem = { moves: [...quiet.slice(0, 4), hit], offered: 1 }
+    const next = waitingMoves(PET, TYPE, 100, mem)[0]!
+    const problem = learnProblem(PET, TYPE, 100, mem, { forget: hit })
+    expect(problem === null).toBe((moveById(next.moveId)?.power ?? 0) > 0)
+  })
+})
+
+function known100(): string[] {
+  return knownAt(PET, TYPE, 100)
+}

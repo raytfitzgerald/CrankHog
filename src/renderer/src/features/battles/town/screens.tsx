@@ -7,7 +7,7 @@ import { GYMS, gymOpen } from '@core/battles/gyms'
 import { gymMapId, HUB, outdoorOf, TOWNS } from '@core/battles/hub/town'
 import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
 import { liveRow, type HallFriend } from '@core/battles/hub/hall'
-import { coreFor, knownAt, LIVE_ASK_MAX_S, PICK_MAX, pickProblem } from '@core/battles/learnset'
+import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_MAX, waitingMoves, type LearnChoice } from '@core/battles/learnset'
 import { askSeconds, moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
 import type { BattleType } from '@core/battles/types'
@@ -15,7 +15,7 @@ import { petBouts } from '../../../battles/bouts'
 import { useGyms } from '../../../battles/gyms'
 import { usePen } from '../../../battles/pen'
 import { setTeam, useTeam, type Member } from '../../../battles/team'
-import { setMovePick } from '../../../battles/move-picks'
+import { setMoveMemory } from '../../../battles/move-picks'
 import { useCharges } from '../../../battles/bank'
 import { useNow } from '../../../ui/useNow'
 import { rowWords } from '../bout-rows'
@@ -65,7 +65,7 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
         icon: <PetIcon id={m.id} size="1.6em" />,
         label: `${on ? '● ' : ''}${m.name}`,
         hint: `${m.name === m.kindName ? '' : `${m.kindName}, `}${TYPE[m.type]}${pet && LOOK_WORDS[pet.look] ? `, ${LOOK_WORDS[pet.look]}` : ''}${m.loan ? ', on loan from the Pen' : ''}${m.tired ? `. Tired: ride ${TIRED_RIDE_MIN} min` : ''}`,
-        right: `Lv ${m.level}`,
+        right: !m.loan && waitingMoves(m.id, m.type, m.level, m.memory ?? freshMemory(m.type)).length ? `New move · Lv ${m.level}` : `Lv ${m.level}`,
       }
     }),
     ...waiting.map((e) => ({
@@ -149,7 +149,12 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
           <MenuList
             items={[
               { key: 'team', label: on ? 'Out of your three' : 'Into your three', disabled: !on && member.tired },
-              { key: 'moves', label: 'Moves', hint: member.moves?.length ? 'Your pick' : 'Its usual five', disabled: !!member.loan },
+              {
+                key: 'moves',
+                label: 'Moves',
+                hint: waitingMoves(member.id, member.type, member.level, member.memory ?? freshMemory(member.type)).length ? 'A new move to learn' : undefined,
+                disabled: !!member.loan,
+              },
               { key: 'no', label: 'Cancel' },
             ]}
             onPick={(i) => {
@@ -174,62 +179,81 @@ function askWords(id: string): string {
   return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} ride` : `${s} s ride`
 }
 
-/** Picking the five moves a pet takes into a fight, from everything it knows at its level. */
+function moveLine(id: string): string {
+  const m = moveById(id)
+  if (!m) return ''
+  return `${TYPE[m.type]} · ${m.power ? `${m.power} power · ` : ''}${m.grit} grit · ${askWords(id)}${m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S ? ' · off bike' : ''}`
+}
+
+/** A pet's five moves, and the move it wants to learn: forget one to make room, or let it go. */
 export function MovesScreen({ member, onBack }: { member: Member; onBack: () => void }) {
-  const known = knownAt(member.id, member.type, member.level)
-  const usual = coreFor(member.type)
-  const [chosen, setChosen] = useState<readonly string[]>(member.moves?.length ? member.moves : usual)
-  const problem = pickProblem(member.id, member.type, member.level, chosen)
-  const liveOk = pickProblem(member.id, member.type, member.level, chosen, { live: true }) === null
-  const same = chosen.length === usual.length && chosen.every((id) => usual.includes(id))
-  const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= PICK_MAX ? c : [...c, id]))
-  const save = () => {
-    if (problem) return
-    void setMovePick(member.uid, same ? null : chosen).then(onBack)
-  }
-  const items = [
-    {
-      key: 'save',
-      label: 'Keep these moves',
-      hint: problem ?? (liveOk ? undefined : 'Off the bike only: one of them is too long for a bout on the bike.'),
-      disabled: !!problem,
-    },
-    { key: 'usual', label: 'Back to its usual five', disabled: same },
-    ...known.map((id) => {
-      const m = moveById(id)
-      const on = chosen.includes(id)
-      const long = !!m && m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S
-      return {
-        key: id,
-        label: (
-          <span className="flex min-w-0 items-baseline gap-[0.5em]">
-            <span className={`shrink-0 ${on ? 'text-accent' : ''}`}>
-              {on ? '■ ' : '□ '}
-              {m?.name ?? id}
-            </span>
-            <span className="truncate font-sans text-[0.68em] text-ink-dim">{m?.does}</span>
+  const mem = member.memory ?? freshMemory(member.type)
+  const waiting = waitingMoves(member.id, member.type, member.level, mem)
+  const next = waiting[0]
+  const nextMove = next ? moveById(next.moveId) : undefined
+  const later = learnset(member.id, member.type).find((l) => l.level > member.level)
+  const answer = (choice: LearnChoice) => void setMoveMemory(member.uid, answerLearn(member.id, member.type, member.level, mem, choice))
+  const held = mem.moves.map((id) => {
+    const m = moveById(id)
+    const problem = next ? learnProblem(member.id, member.type, member.level, mem, { forget: id }) : null
+    return {
+      key: id,
+      label: (
+        <span className="flex min-w-0 items-baseline gap-[0.5em]">
+          <span className="shrink-0">
+            {next && mem.moves.length >= PICK_MAX ? 'Forget ' : ''}
+            {m?.name ?? id}
           </span>
-        ),
-        right: m ? `${TYPE[m.type]} · ${m.power ? `${m.power} power · ` : ''}${m.grit} grit · ${askWords(id)}${long ? ' · off bike' : ''}` : '',
-        disabled: m?.kind === 'dud' || (!on && chosen.length >= PICK_MAX),
-      }
-    }),
-  ]
+          <span className="truncate font-sans text-[0.68em] text-ink-dim">{problem ?? m?.does}</span>
+        </span>
+      ),
+      right: moveLine(id),
+      disabled: !next || mem.moves.length < PICK_MAX || !!problem,
+    }
+  })
+  const items = next
+    ? [
+        ...(mem.moves.length < PICK_MAX ? [{ key: 'learn', label: `Learn ${nextMove?.name ?? next.moveId}` }] : []),
+        ...held,
+        { key: 'go', label: `Let ${nextMove?.name ?? next.moveId} go`, hint: 'It won’t be offered again.' },
+      ]
+    : held
   return (
-    <Panel title={`${member.name}'s moves`} right={`${chosen.length} of ${PICK_MAX} picked · ${known.length} known · Lv ${member.level}`} onBack={onBack}>
+    <Panel title={`${member.name}'s moves`} right={`${mem.moves.length} of ${PICK_MAX} · Lv ${member.level}`} onBack={onBack}>
+      {next && nextMove ? (
+        <div className="mb-[0.4em] rounded-[0.35em] border-[0.12em] border-accent bg-accent/10 px-[0.5em] py-[0.3em]">
+          <span className="block font-display">
+            {member.name} wants to learn {nextMove.name}
+            {waiting.length > 1 ? ` (${waiting.length - 1} more after it)` : ''}
+          </span>
+          <span className="block text-[0.75em] text-ink-dim">
+            {moveLine(nextMove.id)} · {nextMove.does}
+          </span>
+          <span className="block text-[0.72em] text-ink-dim">
+            {mem.moves.length < PICK_MAX ? 'It has room for it.' : 'It holds five already: pick one to forget, or let the new one go.'}
+          </span>
+        </div>
+      ) : (
+        <p className="mb-[0.4em] text-[0.8em] text-ink-dim">
+          {later ? `Its next move comes at level ${later.level}.` : 'It has learned everything it can.'} Push on always comes along.
+        </p>
+      )}
       <MenuList
+        key={next?.moveId ?? 'none'}
         label="Moves"
         items={items}
         onPick={(i) => {
-          if (i === 0) save()
-          else if (i === 1) setChosen(usual)
-          else toggle(known[i - 2]!)
+          if (!next) return
+          const it = items[i]
+          if (!it) return
+          // with room, learning forgets nothing
+          if (it.key === 'learn') answer({ forget: '' })
+          else if (it.key === 'go') answer({ letGo: true })
+          else answer({ forget: it.key })
         }}
         onBack={onBack}
       />
-      <p className="mt-[0.4em] text-[0.7em] text-ink-faint">
-        Pets learn a move at each level on the way up. Push on always comes along. A move off the bike costs a charge, banked by riding it.
-      </p>
+      <p className="mt-[0.4em] text-[0.7em] text-ink-faint">A move forgotten or let go is gone. Off the bike a move costs a charge, banked by riding it.</p>
     </Panel>
   )
 }
