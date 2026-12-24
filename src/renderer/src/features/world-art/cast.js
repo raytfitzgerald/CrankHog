@@ -102,6 +102,7 @@ C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MO
 /* (Chapter 6 round 3) Agathe carrying her lantern up from the crosses, lit, on its bail in her right hand */
 /* (Chapter 7 round 1) Sable at dusk, before she lights it: the same woman with the lantern dark in her hand */
 C['sable.dark']=Object.assign({},C.sable,{item:'lanternOff'});MOODS['sable.dark']=MOODS.sable
+C['nightrider.capless']=Object.assign({},C.nightrider,{hat:null});MOODS['nightrider.capless']=MOODS.nightrider
 C['agathe.lantern']=Object.assign({},C.agathe,{item:'lantern',itemBack:true});MOODS['agathe.lantern']=MOODS.agathe
 C['collector.bare']=Object.assign({},C.collector,{hat:null,ledger:false,item:'hat',itemLeft:true,itemBack:true});MOODS['collector.bare']=MOODS.collector
 // Marjoram carrying Hester in at midsummer, asleep across her arms in her nightdress, head on her shoulder

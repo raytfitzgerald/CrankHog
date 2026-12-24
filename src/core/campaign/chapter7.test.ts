@@ -515,8 +515,51 @@ describe('Chapter 7, round 5', () => {
   })
   it('the night rider and his bike go off together, and Pip turns back west in Don\u2019t', () => {
     const after = JSON.stringify(SCRIPTS['c7-ambush.after'])
-    expect(after).toContain('{"walk":"nightrider","path":["left","left"],"off":true,"together":true}')
+    expect(after).toContain('{"walk":"nightrider","path":["up","left","left"],"off":true,"together":true}')
     expect(after).toContain('{"walk":"nightrider.bike","path":["up","left","left"],"off":true,"together":true}')
     expect(JSON.stringify(SCRIPTS)).toContain('{"face":"pip","dir":"left"}')
+  })
+})
+
+describe('Chapter 7, round 6', () => {
+  const said = (script: string, flags: Set<string>, choice = 0) => {
+    const out: string[] = []
+    let run: Run = start(SCRIPTS[script]!, flags)
+    for (let i = 0; i < 80; i++) {
+      const o = next(run); run = o.run
+      for (const f of run.flags) flags.add(f)
+      for (const f of [...flags]) if (!run.flags.has(f)) flags.delete(f)
+      if (o.beat.kind === 'done') break
+      if (o.beat.kind === 'choice') run = answer(run, choice)
+      if (o.beat.kind === 'run') run = call(run, SCRIPTS[o.beat.script]!)
+      if (o.beat.kind === 'narrate' || o.beat.kind === 'say') out.push(o.beat.text)
+    }
+    return out
+  }
+  it('a reload in the wheel scene keeps the rest of what she says, once', () => {
+    for (const knife of [true, false]) {
+      const flags = new Set(['c7', 'c7.jem.in', 'c7.sable.1', ...(knife ? ['c6.agathe.dead'] : [])])
+      const lines = said('c7.gate.ready.resumed', flags, 1)
+      expect(lines).toContain('Hm. The bird I know.')
+      expect(lines.join(' ')).toContain('Hester\u2019s bird')
+      expect(lines.join(' ')).not.toContain('Wheel\u2019s heard')
+      expect(lines.filter((l) => l.includes('in pigeon'))).toHaveLength(1)
+      expect(flags.has('c7.sable.wheel')).toBe(true)
+    }
+    // she's heard it already: the short line
+    expect(said('c7.gate.ready.resumed', new Set(['c7', 'c7.sable.1', 'c7.sable.wheel']), 1).join(' ')).toContain('Wheel\u2019s heard')
+  })
+  it('the far gate, the moth, the rider\u2019s cap and Sable\u2019s bike', () => {
+    const all = JSON.stringify(SCRIPTS)
+    expect(all).toContain('and the bar\u2019s still down.')
+    expect(all).not.toContain('hasn\u2019t lifted it yet')
+    expect(all).toContain('The lamp moth comes with him.')
+    const after = JSON.stringify(SCRIPTS['c7-ambush.after'])
+    expect(after).toContain('{"look":"nightrider","as":"nightrider.capless.lying"}')
+    expect(after).toContain('{"look":"nightrider","as":"nightrider.capless"}')
+    expect(after).not.toContain('{"look":"nightrider","as":"nightrider"}')
+    const bike = MAPS['gloamwood.edge']!.decor!.find((d) => d.who === 'bike.dark')!
+    expect(bike).toMatchObject({ x: 18, y: 3 })
+    expect(bike.when).toEqual(['c7.shadow', '!c7.dawn', '!c7.done'])
   })
 })

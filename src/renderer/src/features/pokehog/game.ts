@@ -197,8 +197,9 @@ const PERCH_BACK_SIDE = 6
 const ON_GRISTLE_BACK = 3
 const ON_GRISTLE_SINK = 4
 const ON_GRISTLE_SIDE_DOWN = 3
-/** ...and face on, sat on his back behind his head, this much lower, so only her head shows over it. */
-const ON_GRISTLE_BEHIND_DOWN = 2
+/** ...and face on, sat on his back behind his head, this much lower, so only her head shows over it (round 6: none, at
+ * her smaller size, so her beak and bib clear his crest). */
+const ON_GRISTLE_BEHIND_DOWN = 0
 /** (round 5) ...and from behind, this much lower, so she sits down on his spine with his head and ears clear above her. */
 const ON_GRISTLE_BEHIND_UP = 7
 /** (round 5) ...drawn this many units to the art pixel, a size smaller than on Loin's shoulder: a bird riding a boar. */
@@ -207,7 +208,10 @@ const ON_GRISTLE_U = 0.8
  * from Loin's, in grid pixels, beside him, above him (his feet at the top of Loin's head) and below him. */
 const PRESSED_SIDE = 20
 const PRESSED_UP = 36
-const PRESSED_DOWN = 16
+/** (round 6) below him, only as far in as Loin's heels, so his back and legs show over Gristle's back */
+const PRESSED_DOWN = 27
+/** (round 6) above him, this far off to the side with room (px), against Loin's shoulder rather than stood on his head */
+const PRESSED_ASIDE = 13
 /** (round 5) Her hop from Gristle's back up onto Loin's shoulder at Sable's gate: how long, in seconds, and how high it arcs, in grid pixels. */
 const PIP_HOP_S = 0.45
 const PIP_HOP_UP = 14
@@ -2459,13 +2463,18 @@ export class Game {
       }
       // (Chapter 7 round 5) pressed up against Loin, as the line says, while they stand together in the clearing
       // (he keeps his length back as he follows, so from a tile or two off in a straight line, he's drawn in that close)
+      let pressedOrder: number | undefined
       if (this.flags.has('c7.gristle.pressed') && this.map.id === 'gloamwood.clearing' && still && !isWalking(pal.w) && !isWalking(me) &&
         (gdx === 0) !== (gdy === 0) && Math.abs(gdx) + Math.abs(gdy) <= 2) {
         toX = gdx ? -Math.sign(gdx) * (Math.abs(gdx) * TP - PRESSED_SIDE) : 0
         toY = gdy ? -Math.sign(gdy) * (Math.abs(gdy) * TP - (gdy < 0 ? PRESSED_UP : PRESSED_DOWN)) : 0
+        // (round 6) above him, off to a side with room, so he's against Loin's shoulder, never a head stacked on his head
+        if (gdy < 0) toX = (this.walkable(me.x + 1, me.y - 1) ? 1 : this.walkable(me.x - 1, me.y - 1) ? -1 : 0) * PRESSED_ASIDE
+        // (round 6) beside him, behind him, so his snout goes behind Loin's arm rather than over it
+        if (gdx) pressedOrder = mp.y - 0.01
       }
       const e = this.nudges.ease('pip', toX, toY, dt)
-      put(pal.c.who, pal.w, 2.1, 1, true, Math.round(e.x) + (onMe ? grid(9) : 0), Math.round(e.y) + (onMe ? -grid(3) : 0), 0, onMe ? mp.y - 0.02 : undefined)
+      put(pal.c.who, pal.w, 2.1, 1, true, Math.round(e.x) + (onMe ? grid(9) : 0), Math.round(e.y) + (onMe ? -grid(3) : 0), 0, onMe ? mp.y - 0.02 : pressedOrder)
       if (this.flags.has('pip') && pipOffLoin(this.flags)) {
         // (Chapter 7 round 4) after the knife Pip won't come down to his shoulder: she rides on Gristle's back instead,
         // small, a length behind Loin, until Sable's gate puts her back up
@@ -2479,7 +2488,7 @@ export class Game {
         const x = gx + Math.round((gb.l + gb.r) / 2 - ps.width / 2) + rump * grid(ON_GRISTLE_BACK)
         const y = gy + gb.t + grid(ON_GRISTLE_SINK) + (pal.w.dir === 'left' || pal.w.dir === 'right' ? grid(ON_GRISTLE_SIDE_DOWN) : 0) + (pal.w.dir === 'down' ? grid(ON_GRISTLE_BEHIND_DOWN) : 0) + (pal.w.dir === 'up' ? grid(ON_GRISTLE_BEHIND_UP) : 0) - Math.round(PERCH_PIP_FEET * ON_GRISTLE_U / PERCH_U)
         // (face on, his head is the top of him: she sits on the back behind it, drawn first, so only her head shows over his)
-        const order = (onMe ? mp.y - 0.02 : gp.y + e.y / TP) + (pal.w.dir === 'down' ? -0.005 : 0.005)
+        const order = (onMe ? mp.y - 0.02 : pressedOrder ?? gp.y + e.y / TP) + (pal.w.dir === 'down' ? -0.005 : 0.003)
         people.push({ y: order, draw: () => pg.drawImage(ps, x, y) })
         this.pipRode = { x, y, t: this.time }
         this.pipHop = null
