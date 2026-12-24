@@ -302,7 +302,7 @@ export const GUARDS: readonly Trainer[] = [
   guardOf('tr.guard.flats', 'Dockmaster Hale', 34, ['pet.drone', 'pet.ducks', 'pet.ufo'], 'reef', 'the Flats Road', 'Paperwork. Come back with better pets.', 'Stamped. Through you go.'),
   guardOf('tr.guard.saltpan', 'Sergeant Ruiz', 45, ['pet.geese', 'pet.drone', 'pet.goose'], 'ice', 'Saltpan', 'Out there it’s flat and fast. You’re neither.', 'All right. Drink water out there.'),
   guardOf('tr.guard.pines', 'Ranger Odile', 28, ['pet.ghost', 'pet.hatchling', 'pet.crab'], 'forest', 'Pinewood Climb', 'The woods aren’t for everyone.', 'The trees will have you. Off you go.'),
-  guardOf('tr.guard.crag', 'Old Fitch', 34, ['pet.hatchling', 'pet.crab', 'pet.drake'], 'volcano', 'Crag End', 'Crag End is uphill both ways.', 'Hm. Maybe you’ll make it.'),
+  guardOf('tr.guard.crag', 'Old Fitch', 34, ['pet.ghost', 'pet.pinchpress', 'pet.drake'], 'volcano', 'Crag End', 'Crag End is uphill both ways.', 'Hm. Maybe you’ll make it.'),
   guardOf('tr.guard.pass', 'Marshal Ines', 50, ['pet.drake', 'pet.ghost', 'pet.ufo'], 'storm', 'Switchback Pass', 'Thirty-one hairpins. You’d be the thirty-second.', 'The pass is open. Count the bends.'),
   guardOf('tr.guard.peak', 'The Gatekeeper', 58, ['pet.dragon', 'pet.drake', 'pet.ghost'], 'summit', 'the Summit', 'Above here, nobody helps you.', 'Go up. The Warden’s waiting.'),
   guardOf('tr.guard.bramble', 'Keeper Ash', 16, ['pet.bramblefox', 'pet.twigby', 'pet.peatfrog'], 'forest', 'Bramble Way', 'The brambles are mine to keep.', 'Mind the thorns, then.'),

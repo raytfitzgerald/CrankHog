@@ -1,12 +1,12 @@
 // Evolving (Ray, 24 December 2026: "make sure every single hoggemon goes through some sort of evolution cycle").
 // A Hoggeymon that reaches its next stage's level asks to evolve: the rider says yes (it changes kind, keeping its
 // name, look, level and XP) or not now, and a pet told not now asks again once it has gone up a level. What each kind
-// becomes comes from the evolution lines (evolve.ts): the wild ones' lines are in; for the rest, until theirs land,
-// only the dragon line stands in. The pen remembers every kind the rider has seen (caught, evolved into, or fought), so a stage not seen yet
+// becomes comes from the evolution lines (evolve.ts `nextStages`): the wild ones', the ladder's and the stages that can
+// only be grown. The pen remembers every kind the rider has seen (caught, evolved into, or fought), so a stage not seen yet
 // is drawn as a silhouette.
 
 import type { Caught, Pen } from './catching'
-import { wildPet } from './evolve'
+import { nextStages } from './evolve'
 import { levelForXp as levelOf } from './xp'
 
 /** A direct next stage of a kind: what it becomes, and from which level. */
@@ -18,7 +18,7 @@ export interface EvolveStep {
 /** What a kind's lines say: its next stages. */
 export type StagesOf = (kindId: string) => readonly EvolveStep[]
 
-/** Stand-in lines until evolve.ts lands: the dragon line. */
+/** A fixed line for tests, whatever the real lines say: the dragon line at round levels. */
 const STAND_IN: Readonly<Record<string, readonly EvolveStep[]>> = {
   'pet.hatchling': [{ into: 'pet.drake', level: 30 }],
   'pet.drake': [{ into: 'pet.dragon', level: 50 }],
@@ -26,11 +26,8 @@ const STAND_IN: Readonly<Record<string, readonly EvolveStep[]>> = {
 }
 export const standInStages: StagesOf = (id) => STAND_IN[id] ?? []
 
-/** The lines as far as they've landed: the wild ones' own (evolve.ts), and the stand-in for the rest. */
-export const knownStages: StagesOf = (id) => {
-  const e = wildPet(id)?.evolves
-  return e ? [{ into: e.to, level: e.at }] : standInStages(id)
-}
+/** The real lines (evolve.ts). */
+export const knownStages: StagesOf = nextStages
 
 /** What a kind can become at this level: the first stage it has reached, or null. */
 export const evolutionAt = (stages: StagesOf, kindId: string, level: number): string | null => stages(kindId).find((s) => level >= s.level)?.into ?? null

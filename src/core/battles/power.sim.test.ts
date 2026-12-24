@@ -1,11 +1,12 @@
 // A year of four riders (new, 3 h a week, 10 h a week, and a longtime rider with 400 h behind them), week by week, to
-// check the power plan (power.ts): more riding always means a stronger team, a feat's Hoggeymon is never worse than
+// check the power plan (power.ts), with every Hoggeymon evolving as soon as it can: more riding always means a stronger team, a feat's Hoggeymon is never worse than
 // the best the rider could find on the map, and the road guards still put up a fight when a rider first reaches them.
 import { describe, expect, it } from 'vitest'
 import { AREAS, reachable } from './areas'
 import type { Caught } from './catching'
 import { FEAT_PETS } from './dex/text-feats'
-import { featJoinLevel, HOURS_MILESTONES, HOURS_IDS, hoursJoinLevel, mapJoinLevel, rideXpFactor } from './power'
+import { evolutionOf } from './evolve'
+import { featJoinLevel, grownPowerAt, HOURS_MILESTONES, HOURS_IDS, hoursJoinLevel, mapJoinLevel, rideXpFactor } from './power'
 import { FEAT_KINDS, petKind } from './pets'
 import { ROAMERS } from './roamers'
 import { statsAt } from './stats'
@@ -52,10 +53,18 @@ function bestMapFind(pets: readonly Caught[], beaten: readonly string[], upTo: s
       const lo = Math.max(r.levels[0], a.levels[0])
       const hi = Math.min(r.levels[1], a.levels[1])
       if (lo > hi) continue
-      best = Math.max(best, power(r.id, mapJoinLevel(r.id, hi, pets)))
+      best = Math.max(best, grownPowerAt(r.id, mapJoinLevel(r.id, hi, pets)))
     }
   }
   return best
+}
+
+/** The year is played with evolving on; set false to see the year without it. */
+const EVOLVE = true
+function grown(p: Caught): Caught {
+  let kind = p.kind
+  for (let next = evolutionOf(kind, levelForXp(p.xp)); next; next = evolutionOf(kind, levelForXp(p.xp))) kind = next
+  return kind === p.kind ? p : { ...p, kind }
 }
 
 function simulate(r: Rider) {
@@ -81,6 +90,8 @@ function simulate(r: Rider) {
       const team = [...pets].sort((a, b) => power(b.kind, levelForXp(b.xp)) - power(a.kind, levelForXp(a.xp))).slice(0, 3)
       pets = pets.map((p) => (team.includes(p) ? { ...p, xp: p.xp + r.perWeek * 60 * rideXpFactor(p.xp, pets) } : p))
     }
+    // every Hoggeymon that has reached its next stage evolves (the rider says yes), as far as its level takes it
+    if (EVOLVE) pets = pets.map(grown)
     // a map find each week from the furthest place they can reach (they catch the strongest)
     const reach = AREAS.filter((a) => reachable(a, beaten))
     const far = reach[reach.length - 1]!
@@ -115,7 +126,7 @@ function simulate(r: Rider) {
     const featGap = Math.min(
       ...(['c', 'u', 'r', 'e', 'l'] as const).map(
         (rar) =>
-          Math.min(...FEAT_KINDS.filter((k) => FEAT_PETS.find((p) => p.id === k.id)!.rarity === rar).map((k) => power(k.id, featJoinLevel(k.id, rar, pets)))) /
+          Math.min(...FEAT_KINDS.filter((k) => FEAT_PETS.find((p) => p.id === k.id)!.rarity === rar).map((k) => grownPowerAt(k.id, featJoinLevel(k.id, rar, pets)))) /
           Math.max(1, bestMapFind(pets, beaten, rar)),
       ),
     )
