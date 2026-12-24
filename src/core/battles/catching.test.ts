@@ -10,7 +10,6 @@ import {
   restAfterRide,
   tireForLostBouts,
   tireTeam,
- 
   encounterFor,
   fightWith,
   isOpen,
@@ -32,7 +31,11 @@ import {
 } from './catching'
 import { moveById } from './moves'
 import { PET_KINDS } from './pets'
-import { petsOf } from './areas'
+import { AREAS } from './areas'
+import { livingAt } from './habitats'
+import { ROAMERS } from './roamers'
+
+const millbrook = AREAS.find((a) => a.map === 'hub.millbrook')!
 import { effectiveness } from './types'
 import { levelForXp } from './xp'
 
@@ -104,7 +107,7 @@ describe('who turns up', () => {
     const levels: number[] = []
     for (let i = 0; i < 400; i++) {
       const e = grassEncounter('hub.millbrook', ['tr.guard.millbrook'], new Set(), 0, i)!
-      expect(petsOf('hub.millbrook').map((k) => k.id)).toContain(e.kind)
+      expect(livingAt(ROAMERS, millbrook, 'grass').map((x) => x.r.id)).toContain(e.kind)
       expect(e.grass).toBe('hub.millbrook')
       levels.push(e.level)
     }

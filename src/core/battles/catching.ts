@@ -13,7 +13,9 @@ import { activePet, canUse, costOf, newBout, petForBout, type Bout, type BoutEve
 import { charges, type Bank } from './bank'
 import { playTurns, readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { moveById } from './moves'
-import { AREAS, petsOf, reachable, wildLevel } from './areas'
+import { AREAS, reachable } from './areas'
+import { findIn, HABITATS, type Habitat } from './habitats'
+import { ROAMERS } from './roamers'
 import { sightingChance } from './feats'
 import { ALL_KINDS, petDef, petKind, type PetKind } from './pets'
 import { clampLevel, MAX_LEVEL, type Stats } from './stats'
@@ -65,6 +67,8 @@ export interface Encounter {
   readonly state: 'open' | 'won' | 'caught' | 'gone'
   /** Found in the long grass of this map, not brought by a ride: its strength is its own level's (grassEncounter). */
   readonly grass?: string
+  /** Where on that map it was hiding, when not the long grass. */
+  readonly habitat?: Habitat
 }
 
 export interface Caught {
@@ -191,32 +195,30 @@ export const GRASS_HOURS = 1
  * still runs on charges banked by riding. Null where the rider can't be yet, or nothing lives. `seed` makes it
  * different each time (the step's time).
  */
-export function grassEncounter(map: string, beaten: readonly string[], owned: ReadonlySet<string>, now: number, seed: number): Encounter | null {
+export function grassEncounter(
+  map: string,
+  beaten: readonly string[],
+  owned: ReadonlySet<string>,
+  now: number,
+  seed: number,
+  habitat: Habitat = 'grass',
+): Encounter | null {
   const area = AREAS.find((a) => a.map === map)
   if (!area || !reachable(area, beaten)) return null
-  const pets = petsOf(map)
-  if (!pets.length) return null
-  const r = streamOf(`grass:${map}:${seed}`)
-  const weights = pets.map((k) => (owned.has(k.id) ? OWNED_WEIGHT : 1))
-  let pick = r() * weights.reduce((a, w) => a + w, 0)
-  let kind = pets[pets.length - 1]!
-  for (let i = 0; i < pets.length; i++) {
-    pick -= weights[i]!
-    if (pick < 0) {
-      kind = pets[i]!
-      break
-    }
-  }
+  const id = habitat === 'grass' ? `grass:${map}:${seed}` : `${habitat}:${map}:${seed}`
+  const found = findIn(ROAMERS, area, habitat, owned, OWNED_WEIGHT, streamOf(id))
+  if (!found) return null
   return {
-    rideId: `grass:${map}:${seed}`,
-    kind: kind.id,
-    level: wildLevel(area, r),
+    rideId: id,
+    kind: found.id,
+    level: found.level,
     atKm: 0,
     endsAt: now + GRASS_HOURS * 3600_000,
     turns: [],
     team: [],
     state: 'open',
     grass: map,
+    ...(habitat === 'grass' ? {} : { habitat }),
   }
 }
 
@@ -545,6 +547,8 @@ function readEncounter(v: unknown): Encounter | null {
       team: [],
       state: e.state === 'won' ? 'open' : (e.state as Encounter['state']),
       ...(typeof e.grass === 'string' ? { grass: e.grass } : {}),
+      ...(HABITATS.includes(e.habitat as Habitat) ? { habitat: e.habitat as Habitat } : {}),
+      ...(HABITATS.includes(e.habitat as Habitat) ? { habitat: e.habitat as Habitat } : {}),
     }
   return {
     rideId: e.rideId,
