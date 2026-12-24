@@ -29,6 +29,6 @@ export async function clip(page: Page, out: string, name: string, seconds: numbe
   await page.waitForTimeout(seconds * 1000)
   await cdp.send('Page.stopScreencast').catch(() => undefined)
   await cdp.detach().catch(() => undefined)
-  await hide.evaluate((el) => el.remove()).catch(() => undefined)
+  await hide.evaluate((el) => (el as Element).remove()).catch(() => undefined)
   writeFileSync(join(dir, 'frames.json'), JSON.stringify({ name, seconds, box: box ?? null, view, frames }, null, 2))
 }

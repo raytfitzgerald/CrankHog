@@ -92,6 +92,13 @@ const SAM: Rider = {
   grand: { from: '2026-09-05', courses: ['danube'] },
   drops: ['golden-gate', 'central-park', 'tower-bridge'],
 }
+/** For the site's Home (CRANKHOG_CLIPS=1): a regular, out every day, so the week and the streak look like one. */
+const SAM_DAILY: Rider = {
+  ...SAM,
+  skip: 0.3,
+  steadyDays: 11,
+  week: { ...SAM.week, 0: { session: 'endurance', hour: 7 }, 2: { session: 'endurance', hour: 7 }, 4: { session: 'tempo', hour: 18 } },
+}
 
 /** The riders who exist only in the database: their name, FTP and weight, and a seed for their rides. */
 const OTHERS = [
@@ -354,7 +361,7 @@ test('Kofi, Ines and Tom: friends who only exist in the database', async () => {
 
 test('you: a year of rides, signed in, and friends with all of them', async () => {
   test.setTimeout(300_000)
-  const seeded = seedRider(SAM)
+  const seeded = seedRider(CLIPPING ? SAM_DAILY : SAM)
   // nothing of yours from today either, so Marta's ride this morning tops the feed on any day (a Sunday has a ride of yours)
   const today = new Date()
   today.setHours(0, 0, 0, 0)
