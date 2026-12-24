@@ -1,0 +1,68 @@
+// The rider's feats (core/battles/feats.ts) kept in synced kv `battles.feats`: the feat pets unlocked, and when. The
+// first look reads the whole history, so feats done before this build count; after that, each saved ride is read
+// against the rides before it.
+import { clockOf, featsOfHistory, featsOfRide, type FeatRide } from '@core/battles/feats'
+import type { RideSummary } from '@core/ride/types'
+import { db } from '../db/db'
+
+export const FEATS_KEY = 'battles.feats'
+
+export interface Feats {
+  /** Feat pet id → when it was unlocked. */
+  readonly unlocked: Readonly<Record<string, number>>
+}
+
+export function readFeats(v: unknown): Feats {
+  const u = (v as { unlocked?: unknown } | null)?.unlocked
+  if (!u || typeof u !== 'object') return { unlocked: {} }
+  return { unlocked: Object.fromEntries(Object.entries(u).filter(([k, t]) => typeof k === 'string' && typeof t === 'number')) }
+}
+
+export function featRide(r: RideSummary): FeatRide {
+  return {
+    id: r.id,
+    startedAt: r.startedAt,
+    movingS: r.movingS,
+    elapsedS: r.elapsedS,
+    distanceM: r.distanceM,
+    elevationGainM: r.elevationGainM,
+    avgPower: r.avgPower,
+    maxPower: r.maxPower,
+    np: r.np,
+    intensityFactor: r.intensityFactor,
+    tss: r.tss,
+    avgCadence: r.avgCadence,
+    avgSpeed: r.avgSpeed,
+    maxSpeed: r.maxSpeed,
+    powerZonesS: r.powerZonesS ?? [],
+    mmp: r.mmp ?? [],
+    weightKg: r.athlete?.weightKg ?? null,
+    kind: r.kind,
+    workout: !!r.workoutId,
+    ftpRaised: !!r.ftpTest?.valid && !!r.ftpTest.applied,
+    notes: r.notes ?? '',
+    start: clockOf(r.startedAt),
+    end: clockOf(r.endedAt),
+  }
+}
+
+/** Reads the feats a just-saved ride unlocked into kv, and gives back every feat pet unlocked. Never throws. */
+export async function featsAfterRide(rideId: string): Promise<string[]> {
+  try {
+    const rides = (await db().rides.toArray()).filter((r) => !r.simulated).sort((a, b) => a.startedAt - b.startedAt)
+    const had = await db().kv.get(FEATS_KEY)
+    const feats = readFeats(had?.value)
+    const now = Date.now()
+    let fresh: string[]
+    if (!had) fresh = featsOfHistory(rides.map(featRide))
+    else {
+      const i = rides.findIndex((r) => r.id === rideId)
+      fresh = i < 0 ? [] : featsOfRide(featRide(rides[i]!), rides.slice(0, i).map(featRide), new Set(Object.keys(feats.unlocked)))
+    }
+    const unlocked = { ...feats.unlocked, ...Object.fromEntries(fresh.map((id) => [id, now])) }
+    if (!had || fresh.length) await db().kv.put({ key: FEATS_KEY, value: { unlocked } })
+    return Object.keys(unlocked)
+  } catch {
+    return []
+  }
+}

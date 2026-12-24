@@ -6,8 +6,20 @@
 // the bike and a Hog ball from the Trough keeps it.
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  EMPTY_PEN, keepCaught, tireForLostBouts, tireTeam, letGo, penAfterRide, pickStarter, readPen, renamePet, takeWildTurn, fightWith,
-  type Caught, type Encounter, type Pen,
+  EMPTY_PEN,
+  keepCaught,
+  tireForLostBouts,
+  tireTeam,
+  letGo,
+  penAfterRide,
+  pickStarter,
+  readPen,
+  renamePet,
+  takeWildTurn,
+  fightWith,
+  type Caught,
+  type Encounter,
+  type Pen,
 } from '@core/battles/catching'
 import type { BoutRow, TeamPick, Turn } from '@core/battles/match'
 import { earnFromRide, earnFromWin, type Gain } from '@core/battles/earn-xp'
@@ -16,6 +28,7 @@ import { db } from '../db/db'
 import { readBank, spendCharge } from './bank'
 import { readTeamMembers, readTeamPicks, readTeamUids } from './team'
 import { GUARDS_KEY, readGuards } from './guards'
+import { featsAfterRide } from './feats'
 
 export const PEN_KEY = 'battles.pen'
 export const HOG_BALL = 'hog-ball'
@@ -60,12 +73,33 @@ async function minutesRidden(): Promise<number> {
  * Look at a ride just saved for a wild pet. Never throws: a ride that can't be
  * looked at brings nothing, and the save goes on.
  */
-export async function catchFromRide(ride: { rideId: string; simulated: boolean; distanceM: number; movingS: number; endedAt: number }): Promise<Encounter | null> {
+export async function catchFromRide(ride: {
+  rideId: string
+  simulated: boolean
+  distanceM: number
+  movingS: number
+  endedAt: number
+}): Promise<Encounter | null> {
   try {
     if (ride.simulated) return null
-    const [minutes, team, beaten] = await Promise.all([minutesRidden(), readTeamPicks(), db().kv.get(GUARDS_KEY).then((r) => readGuards(r?.value))])
+    const [minutes, team, beaten, feats] = await Promise.all([
+      minutesRidden(),
+      readTeamPicks(),
+      db()
+        .kv.get(GUARDS_KEY)
+        .then((r) => readGuards(r?.value)),
+      featsAfterRide(ride.rideId),
+    ])
     return await changePen((pen) => {
-      const r = penAfterRide(pen, { id: ride.rideId, km: ride.distanceM / 1000, endedAt: ride.endedAt, real: true, movingMin: ride.movingS / 60 }, minutes, team, Date.now(), beaten)
+      const r = penAfterRide(
+        pen,
+        { id: ride.rideId, km: ride.distanceM / 1000, endedAt: ride.endedAt, real: true, movingMin: ride.movingS / 60 },
+        minutes,
+        team,
+        Date.now(),
+        beaten,
+        feats,
+      )
       return { pen: r.pen, out: r.met }
     })
   } catch {
@@ -96,7 +130,11 @@ export async function wildTurn(rideId: string, turn: Turn): Promise<{ lost: bool
 }
 
 /** A key for spending the ball once for this catch, whatever device or retry. */
-export const ballKey = (rideId: string): string => `ball-${[...rideId].filter((c) => /[A-Za-z0-9-]/.test(c)).join('').slice(-50)}`.padEnd(8, '0')
+export const ballKey = (rideId: string): string =>
+  `ball-${[...rideId]
+    .filter((c) => /[A-Za-z0-9-]/.test(c))
+    .join('')
+    .slice(-50)}`.padEnd(8, '0')
 
 /**
  * Keep a beaten pet. `spendBall` spends one Hog ball (hogbucks_use; the caller

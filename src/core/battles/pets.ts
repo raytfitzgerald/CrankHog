@@ -8,6 +8,7 @@ import { coreFor, loadout } from './learnset'
 import type { Stats } from './stats'
 import type { BattleType } from './types'
 import { LADDER, type LadderPet } from './dex/text-ladder'
+import { FEAT_PETS, type Rarity } from './dex/text-feats'
 
 export interface PetKind {
   readonly id: string
@@ -80,7 +81,20 @@ export const LADDER_KINDS: readonly PetKind[] = LADDER.filter((p) => p.body).map
 /** Every pet that fights: the Locker's fourteen and the ladder's new hundred. */
 export const ALL_KINDS: readonly PetKind[] = [...PET_KINDS, ...LADDER_KINDS]
 
-const BY_ID = new Map(ALL_KINDS.map((k) => [k.id, k]))
+/** A feat pet's strength from its rarity: a common one about a mid-ladder pet, a legendary one about the Dragon. */
+const FEAT_TOTAL: Readonly<Record<Rarity, number>> = { c: 380, u: 400, r: 420, e: 445, l: 470 }
+
+/**
+ * The feat pets (dex/text-feats.ts): unlocked by a feat on a ride (feats.ts), never by minutes, so they're kept out
+ * of ALL_KINDS, which the minutes ladder and the areas deal from. Their `unlockMin` is never read.
+ */
+export const FEAT_KINDS: readonly PetKind[] = FEAT_PETS.map((p) => {
+  const s = SPREAD[p.type]
+  const base = [0, 1, 2, 3].map((i) => Math.round(FEAT_TOTAL[p.rarity] * s[i]! * lean(p.id, i))) as [number, number, number, number]
+  return kind(p.id, p.name, p.type, base, 0)
+})
+
+const BY_ID = new Map([...ALL_KINDS, ...FEAT_KINDS].map((k) => [k.id, k]))
 export const petKind = (id: string): PetKind | undefined => BY_ID.get(id)
 
 /** A type's core moves and its power skill: what every pet of it knows at level 1. */

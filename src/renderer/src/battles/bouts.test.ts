@@ -1,3 +1,4 @@
+import { ALL_KINDS, FEAT_KINDS } from '@core/battles/pets'
 import { describe, expect, it, vi } from 'vitest'
 import { BATTLE_RULES, readBoutRows } from '@core/battles/match'
 
@@ -37,7 +38,7 @@ describe('pet bouts at runtime', () => {
     expect(readTeam(['r1', 'gone', 'r1', 'starter'], members).map((m) => m.uid)).toEqual(['r1', 'starter'])
     expect(readTeam('x', members)).toEqual([])
     const dev = membersOf(null, true)
-    expect(dev).toHaveLength(14)
+    expect(dev).toHaveLength(ALL_KINDS.length + FEAT_KINDS.length)
     expect(dev[0]!.level).toBe(50)
     expect(readTeam(['dev:pet.ufo'], membersOf(null, false))).toEqual([])
   })

@@ -2,7 +2,7 @@
 // walks around... with like maybe a menu the user can bring up", "very much like pokemon please"). You walk the world;
 // people, signs and doors open what they're for; the start menu (Esc or M) has your pets, your bouts, the badge case,
 // the board and the map; and every fight opens over the world in the same window and closes back onto it.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { Dir } from '@core/world/types'
 import { EMPTY_PEN, isOpen, replayWild } from '@core/battles/catching'
@@ -541,9 +541,10 @@ export function TownPage() {
   })
 
   const leave = () => void navigate({ to: '/pokehog' })
+  const [fitRef, fitStyle] = useFitBelow()
 
   return (
-    <div className="flex h-full min-h-[320px] flex-col bg-[#05070f]" data-testid="pet-town">
+    <div ref={fitRef} style={fitStyle} className="flex h-full min-h-[320px] flex-col bg-[#05070f]" data-testid="pet-town">
       <div ref={box} className="flex min-h-0 flex-1 items-center justify-center p-[min(1.5vw,12px)]">
         <div
           className="relative overflow-hidden rounded-[6px] bg-black select-none"
@@ -987,4 +988,32 @@ function Pad({ game, paused }: { game: React.RefObject<HubGame | null>; paused: 
       </div>
     </>
   )
+}
+
+/**
+ * The page's height: the space left in the scroller under anything shown over it (the unfinished ride banner, the
+ * reinstall notice), so the game never runs off the bottom of the window.
+ */
+function useFitBelow(): [(el: HTMLDivElement | null) => void, CSSProperties | undefined] {
+  const [el, setEl] = useState<HTMLDivElement | null>(null)
+  const [above, setAbove] = useState(0)
+  useEffect(() => {
+    const parent = el?.parentElement
+    if (!el || !parent) return
+    const measure = () => setAbove(Math.max(0, el.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop))
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(parent)
+    Array.from(parent.children).forEach((c) => c !== el && watch.observe(c))
+    const kids = new MutationObserver(() => {
+      Array.from(parent.children).forEach((c) => c !== el && watch.observe(c))
+      measure()
+    })
+    kids.observe(parent, { childList: true })
+    return () => {
+      watch.disconnect()
+      kids.disconnect()
+    }
+  }, [el])
+  return [setEl, above > 0 ? { height: `calc(100% - ${above}px)` } : undefined]
 }

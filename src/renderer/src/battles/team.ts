@@ -8,7 +8,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { isTired, pickOf, readPen } from '@core/battles/catching'
 import { freshMemory, type MoveMemory } from '@core/battles/learnset'
 import type { TeamPick } from '@core/battles/match'
-import { PET_KINDS, petKind } from '@core/battles/pets'
+import { ALL_KINDS, FEAT_KINDS, petKind } from '@core/battles/pets'
 import { RANKED_LEVEL } from '@core/battles/stats'
 import type { BattleType } from '@core/battles/types'
 import { db } from '../db/db'
@@ -40,14 +40,24 @@ export interface Member {
   readonly memory?: MoveMemory
 }
 
-/** Every pet the rider can bring: their pen's, and in a development build every kind at 50 too. */
+/** Every pet the rider can bring: their pen's, and in a development build every kind at 50 too: the Locker's, the ladder's and the feat pets. */
 export function membersOf(penValue: unknown, everything: boolean): Member[] {
   const pen = readPen(penValue)
   const mine = pen.pets.flatMap((p) => {
     const k = petKind(p.kind)
     return k ? [{ uid: p.uid, id: k.id, name: p.name, kindName: k.name, type: k.type, level: pickOf(p).level, tired: isTired(pen, p.uid) }] : []
   })
-  const dev = everything ? PET_KINDS.map((k) => ({ uid: DEV_PREFIX + k.id, id: k.id, name: k.name, kindName: k.name, type: k.type, level: RANKED_LEVEL, tired: isTired(pen, DEV_PREFIX + k.id) })) : []
+  const dev = everything
+    ? [...ALL_KINDS, ...FEAT_KINDS].map((k) => ({
+        uid: DEV_PREFIX + k.id,
+        id: k.id,
+        name: k.name,
+        kindName: k.name,
+        type: k.type,
+        level: RANKED_LEVEL,
+        tired: isTired(pen, DEV_PREFIX + k.id),
+      }))
+    : []
   return [...mine, ...dev]
 }
 

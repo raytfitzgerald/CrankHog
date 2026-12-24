@@ -4,6 +4,7 @@ import { dragon, drake, elder, hatchling } from './dragons'
 import type { Ink, Mood } from './ink'
 import { crab, dog, drone, ghost, ufo } from './others'
 import { LADDER } from '@core/battles/dex/text-ladder'
+import { FEAT_PETS } from '@core/battles/dex/text-feats'
 import { partsDrawing } from './parts'
 
 export { Ink, type Mood } from './ink'
@@ -35,4 +36,5 @@ export const PET_DRAWINGS: Readonly<Record<string, PetDrawing>> = {
   'pet.phoenix': { draw: phoenix, h: 76, w: 116, size: 0.78, flies: true },
   // the ladder's new pets, drawn from their parts
   ...Object.fromEntries(LADDER.flatMap((p) => (p.body && p.col ? [[p.id, partsDrawing({ body: p.body, col: p.col, f: p.f ?? [] })]] : []))),
+  ...Object.fromEntries(FEAT_PETS.map((p) => [p.id, partsDrawing({ body: p.body, col: p.col, f: p.f })])),
 }
