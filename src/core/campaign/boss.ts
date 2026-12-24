@@ -29,7 +29,7 @@ const BEAST_MOVES: Record<BattleType, string[]> = {
 /** A story beast as a pet for a bout. Beasts start as a pet that came free. */
 export function beastPet(beast: Beast, index = 0): BoutPet {
   const base = { legs: 100, punch: 100, guard: 100, snap: 100, [TILT[beast.type]]: 115 }
-  const def: PetDef = { id: `beast-${index}-${beast.name}`, name: beast.name, type: beast.type, base, unlockMin: 0, level: beast.level, moves: BEAST_MOVES[beast.type] }
+  const def: PetDef = { id: `beast-${index}-${beast.name}`, name: beast.name, type: beast.type, base, unlockMin: 0, level: beast.level, moves: [...(beast.moves ?? BEAST_MOVES[beast.type])] }
   const raw = petForBout(def)
   const more = beast.extraLegs ?? 0
   const punch = Math.round(raw.stats.punch * (1 - (beast.softer ?? 0)))

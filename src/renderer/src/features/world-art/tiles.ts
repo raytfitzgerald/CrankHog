@@ -565,6 +565,23 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'fence': {
       grass(g, x, y, tx, ty)
+      // (Chapter 7 round 1) a fence running up and down the map (Gloamwood's gate's): a tall palisade of pointed stakes
+      // seen end on, one behind the next, rather than the field fence's rails across
+      const fenceAt = (dx: number, dy: number) => at(dx, dy) === 'fence' || at(dx, dy) === 'gate'
+      if ((fenceAt(0, -1) || fenceAt(0, 1)) && !fenceAt(-1, 0) && !fenceAt(1, 0)) {
+        dith(g, x + 10, y, 4, TILE, '#0a140a', 0.45)
+        // (round 2) split oak stakes, each its own: a pointed top with the grass showing either side of the point, a
+        // gap of shadow under it before the next, and the top of the run a taller stake standing up over the tile
+        const stake = (sy: number, tall: number) => {
+          rect(g, x + 5, sy + 3, 6, tall, '#6a4a2a'); rect(g, x + 5, sy + 3, 1, tall, '#9a7a52'); rect(g, x + 9, sy + 3, 2, tall, '#4a321e')
+          rect(g, x + 6, sy + 2, 4, 1, '#7a5a36'); rect(g, x + 7, sy + 1, 2, 1, '#a88a6a'); px(g, x + 7, sy, '#c8aa84')
+          rect(g, x + 5, sy + 3 + tall, 6, 1, '#24160a')
+        }
+        if (!fenceAt(0, -1)) stake(y - 7, 6)
+        for (let k = 0; k < 3; k++) stake(y - 2 + k * 5, 3)
+        rect(g, x + 4, y + 9, 8, 1, '#3a2814')
+        return
+      }
       rect(g, x, y + 5, TILE, 2, '#a88a6a'); rect(g, x, y + 10, TILE, 2, '#a88a6a')
       rect(g, x + 2, y + 3, 2, 11, '#8a6a4a'); rect(g, x + 2, y + 3, 2, 1, '#c8aa8a')
       rect(g, x, y + 7, TILE, 1, '#6a4a2a')
@@ -718,9 +735,23 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       if (!below) { dith(g, x + 1, y + 12, 14, 4, '#0a140a', 0.6); rect(g, x + 6 + (h % 3), y + 10, 3, 6, '#3e2a1a'); rect(g, x + 6 + (h % 3), y + 10, 1, 6, '#5a3e26') }
       const l = oak(-1, 0) ? -2 : 1, r = oak(1, 0) ? TILE + 2 : TILE - 1, t = oak(0, -1) ? -2 : 1, b = below ? TILE + 2 : 12
       rect(g, x + l, y + t, r - l, b - t, '#1c3418')
-      oval(g, x + 5 + (h % 4), y + 5 + ((h >> 2) % 3), 5, 4, '#26441e')
-      oval(g, x + 11 - ((h >> 4) % 3), y + 9, 4, 3, '#26441e')
-      dith(g, x + 2 + (h % 5), y + 2, 5, 3, '#3a6030', 0.4)
+      // (round 2) three kinds of crown, picked by the tile's hash, so the inside of a stand of oaks isn't wallpaper: two
+      // clumps of lit leaves, one big clump over a hollow, or a scatter of small ones
+      const kind = (h >> 6) % 3
+      if (kind === 0) {
+        oval(g, x + 5 + (h % 4), y + 5 + ((h >> 2) % 3), 5, 4, '#26441e')
+        oval(g, x + 11 - ((h >> 4) % 3), y + 9, 4, 3, '#26441e')
+        dith(g, x + 2 + (h % 5), y + 2, 5, 3, '#3a6030', 0.4)
+      } else if (kind === 1) {
+        oval(g, x + 9 + (h % 3), y + 10, 4, 3, '#122610')
+        oval(g, x + 6 - (h % 2), y + 5, 6, 4.4, '#26441e')
+        dith(g, x + 3, y + 2 + (h % 2), 6, 3, '#3a6030', 0.45)
+        px(g, x + 12, y + 4, '#2e4e26')
+      } else {
+        for (let i = 0; i < 4; i++) oval(g, x + 3 + ((h >> i) % 4) + (i % 2) * 7, y + 3 + Math.floor(i / 2) * 6 + ((h >> (i + 3)) % 2), 2.6, 2.2, '#26441e')
+        dith(g, x + 7 + (h % 4), y + 6, 4, 3, '#122610', 0.4)
+        px(g, x + 4 + (h % 6), y + 3, '#3a6030'); px(g, x + 10, y + 9 + (h % 3), '#3a6030')
+      }
       if (!below) for (let i = 0; i < 4; i++) oval(g, x + 2 + i * 4, y + 12, 2.4, 1.6, '#1c3418')
       if (!oak(0, -1)) for (let i = 0; i < 4; i++) oval(g, x + 2 + i * 4, y + 1, 2.4, 1.8, '#1c3418')
       return
@@ -728,6 +759,16 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'branch': {
       // a branch down across the way, as thick as a man, the leaves still green on it
       paintTile(g, 'path', x, y, tx, ty, map)
+      // (Chapter 7 round 1) down across a way that runs east and west, the branch lies north to south, one limb over
+      // all its tiles; its leaves overhang the way to the east (rowPainter's last pass, over the next tile)
+      if (at(0, -1) === 'branch' || at(0, 1) === 'branch') {
+        const top = at(0, -1) === 'branch' ? y : y + 1, bot = at(0, 1) === 'branch' ? y + TILE : y + 14
+        dith(g, x + 11, top + 1, 4, bot - top, '#1a1a14', 0.45)
+        rect(g, x + 4, top, 7, bot - top, '#4a3220'); rect(g, x + 4, top, 2, bot - top, '#6a4a30'); rect(g, x + 10, top, 1, bot - top, '#2e1e12')
+        px(g, x + 7, y + 4 + (ty % 2) * 5, '#2e1e12'); rect(g, x + 6, y + 10 - (ty % 2) * 6, 3, 1, '#3a2614')
+        if (at(0, -1) !== 'branch') { oval(g, x + 7.5, top + 1, 3.6, 1.6, '#b8986a'); oval(g, x + 7.5, top + 1, 1.8, 0.8, '#8a6a44') }
+        return
+      }
       dith(g, x, y + 11, TILE, 4, '#1a1a14', 0.45)
       rect(g, x - 1, y + 6, TILE + 2, 5, '#4a3220'); rect(g, x - 1, y + 6, TILE + 2, 1, '#6a4a30'); rect(g, x - 1, y + 10, TILE + 2, 1, '#2e1e12')
       px(g, x + 4, y + 8, '#2e1e12'); px(g, x + 11, y + 7, '#2e1e12')
@@ -737,9 +778,11 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'firering': {
       // a ring of stones on the grass, ashes in it gone cold a long time ago
       grass(g, x, y, tx, ty)
-      oval(g, x + 8, y + 9, 6, 4.4, '#2a2622'); oval(g, x + 8, y + 9, 4.4, 3, '#4a4440'); dith(g, x + 5, y + 7, 6, 4, '#6a6460', 0.35)
-      for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; oval(g, x + 8 + Math.cos(a) * 6, y + 9 + Math.sin(a) * 4.4, 1.6, 1.2, '#8a8478'); px(g, x + 7.6 + Math.cos(a) * 6, y + 8.6 + Math.sin(a) * 4.4, '#a8a296') }
-      rect(g, x + 6, y + 8, 3, 1, '#2a1a12'); rect(g, x + 8, y + 10, 2, 1, '#2a1a12')
+      // (round 1) bigger, on a ring of scorched ground, so it reads from across the clearing
+      oval(g, x + 8, y + 9, 8, 6, '#3a3a22'); dith(g, x, y + 2, TILE, 14, '#2a2418', 0.3)
+      oval(g, x + 8, y + 9, 7, 5.2, '#2a2622'); oval(g, x + 8, y + 9, 5.2, 3.6, '#4a4440'); dith(g, x + 4, y + 7, 8, 5, '#6a6460', 0.35)
+      for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2; oval(g, x + 8 + Math.cos(a) * 7, y + 9 + Math.sin(a) * 5.2, 1.8, 1.4, '#8a8478'); px(g, x + 7.6 + Math.cos(a) * 7, y + 8.6 + Math.sin(a) * 5.2, '#a8a296') }
+      rect(g, x + 5, y + 8, 4, 1, '#2a1a12'); rect(g, x + 8, y + 10, 3, 1, '#2a1a12'); px(g, x + 7, y + 9, '#c86a2a')
       return
     }
     case 'drop': return drop(g, x, y, tx, ty, map)
@@ -1062,6 +1105,43 @@ function rowPainter(map: GameMap): { canvas: HTMLCanvasElement; step: (rows: num
       paintTile(g, t?.art ?? 'grass', tx * TILE, row * TILE, tx, row, map)
     }
     if (row < h) return false
+    // (Chapter 7 round 1) what spills over a tile's edge onto the next, painted over the lot: the oaks' round crowns
+    // bulging out over open ground (with their shade on it), and a fallen branch's leaves over the way east of it
+    const art = (tx: number, ty: number) => tileAt(map, tx, ty)?.art
+    for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
+      const x = tx * TILE, y = ty * TILE
+      // (round 2) an oak on its own stands taller than a rider: a crown wider than its tile, up over the tile above
+      const lone = art(tx, ty) === 'oak' && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => art(tx + (dx ?? 0), ty + (dy ?? 0)) === 'oak')
+      if (lone) {
+        const k = Math.floor(hash(tx, ty, 9) * 1000)
+        dith(g, x - 2, y + 9, TILE + 6, 6, '#0a140a', 0.45)
+        rect(g, x + 6 + (k % 3), y + 6, 4, 10, '#3e2a1a'); rect(g, x + 6 + (k % 3), y + 6, 1, 10, '#5a3e26')
+        oval(g, x + 8, y + 1, 11, 9, '#142a12')
+        oval(g, x + 8, y, 10, 8, '#1c3418')
+        oval(g, x + 4, y - 3, 5, 4, '#26441e'); oval(g, x + 12, y + 2, 5, 4, '#26441e'); oval(g, x + 8, y - 6, 4, 3, '#26441e')
+        dith(g, x + 1, y - 6, 8, 4, '#3a6030', 0.4)
+        for (let i = 0; i < 5; i++) oval(g, x - 1 + i * 4.5, y + 7 + (i % 2), 2.4, 1.8, '#1c3418')
+        continue
+      }
+      if (art(tx, ty) === 'oak') {
+        const k = Math.floor(hash(tx, ty, 9) * 1000)
+        if (art(tx + 1, ty) !== 'oak' && tx + 1 < w) {
+          dith(g, x + TILE, y + 3, 3, 12, '#0a140a', 0.4)
+          oval(g, x + TILE - 1, y + 4 + (k % 3), 3.2, 3.4, '#1c3418'); oval(g, x + TILE - 1, y + 11, 2.8, 3, '#1c3418')
+          px(g, x + TILE - 1, y + 3 + (k % 3), '#3a6030')
+        }
+        if (art(tx - 1, ty) !== 'oak' && tx > 0) {
+          oval(g, x + 1, y + 5 + (k % 2), 3, 3.4, '#1c3418'); oval(g, x + 1, y + 11, 2.6, 2.8, '#1c3418'); px(g, x, y + 4, '#2e4e26')
+        }
+        if (art(tx, ty - 1) !== 'oak' && ty > 0) {
+          oval(g, x + 4 + (k % 3), y + 1, 3.4, 2.8, '#1c3418'); oval(g, x + 12, y + 1, 3, 2.4, '#1c3418'); px(g, x + 4 + (k % 3), y - 1, '#3a6030')
+        }
+      }
+      if (art(tx, ty) === 'branch' && (art(tx, ty - 1) === 'branch' || art(tx, ty + 1) === 'branch')) {
+        oval(g, x + 13, y + 4 + (ty % 2) * 6, 3.6, 3, '#2e5a24'); oval(g, x + 17, y + 7 + (ty % 2) * 3, 3, 2.4, '#3e7a30')
+        px(g, x + 12, y + 3 + (ty % 2) * 6, '#5a9a44'); px(g, x + 18, y + 6 + (ty % 2) * 3, '#5a9a44')
+      }
+    }
     for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++)
       // the bike leans on two tiles, both in the way; it's drawn once, from the left one
       if (tileAt(map, tx, ty)?.art === 'bike' && tileAt(map, tx - 1, ty)?.art !== 'bike') {

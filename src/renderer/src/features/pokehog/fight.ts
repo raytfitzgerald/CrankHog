@@ -106,7 +106,7 @@ function beastArt(name: string): string {
   if (n.startsWith('yard dog')) return 'yarddog'
   if (n.startsWith('kidlet')) return 'kidlet'
   if (n.startsWith('barn owl')) return 'owl'
-  if (n.startsWith('hootlet')) return 'hootlet'
+  if (n.startsWith('hootlet') || n.startsWith('owlet')) return 'hootlet'
   if (n.startsWith('lamp moth')) return 'moth'
   return ['bracken', 'gristle', 'pip', 'mouse', 'bell', 'moss'].includes(n) ? n : 'badger'
 }
@@ -171,14 +171,89 @@ function woodBack(g: CanvasRenderingContext2D, t: number): void {
   g.fillStyle = '#2c3020'
   for (let y = Math.round(S * 94); y < H; y += 5) for (let x = (y * 7) % 11; x < W; x += 13) g.fillRect(x, y, 2, 1)
   // lamp moths drifting between the trunks, each a little lantern light
+  // (Chapter 7 round 3) soft round glows, as the wood ride's are, at heights clear of the round's title strip
+  const heights = [28, 36, 44, 72, 32, 76, 40]
   for (let i = 0; i < 7; i++) {
-    const x = S * ((i * 67 + Math.sin(t * 0.6 + i) * 8) % (W / S)), y = S * (34 + ((i * 29) % 40) + Math.cos(t * 0.8 + i * 2) * 4)
-    g.fillStyle = 'rgba(240, 210, 120, 0.18)'
-    g.fillRect(Math.round(x - S * 3), Math.round(y - S * 3), Math.round(S * 6), Math.round(S * 6))
+    const x = S * ((i * 67 + Math.sin(t * 0.6 + i) * 8) % (W / S)), y = S * ((heights[i] ?? 40) + Math.cos(t * 0.8 + i * 2) * 3)
+    const glow = g.createRadialGradient(x, y, 0, x, y, S * 4.5)
+    glow.addColorStop(0, 'rgba(244, 214, 130, 0.34)')
+    glow.addColorStop(0.4, 'rgba(240, 200, 110, 0.12)')
+    glow.addColorStop(1, 'rgba(240, 200, 110, 0)')
+    g.fillStyle = glow
+    g.beginPath(); g.arc(x, y, S * 4.5, 0, Math.PI * 2); g.fill()
     g.fillStyle = '#f4dc90'
-    g.fillRect(Math.round(x), Math.round(y), Math.round(S), Math.round(S))
+    g.beginPath(); g.arc(x, y, S * 0.8, 0, Math.PI * 2); g.fill()
   }
 }
+
+/** (Chapter 7 round 4) The left edge of the near trunk the owls' branch grows out of (woodBack's front layer: units 211 + 59). */
+const OWL_TRUNK_X = Math.round(S * 211)
+
+/**
+ * (Chapter 7 round 4) The branch Sable's owls sit on: out of a trunk's left edge at `trunkX`, its top at `y`, thick
+ * where it leaves the trunk (with a collar of bark) and tapering to a point at `toX`, a knot and a twig on it (the owls
+ * and their talons go on it with `owlOnBranch`).
+ */
+function owlBranch(g: CanvasRenderingContext2D, trunkX: number, y: number, toX: number): void {
+  const len = trunkX - toX
+  for (let x = toX; x < trunkX; x++) {
+    const k = (x - toX) / len
+    // its thickness: 1 px at the tip to 5 at the trunk, its underside sagging a little toward the tip
+    const th = Math.max(1, Math.round(1 + k * 4))
+    const sag = Math.round((1 - k) * 1.5)
+    g.fillStyle = '#2a2018'
+    g.fillRect(x, y + sag, 1, th)
+    // the light along its top
+    g.fillStyle = '#3e3022'
+    g.fillRect(x, y + sag, 1, 1)
+  }
+  // the collar where it leaves the trunk, flaring into the bark
+  g.fillStyle = '#2a2018'
+  g.fillRect(trunkX - 3, y - 1, 3, 7)
+  g.fillRect(trunkX - 5, y, 2, 6)
+  // a knot, and a twig off its top near the tip
+  g.fillStyle = '#1c150e'
+  g.fillRect(Math.round(toX + len * 0.62), y + 2, 2, 1)
+  g.fillStyle = '#2a2018'
+  const tw = Math.round(toX + len * 0.2)
+  g.fillRect(tw, y, 1, 1); g.fillRect(tw - 1, y - 1, 1, 1); g.fillRect(tw - 2, y - 2, 1, 1); g.fillRect(tw - 3, y - 3, 1, 1)
+  g.fillRect(tw - 1, y - 3, 1, 1)
+}
+
+/** (Chapter 7 round 5) How many blank rows a picture has under its lowest ink, cached per picture. */
+const blankUnder = new WeakMap<HTMLCanvasElement, number>()
+function blankBottom(c: HTMLCanvasElement): number {
+  const had = blankUnder.get(c)
+  if (had !== undefined) return had
+  let n = 0
+  const d = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data
+  if (d) {
+    for (let y = c.height - 1; y >= 0; y--) {
+      let ink = false
+      for (let x = 0; x < c.width && !ink; x++) ink = (d[(y * c.width + x) * 4 + 3] ?? 0) > 0
+      if (ink) break
+      n++
+    }
+  }
+  blankUnder.set(c, n)
+  return n
+}
+
+/**
+ * (Chapter 7 round 5) An owl sat on the branch `owlBranch` drew (same `trunkX`, `y`, `toX`), its middle at `px`: its
+ * lowest ink on the bark's top where it sags there (not its picture's blank bottom rows), and its talons over the bark
+ * in front of it, either side of its middle.
+ */
+function owlOnBranch(g: CanvasRenderingContext2D, ow: HTMLCanvasElement, trunkX: number, y: number, toX: number, px: number): void {
+  const sag = Math.round((1 - (px - toX) / (trunkX - toX)) * 1.5)
+  const top = y + sag
+  g.drawImage(ow, Math.round(px - ow.width / 2), top + 1 + blankBottom(ow) - ow.height)
+  g.fillStyle = '#8a7a5a'
+  g.fillRect(Math.round(px) - 3, top, 2, 1); g.fillRect(Math.round(px) + 1, top, 2, 1)
+}
+
+/** The riders Loin races who are women, for the fight's lines (Chapter 7 round 1: her owls are "with her"). */
+const SHE = new Set(['Sable', 'Mother Agathe'])
 
 /** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
 const LINE_MAX = 104
@@ -205,6 +280,8 @@ export class FightScreen {
   private riding: Riding | null = null
   private over: 'won' | 'lost' | 'ended' | null = null
   private hit: { side: 'a' | 'b'; for: number } | null = null
+  /** (Chapter 7 round 2) Sable on her bike, drawn apart so her lantern's light can go on her side alone. */
+  private sableCanvas: HTMLCanvasElement | null = null
   /** The round being told, so the header never runs ahead of the telling. */
   private telling = 1
   /** How the last ask was ridden off its band. */
@@ -221,7 +298,9 @@ export class FightScreen {
     if (f.phase === 1) this.say(`${foe.name} wants a fight. ${activePet(f.bout.a).name} goes in.`)
     else if (f.fight.id === 'c2-hester') this.say('Six heats to the bridge. She takes the early ones. Short and hard every heat, the way you carry beans, and her legs go first.')
     else this.say(f.fight.man?.legs === null ? `${foe.name}. You can\u2019t drop him. See how close you get.` : `Loin against ${f.fight.man?.called ?? foe.name}, on the bike.`)
-    if (f.joined.length) this.say(`${f.joined.map((p) => p.name).join(' and ')} ${f.joined.length > 1 ? 'are' : 'is'} with them, and will strike every third round.`)
+    // (Chapter 7 round 1) with her, or him: whoever Loin rides against
+    const them = f.phase === 2 && f.fight.man ? (SHE.has(f.fight.man.name) ? 'her' : 'him') : 'them'
+    if (f.joined.length) this.say(`${f.joined.map((p) => p.name).join(' and ')} ${f.joined.length > 1 ? 'are' : 'is'} with ${them}, and will strike every third round.`)
   }
 
   static open(id: string, phase: 1 | 2, flags: ReadonlySet<string>, chapter: number, game: Game): FightScreen | SetupProblem {
@@ -245,9 +324,13 @@ export class FightScreen {
     // a man who can't be dropped, every ask ridden under its band: `<id>.easy` (never on the dev panel's skip)
     const easy = unwinnable && win === undefined && this.asks > 0 && this.easyAsks === this.asks
     const id = `${f.fight.id}.easy`
+    // (Chapter 7 round 1) any ride against a man lost with most of its asks under their band: `<id>.under`, so the line
+    // after can say he was too easy rather than too hard (never on the dev panel's skip)
+    const under = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.asks > 0 && this.easyAsks * 2 > this.asks
+    const uid = `${f.fight.id}.under`
     return {
-      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : [])],
-      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : [])],
+      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : [])],
+      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid])],
       after: FightScreen.afterScript(f.fight.id, f.phase),
     }
   }
@@ -520,6 +603,25 @@ export class FightScreen {
     oval(g, 348, 122, 60, 13.5, patch)
     oval(g, 132, 189 - ay, 72, 15, patch)
     const a = this.onField('a'), b = this.onField('b')
+    // (Chapter 7 round 1) Sable stands back in the trees behind her owls with her lantern lit, the dark lifting round
+    // her, and the owl still to come waits on a low branch behind the one fighting
+    if (this.f.fight.id === 'c7-sable' && this.f.phase === 1) {
+      const lx = 440, ly = 106
+      for (const [rad, al] of [[46, 0.1], [30, 0.12], [16, 0.16]] as const) {
+        g.fillStyle = `rgba(255,214,140,${al})`
+        g.beginPath(); g.ellipse(lx - 6, ly - 30, rad, rad * 0.9, 0, 0, Math.PI * 2); g.fill()
+      }
+      // (Chapter 7 round 4) breathing on frame 1, not the blink frame: her eyes are all there is of her face, so they shut only
+      // for a moment every few seconds
+      const sab = this.game.figure('sable', 'left', t % 4 < 0.2 ? 5 : Math.floor(t * 3) % 2, 2)
+      g.drawImage(sab, Math.round(lx - sab.width / 2), Math.round(ly - sab.height))
+      const waiting = this.f.bout.b.pets.find((p) => p !== b && p.legs > 0)
+      if (waiting) {
+        // (Chapter 7 round 4) out of the trunk to its right, thick there and thin at its end
+        owlBranch(g, OWL_TRUNK_X, 66, 266)
+        owlOnBranch(g, this.game.figure('owl', 'down', Math.floor(t * 3) % 2 ? 0 : 1, 1.5), OWL_TRUNK_X, 66, 266, 292)
+      }
+    }
     // people breathe on frame 5; for the animals that's a blink, so they bob on frame 1 instead
     const beat = Math.floor(t * 3) % 2
     const shake = (side: 'a' | 'b') => (this.hit?.side === side ? Math.round(Math.sin(t * 80) * 4) : 0)
@@ -538,14 +640,60 @@ export class FightScreen {
       g.globalAlpha = 1
     }
     if (race) {
-      rider(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))
+      // (Chapter 7 round 2) Sable rides with her lantern lit on her bars: a warm pool on the ground under her, and its
+      // light along her side (her hood and coat caught warm on the lantern's side, the rest left to the dark)
+      if (this.f.fight.id === 'c7-sable') {
+        const alive = this.standing('b', b)
+        for (const [rx, al] of [[54, 0.1], [36, 0.12], [20, 0.14]] as const) {
+          g.fillStyle = `rgba(255,206,130,${alive ? al : al / 3})`
+          g.beginPath(); g.ellipse(318, 124, rx, rx * 0.22, 0, 0, Math.PI * 2); g.fill()
+        }
+        const c = (this.sableCanvas ??= document.createElement('canvas'))
+        if (c.width !== W) { c.width = W; c.height = H }
+        const cg = c.getContext('2d')!
+        cg.clearRect(0, 0, W, H)
+        cg.globalAlpha = alive ? (this.hit?.side === 'b' && Math.floor(t * 20) % 2 ? 0.4 : 1) : 0.3
+        this.game.racer(cg, artOf(b, 'b', this.f), 348 + shake('b'), 125, 'left', t * 5 + 1.7)
+        cg.globalAlpha = 1
+        cg.globalCompositeOperation = 'source-atop'
+        const lx = 314, ly = 92
+        const grd = cg.createRadialGradient(lx, ly, 2, lx, ly, 46)
+        grd.addColorStop(0, 'rgba(255,200,110,.36)')
+        grd.addColorStop(0.45, 'rgba(255,180,90,.14)')
+        grd.addColorStop(1, 'rgba(255,180,90,0)')
+        cg.fillStyle = grd
+        cg.fillRect(0, 0, W, H)
+        cg.globalCompositeOperation = 'source-over'
+        g.drawImage(c, 0, 0)
+        // the lantern itself, hung off the front of her bars on its bail, swinging a little with the road
+        const sw = Math.round(Math.sin(t * 3) * 1.5)
+        g.fillStyle = 'rgba(255,214,140,.25)'
+        g.beginPath(); g.ellipse(lx + sw, ly + 6, 10, 10, 0, 0, Math.PI * 2); g.fill()
+        g.fillStyle = '#111d36'
+        g.fillRect(lx - 4 + sw, ly, 9, 12)
+        g.fillStyle = '#3a3028'
+        g.fillRect(lx - 3 + sw, ly + 1, 7, 10)
+        g.fillStyle = alive ? '#f4c25a' : '#8a7040'
+        g.fillRect(lx - 2 + sw, ly + 3, 5, 6)
+        g.fillStyle = alive ? '#ffe6a0' : '#a08a5a'
+        g.fillRect(lx - 1 + sw, ly + 3, 3, 2)
+        g.fillStyle = '#3a3028'
+        g.fillRect(lx - 1 + sw, ly - 3, 3, 1); g.fillRect(lx - 1, ly - 4, 1, 1); g.fillRect(lx + 1 + sw, ly - 3, 1, 3); g.fillRect(lx - 1 + sw, ly - 3, 1, 3)
+      } else rider(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))
       rider(artOf(a, 'a', this.f, this.game.lookOf('loin')), 'right', 132, 192 - ay, 'a', this.standing('a', a))
     } else {
       draw(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))
       draw(artOf(a, 'a', this.f, this.game.lookOf('loin')), 'right', 132, 192, 'a', this.standing('a', a))
     }
     // beasts that joined the man phase, watching from the side, beside the man, clear of both status boxes
-    this.f.joined.forEach((p, i) => {
+    // (Chapter 7 round 3) Sable's owls that flew on ahead of her sit on a low branch up the road, ahead of her
+    if (this.f.fight.id === 'c7-sable' && this.f.joined.length) {
+      // (Chapter 7 round 4) a real branch: out of the trunk behind her, tapering toward Loin
+      owlBranch(g, OWL_TRUNK_X, 70, 240)
+      this.f.joined.forEach((_, i) => {
+        owlOnBranch(g, this.game.figure('owl', 'down', (beat + i) % 2, 1.5), OWL_TRUNK_X, 70, 240, 256 + i * 26)
+      })
+    } else this.f.joined.forEach((p, i) => {
       const s = this.game.figure(beastArt(p.name), 'left', beat)
       g.drawImage(s, 390 + i * 27, 80)
     })

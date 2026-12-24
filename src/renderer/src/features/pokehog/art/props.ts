@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
 import { S } from '../../world-art/grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down'])
 
 const NIGHT = '#111d36'
 
@@ -331,6 +331,58 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(5, 13, 14, 2, '#8a5e38'); r(5, 13, 14, 1, '#a87a4a'); r(6, 15, 2, 8, '#5a3a20'); r(16, 15, 2, 8, '#5a3a20')
       r(8, 17, 8, 1, '#7a5434'); r(6, 23, 2, 5, '#3e2814'); r(16, 23, 2, 5, '#3e2814')
       break
+    case 'gate.bar':
+      // (Chapter 7 round 1) Sable's gate shut across the road: two heavy oak bars on iron hasps, one tile of it a
+      // tile, so the road plainly can't be ridden until she lifts them
+      r(4, 14, 3, 15, '#4a3420'); r(4, 14, 1, 15, '#6a4c30'); r(17, 14, 3, 15, '#4a3420'); r(17, 14, 1, 15, '#6a4c30')
+      for (const y of [16, 23]) {
+        r(0, y, 24, 3.4, '#5e4228'); r(0, y, 24, 1, '#7e5c3a'); r(0, y + 2.6, 24, 0.8, '#3a2814')
+        r(4.5, y - 0.4, 2, 4.2, '#3a3a46'); r(17.5, y - 0.4, 2, 4.2, '#3a3a46'); r(5, y + 0.4, 1, 1, '#6a6e7a'); r(18, y + 0.4, 1, 1, '#6a6e7a')
+      }
+      r(8, 19.4, 8, 3.6, '#4a3420'); r(8, 19.4, 8, 0.8, '#6a4c30')
+      break
+    case 'cap.dropped':
+      // (round 1) the night rider's black cap, left in the road where he rode off: flat on the dirt, its dull band
+      r(6.5, 21.6, 11, 0.6, 'rgba(10,10,14,.5)')
+      o(12, 20.6, 5, 1.3, '#0e0e12'); r(6.8, 20.8, 4, 0.8, '#16161c')
+      o(13, 19.8, 3.2, 1, '#1e1e26'); o(13, 19.4, 2.8, 0.8, '#0e0e12')
+      break
+    case 'stump':
+      // (round 1) an old oak stump, sawn flat, its rings showing and moss down one side
+      o(12, 27.2, 9, 1.6, 'rgba(8,14,10,.45)')
+      r(5, 19, 14, 8, '#4a3622'); r(5, 19, 3, 8, '#5e4630'); r(16, 19, 3, 8, '#3a2a18')
+      r(3.6, 25, 3, 2.6, '#4a3622'); r(17.6, 25.4, 3, 2.2, '#3a2a18')
+      o(12, 19, 7, 2.4, '#a88a5a'); o(12, 19, 5, 1.6, '#8a6c44'); o(12, 19, 3, 0.9, '#a88a5a'); r(11.6, 18.8, 0.8, 0.5, '#6a4c30')
+      r(5, 21, 2, 5, '#3e6a34'); r(5.4, 20, 1.4, 2, '#5a8a44')
+      break
+    case 'log':
+      // (round 1) a fallen oak bough along the ground, bark ridged, the cut end pale, a fern at its foot
+      o(12, 27, 11, 1.5, 'rgba(8,14,10,.45)')
+      r(1, 20, 21, 6, '#4a3622'); r(1, 20, 21, 1.4, '#6a4e32'); r(1, 24.6, 21, 1.4, '#30220f')
+      for (let x = 3; x < 21; x += 4) r(x, 21.6, 2.4, 0.7, '#3a2a18')
+      o(21.5, 23, 2, 3, '#b8986a'); o(21.5, 23, 1.2, 1.8, '#9a7a4e')
+      r(5, 18.6, 3, 1.6, '#3e6a34'); r(14, 18.8, 2, 1.4, '#3e6a34')
+      break
+    case 'ferns':
+      // (round 1) a clump of bracken under the oaks: fronds fanning out from the middle, darker under
+      outlined = false
+      for (const [a, len, col] of [[-2.4, 8, '#2e5a2a'], [-1.9, 9, '#3e7234'], [-1.2, 9, '#4a823c'], [-0.6, 8, '#3e7234'], [-2.9, 7, '#2e5a2a'], [-0.2, 7, '#2e5a2a']] as const) {
+        for (let i = 0; i <= len; i += 0.5) {
+          const x = 12 + Math.cos(a) * i, y = 27 + Math.sin(a) * i * 0.9 + (i * i) / 30
+          r(x, y, 1, 1, col)
+          if (i > 1.5 && i % 1.5 < 0.5) { r(x - 1, y + 0.6, 1, 0.6, col); r(x + 1, y + 0.6, 1, 0.6, col) }
+        }
+      }
+      r(10.5, 26.4, 3, 1.2, '#20401e')
+      break
+    case 'toadstools':
+      // (round 1) a ring of pale toadstools that glow a little after dark (game.ts lights them, softer than the moths)
+      for (const [x, y, s] of [[8, 25, 1], [13, 23.5, 1.3], [16.5, 26, 0.9]] as const) {
+        r(x - 0.4 * s, y, 0.9 * s, 2.6 * s, '#e8e2d2')
+        o(x, y, 2 * s, 1.1 * s, '#d8d0b4'); o(x - 0.3, y - 0.3, 1.2 * s, 0.6 * s, '#f4eedc')
+        r(x - 0.8 * s, y - 0.4, 0.6, 0.6, '#b8b098')
+      }
+      break
     case 'moths':
       // (Chapter 7) Gloamwood's lamp moths, settled low on the grass: a few small lights, wings folded round each
       outlined = false
@@ -440,6 +492,8 @@ function grave(u: number, empty = false): HTMLCanvasElement {
  */
 function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
   if (id === 'bike.rider' && (dir === 0 || dir === 2)) return endOn(dir, u)
+  // (Chapter 7 round 1) a Gloamwood rider's bike: the same black frame with its bright work sooted over (cast.js dim)
+  if (id === 'bike.dark' && (dir === 0 || dir === 2)) return endOn(dir, u, false, DARK_FRAME)
   // (Chapter 6 round 5) Agathe's, wheeled up or down a path, end on too, in its dull green, so it keeps to its own tile
   if (id === 'bike.agathe' && (dir === 0 || dir === 2)) return endOn(dir, u, false, AGATHE_FRAME)
   // (round 7) the same bike wheeled by her, the free way: side on going along the road (and lifted down off the
@@ -451,10 +505,12 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
     ? bike({ ...AGATHE_FRAME, crate: false })
     : id === 'bike.rider' || id === 'bike.rider.down'
     ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
+    : id === 'bike.dark' || id === 'bike.dark.down'
+    ? bike({ ...DARK_FRAME, crate: false, dim: true })
     : trike({ bits: id === 'trike.bits' }))
   const [c, g] = canvas(36, 30, u)
   if (dir === 1) { g.translate(c.width, 0); g.scale(-1, 1) }
-  if (id === 'bike.rider.down') {
+  if (id === 'bike.rider.down' || id === 'bike.dark.down') {
     // on its side in the grass where it went down: squashed flat, as a thing lying down is from up here, on its shadow
     const px = (v: number) => Math.round(v * u)
     g.fillStyle = 'rgba(10,20,10,.35)'
@@ -510,6 +566,8 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
  */
 /** Agathe's bike's paint: frame, dark and light. */
 const AGATHE_FRAME = { frame: '#3a5a3a', dark: '#22381f', light: '#5e805a' } as const
+/** A Gloamwood rider's bike's paint: black on black, nothing to catch a light. */
+const DARK_FRAME = { frame: '#1a1c22', dark: '#0c0d10', light: '#2c3038' } as const
 
 function endOn(dir: SpriteDir, u: number, nearOnly = false, paint: { frame: string; dark: string; light: string } = { frame: '#23262e', dark: '#111318', light: '#4a505c' }): HTMLCanvasElement {
   const [c, , r] = canvas(36, 30, u)
@@ -531,8 +589,10 @@ function endOn(dir: SpriteDir, u: number, nearOnly = false, paint: { frame: stri
   // the frame and seat tube, the saddle over it
   r(17.2, 14, 1.6, 8, FR); r(17.5, 14, 0.6, 8, LT)
   r(15.2, down ? 11.6 : 13, 5.6, 1.8, DK); r(15.2, down ? 11.6 : 13, 5.6, 0.6, LT)
-  // the near wheel: a tall dark tyre with the light of the rim down its middle and the hub across
-  r(16.6, 19, 2.8, 10, TY); r(17.5, 20, 1, 8, '#9aa0ac'); r(16.4, 23.4, 3.2, 1, '#d8dee8')
+  // the near wheel: a tall dark tyre with the light of the rim down its middle and the hub across (a Gloamwood bike's
+  // sooted over, round 2, so from behind it's a wheel in the dark, never a pale cross)
+  const sooted = paint.frame !== '#23262e'
+  r(16.6, 19, 2.8, 10, TY); r(17.5, 20, 1, 8, sooted ? '#343844' : '#9aa0ac'); r(16.4, 23.4, 3.2, 1, sooted ? '#4a505c' : '#d8dee8')
   // the fork down to it, and the bars across the top of it with the grips at their ends (lower, nearer, facing down)
   const by = down ? 16.4 : 15
   r(16.8, by, 2.4, 3, FR)
@@ -549,7 +609,7 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   let c = cache.get(key)
   if (!c) {
     c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u)
-      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id === 'bike.agathe' || id === 'bike.agathe.wheel' ? onTile(id, dir, u) : dressing(id, u)
+      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id.startsWith('bike.dark') || id === 'bike.agathe' || id === 'bike.agathe.wheel' ? onTile(id, dir, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c

@@ -27,10 +27,10 @@ export const STORY_PETS: Readonly<Record<string, PetDef>> = {
  * three learn the kidlet on the Sawtooth's switchbacks, if they stop for it (a hard one: two levels each, listed twice).
  */
 const KIDLET = ['c6-kidlet.won', 'c6-kidlet.won']
-/** Gloamwood's owlet, a level each for whoever's with Loin then (the moth too, if it's come). */
+/** Gloamwood's owlet, a level each for whoever's with Loin then (the moth too, if it had come by then: round 1). */
 const HOOTLET = 'c7-hootlet.won'
 const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = {
-  pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET, HOOTLET], mouse: ['c5-toll-dogs.won', ...KIDLET, HOOTLET], gristle: [...KIDLET, HOOTLET], moth: [HOOTLET],
+  pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET, HOOTLET], mouse: ['c5-toll-dogs.won', ...KIDLET, HOOTLET], gristle: [...KIDLET, HOOTLET], moth: ['c7.hootlet.moth'],
 }
 
 /** How many pets fight at once (boss.ts teamFor). */
@@ -96,9 +96,11 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   { id: 'sawtooth-grind', name: 'Sawtooth Grind', moveId: 'threshold-blast', ask: '3:00 at 95 %, under 75 rpm', lo: 0.92, hi: 0.98, seconds: 180, from: 'c6.choice' },
   { id: 'hairpin', name: 'Hairpin', moveId: 'breakthrough', ask: '40 s at 120 %', lo: 1.15, hi: 1.25, seconds: 40, from: 'c6.choice' },
   // Gloamwood's: the night rider's, taken off him in the clearing; Sable's two, from the far gate
-  { id: 'ambush', name: 'Ambush', moveId: 'cyclone', ask: '15 s at 160 %', lo: 1.55, hi: null, seconds: 15, from: 'c7-ambush.won' },
-  { id: 'the-long-dark', name: 'The Long Dark', moveId: 'wall-of-legs', ask: '10:00 at 75 %', lo: 0.72, hi: 0.78, seconds: 600, from: 'c7.choice' },
-  { id: 'freewheel-click', name: 'Freewheel Click', moveId: 'rattle', ask: '30 s at 70 %', lo: 0.65, hi: 0.75, seconds: 30, from: 'c7.choice' },
+  // (round 1) a sprinter's move, as the night rider is: Breakaway, all out and first (it was a spinner's Cyclone)
+  { id: 'ambush', name: 'Ambush', moveId: 'breakaway', ask: '15 s at 160 %', lo: 1.55, hi: null, seconds: 15, from: 'c7-ambush.won' },
+  // (and Sable's two are a diesel's, as she is: sitting in for as long as it takes, and the tick of a freewheel)
+  { id: 'the-long-dark', name: 'The Long Dark', moveId: 'tempo-wall', ask: '10:00 at 75 %', lo: 0.72, hi: 0.78, seconds: 600, from: 'c7.choice' },
+  { id: 'freewheel-click', name: 'Freewheel Click', moveId: 'draft', ask: '30 s at 70 %', lo: 0.65, hi: 0.75, seconds: 30, from: 'c7.choice' },
 ]
 
 /** The far rows picked fast: Bean Carry's band is wider either side, so it rides clean more often. */
@@ -130,7 +132,7 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   // she climbs like a diesel and comes down like a sprinter: every hairpin a Root, then a long grind back to the wheel
   'Mother Agathe': { moves: ['root', 'grind-down', 'long-pull', PUSH_ON], type: 'climb', who: 'agathe' },
   // no light, out of the dark and hard at once: a sprinter, all of it in the first few seconds
-  'Family night rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'nightrider' },
+  'The night rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'nightrider' },
   // easy beside you as long as it takes, then round you at the tick of a freewheel
   Sable: { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'sable' },
 }
@@ -250,15 +252,21 @@ export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set
     return { set, unset: over === 'lost' ? [`${id}.close`] : [`${id}.dropped`] }
   }
   // (a win clears a close loss before it: nothing later reads a won ride as close)
-  if (over === 'won') return { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`, ...(f.phase === 2 && f.fight.man ? [`${id}.close`] : [])] }
+  if (over === 'won') return { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`, ...(f.phase === 2 && f.fight.man ? [`${id}.close`, `${id}.timid`] : [])] }
   // (lost on the bike after taking half his Legs or more: close, so the line after can say so, or not)
   const legs = f.phase === 2 ? f.fight.man?.legs : null
   const close = !!legs && f.dealt >= legs * CLOSE_SHARE
-  return close ? { set: [`${id}.lost`, `${id}.done`, `${id}.close`], unset: [] } : { set: [`${id}.lost`, `${id}.done`], unset: [`${id}.close`] }
+  if (close) return { set: [`${id}.lost`, `${id}.done`, `${id}.close`], unset: [`${id}.timid`] }
+  // (Chapter 7 round 4) lost having hardly had a go at him (under a quarter of his Legs): timid, so the line after
+  // doesn't call it reckless
+  const timid = !!legs && f.dealt < legs * TIMID_SHARE
+  return timid ? { set: [`${id}.lost`, `${id}.done`, `${id}.timid`], unset: [`${id}.close`] } : { set: [`${id}.lost`, `${id}.done`], unset: [`${id}.close`, ...(legs ? [`${id}.timid`] : [])] }
 }
 
 /** The share of a man's Legs taken in a lost ride that counts as close. */
 export const CLOSE_SHARE = 0.5
+/** (Chapter 7 round 4) Under this share of a man's Legs taken in a lost ride, Loin never really had a go: timid. */
+export const TIMID_SHARE = 0.25
 
 /** Every story pet in a fight's flags, for the join line: `joins` on a won fight. */
 export function joinsOn(f: StoryFight, over: 'won' | 'lost' | 'ended'): readonly string[] {

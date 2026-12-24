@@ -25,6 +25,8 @@ export interface Beast {
   /** Legs on top of its level's, and a share off its Punch (Chapter 6 round 3: the kidlet lasts longer and hits a little softer). */
   readonly extraLegs?: number
   readonly softer?: number
+  /** Its moves, when they aren't its type's usual three (Chapter 7 round 3: the owlet's quick, not the lamp moth's twin). */
+  readonly moves?: readonly string[]
 }
 
 export interface Man {
@@ -78,8 +80,8 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [{ ...b('Kidlet', 'climb', 19), glances: 'spin', shown: 14, extraLegs: 20, softer: 0.15 }] },
   { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },
   { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 15), b('Moss', 'diesel', 15)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },
-  { id: 'c7-ambush', chapter: 7, kind: 'man', name: 'Night ambushes', man: { name: 'Family night rider', legs: 160, grade: 3 } },
-  { id: 'c7-hootlet', chapter: 7, kind: 'wild', name: 'Hootlets in the canopy', beasts: [b('Hootlet', 'spin', 21)] },
+  { id: 'c7-ambush', chapter: 7, kind: 'man', name: 'The rider with no light', man: { name: 'The night rider', legs: 160, grade: 3, called: 'the night rider' } },
+  { id: 'c7-hootlet', chapter: 7, kind: 'wild', name: 'The owlet', beasts: [{ ...b('Owlet', 'spin', 20), moves: ['spin-up', 'whirl', 'cyclone'] }] },
   { id: 'c7-moth', chapter: 7, kind: 'beast', name: 'The lamp moth', beasts: [b('Lamp moth', 'spin', 21)], joins: ['moth'] },
   { id: 'c7-shadow', chapter: 7, kind: 'scripted', name: 'The Hogfather, shadow', man: { name: 'The Hogfather', legs: null, grade: 3 } },
   { id: 'c7-sable', chapter: 7, kind: 'boss', name: 'Sable', beasts: pair('Barn owl', 'spin', 22), man: { name: 'Sable', legs: 300, grade: 4, tss: 60 } },
