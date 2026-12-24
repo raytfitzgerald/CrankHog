@@ -18,7 +18,19 @@ describe('heroWords', () => {
     expect(heroWords({ now: tue(7), ridesThisWeek: 5, ridesEver: 12, tsb: -5 }).title).toBe('The track is getting crowded.')
   })
 
+  it('puts last night’s recovery before form', () => {
+    const at = { now: tue(7), ridesThisWeek: 1, ridesEver: 12, tsb: 9 }
+    expect(heroWords({ ...at, recovery: 'rest' })).toMatchObject({ title: 'Go easy today.', sub: "Form is +9, but last night's recovery was low: spin, or take the day off." })
+    expect(heroWords({ ...at, recovery: 'steady' }).title).toBe('Keep it steady today.')
+    expect(heroWords({ ...at, tsb: -30, recovery: 'steady' }).title).toBe("You've earned an easy one.")
+    expect(heroWords({ ...at, ridesThisWeek: 0, recovery: 'rest' }).title).toBe('Go easy today.')
+    expect(heroWords({ ...at, tsb: null, recovery: 'rest' }).sub).not.toContain('Form')
+    expect(heroWords({ ...at, recovery: 'ready' }).title).toBe('Fresh legs. Spend them.')
+    // nothing to say go hard on until last night has been read
+    expect(heroWords({ ...at, recovery: 'reading' }).title).toBe('Keep the wheels turning.')
+  })
+
   it('never shouts', () => {
-    for (const ridesThisWeek of [0, 1, 5]) for (const tsb of [null, -40, 0, 20]) expect(JSON.stringify(heroWords({ now: tue(20), ridesThisWeek, ridesEver: 3, tsb }))).not.toContain('!')
+    for (const ridesThisWeek of [0, 1, 5]) for (const tsb of [null, -40, 0, 20]) for (const recovery of [null, 'steady', 'rest'] as const) expect(JSON.stringify(heroWords({ now: tue(20), ridesThisWeek, ridesEver: 3, tsb, recovery }))).not.toContain('!')
   })
 })
