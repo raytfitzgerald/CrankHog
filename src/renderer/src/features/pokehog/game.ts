@@ -2606,8 +2606,9 @@ export class Game {
     // (Chapter 6 round 3) and a lantern carried goes with whoever carries it, the light on the hand it's in
     const carried = this.actors.filter((a) => (a.as ?? '').endsWith('.lantern')).map((a) => { const q = position(a.w); return { who: 'lantern', x: q.x + 0.3, y: q.y } })
     for (const d of [...this.decorShown(), ...carried]) {
-      if (d.who !== 'lantern' && d.who !== 'lamp.cup') continue
-      const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2, R = TP * (d.who === 'lantern' ? 2.6 : 2)
+      // (Chapter 7) and Gloamwood's lamp moths, a smaller ring where they settle
+      if (d.who !== 'lantern' && d.who !== 'lamp.cup' && d.who !== 'moths') continue
+      const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2, R = TP * (d.who === 'lantern' ? 2.6 : d.who === 'moths' ? 1.6 : 2)
       g.fillStyle = 'rgba(255,196,110,.22)'
       for (let y = Math.floor(cy - R); y < cy + R; y++) for (let x = Math.floor(cx - R); x < cx + R; x++) {
         const k = Math.hypot(x - cx, y - cy) / R
@@ -3653,7 +3654,7 @@ export class Game {
 
   /** Where a ride goes, in the corner as the app names a ride's world and weather. */
   private rideWhere(ride: StoryRide): string {
-    const place = ride.world ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
+    const place = ride.world === 'gloamwood' ? 'Gloamwood' : ride.world ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
       : ride.grade === 'climb' ? 'The long hill' : ride.scene === 'fair' || ride.title.startsWith('The Fair') ? 'The Fair' : ride.arrive === 'bridge' ? 'The Bramblecross road'
         : ride.open ? 'Up the valley' : ride.ghost === 'coyle' ? 'The valley loop' : 'The valley road'
     const l = this.rideLight()

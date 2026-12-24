@@ -105,12 +105,19 @@ function beastArt(name: string): string {
   if (PROPS.has(n)) return n
   if (n.startsWith('yard dog')) return 'yarddog'
   if (n.startsWith('kidlet')) return 'kidlet'
+  if (n.startsWith('barn owl')) return 'owl'
+  if (n.startsWith('hootlet')) return 'hootlet'
+  if (n.startsWith('lamp moth')) return 'moth'
   return ['bracken', 'gristle', 'pip', 'mouse', 'bell', 'moss'].includes(n) ? n : 'badger'
 }
 
-/** Where a fight is fought: Chapter 6's are up the Sawtooth (the switchbacks, and the ride down), its dogs in Agathe's yard. */
-type FightPlace = 'hills' | 'mountain' | 'yard'
+/**
+ * Where a fight is fought: Chapter 6's are up the Sawtooth (the switchbacks, and the ride down), its dogs in Agathe's
+ * yard; Chapter 7's in Gloamwood, at night, under the oaks.
+ */
+type FightPlace = 'hills' | 'mountain' | 'yard' | 'wood'
 export function fightPlace(id: string, phase: 1 | 2): FightPlace {
+  if (id.startsWith('c7-')) return 'wood'
   if (id === 'c6-agathe') return phase === 1 ? 'yard' : 'mountain'
   if (id === 'c6-kidlet') return 'mountain'
   return 'hills'
@@ -147,6 +154,30 @@ function mountainBack(g: CanvasRenderingContext2D, place: 'mountain' | 'yard', n
   g.fillRect(Math.round(S * (X0 + 30)), Math.round(S * 78), Math.round(S * 8), Math.round(S * 7))
   g.fillStyle = night ? '#2a2018' : '#5a3e28'
   g.fillRect(Math.round(S * (X0 + 19)), Math.round(S * 82), Math.round(S * 7), Math.round(S * 14))
+}
+
+/** Gloamwood behind a fight: trunks going back into the dark, moth lights between them, and leaf litter underfoot. */
+function woodBack(g: CanvasRenderingContext2D, t: number): void {
+  const layers = [{ c: '#141c2a', w: 7, gap: 23, top: 26 }, { c: '#1c2634', w: 11, gap: 37, top: 18 }, { c: '#26303a', w: 16, gap: 59, top: 10 }]
+  layers.forEach((l, k) => {
+    g.fillStyle = l.c
+    // the trunks, down to the ground
+    for (let x = (k * 17) % l.gap; x < W / S; x += l.gap) g.fillRect(Math.round(S * x), 0, Math.round(S * l.w), Math.round(S * 96))
+    // the canopy over them, hanging down in lobes
+    for (let x = 0; x < W; x++) g.fillRect(x, 0, 1, Math.round(S * (l.top + Math.sin(x / S / (9 + k * 4) + k) * 4 + Math.sin(x / S / 3.7 + k) * 1.5)))
+  })
+  // the ground: dark leaf litter with a dither of fallen leaves
+  hills(g, '#1e2418', W, H, (x) => S * (92 + Math.sin(x / S / 34) * 3))
+  g.fillStyle = '#2c3020'
+  for (let y = Math.round(S * 94); y < H; y += 5) for (let x = (y * 7) % 11; x < W; x += 13) g.fillRect(x, y, 2, 1)
+  // lamp moths drifting between the trunks, each a little lantern light
+  for (let i = 0; i < 7; i++) {
+    const x = S * ((i * 67 + Math.sin(t * 0.6 + i) * 8) % (W / S)), y = S * (34 + ((i * 29) % 40) + Math.cos(t * 0.8 + i * 2) * 4)
+    g.fillStyle = 'rgba(240, 210, 120, 0.18)'
+    g.fillRect(Math.round(x - S * 3), Math.round(y - S * 3), Math.round(S * 6), Math.round(S * 6))
+    g.fillStyle = '#f4dc90'
+    g.fillRect(Math.round(x), Math.round(y), Math.round(S), Math.round(S))
+  }
 }
 
 /** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
@@ -479,12 +510,13 @@ export class FightScreen {
     sky(g, night ? '#0c1428' : '#8ac8e8', night ? '#1e2a48' : '#d8ecf4', 150, W, H)
     const place = fightPlace(this.f.fight.id, this.f.phase)
     if (place === 'hills') for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
+    else if (place === 'wood') woodBack(g, t)
     else mountainBack(g, place, night)
     // the two patches of ground they stand on
     // in a race Loin's patch sits higher, so the move menu's box (taller than the telling's) never cuts into his wheels
     const race = this.f.phase === 2
     const ay = race ? RACE_LIFT : 0
-    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#4a7530' : '#6a6460'
+    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#4a7530' : place === 'wood' ? '#2a3020' : '#6a6460'
     oval(g, 348, 122, 60, 13.5, patch)
     oval(g, 132, 189 - ay, 72, 15, patch)
     const a = this.onField('a'), b = this.onField('b')
@@ -493,7 +525,8 @@ export class FightScreen {
     const shake = (side: 'a' | 'b') => (this.hit?.side === side ? Math.round(Math.sin(t * 80) * 4) : 0)
     // the fighters stand twice the size they walk at, drawn on a grid of their own (3 pixels to the unit), feet at (x, y)
     const draw = (who: string, dir: Dir, x: number, y: number, side: 'a' | 'b', alive: boolean) => {
-      const s = this.game.figure(who, dir, beat ? 0 : who in ANIMALS ? 1 : 5, FIGHTER)
+      // (Chapter 7) a moth is only a moth with its wings open: it faces the field, whichever side it's on
+      const s = this.game.figure(who, who === 'moth' ? 'down' : dir, beat ? 0 : who in ANIMALS ? 1 : 5, FIGHTER)
       g.globalAlpha = alive ? (this.hit?.side === side && Math.floor(t * 20) % 2 ? 0.4 : 1) : 0.3
       g.drawImage(s, Math.round(x - s.width / 2) + shake(side), Math.round(y - s.height))
       g.globalAlpha = 1

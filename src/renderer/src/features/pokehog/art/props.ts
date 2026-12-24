@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
 import { S } from '../../world-art/grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths'])
 
 const NIGHT = '#111d36'
 
@@ -330,6 +330,13 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       // (round 2) his chair pushed in under the table edge for the night: only its back and legs below the table
       r(5, 13, 14, 2, '#8a5e38'); r(5, 13, 14, 1, '#a87a4a'); r(6, 15, 2, 8, '#5a3a20'); r(16, 15, 2, 8, '#5a3a20')
       r(8, 17, 8, 1, '#7a5434'); r(6, 23, 2, 5, '#3e2814'); r(16, 23, 2, 5, '#3e2814')
+      break
+    case 'moths':
+      // (Chapter 7) Gloamwood's lamp moths, settled low on the grass: a few small lights, wings folded round each
+      outlined = false
+      for (const [x, y] of [[5, 14], [14, 9], [18, 20], [9, 23], [20, 12]] as const) {
+        r(x - 1.5, y, 3, 1.4, '#b8a060'); r(x - 0.5, y - 0.4, 1, 2.2, '#fff0b0'); r(x - 0.2, y + 0.2, 0.4, 0.8, '#e8a040')
+      }
       break
     case 'lamp.cup':
       // on the table through the night: an oil lamp turned low, its glass lit, and her cup beside it
