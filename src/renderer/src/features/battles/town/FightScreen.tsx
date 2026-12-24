@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { activePet, costOf, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { charges, type Bank } from '@core/battles/bank'
 import { turnProblem, type Turn } from '@core/battles/match'
-import { moveById } from '@core/battles/moves'
+import { effectWords, moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
 import type { BattleType } from '@core/battles/types'
 import { BattleArena } from '../arena/BattleArena'
@@ -33,10 +33,17 @@ export interface FightProps {
   busy?: boolean
 }
 
-type Menu = 'main' | 'fight' | 'swap' | 'run'
+type Menu = 'main' | 'fight' | 'swap' | 'run' | 'sure'
 
 export function FightScreen(p: FightProps) {
   const { bout, logs, side } = p
+  const [sure, setSure] = useState<Choice | null>(null)
+  // a way out that costs something asks first
+  const choose = (c: Choice) => {
+    if (!c.warn) return c.run()
+    setMenu('sure')
+    setSure(c)
+  }
   const mine = bout[side]
   const pet = activePet(mine)
   // back to the main menu as each round plays out
@@ -93,10 +100,10 @@ export function FightScreen(p: FightProps) {
                 if (i === 0) setMenu('fight')
                 else if (i === 1) setMenu('swap')
                 else if (i === 2) p.onTurn?.({ kind: 'rest' })
-                else if (p.run.length === 1) p.run[0]!.run()
+                else if (p.run.length === 1) choose(p.run[0]!)
                 else setMenu('run')
               }}
-              onBack={() => (p.run.length === 1 ? p.run[0]!.run() : setMenu('run'))}
+              onBack={() => (p.run.length === 1 ? choose(p.run[0]!) : setMenu('run'))}
             />
           </div>
         )}
@@ -132,7 +139,11 @@ export function FightScreen(p: FightProps) {
             }}
             onBack={() => setMenu('main')}
           />
-          {shownMove && <span className="mt-[0.2em] block border-t-[0.1em] border-line pt-[0.2em] text-[0.75em] text-ink-dim">{shownMove.does}</span>}
+          {shownMove && (
+            <span className="mt-[0.2em] block border-t-[0.1em] border-line pt-[0.2em] text-[0.75em] text-ink-dim">
+              {effectWords(shownMove)}. {shownMove.does}
+            </span>
+          )}
         </GBox>
       )}
       {menu === 'swap' && (
@@ -156,8 +167,31 @@ export function FightScreen(p: FightProps) {
           <MenuList
             label="Run"
             items={[...p.run.map((c, i) => ({ key: `${i}`, label: c.label })), { key: 'stay', label: 'Fight on' }]}
-            onPick={(i) => (i < p.run.length ? p.run[i]!.run() : setMenu('main'))}
+            onPick={(i) => (i < p.run.length ? choose(p.run[i]!) : setMenu('main'))}
             onBack={() => setMenu('main')}
+          />
+        </GBox>
+      )}
+      {sure && (
+        <GBox className="absolute right-[2%] bottom-[31%] w-[52%] px-[0.8em] py-[0.6em]" label="Are you sure?">
+          <p className="text-[0.95em] leading-snug font-semibold">Are you sure?</p>
+          <p className="mt-[0.3em] mb-[0.5em] text-[0.85em] leading-snug">{sure.warn}</p>
+          <MenuList
+            label="Are you sure?"
+            items={[
+              { key: 'stay', label: 'Fight on' },
+              { key: 'go', label: sure.label },
+            ]}
+            onPick={(i) => {
+              const c = sure
+              setSure(null)
+              if (i === 1) c.run()
+              else setMenu('main')
+            }}
+            onBack={() => {
+              setSure(null)
+              setMenu('main')
+            }}
           />
         </GBox>
       )}

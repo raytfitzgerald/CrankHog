@@ -54,7 +54,9 @@ const hash = (s: string): number => {
   return h >>> 0
 }
 
-const TRICKS: readonly Effect[] = ['foeGritUp2', 'foeSnapDown', 'foeGuardDown', 'snapUp']
+// a trick whose words name no effect gets one of these in turn: healing, weakening the foe and building itself up
+// each turn up as often as the old four between them (Ray, 24 December 2026: "all sorts of moves to learn")
+const TRICKS: readonly Effect[] = ['foeGritUp2', 'heal25', 'foeSnapDown', 'foePunchDown', 'foeGuardDown', 'punchUp', 'snapUp', 'heal25', 'foePunchDown', 'punchUp']
 const MYSTERIES: readonly Effect[][] = [
   ['hit'],
   ['hit', 'goesFirst'],
@@ -80,6 +82,9 @@ export function effectsOf(kind: MoveKind, power: number, does: string): Effect[]
   if (/snap up|faster/.test(d) && kind !== 'strike') fx.add('snapUp')
   if (/guard up/.test(d)) fx.add('guardUp')
   if (/more grit/.test(d)) fx.add('foeGritUp2')
+  if (kind !== 'strike' && kind !== 'dud' && /legs back|\bheals?\b(?! nothing)|\brecover|patch(es)? (it |you )?up|tops? up|refuel|bandage/.test(d)) fx.add('heal25')
+  if (/punch down|(foe|their)\b.{0,24}\b(weaker|softer|hit less|hits less)|\bsaps?\b|\bblunts?\b/.test(d) && !/guard/.test(d)) fx.add('foePunchDown')
+  if (kind !== 'strike' && /punch up|hits? harder|harder hits|\bstronger\b|pumps? (it |you )?up/.test(d)) fx.add('punchUp')
   if (kind === 'guard') {
     if (/half damage/.test(d)) {
       fx.add('halfDamage')

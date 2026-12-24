@@ -8,7 +8,7 @@ import { gymMapId, HUB, outdoorOf, TOWNS } from '@core/battles/hub/town'
 import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
 import { liveRow, type HallFriend } from '@core/battles/hub/hall'
 import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_MAX, waitingMoves, type LearnChoice } from '@core/battles/learnset'
-import { askSeconds, moveById } from '@core/battles/moves'
+import { askSeconds, effectWords, moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
 import type { BattleType } from '@core/battles/types'
 import { petBouts } from '../../../battles/bouts'
@@ -182,7 +182,7 @@ function askWords(id: string): string {
 function moveLine(id: string): string {
   const m = moveById(id)
   if (!m) return ''
-  return `${TYPE[m.type]} · ${m.power ? `${m.power} power · ` : ''}${m.grit} grit · ${askWords(id)}${m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S ? ' · off bike' : ''}`
+  return `${TYPE[m.type]} · ${effectWords(m)} · ${m.grit} grit · ${askWords(id)}${m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S ? ' · off bike' : ''}`
 }
 
 /** A pet's five moves, and the move it wants to learn: forget one to make room, or let it go. */

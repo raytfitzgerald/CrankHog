@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLearn, coreFor, freshMemory, knownAt, learnProblem, LIVE_ASK_MAX_S, loadout, pickProblem, waitingMoves } from './learnset'
+import { answerLearn, coreFor, freshMemory, knownAt, learnProblem, learnset, LIVE_ASK_MAX_S, loadout, pickProblem, waitingMoves } from './learnset'
 import { askSeconds, moveById, PUSH_ON } from './moves'
 import { replay, startMatch } from './match'
 
@@ -25,18 +25,32 @@ describe('picking moves', () => {
   })
 
   it('sends a pet in with its core moves on the bike when a pick runs too long there', () => {
-    const long = known.find((id) => {
+    const climb = knownAt('pet.crab', 'climb', 100)
+    const long = climb.find((id) => {
       const m = moveById(id)
-      return !!m && m.ask.length > 0 && m.power > 0 && askSeconds(m) > LIVE_ASK_MAX_S
+      return !!m && m.ask.length > 0 && m.kind !== 'dud' && askSeconds(m) > LIVE_ASK_MAX_S
     })
+    const short = climb.find((id) => {
+      const m = moveById(id)!
+      if (m.power <= 0) return false
+      return m.ask.length > 0 && askSeconds(m) <= LIVE_ASK_MAX_S
+    })!
     expect(long).toBeTruthy()
     if (!long) return
-    expect(pickProblem(PET, TYPE, 100, [long])).toBeNull()
-    expect(pickProblem(PET, TYPE, 100, [long], { live: true })).toMatch(/too long/)
-    const a = [{ id: PET, level: 100, moves: [long] }, { id: 'pet.crab', level: 10 }, { id: 'pet.pigeon', level: 10 }]
-    const b = [{ id: 'pet.crab', level: 10 }, { id: 'pet.pigeon', level: 10 }, { id: PET, level: 10 }]
+    expect(pickProblem('pet.crab', 'climb', 100, [long!, short])).toBeNull()
+    expect(pickProblem('pet.crab', 'climb', 100, [long!, short], { live: true })).toMatch(/too long/)
+    const a = [
+      { id: 'pet.crab', level: 100, moves: [long!, short] },
+      { id: 'pet.crab', level: 10 },
+      { id: 'pet.pigeon', level: 10 },
+    ]
+    const b = [
+      { id: 'pet.crab', level: 10 },
+      { id: 'pet.pigeon', level: 10 },
+      { id: PET, level: 10 },
+    ]
     expect(startMatch({ a, b, ranked: false }).a.pets[0]!.moves).toContain(long)
-    expect(startMatch({ a, b, ranked: false, live: true }).a.pets[0]!.moves).not.toContain(long)
+    expect(startMatch({ a, b, ranked: false, live: true }).a.pets[0]!.moves).toEqual([...coreFor('climb'), PUSH_ON])
     expect(replay({ a, b, ranked: false }, []).bout.a.pets[0]!.moves).toContain(long)
   })
 })
@@ -83,11 +97,32 @@ describe('picked moves in every kind of fight', () => {
     const { startPractice } = await import('./trainers')
     const { readGyms } = await import('./gyms')
     const { readPick } = await import('./match')
-    const pick = knownAt(PET, TYPE, 100).filter((id) => (moveById(id)?.power ?? 0) > 0 && moveById(id)?.kind !== 'dud').slice(-5)
-    const team = [{ id: PET, level: 100, moves: pick }, { id: 'pet.crab', level: 10 }, { id: 'pet.pigeon', level: 10 }]
+    const pick = knownAt(PET, TYPE, 100)
+      .filter((id) => (moveById(id)?.power ?? 0) > 0 && moveById(id)?.kind !== 'dud')
+      .slice(-5)
+    const team = [
+      { id: PET, level: 100, moves: pick },
+      { id: 'pet.crab', level: 10 },
+      { id: 'pet.pigeon', level: 10 },
+    ]
     expect(startPractice({ trainerId: 'tr.kit', team, turns: [] })!.a.pets[0]!.moves).toContain(pick[0])
     expect(readPick(JSON.parse(JSON.stringify(team[0])))).toEqual(team[0])
     const gyms = readGyms({ badges: [], run: { gymId: 'gym.yard', team, turns: [] } })
     expect(gyms.run?.team[0]?.moves).toEqual(pick)
+  })
+})
+
+describe('a spread of moves', () => {
+  it('teaches every pet hits, guards, heals, moves that weaken the foe and moves that build itself up', async () => {
+    const { roleOf } = await import('./learnset')
+    const { PET_KINDS } = await import('./pets')
+    for (const k of PET_KINDS) {
+      const roles = new Set(
+        learnset(k.id, k.type)
+          .filter((l) => l.level > 1)
+          .map((l) => roleOf(moveById(l.moveId)!)),
+      )
+      for (const r of ['hit', 'protect', 'heal', 'weaken', 'boost']) expect(roles, `${k.id} ${r}`).toContain(r)
+    }
   })
 })

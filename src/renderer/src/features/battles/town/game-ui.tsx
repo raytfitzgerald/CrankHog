@@ -27,6 +27,8 @@ export interface MenuItem {
   readonly hint?: ReactNode
   readonly right?: ReactNode
   readonly disabled?: boolean
+  /** Asked first, with what it costs: "Are you sure?" and these words, then the choice or Fight on. */
+  readonly warn?: string
 }
 
 /**
@@ -116,6 +118,8 @@ export interface Choice {
   readonly label: string
   readonly run: () => void
   readonly disabled?: boolean
+  /** Asked first, with what it costs: "Are you sure?" and these words, then the choice or Fight on. */
+  readonly warn?: string
 }
 
 /**

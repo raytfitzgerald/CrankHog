@@ -41,6 +41,23 @@ function poolOf(type: BattleType): Move[] {
   return p
 }
 
+/** What a move is for, to spread what a pet learns. */
+export type MoveRole = 'hit' | 'protect' | 'heal' | 'weaken' | 'boost'
+
+const HEALS = new Set(['heal25', 'teamHeal40'])
+const WEAKENS = new Set(['foeGuardDown', 'foeSnapDown', 'foePunchDown', 'foeGritUp2'])
+
+export const roleOf = (m: Move): MoveRole => {
+  if (m.effects.some((e) => HEALS.has(e))) return 'heal'
+  if (m.power > 0) return 'hit'
+  if (m.kind === 'guard' || m.effects.includes('blockAll2')) return 'protect'
+  if (m.effects.some((e) => WEAKENS.has(e))) return 'weaken'
+  return 'boost'
+}
+
+/** The kind of move each pool level teaches, in turn. */
+const SPREAD: readonly MoveRole[] = ['hit', 'protect', 'weaken', 'heal', 'hit', 'boost', 'hit', 'weaken', 'protect', 'heal', 'hit']
+
 export interface Learned {
   readonly level: number
   readonly moveId: string
@@ -57,11 +74,15 @@ export function learnset(petId: string, type: BattleType): readonly Learned[] {
   const taken = new Set<string>()
   POOL_LEVELS.forEach((level, i) => {
     if (!pool.length) return
-    // a fixed walk through the pool from the pet's own seed, the ask getting longer as it grows
-    let n = hash(`${petId}:${i}`) % pool.length
-    for (let tries = 0; tries < pool.length && taken.has(pool[n]!.id); tries++) n = (n + 1) % pool.length
-    taken.add(pool[n]!.id)
-    out.push({ level, moveId: pool[n]!.id })
+    // a fixed walk through the pool from the pet's own seed, each level after a kind of move in turn, so every pet
+    // learns some of each: hits, guards, heals, moves that weaken the foe and moves that build itself up
+    const want = SPREAD[i % SPREAD.length]!
+    const some = pool.filter((m) => roleOf(m) === want && !taken.has(m.id))
+    const from = some.length ? some : pool.filter((m) => !taken.has(m.id))
+    if (!from.length) return
+    const m = from[hash(`${petId}:${i}`) % from.length]!
+    taken.add(m.id)
+    out.push({ level, moveId: m.id })
   })
   DEX_MOVES.filter((m) => m.onlyPet === petId).forEach((m, i) => out.push({ level: SIGNATURE_LEVELS[i] ?? 95, moveId: m.id }))
   out.sort((a, b) => a.level - b.level)

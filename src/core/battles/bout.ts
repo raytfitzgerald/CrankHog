@@ -63,6 +63,8 @@ export interface Mods {
   readonly gritTax: number
   readonly doubleHits: number
   readonly blockAll: number
+  readonly punchUp: number
+  readonly punchDown: number
 }
 
 export interface Side {
@@ -91,7 +93,7 @@ export type BoutEvent =
   | { readonly k: 'rest'; readonly side: SideId; readonly pet: string; readonly why: 'grit' | 'unknown' }
   | { readonly k: 'hit'; readonly side: SideId; readonly target: string; readonly damage: number; readonly eff: number; readonly blocked: boolean }
   | { readonly k: 'reflect'; readonly side: SideId; readonly target: string; readonly damage: number }
-  | { readonly k: 'heal'; readonly side: SideId; readonly amount: number }
+  | { readonly k: 'heal'; readonly side: SideId; readonly amount: number; /** One pet healed by this share of its Legs; without, the whole team by 40 %. */ readonly pet?: string; readonly share?: number }
   | { readonly k: 'effect'; readonly side: SideId; readonly effect: Effect }
   | { readonly k: 'bonk'; readonly side: SideId; readonly pet: string }
   | { readonly k: 'in'; readonly side: SideId; readonly pet: string }
@@ -116,7 +118,7 @@ export interface ExtraAttack {
   readonly deflected?: number
 }
 
-const NO_MODS: Mods = { guardUp: 0, snapUp: 0, snapDown: 0, guardDown: 0, gritTax: 0, doubleHits: 0, blockAll: 0 }
+const NO_MODS: Mods = { guardUp: 0, snapUp: 0, snapDown: 0, guardDown: 0, gritTax: 0, doubleHits: 0, blockAll: 0, punchUp: 0, punchDown: 0 }
 
 /** A pet ready for a bout. `levelCap` plays it at no higher than that (the ranked Level 50 rule, a campaign act's cap). */
 export function petForBout(def: PetDef, opts: { levelCap?: number; level?: number } = {}): BoutPet {
@@ -144,6 +146,8 @@ export function canUse(side: Side, moveId: string): boolean {
 }
 
 const effSnap = (s: Side): number => activePet(s).stats.snap * (s.mods.snapUp > 0 ? 1.5 : 1) * (s.mods.snapDown > 0 ? 0.67 : 1)
+/** A side's punch with its ups and downs: a third up, a quarter down. */
+const punchMod = (s: Side): number => (s.mods.punchUp > 0 ? 4 / 3 : 1) * (s.mods.punchDown > 0 ? 0.75 : 1)
 const effGuard = (s: Side): number => activePet(s).stats.guard * (s.mods.guardUp > 0 ? 1.5 : 1) * 0.85 ** s.mods.guardDown
 
 /** A strike's damage before guard moves: power, the attacker's Punch against the defender's Guard, type, Clean. */
@@ -253,7 +257,7 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
         const atk = me.pets[me.active] as BoutPet
         const pierce = fx.includes('ignoresGuard')
         const eff = effectiveness(move.type, target.type) * (target.glances === move.type ? GLANCE : 1)
-        let dmg = strikeDamage(move.power, atk.stats.punch, pierce ? atk.stats.punch : effGuard(freeze(foe)), eff, clean)
+        let dmg = Math.max(1, Math.round(strikeDamage(move.power, atk.stats.punch, pierce ? atk.stats.punch : effGuard(freeze(foe)), eff, clean) * punchMod(freeze(me))))
         if (me.mods.doubleHits > 0) {
           dmg *= 2
           me.mods.doubleHits--
@@ -281,6 +285,15 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
       else if (e === 'foeGuardDown') foe.mods.guardDown = Math.min(3, foe.mods.guardDown + 1)
       else if (e === 'foeSnapDown') foe.mods.snapDown = 3
       else if (e === 'snapUp') me.mods.snapUp = 3
+      else if (e === 'punchUp') me.mods.punchUp = 3
+      else if (e === 'foePunchDown') foe.mods.punchDown = 3
+      else if (e === 'heal25') {
+        const i = me.active
+        const p = me.pets[i] as BoutPet
+        const legs = Math.min(p.stats.legs, p.legs + Math.round(p.stats.legs * 0.25))
+        me.pets = me.pets.map((q, j) => (j === i ? { ...q, legs } : q))
+        log.push({ k: 'heal', side, amount: legs - p.legs, pet: p.id, share: 0.25 })
+      }
       else if (e === 'nextTwoDouble') me.mods.doubleHits = 2
       else if (e === 'teamHeal40') {
         let healed = 0
@@ -311,7 +324,7 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
   for (const side of ['a', 'b'] as const) {
     const s = live[side]
     s.grit = Math.min(MAX_GRIT, s.grit + GRIT_A_ROUND)
-    for (const k of ['guardUp', 'snapUp', 'snapDown', 'blockAll'] as const) s.mods[k] = Math.max(0, s.mods[k] - 1)
+    for (const k of ['guardUp', 'snapUp', 'snapDown', 'blockAll', 'punchUp', 'punchDown'] as const) s.mods[k] = Math.max(0, s.mods[k] - 1)
   }
   let winner: SideId | null = null
   const aLeft = nextIn(live, 'a', log)

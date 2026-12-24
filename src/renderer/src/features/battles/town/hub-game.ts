@@ -3,7 +3,7 @@
 // loop: no story, no scripts. Talking
 // to someone, or looking at something, hands the page what to do (`onAction`); the page puts the bout or the panel up
 // and holds the town still meanwhile.
-import { DIRS, TILE, type Dir } from '@core/world/types'
+import { DIRS, STEP, TILE, type Dir } from '@core/world/types'
 import { mapSize } from '@core/world/map'
 import { advance, free, isWalking, position, standing, tryStep, type Walker } from '@core/world/move'
 import { ROAM_JUMP_TILES, stepToward } from '@core/battles/hub/roam'
@@ -256,7 +256,8 @@ export class HubGame {
       const door = doorAt(this.place, this.me.x, this.me.y)
       if (door?.gate && !(this.opts.gateOpen?.(door.gate) ?? true)) {
         // the guard steps in: back a step, and they say their piece
-        this.me = standing(this.me.fromX, this.me.fromY, this.me.dir)
+        const [bx, by] = STEP[opposite(this.me.dir)]
+        this.me = standing(this.me.x + bx, this.me.y + by, this.me.dir)
         this.order = []
         const a = this.actors.find((q) => q.p.action?.k === 'trainer' && q.p.action.trainerId === door.gate)
         if (a) {
@@ -276,6 +277,12 @@ export class HubGame {
       if (this.paused) return
     }
     const dir = this.order[0]
+    // standing on a door (a guard just beaten in front of it): pressing on through it goes through
+    const on = !isWalking(this.me) && dir ? doorAt(this.place, this.me.x, this.me.y) : undefined
+    if (on && dir === on.to.dir && (!on.gate || (this.opts.gateOpen?.(on.gate) ?? true))) {
+      this.enter(on.to.map, on.to.x, on.to.y, on.to.dir)
+      return
+    }
     if (dir && !isWalking(this.me)) this.me = tryStep(this.me, dir, this.place.map, this.taken, !wasWalking)
     // the people wander a little round home; friends walk to where they really are
     for (const a of this.actors) {

@@ -33,6 +33,7 @@ const rows = readBoutRows([
   { ...base, id: 'asked', a: 'sam', b: 'me', b_team: null, status: 'asked' },
 ])
 const turn = vi.fn(async () => undefined)
+const resign = vi.fn(async () => undefined)
 const answer = vi.fn(async () => undefined)
 vi.mock('../../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: { signedIn: boolean } }) => T) => pick({ status: { signedIn: true } }) }))
 vi.mock('../../../community/runtime', () => ({
@@ -54,7 +55,7 @@ vi.mock('../../../battles/bouts', () => ({
   petBouts: {
     ask: vi.fn(),
     answer: (...a: unknown[]) => answer(...(a as [])),
-    resign: vi.fn(),
+    resign: (...a: unknown[]) => resign(...(a as [])),
     cancel: vi.fn(),
     saveCard: async () => undefined,
     board: async () => [],
@@ -105,6 +106,28 @@ describe('the town', () => {
       fireEvent.click(move)
     })
     expect(turn).toHaveBeenCalled()
+  })
+
+  it('asks before giving up a bout, and says what it costs', async () => {
+    render(<TownPage />)
+    fireEvent.click(screen.getByText(/^MENU/))
+    fireEvent.click(screen.getByText('BOUTS'))
+    fireEvent.click(screen.getAllByText(/Sam/).find((el) => el.closest('[data-i="1"]'))!)
+    fireEvent.click(screen.getByText('RUN'))
+    fireEvent.click(screen.getByText(/Give up/))
+    expect(resign).not.toHaveBeenCalled()
+    expect(screen.getByText('Are you sure?', { selector: 'p' })).toBeTruthy()
+    expect(screen.getByText(/counts as a loss/)).toBeTruthy()
+    fireEvent.click(screen.getByText('Fight on'))
+    expect(screen.queryByText(/counts as a loss/)).toBeNull()
+    fireEvent.click(screen.getByText('RUN'))
+    await act(async () => {
+      fireEvent.click(screen.getByText(/Give up/))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getAllByText(/Give up/).at(-1)!)
+    })
+    expect(resign).toHaveBeenCalledWith('on')
   })
 
   it('answers a challenge in a talk box', async () => {

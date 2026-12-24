@@ -696,7 +696,15 @@ export function TownPage() {
                   { label: 'Back to town', run: close },
                   { label: 'Again', run: () => setP({ ...p, turns: [] }) },
                 ]
-              : [{ label: 'Walk away', run: close }]
+              : [
+                  {
+                    label: 'Walk away',
+                    run: close,
+                    warn: isGuard(tr)
+                      ? 'You lose nothing but the road on: it stays shut until you beat them.'
+                      : 'It’s only practice. You lose nothing, but this fight earns no XP.',
+                  },
+                ]
         }
       />
     )
@@ -728,7 +736,11 @@ export function TownPage() {
           }, g.leader)
         }
         run={[
-          { label: 'Walk out', run: () => void act(walkOut).then(close) },
+          {
+            label: 'Walk out',
+            run: () => void act(walkOut).then(close),
+            warn: `You lose this fight and start ${g.leader}’s gym from the first round next time. Your pets aren’t worn out, and moves you spent stay spent.`,
+          },
           { label: 'Back to town, keep the fight', run: close },
         ]}
       />
@@ -758,7 +770,14 @@ export function TownPage() {
               say(undefined, [`The ${kn} beat your team. They’re worn out until a 20-minute ride.`, 'It’s still out there. Come back before it wanders off.'])
           })
         }
-        run={[{ label: 'Run away', run: close }]}
+        run={[
+          {
+            label: 'Run away',
+            run: () => void act(() => letPetGo(rideId)).then(close),
+            warn: `The ${kn} gets away and you won’t see it again. Your pets aren’t worn out, and moves you spent stay spent.`,
+          },
+          { label: 'Back to town, keep the fight', run: close },
+        ]}
       />
     )
   }
@@ -834,7 +853,11 @@ export function TownPage() {
               ? [{ label: 'Back to town', run: close }]
               : [
                   { label: 'Back to town', run: close },
-                  { label: `Give up (${them} wins)`, run: () => doit(() => petBouts.resign(row.id)) },
+                  {
+                    label: `Give up (${them} wins)`,
+                    run: () => doit(() => petBouts.resign(row.id)),
+                    warn: `${them} wins the bout${row.ranked ? ' and your rating drops' : ''}. It counts as a loss, and your three are worn out until a 20-minute ride.`,
+                  },
                 ]
         }
       />

@@ -220,8 +220,31 @@ import { Ink } from './pets'
       while (a.pending.length) await MOVESET['Push on'](a, d) // anything the animation didn't land
       if (b.reflect) { const [x, y] = centre(a); FX(0.4, (g, t) => { g.globalCompositeOperation = 'lighter'; ring(g, x, y, 8 + t * 30, 1 - t, '#9fd2ff', 2) })
         a.flash = 1; a.legs = b.reflect.pct; say(`${b.reflect.damage} sent back`, x, y - 20, '#9fd2ff', 10); await wait(300); a.flash = 0 }
-      if (b.heal) a.legs = b.heal.pct
+      if (b.heal) {
+        // a heal the move's own scene didn't show: a green lift and the Legs it gave back
+        if (a.legs !== b.heal.pct && !SKILLMOVES[NAME[b.move]]) {
+          const [x, y] = centre(a)
+          FX(0.9, (g, t) => { g.globalCompositeOperation = 'lighter'; glow(g, x, y, 34, 'rgba(106,221,136,.7)', Math.sin(t * 3.14)) })
+          for (let i = 0; i < 6; i++) P(a.at.x + (Math.random() - 0.5) * 40, a.at.y, { vy: -50 - Math.random() * 40, c: '#6add88', life: 0.7, s: 2, glow: true, drag: 1 })
+          say(`+${b.heal.amount} Legs`, x, y - 26, '#6add88', 11, { dur: 1.3 })
+          await wait(reduce ? 200 : 600)
+        }
+        a.legs = b.heal.pct
+      }
       a.heal = null
+      // what else it did, said over whoever it was done to
+      for (const e of b.effects || []) {
+        const w = EFFECT_SAY[e]
+        if (!w) continue
+        const on = w[1] === 'foe' ? d : a
+        say(w[0], on.at.x, on.at.y - on.at.h - 14, w[2], 10, { dur: 1.3 })
+        await wait(reduce ? 150 : 450)
+      }
+    }
+    const EFFECT_SAY = {
+      foeGuardDown: ['Guard down', 'foe', '#ff9f8a'], foeSnapDown: ['Slowed', 'foe', '#ff9f8a'], foePunchDown: ['Hits softer', 'foe', '#ff9f8a'],
+      foeGritUp2: ['Moves cost more', 'foe', '#ff9f8a'], snapUp: ['Quicker', 'me', '#9fd2ff'], punchUp: ['Hits harder', 'me', '#ffd08a'],
+      guardUp: ['Guard up', 'me', '#9fd2ff'], gritBack1: ['+1 Grit', 'me', '#f2c23a'], gritBack2: ['+2 Grit', 'me', '#f2c23a'],
     }
     async function restBeat(a, why) {
       const [x, y] = centre(a)

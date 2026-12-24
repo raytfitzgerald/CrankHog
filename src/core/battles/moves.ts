@@ -39,6 +39,12 @@ export type Effect =
   | 'nextTwoDouble'
   | 'teamHeal40'
   | 'blockAll2'
+  /** The pet in the ring gets a quarter of its Legs back. */
+  | 'heal25'
+  /** The foe's hits land for three quarters for this round and the next two. */
+  | 'foePunchDown'
+  /** This pet's hits land a third harder for this round and the next two. */
+  | 'punchUp'
 
 export interface Move {
   readonly id: string
@@ -178,4 +184,33 @@ export function moveById(id: string): (Move & Partial<Pick<DexMove, 'askWords' |
 /** Seconds of riding an ask takes, rests included. */
 export function askSeconds(move: Move): number {
   return move.ask.reduce((a, p) => a + p.s + (p.restS ?? 0), 0)
+}
+
+const EFFECT_WORDS: Partial<Record<Effect, string>> = {
+  goesFirst: 'goes first',
+  ignoresGuard: 'goes through a guard',
+  gritBack1: '1 Grit back',
+  gritBack2: '2 Grit back',
+  halfDamage: 'takes half damage',
+  reflectQuarter: 'sends a quarter back',
+  blockHalf: 'blocks half',
+  foeGritUp2: 'foe’s moves cost 2 Grit more',
+  foeGuardDown: 'foe’s guard down',
+  foeSnapDown: 'foe slower',
+  snapUp: 'quicker',
+  guardUp: 'guard up',
+  twoHits: 'hits twice',
+  nextTwoDouble: 'next two hits double',
+  teamHeal40: 'whole team 40 % Legs back',
+  blockAll2: 'blocks everything 2 rounds',
+  heal25: '25 % Legs back',
+  foePunchDown: 'foe hits softer',
+  punchUp: 'hits harder',
+}
+
+/** What a move does in the bout, in a few words, from the engine's own effects. */
+export function effectWords(m: Move): string {
+  const fx = m.effects.flatMap((e) => (EFFECT_WORDS[e] ? [EFFECT_WORDS[e]!] : []))
+  const hit = m.power > 0 ? [`${m.power} power`] : []
+  return [...hit, ...fx].join(', ') || (m.kind === 'dud' ? 'does nothing' : 'a surprise')
 }
