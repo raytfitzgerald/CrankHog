@@ -13,6 +13,7 @@
 // "The team" is the rider's three strongest, whichever they have on.
 
 import type { Caught } from './catching'
+import { HOURS_PETS } from './dex/text-hours'
 import type { Rarity } from './habitats'
 import { petKind } from './pets'
 import { clampLevel, MAX_LEVEL, statsAt } from './stats'
@@ -88,8 +89,8 @@ export const HOURS_MILESTONES: readonly { readonly hours: number; readonly floor
   { hours: 500, floor: 38, share: 1.1 },
 ]
 
-/** The hours specials, in milestone order (dex/text-hours.ts fills this when they're drawn; none are given until then). */
-export const HOURS_IDS: readonly string[] = []
+/** The hours specials, in milestone order. */
+export const HOURS_IDS: readonly string[] = HOURS_PETS.map((p) => p.id)
 
 /** The level an hours special joins at. */
 export function hoursJoinLevel(kindId: string, m: (typeof HOURS_MILESTONES)[number], pets: readonly Caught[]): number {

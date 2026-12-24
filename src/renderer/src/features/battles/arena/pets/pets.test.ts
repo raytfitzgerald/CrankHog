@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { ALL_KINDS } from '@core/battles/pets'
+import { EVERY_KIND } from '@core/battles/pets'
 import { Ink, PET_DRAWINGS } from './index'
 
 describe('the arena’s pet drawings', () => {
   it('has one for every pet that can fight', () => {
-    expect(ALL_KINDS.map((k) => k.id).filter((id) => !PET_DRAWINGS[id])).toEqual([])
+    expect(EVERY_KIND.map((k) => k.id).filter((id) => !PET_DRAWINGS[id])).toEqual([])
   })
 
   it('draws each in every mood, all finite numbers', () => {

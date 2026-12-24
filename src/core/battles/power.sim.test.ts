@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { AREAS, reachable } from './areas'
 import type { Caught } from './catching'
 import { FEAT_PETS } from './dex/text-feats'
-import { featJoinLevel, HOURS_MILESTONES, hoursJoinLevel, mapJoinLevel, rideXpFactor } from './power'
+import { featJoinLevel, HOURS_MILESTONES, HOURS_IDS, hoursJoinLevel, mapJoinLevel, rideXpFactor } from './power'
 import { FEAT_KINDS, petKind } from './pets'
 import { ROAMERS } from './roamers'
 import { statsAt } from './stats'
@@ -26,7 +26,7 @@ const teamPower = (pets: readonly Caught[]) =>
 const guards = GUARDS
 const guardPower = (id: string) => {
   const g = guards.find((t) => t.id === id)!
-  return g.team.reduce((a, k) => a + power(k, g.level), 0)
+  return g.team.reduce((a, k) => a + power(k, g.level!), 0)
 }
 
 interface Rider {
@@ -70,10 +70,10 @@ function simulate(r: Rider) {
     for (const m of HOURS_MILESTONES)
       if (hours >= m.hours && !given.has(m.hours)) {
         given.add(m.hours)
-        // the specials aren't drawn yet: stand in the strongest epic feat Hoggeymon's stats
+        const id = HOURS_IDS[HOURS_MILESTONES.indexOf(m)]!
         pets = [
           ...pets,
-          { uid: `hours:${m.hours}`, kind: 'pet.dragon', name: 'H', look: 'plain', xp: xpForLevel(hoursJoinLevel('pet.dragon', m, pets)), caughtAt: 0 },
+          { uid: `hours:${m.hours}`, kind: id, name: 'H', look: 'plain', xp: xpForLevel(hoursJoinLevel(id, m, pets)), caughtAt: 0 },
         ]
       }
     // riding: the three strongest ride along and earn a point a minute, double below the average

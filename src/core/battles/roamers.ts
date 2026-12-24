@@ -4,6 +4,7 @@
 
 import { AREAS, HOMES } from './areas'
 import type { Habitat, Rarity, Roamer } from './habitats'
+import { WILD_PETS } from './dex/text-wild'
 import { ALL_KINDS } from './pets'
 
 /** Where each of the ladder's Hoggeymon hides, by id without its `pet.`. */
@@ -170,5 +171,5 @@ export const LADDER_ROAMERS: readonly Roamer[] = (() => {
   return out
 })()
 
-/** Every roaming Hoggeymon. */
-export const ROAMERS: readonly Roamer[] = LADDER_ROAMERS
+/** Every roaming Hoggeymon: the ladder's, and the wild ones, who carry their own places and levels. */
+export const ROAMERS: readonly Roamer[] = [...LADDER_ROAMERS, ...WILD_PETS]

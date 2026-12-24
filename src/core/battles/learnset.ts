@@ -8,6 +8,8 @@
 
 import { CORE_MOVES, DEX_MOVES, moveById, PUSH_ON, askSeconds, type Move } from './moves'
 import type { BattleType } from './types'
+import { lineOf, wildPet } from './evolve'
+import type { Habitat } from './habitats'
 
 /** The longest ask a live bout can ride in a round (a minute's effort, plus a little): longer ones are banked only. */
 export const LIVE_ASK_MAX_S = 90
@@ -35,8 +37,19 @@ function poolOf(type: BattleType): Move[] {
   let p = POOLS.get(type)
   if (!p) {
     // the type's dex moves that anyone of it can learn, that a bout can use: hits, guards and tricks, the odd mystery
-    p = DEX_MOVES.filter((m) => m.type === type && !m.onlyPet && m.kind !== 'dud')
+    p = DEX_MOVES.filter((m) => m.type === type && !m.onlyPet && !m.habitat && m.kind !== 'dud')
     POOLS.set(type, p)
+  }
+  return p
+}
+
+const HABITAT_POOLS = new Map<Habitat, Move[]>()
+/** What a habitat teaches the wild ones that live in it, of every type. */
+function habitatPool(h: Habitat): Move[] {
+  let p = HABITAT_POOLS.get(h)
+  if (!p) {
+    p = DEX_MOVES.filter((m) => m.habitat === h && m.kind !== 'dud')
+    HABITAT_POOLS.set(h, p)
   }
   return p
 }
@@ -58,6 +71,26 @@ export const roleOf = (m: Move): MoveRole => {
 /** The kind of move each pool level teaches, in turn. */
 const SPREAD: readonly MoveRole[] = ['hit', 'protect', 'weaken', 'heal', 'hit', 'boost', 'hit', 'weaken', 'protect', 'heal', 'hit']
 
+/**
+ * Which of the pool levels a wild Hoggeymon learns from its habitat, and how strong a hit it may be there: small ones
+ * early, the big ones last. The others come from its type's pool, like everyone's.
+ */
+const FROM_HABITAT: ReadonlyMap<number, readonly [number, number]> = new Map([
+  [0, [0, 55]],
+  [3, [0, 200]],
+  [4, [50, 75]],
+  [5, [0, 200]],
+  [7, [0, 200]],
+  [8, [0, 200]],
+  [10, [80, 200]],
+])
+
+/** A hit's whole strength, both blows of a double one. */
+const strength = (m: Move): number => m.power * (m.effects.includes('twoHits') ? 2 : 1)
+
+/** The levels an evolved one learns its four signatures at, from the level it evolves at: the first right away. */
+export const evolvedSignatureLevels = (at: number): readonly number[] => [at + 1, at + 8, at + 20, at + 34]
+
 export interface Learned {
   readonly level: number
   readonly moveId: string
@@ -70,9 +103,14 @@ export function learnset(petId: string, type: BattleType): readonly Learned[] {
   const had = LEARNSETS.get(petId)
   if (had) return had
   const out: Learned[] = coreFor(type).map((moveId) => ({ level: 1, moveId }))
-  const pool = poolOf(type)
+  const wild = wildPet(petId)
+  const line = lineOf(petId)
+  // a wild one and what it grows into learn the same pool moves, so evolving never changes what's still to come
+  const seed = line[0]!.id
   const taken = new Set<string>()
   POOL_LEVELS.forEach((level, i) => {
+    const hits = wild && FROM_HABITAT.get(i)
+    const pool = hits ? habitatPool(wild.habitat).filter((m) => !m.power || (strength(m) >= hits[0] && strength(m) <= hits[1])) : poolOf(type)
     if (!pool.length) return
     // a fixed walk through the pool from the pet's own seed, each level after a kind of move in turn, so every pet
     // learns some of each: hits, guards, heals, moves that weaken the foe and moves that build itself up
@@ -80,11 +118,13 @@ export function learnset(petId: string, type: BattleType): readonly Learned[] {
     const some = pool.filter((m) => roleOf(m) === want && !taken.has(m.id))
     const from = some.length ? some : pool.filter((m) => !taken.has(m.id))
     if (!from.length) return
-    const m = from[hash(`${petId}:${i}`) % from.length]!
+    const m = from[hash(`${seed}:${i}`) % from.length]!
     taken.add(m.id)
     out.push({ level, moveId: m.id })
   })
-  DEX_MOVES.filter((m) => m.onlyPet === petId).forEach((m, i) => out.push({ level: SIGNATURE_LEVELS[i] ?? 95, moveId: m.id }))
+  const grewAt = line.length > 1 ? line[line.length - 2]!.evolves!.at : null
+  const levels = grewAt === null ? SIGNATURE_LEVELS : evolvedSignatureLevels(grewAt)
+  DEX_MOVES.filter((m) => m.onlyPet === petId).forEach((m, i) => out.push({ level: levels[i] ?? 95, moveId: m.id }))
   out.sort((a, b) => a.level - b.level)
   LEARNSETS.set(petId, out)
   return out
@@ -106,10 +146,16 @@ const usable = (id: string, live: boolean): boolean => {
 /**
  * A move the pet could have been taught under any learnset its type has had: its type's core and pool, and its own
  * signature moves. Learnsets change (490087b3 spread them across kinds of move), and a rider never loses a move they
- * already taught, so a held move outside today's learnset still goes into the bout as the Moves screen shows it.
+ * already taught, so a held move outside today's learnset still goes into the bout as the Moves screen shows it. A wild
+ * one may also hold its habitat's moves, and what it learned before it evolved.
  */
-export const mayHold = (petId: string, type: BattleType, id: string): boolean =>
-  coreFor(type).includes(id) || poolOf(type).some((m) => m.id === id) || DEX_MOVES.some((m) => m.id === id && m.onlyPet === petId)
+export const mayHold = (petId: string, type: BattleType, id: string): boolean => {
+  if (coreFor(type).includes(id) || poolOf(type).some((m) => m.id === id)) return true
+  const wild = wildPet(petId)
+  if (wild && habitatPool(wild.habitat).some((m) => m.id === id)) return true
+  const line = lineOf(petId)
+  return DEX_MOVES.some((m) => m.id === id && line.some((p) => p.id === m.onlyPet))
+}
 
 /** Most moves a pet takes into a bout, besides Push on. */
 export const PICK_MAX = 5

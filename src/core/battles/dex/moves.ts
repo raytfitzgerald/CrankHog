@@ -5,12 +5,17 @@
 
 import type { BattleType } from '../types'
 import type { AskPart, Effect, Move, MoveKind } from '../moves'
+import { HABITATS, type Habitat } from '../habitats'
 import { readAsk } from './ask'
 import { HAND_MOVES } from './text-hand'
 import { TYPE_POOLS } from './text-pools'
 import { SIGNATURES } from './text-signatures'
 import { LADDER } from './text-ladder'
 import { FEAT_PETS } from './text-feats'
+import { WILD_PETS } from './text-wild'
+import { HOURS_PETS } from './text-hours'
+import { HABITAT_MOVES } from './text-wild-moves'
+import { WILD_SIGNATURES } from './text-wild-signatures'
 
 /** A dex move: a Move, plus where it comes from. */
 export interface DexMove extends Move {
@@ -22,6 +27,8 @@ export interface DexMove extends Move {
   readonly needs?: string
   /** A signature move's one pet. */
   readonly onlyPet?: string
+  /** Taught only to the wild Hoggeymon of this habitat, never from a type's own pool. */
+  readonly habitat?: Habitat
 }
 
 const KINDS: Readonly<Record<string, MoveKind>> = {
@@ -103,7 +110,7 @@ export function gritOf(kind: MoveKind, power: number): number {
   return 3
 }
 
-function build(name: string, type: BattleType, kindWord: string, power: number, askWords: string, does: string, onlyPet?: string): DexMove {
+function build(name: string, type: BattleType, kindWord: string, power: number, askWords: string, does: string, onlyPet?: string, habitat?: Habitat): DexMove {
   const kind = KINDS[kindWord] ?? 'trick'
   const read = readAsk(askWords)
   let effects = kind === 'mystery' ? MYSTERIES[hash(name) % MYSTERIES.length]! : kind === 'dud' ? [] : effectsOf(kind, power, does)
@@ -126,15 +133,16 @@ function build(name: string, type: BattleType, kindWord: string, power: number, 
     askWords,
     ...(read ? (read.needs ? { needs: read.needs } : {}) : { rideOnly: askWords }),
     ...(onlyPet ? { onlyPet } : {}),
+    ...(habitat ? { habitat } : {}),
   }
 }
 
 const TYPES = new Set(['sprint', 'climb', 'diesel', 'spin'])
 const asType = (t: string): BattleType => (TYPES.has(t) ? (t as BattleType) : 'diesel')
 
-/** The dex's own lines (past the 16 core moves), the type pools and the signatures, in the draft's order. */
+/** The dex's own lines (past the 16 core moves), the type pools, the habitats' lists and the signatures, in order. */
 export function readDex(): DexMove[] {
-  const types = new Map<string, BattleType>([...LADDER, ...FEAT_PETS].map((p) => [p.id, p.type]))
+  const types = new Map<string, BattleType>([...LADDER, ...FEAT_PETS, ...WILD_PETS, ...HOURS_PETS].map((p) => [p.id, p.type]))
   const petType = (id: string) => types.get(id)
   const out: DexMove[] = []
   for (const l of HAND_MOVES.trim().split('\n')) {
@@ -146,7 +154,12 @@ export function readDex(): DexMove[] {
       const [n, k, p, a, d] = l.split('|')
       out.push(build(n!, asType(t), k!, +p!, a!, d!))
     }
-  for (const txt of SIGNATURES)
+  for (const h of HABITATS)
+    for (const l of HABITAT_MOVES[h].trim().split('\n')) {
+      const [t, n, k, p, a, d] = l.split('|')
+      out.push(build(n!, asType(t!), k!, +p!, a!, d!, undefined, h))
+    }
+  for (const txt of [...SIGNATURES, ...WILD_SIGNATURES])
     for (const l of txt.trim().split('\n')) {
       const i = l.indexOf('>')
       const pid = 'pet.' + l.slice(0, i)

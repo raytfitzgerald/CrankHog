@@ -9,6 +9,8 @@ import type { Stats } from './stats'
 import type { BattleType } from './types'
 import { LADDER, type LadderPet } from './dex/text-ladder'
 import { FEAT_PETS, type Rarity } from './dex/text-feats'
+import { WILD_PETS } from './dex/text-wild'
+import { HOURS_PETS } from './dex/text-hours'
 
 export interface PetKind {
   readonly id: string
@@ -64,6 +66,11 @@ function lean(id: string, i: number): number {
   return 0.95 + ((h >>> 0) % 1000) / 10000
 }
 
+/** A strength in all, spread over the four by type and its own lean. */
+function spread(id: string, type: BattleType, total: number): [number, number, number, number] {
+  return [0, 1, 2, 3].map((i) => Math.round(total * SPREAD[type][i]! * lean(id, i))) as [number, number, number, number]
+}
+
 /**
  * A new pet's base stats from where it is on the ladder: the more minutes it takes, the more it has in all (from
  * about the Pigeon's 360 at the bottom to about the Dragon's 470 near the top), spread by its type. A big one has a
@@ -71,8 +78,7 @@ function lean(id: string, i: number): number {
  */
 export function ladderBase(p: Pick<LadderPet, 'id' | 'type' | 'min' | 'f'>): [number, number, number, number] {
   const total = (340 + 38 * Math.log10(Math.max(30, p.min) / 30)) * (p.f?.includes('big') ? 1.04 : 1)
-  const s = SPREAD[p.type]
-  return [0, 1, 2, 3].map((i) => Math.round(total * s[i]! * lean(p.id, i))) as [number, number, number, number]
+  return spread(p.id, p.type, total)
 }
 
 /** The ladder's new pets (the Locker's own are already above, at their own minutes). */
@@ -95,13 +101,36 @@ export const FEAT_TIER_MIN: Readonly<Record<Rarity, number>> = { c: 120_000, u: 
  * The feat pets (dex/text-feats.ts): unlocked by a feat on a ride (feats.ts), never by minutes, so they're kept out
  * of ALL_KINDS, which the areas deal from. Their `unlockMin` is their rarity's FEAT_TIER_MIN.
  */
-export const FEAT_KINDS: readonly PetKind[] = FEAT_PETS.map((p) => {
-  const s = SPREAD[p.type]
-  const base = [0, 1, 2, 3].map((i) => Math.round(FEAT_TOTAL[p.rarity] * s[i]! * lean(p.id, i))) as [number, number, number, number]
-  return kind(p.id, p.name, p.type, base, FEAT_TIER_MIN[p.rarity])
-})
+export const FEAT_KINDS: readonly PetKind[] = FEAT_PETS.map((p) =>
+  kind(p.id, p.name, p.type, spread(p.id, p.type, FEAT_TOTAL[p.rarity]), FEAT_TIER_MIN[p.rarity]),
+)
 
-const BY_ID = new Map([...ALL_KINDS, ...FEAT_KINDS].map((k) => [k.id, k]))
+/** A wild one's strength from its rarity, before its own `might`: the commonest under a Pigeon, a legendary past the Dragon. */
+const WILD_TOTAL: Readonly<Record<Rarity, number>> = { c: 360, u: 400, r: 440, e: 480, l: 530 }
+/** The minutes a wild one counts as, for how strong it starts out at level 1 (stats.ts): nobody unlocks it by riding them. */
+const WILD_MIN: Readonly<Record<Rarity, number>> = { c: 60, u: 1000, r: 8000, e: 40000, l: 90000 }
+
+/**
+ * The wild ones (dex/text-wild.ts): found out in the walking world by habitat and rarity (roamers.ts), never dealt a
+ * home by the minutes ladder or sent home after a ride, so they're kept out of ALL_KINDS.
+ */
+export const WILD_KINDS: readonly PetKind[] = WILD_PETS.map((p) =>
+  kind(p.id, p.name, p.type, spread(p.id, p.type, (WILD_TOTAL[p.rarity] * p.might) / 100), WILD_MIN[p.rarity]),
+)
+
+/**
+ * The minutes each hours one counts as, by its hours: the later ones are strong from the level they join at, the first
+ * grows with the rider, so a new rider's floor (power.ts) doesn't walk them past the first road guards.
+ */
+const HOURS_MIN: Readonly<Record<number, number>> = { 5: 20_000, 25: 40_000, 100: 70_000, 250: 110_000, 500: 150_000 }
+
+/** The five that hours of riding bring (dex/text-hours.ts), out of ALL_KINDS as well. */
+export const HOURS_KINDS: readonly PetKind[] = HOURS_PETS.map((p) => kind(p.id, p.name, p.type, spread(p.id, p.type, p.total), HOURS_MIN[p.hours]!))
+
+/** Every kind there is. */
+export const EVERY_KIND: readonly PetKind[] = [...ALL_KINDS, ...FEAT_KINDS, ...WILD_KINDS, ...HOURS_KINDS]
+
+const BY_ID = new Map(EVERY_KIND.map((k) => [k.id, k]))
 export const petKind = (id: string): PetKind | undefined => BY_ID.get(id)
 
 /** A type's core moves and its power skill: what every pet of it knows at level 1. */
