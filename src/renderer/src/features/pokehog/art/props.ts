@@ -589,8 +589,10 @@ function endOn(dir: SpriteDir, u: number, nearOnly = false, paint: { frame: stri
   // the frame and seat tube, the saddle over it
   r(17.2, 14, 1.6, 8, FR); r(17.5, 14, 0.6, 8, LT)
   r(15.2, down ? 11.6 : 13, 5.6, 1.8, DK); r(15.2, down ? 11.6 : 13, 5.6, 0.6, LT)
-  // the near wheel: a tall dark tyre with the light of the rim down its middle and the hub across
-  r(16.6, 19, 2.8, 10, TY); r(17.5, 20, 1, 8, '#9aa0ac'); r(16.4, 23.4, 3.2, 1, '#d8dee8')
+  // the near wheel: a tall dark tyre with the light of the rim down its middle and the hub across (a Gloamwood bike's
+  // sooted over, round 2, so from behind it's a wheel in the dark, never a pale cross)
+  const sooted = paint.frame !== '#23262e'
+  r(16.6, 19, 2.8, 10, TY); r(17.5, 20, 1, 8, sooted ? '#343844' : '#9aa0ac'); r(16.4, 23.4, 3.2, 1, sooted ? '#4a505c' : '#d8dee8')
   // the fork down to it, and the bars across the top of it with the grips at their ends (lower, nearer, facing down)
   const by = down ? 16.4 : 15
   r(16.8, by, 2.4, 3, FR)

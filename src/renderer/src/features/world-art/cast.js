@@ -91,7 +91,7 @@ const NPCS=[
  ['wenna','Wenna Hale','Bramblecross','Keeps the Toll Gate inn. Has heard every story in the valley twice and believes about half.','"Stew\'s a penny."',{hide:'#d0a090',sh:'#ac7c6c',dk:'#865c4e',snout:'#dcb2a2',shirt:'#6a3a5a',shirt2:'#4a2840',pants:'#3a3040',tusk:1,hair:'bun',hairC:'#3a2a2a',kerchief:'#e8c95a',apron:true,apronC:'#e8e2d2'}],
  ['jem','Jem Coker','On the road','A drover. Has walked cattle past every farm in the valley for twenty years, and drinks at the Toll Gate in between.','"Best beans in the valley."',{hide:'#b8907a',sh:'#946e5a',dk:'#6e5040',snout:'#c8a08a',shirt:'#6a5a3a',shirt2:'#4a3e26',pants:'#4a4030',tusk:3,whisk:true,hat:'brim',hatC:'#5a4a30',band:'#3a2a1a',heavy:true}],
  ['agathe','Mother Agathe','The Sawtooth','Keeps a farm at the top of the Sawtooth with two old dogs. Everyone in the valley says the Family\'s money goes up the mountain to her.','"Sit down before you fall down."',{hide:'#c8a08a',sh:'#a07a66',dk:'#7a5a4a',snout:'#d8b4a0',shirt:'#5a6a4a',shirt2:'#3e4a32',pants:'#3a3a32',tusk:2,hair:'bun',hairC:'#b8b4ac',apron:true,apronC:'#d8d0bc',item:'spoon',size:1.28,heavy:true,big:true}],
- ['sable','Sable','Gloamwood','Keeps the gates of Gloamwood for the Family and lets riders in at dusk, one at a time, by the sound of their freewheel. Nobody can say how old she is.','"Wheel."',{hide:'#9a8a86',sh:'#7a6a68',dk:'#5a4c4c',snout:'#a89894',shirt:'#22242e',shirt2:'#14161c',pants:'#1a1c24',tusk:0,robe:true,hat:'hood',hatC:'#262834',band:'#262834',item:'lantern',itemBack:true,thin:true,tall:true}],
+ ['sable','Sable','Gloamwood','Keeps the gates of Gloamwood for the Family and lets riders in at dusk, one at a time, by the sound of their freewheel. Nobody can say how old she is.','"Wheel."',{hide:'#9a8a86',sh:'#7a6a68',dk:'#5a4c4c',snout:'#a89894',shirt:'#22242e',shirt2:'#14161c',pants:'#1a1c24',tusk:0,robe:true,hat:'hood',hatC:'#262834',band:'#262834',item:'lantern',itemBack:true,thin:true,tall:true,sleeve:'#2c2e3a',robeC:'#14161c'}],
  ['nightrider','Family night rider','Gloamwood','Rides Gloamwood with no light. Waits in the dark for anyone the Family wants stopped, and hits them once, hard.','"Lights off."',{hide:'#8a7a6e',sh:'#6a5a50',dk:'#4a3e36',snout:'#9a8a7e',shirt:'#16161c',shirt2:'#0c0c10',pants:'#16161c',tusk:2,hat:'cap',hatC:'#0e0e12',capBand:'#1e1e26',hair:'tuft',hairC:'#1a1614',scar:true,scarC:'#5a2a26'}],
 ];
 C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
@@ -181,7 +181,7 @@ function sprite(o,dir,fr){
  if(o.trim){r(12-bw+1,ty+1,bw*2-1,1,o.trim);if(dir!==2)r(11.5,ty+1,1,8,o.trim)}
  if(o.scars&&dir!==2){p(9,ty+3,'#d88a90');p(10,ty+4,'#d88a90');p(15,ty+5,'#d88a90');p(14,ty+6,'#d88a90')}
  if(o.blood&&dir!==2){r(13,ty+2,2,2,'#b5161f');p(10,ty+6,'#8a0f16')}
- if(o.robe){r(12-bw,ty+4,bw*2,6,o.shirt);r(12-bw,ty+9,bw*2,1,o.shirt2);r(11.5,ty,1,9,'#d8b84a')}
+ if(o.robe){r(12-bw,ty+4,bw*2,6,o.shirt);r(12-bw,ty+9,bw*2,1,o.shirt2);r(11.5,ty,1,9,o.robeC||'#d8b84a')}
  /* the apron goes on the front: from the side that's the leading edge, clear of the arm that swings over the middle */
  if(o.apron&&dir!==2){const ac=o.apronC||'#e8e2d2',ax=dir===1?12-bw+.5:9,aw=dir===1?3.5:6;r(ax,ty+1,aw,8,ac);r(ax,ty+1,aw,1,shade(ac.length===7?ac:'#e8e2d2'));if(o.stripes)for(let x=ax+.5;x<ax+aw;x+=2)r(x,ty+2,.6,7,'#e8e2d2')}
  if(o.dust&&dir!==2){p(9,ty+2,'#f4efe4');p(14,ty+4,'#f4efe4');p(11,ty+6,'#f4efe4')}
@@ -193,7 +193,7 @@ function sprite(o,dir,fr){
  if(o.scarf){r(9,ty-1,6,2,o.scarf);if(dir===2)r(13,ty+1,2,3,o.scarf)}
  if(o.kerchief){r(9,ty-1,6,1,o.kerchief)}
  // arms swing
- const ay=ty+3,ar=2+B*.35,ary=2.5+B*.35,arm=o.jumper?o.shirt:o.hide;
+ const ay=ty+3,ar=2+B*.35,ary=2.5+B*.35,arm=o.jumper?o.shirt:o.sleeve||o.hide;
  if(dir===1){e(12-step,ay+1,ar,ary,arm);if(o.jumper){r(10.6-step,ay+2.6,2.8,.8,o.shirt2);p(11.4-step,ay+3.4,o.hide)}else if(o.after){r(10.4-step,ay-.6,3.2,1.2,'#e8e2d2');p(11.6-step,ay-.4,'#9a4a3a')}}
  else{e(12-bw-.5+B*.2,ay+step*.5,ar,ary,arm);e(12+bw+.5-B*.2,ay-step*.5,ar,ary,arm);
   if(o.jumper)for(const [x,sg] of [[12-bw-.5,1],[12+bw+.5,-1]]){r(x-1.6,ay+sg*step*.5+1.6,3.2,.8,o.shirt2);p(x-.3,ay+sg*step*.5+2.4,o.hide)}
@@ -537,7 +537,7 @@ function drawPortrait(look,m,talk,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,
  const earDrop=id==='loin'&&m===2?3:0;
  if(o.after){ // hanging, tips down past the cheeks
   tt([[5,10],[14,7],[1,22]],H);tt([[26,7],[35,10],[39,22]],H);tt([[6.4,11],[11.6,9],[3.2,19]],DK);tt([[28.4,9],[33.6,11],[36.8,19]],DK)}
- else{tt([[4,14+earDrop],[6,2+earDrop],[14,9]],H);tt([[26,9],[34,2+earDrop],[36,14+earDrop]],H);tt([[6.5,11+earDrop],[7.5,5+earDrop],[12,9]],DK);tt([[28,9],[32.5,5+earDrop],[33.5,11+earDrop]],DK)}
+ else if(o.hat!=='hood'){tt([[4,14+earDrop],[6,2+earDrop],[14,9]],H);tt([[26,9],[34,2+earDrop],[36,14+earDrop]],H);tt([[6.5,11+earDrop],[7.5,5+earDrop],[12,9]],DK);tt([[28,9],[32.5,5+earDrop],[33.5,11+earDrop]],DK)}
  // head
  K.s(20,21,15*size+B*.5,13.5*size+B*.2,H,S,DK,.32);e(13,13,5,2.4,'rgba(255,255,255,.22)');
  // hair and hats
@@ -587,15 +587,24 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  if(o.whisk)for(const [y,dx] of [[24,0],[26,1]]){r(3+dx,y,7,.6,'#e8e0d0');r(30-dx,y,7,.6,'#e8e0d0')}
  // (Chapter 7) a hood over all of it: the face gone into its shadow, the eyes pale in the dark
  if(o.hat==='hood'){const HH=o.hatC,HD=shade(o.hatC);K.s(20,16,19,17,HH,HD,null,.3);K.t([[1,22],[39,22],[40,40],[0,40]],HH);K.t([[20,22],[39,22],[40,40],[20,40]],HD);
-  e(20,22,11,12,'#08080c');K.d(20,22,12.6,13.4,'#08080c',.5);for(let y=4;y<14;y+=3)r(5+y*.3,y,.8,2,HD);
+  e(20,22,11,12,'#08080c');K.d(20,22,12.6,13.4,'#08080c',.5);for(let y=4;y<15;y+=1)r(5+y*.3,y,.8,1.2,HD);
   if(!blink){r(14.6,19.4,2.6,1.2,'#d8dce8');r(22.8,19.4,2.6,1.2,'#d8dce8');r(15.4,19.6,1,.8,'#8a94b0');r(23.6,19.6,1,.8,'#8a94b0')}
-  if(o.robe){r(19,33,2,7,'#8a7a50')}}
+  if(o.robe&&id!=='sable'){r(19,33,2,7,'#8a7a50')}}
  /* (Chapter 7 round 1) Sable close: a dark wool scarf wound up to her chin, her shoulders under the hood, and the
     lantern held low at the bottom right lighting her from under, warm on the edge of her face and hood */
- if(id==='sable'){K.t([[9,33],[31,33],[34,40],[6,40]],'#1a1c24');e(20,33.5,10,3.2,'#3a3440');for(let i=0;i<5;i++)r(12+i*3.6,32.2+(i%2),2.2,.7,'#4a4250');
-  if(look!=='sable.dark'){r(32,30,6,8,'#3a3028');r(32.6,31.4,4.8,5,'#f4c25a');r(33.4,32,3,2,'#ffe6a0');r(33.8,28,2.4,2,'#3a3028');
-   light(g,K,35,34,26,'rgba(255,190,90,.34)');for(let y=12;y<30;y+=1.5)r(30.4-Math.abs(y-21)*.25,y,1,1.2,'rgba(255,200,110,.55)')}
-  else{r(32,30,6,8,'#3a3028');r(32.6,31.4,4.8,5,'#3e4250')}}
+ /* (round 2) the scarf wound up under the face, into the coat's collar, one end hanging; the lantern's light along the
+    hood's edge one unbroken line, brightest nearest it and fading up; a gloved hand on the lantern's bail */
+ if(id==='sable'){const lit=look!=='sable.dark',SC='#3a3440',SD='#2a2632';
+  K.t([[8,34],[32,34],[35,40],[5,40]],'#1a1c24');K.t([[20,34],[32,34],[35,40],[20,40]],'#121318');
+  K.t([[10.5,29.5],[29.5,29.5],[31,34.6],[9,34.6]],SC);K.t([[20,29.5],[29.5,29.5],[31,34.6],[20,34.6]],SD);
+  r(11,31.2,18,.6,SD);r(10,33.2,20.4,.6,'#22202a');K.t([[13,34],[17,34],[16.4,40],[12.6,40]],SC);r(13.4,36.5,3.2,.5,SD);r(13.2,38.4,3.4,.5,SD);
+  K.t([[20,34.6],[22.4,40],[17.6,40]],'#0c0d10');
+  if(lit){r(32,30,6,8,'#3a3028');r(32.6,31.4,4.8,5,'#f4c25a');r(33.4,32,3,2,'#ffe6a0');r(33.8,28,2.4,2,'#3a3028');
+   light(g,K,35,34,26,'rgba(255,190,90,.34)');
+   for(let a=-1.2;a<=1.35;a+=.035){const ex=20+11.4*Math.cos(a),ey=22+12.4*Math.sin(a),k=(a+1.2)/2.55;r(ex-.45,ey-.45,.9,.9,`rgba(255,${180+Math.round(k*40)},${90+Math.round(k*40)},${(.12+k*.68).toFixed(2)})`)}
+   for(let a=-.3;a<=1.1;a+=.03){const ex=20+18.6*Math.cos(a),ey=16+16.6*Math.sin(a),k=(a+.3)/1.4;r(ex-.4,ey-.4,.8,.8,`rgba(255,196,110,${(.08+k*.34).toFixed(2)})`)}}
+  else{r(32,30,6,8,'#22242c');r(33,31.4,4,5,'#3e4250');r(33.6,32,1.2,2.6,'#5a6070');r(34.6,31.4,.6,5,'#22242c');r(33.8,28,2.4,2,'#22242c')}
+  K.t([[37,19],[40,19],[40,29],[36,28]],'#1a1c24');e(35,27.6,2.6,1.9,'#1c1c24');r(33.6,26.8,2.8,.7,lit?'#6a5038':'#34343e')}
  // daylight from the top left; grey light on Loin after the night
  light(g,K,4,4,35,o.hat==='hood'?'rgba(200,210,240,.08)':o.after?'rgba(200,212,232,.16)':'rgba(255,240,200,.22)');
  frame(g,n);return c}

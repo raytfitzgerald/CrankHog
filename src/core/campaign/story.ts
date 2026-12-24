@@ -132,7 +132,7 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   // she climbs like a diesel and comes down like a sprinter: every hairpin a Root, then a long grind back to the wheel
   'Mother Agathe': { moves: ['root', 'grind-down', 'long-pull', PUSH_ON], type: 'climb', who: 'agathe' },
   // no light, out of the dark and hard at once: a sprinter, all of it in the first few seconds
-  'Family night rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'nightrider' },
+  'The night rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'nightrider' },
   // easy beside you as long as it takes, then round you at the tick of a freewheel
   Sable: { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'sable' },
 }

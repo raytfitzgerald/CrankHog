@@ -106,7 +106,7 @@ function beastArt(name: string): string {
   if (n.startsWith('yard dog')) return 'yarddog'
   if (n.startsWith('kidlet')) return 'kidlet'
   if (n.startsWith('barn owl')) return 'owl'
-  if (n.startsWith('hootlet')) return 'hootlet'
+  if (n.startsWith('hootlet') || n.startsWith('owlet')) return 'hootlet'
   if (n.startsWith('lamp moth')) return 'moth'
   return ['bracken', 'gristle', 'pip', 'mouse', 'bell', 'moss'].includes(n) ? n : 'badger'
 }
@@ -208,6 +208,8 @@ export class FightScreen {
   private riding: Riding | null = null
   private over: 'won' | 'lost' | 'ended' | null = null
   private hit: { side: 'a' | 'b'; for: number } | null = null
+  /** (Chapter 7 round 2) Sable on her bike, drawn apart so her lantern's light can go on her side alone. */
+  private sableCanvas: HTMLCanvasElement | null = null
   /** The round being told, so the header never runs ahead of the telling. */
   private telling = 1
   /** How the last ask was ridden off its band. */
@@ -565,7 +567,46 @@ export class FightScreen {
       g.globalAlpha = 1
     }
     if (race) {
-      rider(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))
+      // (Chapter 7 round 2) Sable rides with her lantern lit on her bars: a warm pool on the ground under her, and its
+      // light along her side (her hood and coat caught warm on the lantern's side, the rest left to the dark)
+      if (this.f.fight.id === 'c7-sable') {
+        const alive = this.standing('b', b)
+        for (const [rx, al] of [[54, 0.1], [36, 0.12], [20, 0.14]] as const) {
+          g.fillStyle = `rgba(255,206,130,${alive ? al : al / 3})`
+          g.beginPath(); g.ellipse(318, 124, rx, rx * 0.22, 0, 0, Math.PI * 2); g.fill()
+        }
+        const c = (this.sableCanvas ??= document.createElement('canvas'))
+        if (c.width !== W) { c.width = W; c.height = H }
+        const cg = c.getContext('2d')!
+        cg.clearRect(0, 0, W, H)
+        cg.globalAlpha = alive ? (this.hit?.side === 'b' && Math.floor(t * 20) % 2 ? 0.4 : 1) : 0.3
+        this.game.racer(cg, artOf(b, 'b', this.f), 348 + shake('b'), 125, 'left', t * 5 + 1.7)
+        cg.globalAlpha = 1
+        cg.globalCompositeOperation = 'source-atop'
+        const lx = 314, ly = 92
+        const grd = cg.createRadialGradient(lx, ly, 2, lx, ly, 46)
+        grd.addColorStop(0, 'rgba(255,200,110,.36)')
+        grd.addColorStop(0.45, 'rgba(255,180,90,.14)')
+        grd.addColorStop(1, 'rgba(255,180,90,0)')
+        cg.fillStyle = grd
+        cg.fillRect(0, 0, W, H)
+        cg.globalCompositeOperation = 'source-over'
+        g.drawImage(c, 0, 0)
+        // the lantern itself, hung off the front of her bars on its bail, swinging a little with the road
+        const sw = Math.round(Math.sin(t * 3) * 1.5)
+        g.fillStyle = 'rgba(255,214,140,.25)'
+        g.beginPath(); g.ellipse(lx + sw, ly + 6, 10, 10, 0, 0, Math.PI * 2); g.fill()
+        g.fillStyle = '#111d36'
+        g.fillRect(lx - 4 + sw, ly, 9, 12)
+        g.fillStyle = '#3a3028'
+        g.fillRect(lx - 3 + sw, ly + 1, 7, 10)
+        g.fillStyle = alive ? '#f4c25a' : '#8a7040'
+        g.fillRect(lx - 2 + sw, ly + 3, 5, 6)
+        g.fillStyle = alive ? '#ffe6a0' : '#a08a5a'
+        g.fillRect(lx - 1 + sw, ly + 3, 3, 2)
+        g.fillStyle = '#3a3028'
+        g.fillRect(lx - 1 + sw, ly - 3, 3, 1); g.fillRect(lx - 1, ly - 4, 1, 1); g.fillRect(lx + 1 + sw, ly - 3, 1, 3); g.fillRect(lx - 1 + sw, ly - 3, 1, 3)
+      } else rider(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))
       rider(artOf(a, 'a', this.f, this.game.lookOf('loin')), 'right', 132, 192 - ay, 'a', this.standing('a', a))
     } else {
       draw(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))

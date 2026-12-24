@@ -125,7 +125,7 @@ const BRIDGE_WAIT = 0.8
 /** The road out reaches the bridge, with Coyle on it, this many seconds from home (its line from Loin is at 0.04 of the hour). */
 const BRIDGE_AT = 144
 /** Low enough that nobody steps aside for them: graves, and anyone lying down. */
-const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who.endsWith('.sat') || who === 'bracken.lying'
+const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who.endsWith('.lying') || who.endsWith('.sat') || who === 'bracken.lying'
 /** Dressing that lies flat on the ground (the chalked start line): drawn under everyone, whatever row it's on. */
 /**
  * Things on the ground that keep their own dark at dusk (the door guard's near-black hat would take the evening's gold
@@ -1356,7 +1356,13 @@ export class Game {
   private walkPal(b: Extract<Beat, { kind: 'walk' }>, dt: number): void {
     const p = this.pal
     if (!p) { this.walkLeft = null; this.step(); return }
-    if (!this.walkLeft) this.walkLeft = [...b.path]
+    // (Chapter 7 round 2) or the shortest way to the first of its places that's clear of Loin and everyone, when it has
+    // some (Gristle stood back from the Gloamwood gate, wherever he'd come to rest)
+    if (!this.walkLeft) {
+      const me = this.player
+      const taken = (x: number, y: number) => (me.x === x && me.y === y) || this.actors.some((o) => o.w.x === x && o.w.y === y) || this.decorShown().some((d) => d.block && covers(d, x, y))
+      this.walkLeft = b.to ? [...(routeTo(this.map, p.w.x, p.w.y, b.to, taken) ?? []), ...b.path] : [...b.path]
+    }
     p.w = advance(p.w, dt, SCENE_WALK)
     if (isWalking(p.w)) return
     const d = this.walkLeft.shift()
@@ -1456,6 +1462,8 @@ export class Game {
   /** Someone goes: they fade out where they stand. */
   private leaveNow(a: Actor): void {
     this.actors = this.actors.filter((x) => x !== a)
+    // (gone already, in under Gloamwood's oaks: nothing left to fade)
+    if (this.map.deep && tileAt(this.map, a.w.x, a.w.y)?.walk === false) return
     this.leaving.push({ who: a.as ?? a.npc.who, w: a.w, for: 0.5 })
   }
 
@@ -1950,7 +1958,9 @@ export class Game {
     let s = this.sprites.get(key)
     if (!s) {
       const d = DIR_INDEX[dir]
+      // (Chapter 7 round 2) `.lying`: on his back in the road, as asleep but with his eyes open (the night rider)
       const base = who.endsWith('.asleep') ? this.asleep(who.slice(0, -'.asleep'.length), u)
+        : who.endsWith('.lying') && !PROPS.has(who) ? this.asleep(who.slice(0, -'.lying'.length), u, true)
         : PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite(onBike ? { ...((C[who] ?? C.loin) as CastDef), item: undefined } : (C[who] ?? C.loin) as CastDef, d, frame)))
       if (dir === 'right') {
         s = document.createElement('canvas')
@@ -1970,7 +1980,7 @@ export class Game {
    * Someone lying asleep on their side on the grass (Hester at midsummer, against Barnaby): their whole front-on sprite,
    * shoes and all, with the eyes shut, turned onto its side with the head to the left, lying along the foot of its tile.
    */
-  private asleep(who: string, u: number): HTMLCanvasElement {
+  private asleep(who: string, u: number, open = false): HTMLCanvasElement {
     const up = withGrid(u, () => sprite((C[who] ?? C.loin) as CastDef, 0, 0))
     const ug = up.getContext('2d')!
     const img = ug.getImageData(0, 0, up.width, up.height)
@@ -1997,7 +2007,7 @@ export class Game {
     // eyes shut: each eye (a white glint and the ink round it, in the head) becomes skin with a line of ink across its
     // foot, a little wider than the eye, as the blink frame draws them
     const done = new Set<number>()
-    for (let y = top; y < neck; y++) for (let x = 0; x < W; x++) {
+    for (let y = top; y < (open ? top : neck); y++) for (let x = 0; x < W; x++) {
       if (!solid(x, y) || done.has(y * W + x) || !(d[(y * W + x) * 4] === 255 && d[(y * W + x) * 4 + 1] === 255 && d[(y * W + x) * 4 + 2] === 255)) continue
       const reach = Math.ceil(2 * u)
       const blob: [number, number][] = []
@@ -2081,7 +2091,8 @@ export class Game {
     // (a fade between lines keeps the lift: out, as the line before had it; in, as the line after will, so the fade is
     // all that moves)
     const box = !!this.beat && (this.beat.kind === 'fade' ? this.fadeBox : this.beat.kind === 'say' || this.beat.kind === 'narrate' || this.beat.kind === 'choice')
-    const view = box ? H - 90 : H
+    // (Chapter 7 round 2) under a choice, clear above the choice's own box, however tall its options make it
+    const view = box ? (this.beat?.kind === 'choice' && this.choiceTop !== null ? Math.min(H - 90, this.choiceTop - 2) : H - 90) : H
     const tx = Math.max(0, Math.min(w * TP - W, p.x * TP + TP / 2 - W / 2))
     const ty = Math.max(0, Math.min(h * TP - view, p.y * TP + TP / 2 - view / 2))
     if (!this.cam) this.cam = { x: tx, y: ty }
@@ -2209,7 +2220,7 @@ export class Game {
         if (!near(a.w.x, a.w.y)) continue
         owners.push(a)
         const who = a.as ?? a.npc.who
-        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w) || seated(a), low: isLow(who), feet: who.endsWith('.asleep') })
+        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w) || seated(a), low: isLow(who), feet: who.endsWith('.asleep') || who.endsWith('.lying') })
       }
       for (const d of decor) {
         if (!d.block) continue
@@ -2264,6 +2275,13 @@ export class Game {
       const t = a.w.t
       return a.w.dir === 'right' ? 1 : a.w.dir === 'down' ? t : a.w.dir === 'up' && a.was === 'right' ? 1 - t : 0
     }
+    // (Chapter 7 round 2) under Gloamwood's trees, someone who walks off where there's no road (into the oaks) fades as
+    // they step in under the crowns, and is gone once they're in: never stood up on the canopy
+    const intoTrees = (w: Walker): number => {
+      if (!this.map.deep || tileAt(this.map, w.x, w.y)?.walk !== false) return 1
+      const fromOpen = isWalking(w) && tileAt(this.map, w.fromX ?? w.x, w.fromY ?? w.y)?.walk !== false
+      return fromOpen ? Math.max(0, 1 - w.t * 1.4) : 0
+    }
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
       const who = a.as ?? a.npc.who, onGround = who.endsWith('.sat') && !isWalking(a.w)
@@ -2274,7 +2292,7 @@ export class Game {
       // (Chapter 7 round 1) the masked rider stopped up the road after the ride, breathing as hard as Loin is: a pixel
       // of heave, still under Reduce Motion
       const rise = rise0 + (a.npc.id === 'hogfather.road' && !isWalking(a.w) && !REDUCED ? Math.round(Math.max(0, Math.sin(this.time * 5))) : 0)
-      put(who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, (shifts.get(a) ?? 0) + standOff(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
+      put(who, a.w, i * 3.7, (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w), true, (shifts.get(a) ?? 0) + standOff(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
         lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : undefined)
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
@@ -2508,7 +2526,8 @@ export class Game {
    */
   lookOf(who: string): string {
     const states = ['loin.hurt', 'loin.branded', 'loin.after']
-    if (who !== 'loin' && !states.includes(who)) return this.actors.find((a) => a.as && a.npc.who === who)?.as ?? who
+    // (lying in the road, the night rider's face is still his own)
+    if (who !== 'loin' && !states.includes(who)) return (this.actors.find((a) => a.as && a.npc.who === who)?.as ?? who).replace(/\.lying$/, '')
     // Act II: the hunter, whatever the closeup (the closeups are Act I's)
     if (who === 'loin' && this.flags.has('c5')) return 'loin2'
     const close = this.closeup?.who
@@ -2590,7 +2609,7 @@ export class Game {
     // redder, and the morning after comes in grey and pink
     const deep = !!this.map.deep
     if (this.flags.has('night')) return deep ? 'rgba(10,18,46,.52)' : 'rgba(17,29,54,.42)'
-    if (deep && this.flags.has('c7.dawn')) return 'rgba(196,164,186,.2)'
+    if (deep && this.flags.has('c7.dawn')) return 'rgba(150,140,160,.3)'
     if (timeOfDay(this.flags) !== 'dusk') return null
     if (deep) return 'rgba(214,92,52,.3)'
     return this.map.indoors ? 'rgba(240,160,80,.1)' : 'rgba(255,146,40,.24)'
@@ -2622,12 +2641,14 @@ export class Game {
   private drawGlows(g: CanvasRenderingContext2D, ox: number, oy: number): void {
     // (Chapter 6 round 3) and a lantern carried goes with whoever carries it, the light on the hand it's in
     // (Chapter 7 round 1) Sable's lantern once lit goes with her too, and the lamp moth glows where it sits
-    const lit = (a: Actor) => { const who = a.as ?? a.npc.who; return who.endsWith('.lantern') || who === 'sable' ? 'lantern' : who === 'moth' ? 'moths' : null }
-    const carried = this.actors.flatMap((a) => { const who = lit(a); if (!who || a.off) return []; const q = position(a.w); return [{ who, x: q.x + (who === 'lantern' ? 0.3 : 0), y: q.y }] })
+    const lit = (a: Actor) => { const who = a.as ?? a.npc.who; return who.endsWith('.lantern') ? 'lantern' : who === 'sable' ? 'sable' : who === 'moth' ? 'moths' : null }
+    const carried = this.actors.flatMap((a) => { const who = lit(a); if (!who || a.off) return []; const q = position(a.w); return [{ who, x: q.x + (who === 'lantern' || who === 'sable' ? 0.3 : 0), y: q.y }] })
     for (const d of [...this.decorShown(), ...carried]) {
       // (Chapter 7) and Gloamwood's lamp moths, a smaller ring where they settle, and the toadstools, paler and smaller
-      if (d.who !== 'lantern' && d.who !== 'lamp.cup' && d.who !== 'moths' && d.who !== 'toadstools') continue
-      const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2, R = TP * (d.who === 'lantern' ? 2.6 : d.who === 'moths' ? 1.6 : d.who === 'toadstools' ? 0.9 : 2)
+      if (d.who !== 'lantern' && d.who !== 'sable' && d.who !== 'lamp.cup' && d.who !== 'moths' && d.who !== 'toadstools') continue
+      // (round 2) Sable's, under the trees, the brightest thing there: a bigger pool than a lantern set down
+      const R = TP * (d.who === 'sable' ? 3.4 : d.who === 'lantern' ? 2.6 : d.who === 'moths' ? 1.6 : d.who === 'toadstools' ? 0.9 : 2)
+      const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2
       g.fillStyle = d.who === 'toadstools' ? 'rgba(200,236,210,.2)' : 'rgba(255,196,110,.22)'
       for (let y = Math.floor(cy - R); y < cy + R; y++) for (let x = Math.floor(cx - R); x < cx + R; x++) {
         const k = Math.hypot(x - cx, y - cy) / R
@@ -2674,12 +2695,12 @@ export class Game {
         const i = (y * W + x) * 4
         const dx = (x - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2)
         const d = Math.sqrt(dx * dx + dy * dy)
-        const dark = night ? (deep ? 0.6 : 0.45) + Math.max(0, d - 0.3) * 0.6 : dawn ? Math.max(0, d - 0.7) * 0.7 : deep && dusk ? 0.12 + Math.max(0, d - 0.45) * 0.8 : indoors ? Math.max(0, d - 0.8) * 0.8 : Math.max(0, d - 0.95) * 0.5
+        const dark = night ? (deep ? 0.6 : 0.45) + Math.max(0, d - 0.3) * 0.6 : dawn ? 0.06 + Math.max(0, d - 0.55) * 0.8 : deep && dusk ? 0.12 + Math.max(0, d - 0.45) * 0.8 : indoors ? Math.max(0, d - 0.8) * 0.8 : Math.max(0, d - 0.95) * 0.5
         const b = BAYER[(y & 3) * 4 + (x & 3)] ?? 1
-        if (night && d < 0.25 && b < (0.25 - d) * 0.4) { img.data[i] = 255; img.data[i + 1] = 190; img.data[i + 2] = 110; img.data[i + 3] = 50 }
+        if (night && !deep && d < 0.25 && b < (0.25 - d) * 0.4) { img.data[i] = 255; img.data[i + 1] = 190; img.data[i + 2] = 110; img.data[i + 3] = 50 }
         else if (b < dark) { img.data[i] = deep ? 8 : 17; img.data[i + 1] = deep ? 14 : 29; img.data[i + 2] = deep ? 40 : 54; img.data[i + 3] = deep && night ? 175 : 150 }
         // (Chapter 7 round 1) the morning after under the trees: grey light with pink in it
-        else if (dawn) { img.data[i] = 214; img.data[i + 1] = 182; img.data[i + 2] = 200; img.data[i + 3] = b < 0.5 ? 46 : 22 }
+        else if (dawn) { img.data[i] = 168; img.data[i + 1] = 156; img.data[i + 2] = 172; img.data[i + 3] = b < 0.5 ? 92 : 64 }
         else if (deep && dusk && !indoors && b < Math.max(0, d - 0.3) * 0.9) { img.data[i] = 70; img.data[i + 1] = 34; img.data[i + 2] = 80; img.data[i + 3] = 130 }
         else if (deep && dusk && !indoors) { img.data[i] = 214; img.data[i + 1] = 84; img.data[i + 2] = 44; img.data[i + 3] = 118 }
         // a lamp's warmth in the middle of a room, faint enough never to read as dirt on the floor
@@ -2691,6 +2712,16 @@ export class Game {
       }
       lg.putImageData(img, 0, 0)
       this.light = c
+    }
+    // (Chapter 7 round 2) the first light under the trees: the colour drained half out of everything before the grey
+    // and pink go over it, so it never reads as the day
+    if (dawn) {
+      g.save()
+      g.globalCompositeOperation = 'saturation'
+      g.globalAlpha = 0.55
+      g.fillStyle = '#808080'
+      g.fillRect(0, 0, W, H)
+      g.restore()
     }
     g.drawImage(this.light, 0, 0)
   }
@@ -2824,13 +2855,23 @@ export class Game {
   private drawWood(g: CanvasRenderingContext2D, cam: number): void {
     const v = this.ride!.view
     const hash = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x) }
-    // the track: the road's top dirtied over, ruts and leaf litter, a few rows deep
+    // the track: a dirt road all the way down (round 2: opaque, so no lane's paint ever shows under the trees), two
+    // ruts worn along it, a grass hump between them, and leaf litter and stones scattered over
     for (let x = 0; x < W; x++) {
-      const top = v.roadTop(x), wx = Math.floor(x + cam)
-      g.fillStyle = 'rgba(70,52,34,.72)'
-      g.fillRect(x, top, 1, 34)
-      if (hash(wx) < 0.18) { g.fillStyle = '#5a4430'; g.fillRect(x, top + 2 + Math.floor(hash(wx + 7) * 28), 1, 1) }
-      if (hash(wx * 3) < 0.05) { g.fillStyle = '#7a5a2a'; g.fillRect(x, top + 4 + Math.floor(hash(wx + 3) * 24), 2, 1) }
+      const top = v.roadTop(x), wx = Math.floor(x + cam), deep = PICTURE_H - top
+      g.fillStyle = '#463424'
+      g.fillRect(x, top, 1, deep)
+      g.fillStyle = '#3a2a1c'
+      g.fillRect(x, top, 1, 2)
+      // the ruts, darker and a pixel or two wide, wavering a little; the hump between them a touch greener
+      const wob = Math.round(Math.sin(wx / 37) * 1.2)
+      g.fillStyle = '#34261a'
+      g.fillRect(x, top + 9 + wob, 1, 2)
+      g.fillRect(x, top + 24 + wob, 1, 3)
+      if (hash(wx * 7) < 0.35) { g.fillStyle = '#3e4228'; g.fillRect(x, top + 15 + wob + Math.floor(hash(wx + 11) * 5), 1, 1) }
+      if (hash(wx) < 0.18) { g.fillStyle = '#5a4430'; g.fillRect(x, top + 2 + Math.floor(hash(wx + 7) * (deep - 4)), 1, 1) }
+      if (hash(wx * 3) < 0.05) { g.fillStyle = '#7a5a2a'; g.fillRect(x, top + 4 + Math.floor(hash(wx + 3) * (deep - 6)), 2, 1) }
+      if (hash(wx * 13) < 0.025) { g.fillStyle = '#6a6458'; g.fillRect(x, top + 3 + Math.floor(hash(wx + 5) * (deep - 6)), 2, 2) }
     }
     // the wood's own dark behind everything, hiding the Pixel Road's sky, hills and pines: fog low down, black up high
     for (let x = 0; x < W; x++) {
@@ -2893,7 +2934,7 @@ export class Game {
    * rider's ride, with Loin's lamp throwing a cone up the road ahead of him, and the moths' lights over the road once
    * they ride with him (never in the masked rider's ride, where he's alone).
    */
-  private drawWoodDark(g: CanvasRenderingContext2D, loinY: number): void {
+  private drawWoodDark(g: CanvasRenderingContext2D, _loinY: number): void {
     const r = this.ride!
     const shadow = !!r.ride.open
     const c = (this.woodDark ??= document.createElement('canvas'))
@@ -2922,16 +2963,31 @@ export class Game {
     g.drawImage(c, 0, 0)
     pool(g, 'rgba(255,214,140,.16)')
     if (shadow || !this.flags.has('c7-moth.won')) return
-    // the moths, a few small lights drifting over the road around him (still under Reduce Motion)
+    // the moths, lighting the road for him (round 2): low along the verge, each a soft round glow with a little warm
+    // pool on the track under it, drifting a little (still under Reduce Motion)
     const t = r.view.reduced ? 0 : this.time
+    const soft = (x: number, y: number, rx: number, ry: number, inner: string) => {
+      g.save()
+      g.translate(x, y)
+      g.scale(rx / ry, 1)
+      const grd = g.createRadialGradient(0, 0, 0, 0, 0, ry)
+      grd.addColorStop(0, inner)
+      grd.addColorStop(1, 'rgba(255,200,120,0)')
+      g.fillStyle = grd
+      g.fillRect(-ry, -ry, ry * 2, ry * 2)
+      g.restore()
+    }
     for (let i = 0; i < 6; i++) {
-      const x = Math.round(150 + i * 46 + Math.sin(t * 0.6 + i * 1.7) * 14), y = Math.round(loinY - 18 + Math.sin(t * 1.1 + i * 2.3) * 10 + (i % 2) * 14)
-      g.fillStyle = 'rgba(255,220,140,.18)'
-      g.fillRect(x - 3, y - 3, 7, 7)
-      g.fillStyle = 'rgba(255,230,160,.35)'
-      g.fillRect(x - 1, y - 2, 3, 5)
+      const x = Math.round(40 + i * 78 + Math.sin(t * 0.6 + i * 1.7) * 10)
+      const road = r.view.roadTop(x)
+      const y = Math.round(road - 6 - (i % 3) * 3 + Math.sin(t * 1.1 + i * 2.3) * 2)
+      soft(x, road + 5, 16, 4, 'rgba(255,206,130,.34)')
+      soft(x, y, 7, 7, 'rgba(255,224,150,.5)')
       g.fillStyle = '#fff0b0'
       g.fillRect(x, y, 1, 1)
+      g.fillStyle = 'rgba(255,236,170,.8)'
+      g.fillRect(x - 1, y, 1, 1)
+      g.fillRect(x + 1, y, 1, 1)
     }
   }
 
@@ -3241,7 +3297,11 @@ export class Game {
         coyle: { frame: '#2e6a3a', dark: '#1a4022', light: '#5a9a64' },
         collector: { frame: '#2a2a30', dark: '#141418', light: '#c9a86a' },
       }
-      b = withGrid(S * k, () => who === 'coyle' ? drawTrike() : who === 'loin' ? drawBike() : who === 'loin.packet' ? drawBike({ packet: true }) : who === 'loin.bare' ? drawBike({ crate: false }) : drawBike({ ...(paint[who] ?? paint.collector), crate: false }))
+      // (Chapter 7 round 2) Gloamwood's riders' bikes sooted, rims, spokes and bars, as their bikes on the map are: never
+      // the brightest thing in a fight in the dark
+      const sooted = who === 'sable' || who === 'nightrider' || who === 'leader'
+      b = withGrid(S * k, () => who === 'coyle' ? drawTrike() : who === 'loin' ? drawBike() : who === 'loin.packet' ? drawBike({ packet: true }) : who === 'loin.bare' ? drawBike({ crate: false })
+        : sooted ? drawBike({ frame: '#1a1c22', dark: '#0c0d10', light: '#2c3038', crate: false, dim: true }) : drawBike({ ...(paint[who] ?? paint.collector), crate: false }))
       this.bikeArt.set(key, b)
     }
     return b
@@ -3339,9 +3399,10 @@ export class Game {
     const el = { x: (sh.x + hand.x) / 2 + (upright ? 0 : k), y: (sh.y + hand.y) / 2 + (upright ? 3.5 : 2.5) * k }
     const str = (v: unknown, or: string) => (typeof v === 'string' ? v : or)
     const hide = str(def.hide, '#e9a2ab')
-    const sleeve = def.bare ? hide : str(def.shirt, hide)
+    // (Chapter 7 round 2) a robe's own long sleeve to a gloved hand (Sable), never a bare forearm in the lantern light
+    const sleeve = def.bare ? hide : str(def.sleeve, str(def.shirt, hide))
     // a short sleeve to the elbow and a bare forearm, or a long one (the jumper, a jersey with sleeves) to the wrist
-    const long = !!def.jumper || !!def.mask
+    const long = !!def.jumper || !!def.mask || typeof def.sleeve === 'string'
     const seg = (a: { x: number; y: number }, b: { x: number; y: number }, w: number, col: string) => {
       g.fillStyle = col
       const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 2)
@@ -3356,7 +3417,7 @@ export class Game {
     seg(sh, el, r(4), sleeve)
     seg(el, hand, r(3), long ? sleeve : hide)
     if (!long) seg(el, el, r(4), sleeve)
-    g.fillStyle = hide
+    g.fillStyle = typeof def.sleeve === 'string' ? str(def.robeC, hide) : hide
     g.fillRect(Math.round(hand.x) - r(2), Math.round(hand.y) - r(2), r(4), r(3))
     if (def.jumper) { g.fillStyle = str(def.shirt2, sleeve); g.fillRect(Math.round(hand.x) - r(3), Math.round(hand.y) - r(2), r(2), r(3)) }
   }
@@ -3686,7 +3747,7 @@ export class Game {
     return `${this.subName(b.who)}: ${text}`
   }
   private subName(who: string): string {
-    return who === 'leader' ? 'The leader' : ((ANIMAL_IDS.has(who) ? ANIMALS[who]?.name : C[who]?.name) ?? who)
+    return who === 'leader' ? (this.chapter >= 7 ? 'The masked rider' : 'The leader') : ((ANIMAL_IDS.has(who) ? ANIMALS[who]?.name : C[who]?.name) ?? who)
   }
 
   /** The film's black bars over a still shown in the night, so it keeps the film's frame. */
@@ -3738,6 +3799,7 @@ export class Game {
 
   private drawBeat(g: CanvasRenderingContext2D): void {
     const b = this.beat!
+    if (b.kind !== 'choice') this.choiceTop = null
     if (b.kind === 'say' || b.kind === 'narrate') this.drawLine(g, b, this.shown, this.shown >= b.text.length)
     if (b.kind === 'choice') {
       // the question stays up under its answers
@@ -3757,7 +3819,8 @@ export class Game {
       g.fillStyle = '#111d36'
       g.fillRect(bx + 3, by - 30, 66, 66)
       this.face(g, face, bx + 6, by - 27)
-      const name = (isAnimal ? ANIMALS[b.who]?.name : C[b.who]?.name) ?? b.who
+      // (Chapter 7 round 2) in Gloamwood he's the masked rider, as every line there calls him
+      const name = b.who === 'leader' && this.chapter >= 7 ? 'The masked rider' : (isAnimal ? ANIMALS[b.who]?.name : C[b.who]?.name) ?? b.who
       g.font = font(13.5, 600, true)
       const nw = Math.round(g.measureText(name).width + 15)
       g.fillStyle = '#5d7044'
@@ -3770,17 +3833,35 @@ export class Game {
     if (arrow && Math.floor(this.time * 3) % 2) tri(g, [[bx + bw - 17, by + bh - 14], [bx + bw - 8, by + bh - 14], [bx + bw - 12.5, by + bh - 8]], '#111d36')
   }
 
+  /** Where the choice box's top was drawn, last frame (null while no choice is up). */
+  private choiceTop: number | null = null
+
   private drawChoice(g: CanvasRenderingContext2D, b: Extract<Beat, { kind: 'choice' }>): void {
     const bx = 18, by = H - 84, bw = W - 36
     {
       // as wide as the longest option needs (up to the dialogue box), so an option never runs into the next
       g.font = font(13.5)
       const widest = Math.max(...b.options.map((o) => g.measureText(o).width))
-      const w = Math.min(bw, Math.max(150, Math.ceil(widest) + 36)), tw = w - 30
+      // (Chapter 7 round 2) its right edge on the dialogue box's, and nearly as wide as it, the same box: never a few
+      // pixels off it either side
+      let w = Math.min(bw, Math.max(150, Math.ceil(widest) + 36))
+      if (w > bw - 40) w = bw
+      // over a question someone asked, it starts right of their portrait (round 1 lifted it over the portrait, which
+      // put three options over the middle of the map): then it only has to clear the name tag
+      // (unless that would wrap an option it didn't wrap before: then the full width, lifted clear of the portrait)
+      const spoken = this.asked?.kind === 'say'
+      const rows = (width: number) => b.options.reduce((n, o) => n + this.lines(g, o, width - 30, 13.5).length, 0)
+      let lift = spoken && w > bw - 72 - 150 ? 18 : 12
+      if (spoken && w > bw - 72) {
+        if (rows(bw - 72) > rows(w)) lift = 34
+        else w = bw - 72
+      }
+      const tw = w - 30
       const tall = b.options.map((o) => this.lines(g, o, tw, 13.5).length * 18.75 + 5.25)
-      const h = Math.round(tall.reduce((a, t) => a + t, 0) + 7.5), x = Math.max(bx, W - w - 21)
-      // (Chapter 7 round 1) over a question someone asked, clear of their portrait's top and the name tag beside it
-      const y = by - h - (this.asked?.kind === 'say' && x < bx + 75 + 140 ? 34 : 12)
+      const h = Math.round(tall.reduce((a, t) => a + t, 0) + 7.5), x = bx + bw - w
+      const y = by - h - lift
+      // (the camera keeps whoever it's on clear above it)
+      this.choiceTop = y
       this.panel(g, x, y, w, h)
       let oy = y + 9
       b.options.forEach((o, i) => {

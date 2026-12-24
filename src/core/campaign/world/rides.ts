@@ -395,7 +395,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.3, who: 'loin', text: 'Easy. She said easy.', when: 'hard' },
       { at: 0.3, who: 'loin', text: 'Trees. Trees. Trees.', when: 'in' },
       { at: 0.55, who: 'loin', text: 'That oak. I passed that oak.', when: 'hard' },
-      { at: 0.75, who: 'loin', text: 'The moths are watching the bird. Not me. Fine.' },
+      { at: 0.75, who: 'loin', text: 'Little lights, up in the branches. Watching the bird. Not me. Fine.' },
     ],
     goodShare: 0.6,
     goodLine: { at: 1, who: 'loin', text: '...' },

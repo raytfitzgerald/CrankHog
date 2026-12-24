@@ -110,7 +110,7 @@ describe('Chapter 7, Gloamwood', () => {
     expect(flags.has('c7.done')).toBe(true)
     expect(timeOfDay(flags)).toBe('day')
     // (round 1) Jem, out on the heath ahead of him
-    expect(shown('gloamwood.edge', flags)).toEqual(['jem.heath'])
+    expect(shown('gloamwood.edge', flags)).toEqual(['jem.heath', 'jem.heath.bike'])
     expect(loinMoves(flags).map((m) => m.id)).toEqual(expect.arrayContaining(['ambush', 'the-long-dark', 'freewheel-click']))
     expect(pick(MAPS['gloamwood.edge']!.triggers!.filter((t) => t.x === 23 && t.y === 6), flags)?.script).toBe('c7.east.later')
   })
@@ -179,7 +179,7 @@ describe('Chapter 7, round 1', () => {
     runAll('c7-sable.after', lost)
     expect(lost.has('c7.owl.1.away')).toBe(false)
     const owls = (MAPS['gloamwood.edge']!.decor ?? []).filter((d) => d.who === 'owl')
-    expect(owls.every((o) => o.when?.includes('!c7.choice'))).toBe(true)
+    expect(owls.every((o) => o.when?.includes('!c7.dawn'))).toBe(true)
   })
   it('the moth gets the owlet\u2019s level only if it was there for it', () => {
     const after = new Set([...C6_DONE, 'c7', 'c7.in', 'c7-hootlet.won', 'moth', 'c7-moth.won'])
@@ -207,7 +207,7 @@ describe('Chapter 7, round 1', () => {
       if (out.beat.kind === 'choice') run = answer(run, 1)
       if (out.beat.kind === 'walk') walks.push(`${out.beat.who}:${JSON.stringify(out.beat.to)}`)
     }
-    expect(walks).toContain('loin:[[21,7]]')
+    expect(walks).toContain('loin:[[22,7]]')
   })
   it('the Ambush is a sprinter\u2019s move, and Sable\u2019s two a diesel\u2019s', () => {
     const moves = loinMoves(new Set([...C6_DONE, 'c7', 'c7-ambush.won', 'c7.choice']))
@@ -297,5 +297,35 @@ describe('Chapter 7\u2019s fights: mashing loses, the hint wins', () => {
     expect(ride(setUpFight('c7-sable', 2, later, 7) as StoryFight, more, 1).rounds).toBeGreaterThan(3)
     expect(ride(setUpFight('c7-sable', 2, later, 7) as StoryFight, more, 0.7).over).toBe('won')
     expect(ride(setUpFight('c7-sable', 2, later, 7) as StoryFight, ['push-on'], 1).over).toBe('lost')
+  })
+})
+
+describe('Chapter 7, round 2', () => {
+  it('the gate brought back after the lantern is lit shows her lit', () => {
+    const s = SCRIPTS['c7.gate.ready.resumed']!
+    expect(s[0]).toEqual({ look: 'sable.gate', as: 'sable' })
+  })
+  it('the ambush, the moth and the owlet are each saved as their question opens', () => {
+    for (const id of ['c7.ambush.ask', 'c7.moth.ask', 'c7.hootlet.ask']) expect(SCRIPTS[id]![0], id).toEqual({ checkpoint: true })
+  })
+  it('the owls come back to their posts, and say so once for both', () => {
+    for (const both of [true, false]) {
+      const flags = new Set<string>(both ? ['c7.owl.0.away', 'c7.owl.1.away'] : ['c7.owl.1.away'])
+      const said: string[] = []
+      let run: Run = start(SCRIPTS['c7.owls.back']!, flags)
+      for (let i = 0; i < 20; i++) {
+        const out = next(run); run = out.run
+        if (out.beat.kind === 'done') break
+        if (out.beat.kind === 'narrate') said.push(out.beat.text)
+      }
+      expect(said.length).toBe(1)
+      expect(run.flags.has('c7.owl.0.away') || run.flags.has('c7.owl.1.away')).toBe(false)
+    }
+  })
+  it('Gristle\u2019s heath lines are only for the far side of the wood', () => {
+    expect(SCRIPTS['c7.gristle.with.done.gate']).toBeDefined()
+  })
+  it('no line in Chapter 7 has an em dash', () => {
+    for (const [id, s] of Object.entries(SCRIPTS)) if (id.startsWith('c7')) expect(JSON.stringify(s).includes('\u2014'), id).toBe(false)
   })
 })
