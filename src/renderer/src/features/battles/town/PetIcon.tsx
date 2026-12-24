@@ -1,6 +1,28 @@
-// A little picture of a pet for the town's menus: its Locker drawing, crisp, sized to the text around it.
+// A little picture of a pet for the town's menus: the fight's own sharp drawing where it has one, else its Locker
+// pixels, sized to the text around it.
 import { useMemo } from 'react'
 import { arenaPetArt } from '@core/battles/arena-pet'
+import { PET_DRAWINGS } from '../arena/pets'
+import { Ink } from '../arena/pets/ink'
+
+/** The canvas the sharp drawing is made on: big enough to stay crisp on a retina screen. */
+const PX = 192
+
+function drawn(id: string): string {
+  const d = PET_DRAWINGS[id]
+  if (!d) return ''
+  const c = document.createElement('canvas')
+  c.width = c.height = PX
+  const g = c.getContext('2d')
+  if (!g) return ''
+  const k = (PX * 0.92) / Math.max(d.w, d.h)
+  const ink = new Ink()
+  d.draw(ink, { t: 0, hurt: false, tired: false })
+  g.translate(PX / 2, PX - (PX - d.h * k) / 2)
+  g.scale(k, k)
+  ink.draw(g, 3 / k)
+  return c.toDataURL()
+}
 
 const made = new Map<string, string>()
 
@@ -8,8 +30,9 @@ const made = new Map<string, string>()
 function pictureOf(id: string): string | null {
   const had = made.get(id)
   if (had !== undefined) return had || null
-  const a = typeof document === 'undefined' ? null : arenaPetArt(id)
-  let url = ''
+  if (typeof document === 'undefined') return null
+  let url = drawn(id)
+  const a = url ? null : arenaPetArt(id)
   if (a) {
     const c = document.createElement('canvas')
     c.width = a.art.w
@@ -36,7 +59,14 @@ export function PetIcon({ id, size = '1.8em', className = '' }: { id: string; si
   const url = useMemo(() => pictureOf(id), [id])
   return (
     <span className={`inline-flex shrink-0 items-end justify-center ${className}`} style={{ width: size, height: size }} aria-hidden="true">
-      {url && <img src={url} alt="" className="max-h-full max-w-full object-contain" style={{ imageRendering: 'pixelated', width: '100%', height: '100%' }} />}
+      {url && (
+        <img
+          src={url}
+          alt=""
+          className="max-h-full max-w-full object-contain"
+          style={{ imageRendering: PET_DRAWINGS[id] ? 'auto' : 'pixelated', width: '100%', height: '100%' }}
+        />
+      )}
     </span>
   )
 }

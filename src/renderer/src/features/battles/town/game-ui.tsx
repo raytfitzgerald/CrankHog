@@ -21,6 +21,8 @@ export function GBox({ children, className = '', label }: { children: ReactNode;
 export interface MenuItem {
   readonly key: string
   readonly label: ReactNode
+  /** A picture to the left of the label and its second line. */
+  readonly icon?: ReactNode
   /** A second line, or what's on the right. */
   readonly hint?: ReactNode
   readonly right?: ReactNode
@@ -93,11 +95,12 @@ export function MenuList({
             move(n)
             if (!it.disabled) onPick(n)
           }}
-          className={`flex items-start gap-[0.4em] rounded-[0.3em] px-[0.4em] py-[0.15em] text-left ${n === i ? 'bg-accent/15' : ''} ${it.disabled ? 'opacity-45' : ''}`}
+          className={`flex ${it.icon ? 'items-center' : 'items-start'} gap-[0.4em] rounded-[0.3em] px-[0.4em] py-[0.1em] text-left ${n === i ? 'bg-accent/15' : ''} ${it.disabled ? 'opacity-45' : ''}`}
         >
           <span className={`w-[0.8em] shrink-0 font-display ${n === i ? 'text-accent' : 'text-transparent'}`} aria-hidden="true">
             ▶
           </span>
+          {it.icon}
           <span className="min-w-0 flex-1">
             <span className="block font-display leading-tight">{it.label}</span>
             {it.hint && <span className="block text-[0.72em] leading-snug text-ink-dim">{it.hint}</span>}

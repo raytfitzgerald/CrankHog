@@ -338,7 +338,7 @@ import { Ink } from './pets'
       // scoreboard
       if (th.board) { ctx.save(); ctx.beginPath(); ctx.rect(114 * S, 4 * S, 92 * S, 26 * S); ctx.clip(); ctx.fillStyle = '#0b1430'; ctx.fillRect(114 * S, 4 * S, 92 * S, 26 * S)
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = TC[me.t]; ctx.font = DISPLAY(7.4 * S); ctx.fillText(short(me.n), 136 * S, 11 * S); ctx.fillStyle = TC[foe.t]; ctx.fillText(short(foe.n), 184 * S, 11 * S)
-      ctx.fillStyle = '#eff4fa'; ctx.fillText('VS', 160 * S, 11 * S); ctx.font = DISPLAY(9 * S); ctx.fillStyle = '#f2c23a'; ctx.fillText(`${Math.round(me.shown)}  ·  ${Math.round(foe.shown)}`, 160 * S, 22 * S)
+      ctx.fillStyle = '#eff4fa'; ctx.fillText('VS', 160 * S, 11 * S); ctx.font = DISPLAY(9 * S); ctx.fillStyle = '#f2c23a'; const hp = (p) => (p.max ? Math.round((p.shown * p.max) / 100) : Math.round(p.shown)); ctx.fillText(`${hp(me)}  ·  ${hp(foe)}`, 160 * S, 22 * S)
       ctx.restore(); ctx.textAlign = 'left' }
       // LED ribbon
       if (th.ribbon) { ribbonX = (ribbonX + real * 30) % rib.w; ctx.save(); ctx.beginPath(); ctx.rect(0, 75.5 * S, AW * S, 9.5 * S); ctx.clip(); for (let x = -ribbonX; x < AW; x += rib.w) ctx.drawImage(rib.c, x * S, 75.2 * S); ctx.restore() }
