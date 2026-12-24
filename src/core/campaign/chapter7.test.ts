@@ -329,3 +329,68 @@ describe('Chapter 7, round 2', () => {
     for (const [id, s] of Object.entries(SCRIPTS)) if (id.startsWith('c7')) expect(JSON.stringify(s).includes('\u2014'), id).toBe(false)
   })
 })
+
+describe('Chapter 7, round 3', () => {
+  const said = (script: string, flags: Set<string>, choice = 0) => {
+    const out: string[] = []
+    let run: Run = start(SCRIPTS[script]!, flags)
+    for (let i = 0; i < 60; i++) {
+      const o = next(run); run = o.run
+      if (o.beat.kind === 'done') break
+      if (o.beat.kind === 'choice') run = answer(run, choice)
+      if (o.beat.kind === 'narrate' || o.beat.kind === 'say') out.push(o.beat.text)
+    }
+    return out
+  }
+  it('after Chapter 7, Gristle\u2019s wood and edge lines stay in the wood; the old maps get their own', () => {
+    const done = new Set([...C6_DONE, 'c7', 'c7.in', 'c7-ambush.won', 'c7.through', 'c7.shadow', 'c7.choice', 'c7.done'])
+    const say = (map: string) => pick(companionNow(done)!.talk, withPlace(done, map))?.script
+    expect(say('sawtooth.road')).toBe('c6.gristle.with.done')
+    expect(say('bramblecross.town')).toBe('c6.gristle.with.done')
+    expect(say('gloamwood.edge')).toBe('c7.gristle.with.done')
+    expect(say('gloamwood.gate')).toBe('c7.gristle.with.done.gate')
+    const wood = new Set([...C6_DONE, 'c7', 'c7.in', 'c7-ambush.won'])
+    expect(pick(companionNow(wood)!.talk, withPlace(wood, 'gloamwood.clearing'))?.script).toBe('c7.gristle.with.wood')
+  })
+  it('walking back west by day doesn\u2019t say the grey', () => {
+    expect(said('c7.back.through', new Set(['c7.done', 'c7.dawn'])).join(' ')).toContain('in the grey')
+    expect(said('c7.back.through', new Set(['c7.done'])).join(' ')).not.toContain('grey')
+  })
+  it('the edge\u2019s stump is \u201cthe same number\u201d only once the first one\u2019s been read', () => {
+    const stump = MAPS['gloamwood.edge']!.things!.find((t) => t.x === 13 && t.y === 4)!
+    expect(pick(stump.talk, new Set())?.script).toBe('c7.stump')
+    expect(pick(stump.talk, new Set(['c7.stump.read']))?.script).toBe('c7.stump.again')
+  })
+  it('walked out past her, the heath is ahead of him, not past the gate', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.in', 'c7.through', 'c7.shadow', 'c7-sable.won', 'c7.far.up'])
+    const walked = said('c7.listen', new Set(flags), 1).join(' ')
+    expect(walked).toContain('Ahead of him, the heath')
+    expect(walked).not.toContain('Past the gate, the heath')
+    expect(objective(new Set([...flags, 'c7.done']), 'gloamwood.edge')).not.toContain('past')
+  })
+  it('the owlet and the lamp moth don\u2019t fight the same fight', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.in'])
+    const owlet = fightById('c7-hootlet')!.beasts![0]!, moth = fightById('c7-moth')!.beasts![0]!
+    expect(owlet.level === moth.level && JSON.stringify(owlet.moves) === JSON.stringify(moth.moves)).toBe(false)
+    const bestOf = (f: StoryFight) => {
+      const me = activePet(f.bout.a), pw = (id: string) => moveById(id)?.power ?? 0
+      return me.moves.filter((id) => canUse(f.bout.a, id) && pw(id) > 0).sort((x, y) => (moveById(y)?.type === me.type ? 1 : 0) - (moveById(x)?.type === me.type ? 1 : 0) || pw(y) - pw(x))[0] ?? 'push-on'
+    }
+    const foeMoves = (id: string, fl: Set<string> = flags) => {
+      let f = setUpFight(id, 1, fl, 7) as StoryFight
+      const used: string[] = []
+      for (let i = 0; i < 30; i++) {
+        const gi = f.bout.a.pets.findIndex((p) => p.id === 'gristle')
+        const out = activePet(f.bout.a).id !== 'gristle' && gi >= 0 && f.bout.a.pets[gi]!.legs > 0 ? playStoryRound({ ...f, bout: swapIn(f.bout, 'a', gi) }, null) : playStoryRound(f, { moveId: bestOf(f), clean: 1 })
+        f = out.fight
+        for (const e of out.log) if (e.k === 'move' && e.side === 'b') used.push(e.move)
+        if (out.over) { used.push(out.over); break }
+      }
+      return used
+    }
+    expect(foeMoves('c7-hootlet')).not.toEqual(foeMoves('c7-moth'))
+    // and Gristle on it still takes it, with the moth in the team or not
+    expect(foeMoves('c7-hootlet').at(-1)).toBe('won')
+    expect(foeMoves('c7-hootlet', new Set([...flags, 'moth', 'c7-moth.won'])).at(-1)).toBe('won')
+  })
+})

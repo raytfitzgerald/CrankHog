@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
 import { S } from '../../world-art/grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down'])
 
 const NIGHT = '#111d36'
 
@@ -505,12 +505,12 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
     ? bike({ ...AGATHE_FRAME, crate: false })
     : id === 'bike.rider' || id === 'bike.rider.down'
     ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
-    : id === 'bike.dark'
+    : id === 'bike.dark' || id === 'bike.dark.down'
     ? bike({ ...DARK_FRAME, crate: false, dim: true })
     : trike({ bits: id === 'trike.bits' }))
   const [c, g] = canvas(36, 30, u)
   if (dir === 1) { g.translate(c.width, 0); g.scale(-1, 1) }
-  if (id === 'bike.rider.down') {
+  if (id === 'bike.rider.down' || id === 'bike.dark.down') {
     // on its side in the grass where it went down: squashed flat, as a thing lying down is from up here, on its shadow
     const px = (v: number) => Math.round(v * u)
     g.fillStyle = 'rgba(10,20,10,.35)'
@@ -609,7 +609,7 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   let c = cache.get(key)
   if (!c) {
     c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u)
-      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id === 'bike.dark' || id === 'bike.agathe' || id === 'bike.agathe.wheel' ? onTile(id, dir, u) : dressing(id, u)
+      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id.startsWith('bike.dark') || id === 'bike.agathe' || id === 'bike.agathe.wheel' ? onTile(id, dir, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c

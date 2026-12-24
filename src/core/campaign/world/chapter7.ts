@@ -152,7 +152,7 @@ const edge = new Painter(24, 14, 'o')
  * except one that's flown on ahead of her (`c7.owl.<n>.away`, after the owls lost and while she rides). */
 // (round 2) still there through what she says after, till the fade she goes in; the lower one sat a little lower on
 // its post, clear of the bar on the gate above it
-const owls = [0, 1].map((i) => ({ who: 'owl', x: 19, y: i ? 8 : 5, dx: 0, dy: i ? -3 : -10, when: ['c7.shadow', '!c7.dawn', '!c7.done', `!c7.owl.${i}.away`] }))
+const owls = [0, 1].map((i) => ({ who: 'owl', x: 19, y: i ? 8 : 5, dx: 0, dy: i ? 5 : -10, when: ['c7.shadow', '!c7.dawn', '!c7.done', `!c7.owl.${i}.away`] }))
 
 export const GLOAM_EDGE: GameMap = {
   id: 'gloamwood.edge',
@@ -193,7 +193,8 @@ export const GLOAM_EDGE: GameMap = {
     ]),
   ],
   things: [
-    { x: 13, y: 4, talk: [{ script: 'c7.stump.again' }] },
+    // (round 3) "the same number" only once he's read the first one, in the clearing
+    { x: 13, y: 4, talk: [{ when: ['c7.stump.read'], script: 'c7.stump.again' }, { script: 'c7.stump' }] },
   ],
 }
 
@@ -212,7 +213,7 @@ const NAMED: Script = [
       ] },
     ] },
     { if: ['c5.brannock.dead'], then: [{ narrate: 'Brannock, who the river has.' }], else: [
-      { if: ['c5.brannock.wardens'], then: [{ narrate: 'Brannock, in the back of the Wardens’ post with no use in his hands, because he put him there.' }], else: [
+      { if: ['c5.brannock.wardens'], then: [{ narrate: 'Brannock, in the back of the Wardens’ post with no use in his hands, because Loin put him there.' }], else: [
         { if: ['c5.brannock.free'], then: [{ narrate: 'Brannock, gone off along the river on foot the long way, his hands held to his chest.' }] },
       ] },
     ] },
@@ -346,7 +347,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7.ashes': [{ narrate: 'A ring of stones, and ashes in it gone cold a long time ago. Somebody sat here once and waited for it to get light.' }],
   'c7.ashes.lost': [{ narrate: 'The same ring of stones. The same cold ashes. He’s been round once. He knows it now.' }],
   'c7.log': [{ narrate: 'An old oak, down a long time, soft with rot. Something lives in it, and would rather he went on.' }],
-  'c7.stump': [{ narrate: 'A stump, cut clean, the rings gone grey. Someone counted them once and scratched the number in the top: 212.' }],
+  'c7.stump': [{ narrate: 'A stump, cut clean, the rings gone grey. Someone counted them once and scratched the number in the top: 212.' }, { set: 'c7.stump.read' }],
   'c7.stump.again': [{ narrate: 'Another stump, cut clean. 212, scratched in the top. The same number. He doesn’t look at it again.' }],
   'c7.cap': [{ narrate: 'The rider’s cap, black, dropped in the road. Inside the band, the Family’s mark. Under it a name, scratched out so hard the cloth’s gone through.' }],
   'c7.rider.bike': [{ narrate: 'His bike, across the road. No lamp on it, and the spokes blacked over with soot so they won’t catch the moon.' }],
@@ -382,17 +383,23 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7-ambush.after': [
     { if: ['c7-ambush.won'], then: [
       // (round 2) Loin a step back, so the rider on his back in the road can be seen
+      // (round 3) and his bike gone over on its side a tile down the road, so all of him is on the road, along it
+      { fade: 'out' },
+      { walk: 'nightrider.bike', path: ['down'], together: true },
       { walk: 'loin', to: [[13, 7]], facing: 'up' },
       { wait: 0, walks: true },
+      { look: 'nightrider.bike', as: 'bike.dark.down' },
       { look: 'nightrider', as: 'nightrider.lying' },
+      { fade: 'in' },
       { narrate: 'The rider’s on his back in the road, his cap gone, looking up at the branches.' },
       { say: 'nightrider', text: 'He said let you by if you were any good. You’re not. Go on.', mood: 0 },
       // (round 2) up off the road, and his bike with him
       { look: 'nightrider', as: 'nightrider' },
+      { look: 'nightrider.bike', as: 'bike.dark' },
       { wait: 0.4 },
-      // (round 1) into the oaks beside the road, his bike with him
+      // (round 1) into the oaks beside the road, his bike with him (round 3: picked up off the road first)
       { walk: 'nightrider', path: ['left'], off: true, together: true },
-      { walk: 'nightrider.bike', path: ['left', 'left'], off: true },
+      { walk: 'nightrider.bike', path: ['up', 'left', 'left'], off: true },
       { narrate: 'He goes into the trees where there isn’t a road, bike and all, and the dark shuts on him. A bit later, a long way off, a crash, and some swearing.' },
       { narrate: 'Loin learns Ambush (15 s all out, at 160 %). It hits before the other one moves. It’s on the bike from now on.' },
     ], else: [
@@ -446,7 +453,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   /* the owlet */
   'c7.hootlet': [
     { if: ['c7-moth.won'], then: [
-      { narrate: 'An owlet, down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round, and comes back, and stops on the lamp moth, as if it’s never seen anything so edible.' },
+      { narrate: 'An owlet, down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round, and comes back, and stops on the crate, where a little light shows through the slats, as if it’s never seen anything so edible.' },
     ], else: [
       { narrate: 'An owlet, down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round, and comes back, and stops on the field mouse.' },
     ] },
@@ -493,7 +500,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7.wood.ask2': [
     { if: ['c7-ambush.won'], then: [
       { if: ['c7.lost.1'], then: [
-        { narrate: 'North again. Easy, this time. The wood keeps the ones who hurry.' },
+        { narrate: 'North again. Slower, this time.' },
       ], else: [
         { narrate: 'The road goes on north, into the dark, and the dark goes on further than the road does.' },
       ] },
@@ -577,7 +584,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Sitting in the road afterwards, he decides it. The man who killed his brother is wearing his brother’s words to laugh at him.' },
     { narrate: 'It’s the angriest he’s ever been.' },
     { say: 'gristle', text: '...', mood: 1 },
-    { narrate: 'Gristle stands over him in the road till he gets up.' },
+    { narrate: 'Gristle comes and stands over him in the road till he gets up.' },
     { unset: 'c7.sick' },
     { set: 'c7.shadow' },
     { checkpoint: true },
@@ -726,12 +733,22 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c7.done' },
     { checkpoint: true },
     { say: 'gristle', text: '...', mood: 1 },
-    { narrate: 'Past the gate, the heath. Somewhere out on it, a long way off, horns, and riders shouting.' },
+    // (round 3) walked out, he's already past the gate
+    { if: ['c7.sable.walked'], then: [
+      { narrate: 'Ahead of him, the heath. Somewhere out on it, a long way off, horns, and riders shouting.' },
+    ], else: [
+      { narrate: 'Past the gate, the heath. Somewhere out on it, a long way off, horns, and riders shouting.' },
+    ] },
   ],
   'c7.east.later': [{ narrate: 'The heath, and the shouting somewhere out on it. Chapter 8 isn’t built yet; this is as far as the story goes for now.' }, { back: true }],
   // (round 1) after it's done, the wood is only a wood by day: walked back through, either way
   'c7.back.through': [
-    { narrate: 'He goes back the way he came, in the grey, and the wood lets him. By day it’s only a wood.' },
+    // (round 3) the grey only the first time: once he's been back through, it's day
+    { if: ['c7.dawn'], then: [
+      { narrate: 'He goes back the way he came, in the grey, and the wood lets him. By day it’s only a wood.' },
+    ], else: [
+      { narrate: 'Back through the wood, by day. It’s only a wood.' },
+    ] },
     { fade: 'out' },
     { unset: 'c7.dawn' },
     { warp: { map: 'gloamwood.gate', x: 15, y: 7, dir: 'left' } },
@@ -746,9 +763,9 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c7.jem.heath': [
     { if: ['c7.lost.1'], then: [
-      { say: 'jem', text: 'She let you out, then. Took me four nights, my first time. I kept going at it like you.', mood: 0 },
+      { say: 'jem', text: 'She let you out, then. You went round, didn’t you? Took me four nights, my first time. I kept going at it like you.', mood: 0 },
     ], else: [{ if: ['c7.wood.1.over'], then: [
-      { say: 'jem', text: 'She let you out, then. Took me four nights, my first time. I kept going at it like you.', mood: 0 },
+      { say: 'jem', text: 'She let you out, then. You went round, didn’t you? Took me four nights, my first time. I kept going at it like you.', mood: 0 },
     ], else: [
       { say: 'jem', text: 'She let you out, then. Took me four nights, my first time. You did it in one. She’ll have noticed.', mood: 0 },
     ] }] },

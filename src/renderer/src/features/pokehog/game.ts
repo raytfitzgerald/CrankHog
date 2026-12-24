@@ -132,6 +132,8 @@ const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith(
  * as a brown): drawn after the light, under a faint cool light of their own; at night, the people's blue as anyone.
  */
 const OWN_LIGHT = new Set(['hat.dropped'])
+/** A lit lantern's pane in the cast art (cast.js `lantern`): its glass and the flame's highlight. */
+const LANTERN_PANE: readonly (readonly [number, number, number])[] = [[0xf4, 0xc2, 0x5a], [0xff, 0xe6, 0xa0]]
 const OWN_LIGHT_TINT = (night: boolean, people: string) => (night ? people : 'rgba(40,30,48,.2)')
 const FLAT = new Set(['bowl', 'startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden', 'hat.dropped'])
 /** The title's options in words. */
@@ -153,7 +155,13 @@ const CHAIN_COLLAR: Readonly<Record<Dir, readonly [number, number]>> = { left: [
 /** (Chapter 6 round 7) Agathe's bike wheeled the free way, behind her on the road: this far ahead of her middle and up its far side, in units. */
 const WHEEL_LEAD = 9
 const WHEEL_RISE = 6
+/** (Chapter 7 round 3) A head kept this far below the top of the picture under a box, and Pip perched on a shoulder this far over the top of the sprite she sits on. */
+const HEAD_CLEAR = 4
+const PERCH_HEAD = 9
 const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9, kidlet: -15 }
+/** (Chapter 7 round 3) Someone lying in the road drawn this far along it from their tile (px), so all of them is on the road: the night rider, on his back, from his tile into his bike's (gone over on its side out of his way). */
+const LIES_ALONG: Readonly<Record<string, number>> = { nightrider: TP }
+const along = (a: { npc: { id: string }; as?: string; w: Walker }): number => (a.as ?? '').endsWith('.lying') && !isWalking(a.w) ? LIES_ALONG[a.npc.id] ?? 0 : 0
 /**
  * Pip perched on Loin's shoulder in Act II: drawn a size down (units to the art pixel), her feet this far below the top
  * of his sprite (the line of his shoulders), and her middle this far out from his (face on and from behind; side on).
@@ -642,9 +650,19 @@ export class Game {
   private refreshActors(): void {
     const shown = npcsShown(this.map, this.flags)
     const keep = this.actors.filter((a) => shown.includes(a.npc))
-    for (const a of this.actors) if (!keep.includes(a)) this.leaving.push({ who: a.as ?? a.npc.who, w: a.w, for: 0.5 })
+    const gone = this.actors.filter((a) => !keep.includes(a))
+    // (Chapter 7 round 3) the same person in another look on the same tile (Sable once she's lit her lantern) is a
+    // swap, not a coming and going: no fade either way
+    const root = (who: string) => who.split('.')[0]
+    const swapFor = (npc: Npc) => gone.find((a) => !isWalking(a.w) && a.w.x === npc.x && a.w.y === npc.y && root(a.npc.who) === root(npc.who) && root(a.npc.id) === root(npc.id))
+    const swapped = new Set<Actor>()
     // whoever the story brings on fades in where they stand, as those it takes off fade out
-    for (const npc of shown) if (!keep.some((a) => a.npc === npc)) keep.push({ npc, w: standing(npc.x, npc.y, npc.dir ?? 'down'), idleFor: 2, appear: APPEAR })
+    for (const npc of shown) if (!keep.some((a) => a.npc === npc)) {
+      const was = swapFor(npc)
+      if (was) swapped.add(was)
+      keep.push({ npc, w: standing(npc.x, npc.y, npc.dir ?? 'down'), idleFor: 2, appear: was ? 0 : APPEAR })
+    }
+    for (const a of gone) if (!swapped.has(a)) this.leaving.push({ who: a.as ?? a.npc.who, w: a.w, for: 0.5 })
     this.actors = keep
     const c = companionNow(this.flags)
     if (c?.id !== this.pal?.c.id) this.placePal()
@@ -2094,7 +2112,17 @@ export class Game {
     // (Chapter 7 round 2) under a choice, clear above the choice's own box, however tall its options make it
     const view = box ? (this.beat?.kind === 'choice' && this.choiceTop !== null ? Math.min(H - 90, this.choiceTop - 2) : H - 90) : H
     const tx = Math.max(0, Math.min(w * TP - W, p.x * TP + TP / 2 - W / 2))
-    const ty = Math.max(0, Math.min(h * TP - view, p.y * TP + TP / 2 - view / 2))
+    // (Chapter 7 round 3) and never so low in a short view that a head goes off the top: the topmost of whoever the
+    // camera's on, and Loin with Pip on his shoulder when he's in the picture, stays HEAD_CLEAR below it; the box may
+    // cover feet instead
+    const me0 = position(this.player)
+    const inShot = (q: { x: number; y: number }) => Math.abs(q.x - p.x) * TP < W / 2 - TP / 2
+    const heads = [...held, ...(inShot(me0) && Math.abs(me0.y - p.y) < 5 ? [me0] : [])]
+    const top0 = heads.length ? Math.min(...heads.map((q) => q.y)) : p.y
+    // (anyone else standing in the shot a row over them: the toll-rider at the bridge's end)
+    const topY = Math.min(top0, ...this.actors.map((a) => position(a.w)).filter((q) => inShot(q) && q.y >= top0 - 1 && q.y < top0).map((q) => q.y))
+    const headTop = topY * TP + TP - this.spriteFor('loin', 'down', 0).height - PERCH_HEAD
+    const ty = Math.max(0, Math.min(h * TP - view, p.y * TP + TP / 2 - view / 2, headTop - HEAD_CLEAR))
     if (!this.cam) this.cam = { x: tx, y: ty }
     else {
       const k = Math.min(1, this.lastDt * 7)
@@ -2110,7 +2138,7 @@ export class Game {
     let offY = -camY
     if (h * TP < H) {
       const mid = Math.floor((H - h * TP) / 2)
-      const want = box ? Math.min(mid, Math.max(view - h * TP, Math.round(view - (p.y + 1) * TP - 4))) : mid
+      const want = box ? Math.max(Math.min(mid, Math.max(view - h * TP, Math.round(view - (p.y + 1) * TP - 4))), Math.round(HEAD_CLEAR - headTop)) : mid
       this.fitY = this.fitY === null || this.fitMap !== this.map.id ? want : this.fitY + (want - this.fitY) * Math.min(1, this.lastDt * 7)
       this.fitMap = this.map.id
       offY = Math.round(this.fitY)
@@ -2126,6 +2154,8 @@ export class Game {
     // (what keeps its own dark at dusk, the door guard's hat: on the ground after the evening's light, under everyone,
     // with a light of its own, so it stays near-black rather than taking the gold)
     const ownLight: (() => void)[] = []
+    // (Chapter 7 round 3) a lit lantern's pane, over the light on the people: Sable's the brightest thing by her gate
+    const panes: (() => void)[] = []
     // dx and dy in pixels
     // `sit` pixels of legs go into the grass: sitting down, the top of him drawn that much lower
     const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0, sit = 0, order?: number, u = S) => {
@@ -2139,6 +2169,7 @@ export class Game {
         ownLight.push(() => { g.globalAlpha = alpha; g.drawImage(lit, x, y); g.globalAlpha = 1 })
         return
       }
+      if (tint && who === 'sable') panes.push(() => { g.globalAlpha = alpha; g.drawImage(this.paneOf(s), x, y); g.globalAlpha = 1 })
       people.push({ y: order ?? pos.y + dy / TP, draw: () => {
         pg.globalAlpha = alpha
         if (shadow) oval(pg, x + s.width / 2, y + s.height - 2, 9, 2.7, 'rgba(10,20,10,.3)')
@@ -2292,7 +2323,7 @@ export class Game {
       // (Chapter 7 round 1) the masked rider stopped up the road after the ride, breathing as hard as Loin is: a pixel
       // of heave, still under Reduce Motion
       const rise = rise0 + (a.npc.id === 'hogfather.road' && !isWalking(a.w) && !REDUCED ? Math.round(Math.max(0, Math.sin(this.time * 5))) : 0)
-      put(who, a.w, i * 3.7, (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w), true, (shifts.get(a) ?? 0) + standOff(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
+      put(who, a.w, i * 3.7, (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w), true, (shifts.get(a) ?? 0) + standOff(a) + along(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
         lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : undefined)
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
@@ -2453,7 +2484,7 @@ export class Game {
           const who = a.as ?? a.npc.who
           if (isLow(who) || Math.abs(a.w.x - me.x) > 2 || Math.abs(a.w.y - me.y) > 2) continue
           const seated = chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w)
-          at(this.spriteFor(who, a.w.dir, 0), a.w, (shiftTo.get(a) ?? 0) + standOff(a), (liftTo.get(a) ?? 0) + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a),
+          at(this.spriteFor(who, a.w.dir, 0), a.w, (shiftTo.get(a) ?? 0) + standOff(a) + along(a), (liftTo.get(a) ?? 0) + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a),
             who.endsWith('.sat') ? GROUND_SIT : seated ? DESK_SIT[a.npc.id] ?? 5 : 0)
         }
         const hits = (seat: Seat) => {
@@ -2517,6 +2548,7 @@ export class Game {
     pg.fillRect(0, 0, W, H)
     pg.globalCompositeOperation = 'source-over'
     g.drawImage(pg.canvas, 0, 0)
+    panes.forEach((d) => d())
   }
 
   /**
@@ -2584,6 +2616,40 @@ export class Game {
       this.peopleCtx.imageSmoothingEnabled = false
     }
     return this.peopleCtx
+  }
+
+  private paneCache = new Map<HTMLCanvasElement, HTMLCanvasElement>()
+  /**
+   * (Chapter 7 round 3) Only the lit pane of a lantern in a sprite (its two yellows, LANTERN_PANE), with a pixel of warm
+   * fringe round it: drawn after the light on the people, so the flame isn't dimmed with the one carrying it.
+   */
+  private paneOf(s: HTMLCanvasElement): HTMLCanvasElement {
+    const had = this.paneCache.get(s)
+    if (had) return had
+    const c = document.createElement('canvas')
+    c.width = s.width
+    c.height = s.height
+    const src = s.getContext('2d')!.getImageData(0, 0, s.width, s.height).data
+    const lg = c.getContext('2d')!
+    const out = lg.createImageData(s.width, s.height)
+    const d = out.data
+    const pane = (i: number) => (src[i + 3] ?? 0) > 0 && LANTERN_PANE.some(([r, gg, b]) => src[i] === r && src[i + 1] === gg && src[i + 2] === b)
+    const set = (i: number, r: number, gg: number, b: number, a: number) => { if ((d[i + 3] ?? 0) >= a) return; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = a }
+    for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++) {
+      const i = (y * s.width + x) * 4
+      if (!pane(i)) continue
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+        const nx = x + ox, ny = y + oy
+        if (nx >= 0 && ny >= 0 && nx < s.width && ny < s.height) set((ny * s.width + nx) * 4, 255, 176, 86, 110)
+      }
+    }
+    for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++) {
+      const i = (y * s.width + x) * 4
+      if (pane(i)) { d[i] = src[i]!; d[i + 1] = src[i + 1]!; d[i + 2] = src[i + 2]!; d[i + 3] = 255 }
+    }
+    lg.putImageData(out, 0, 0)
+    this.paneCache.set(s, c)
+    return c
   }
 
   private ownLitCache = new Map<HTMLCanvasElement, { tint: string; c: HTMLCanvasElement }>()

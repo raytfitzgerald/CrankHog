@@ -171,12 +171,18 @@ function woodBack(g: CanvasRenderingContext2D, t: number): void {
   g.fillStyle = '#2c3020'
   for (let y = Math.round(S * 94); y < H; y += 5) for (let x = (y * 7) % 11; x < W; x += 13) g.fillRect(x, y, 2, 1)
   // lamp moths drifting between the trunks, each a little lantern light
+  // (Chapter 7 round 3) soft round glows, as the wood ride's are, at heights clear of the round's title strip
+  const heights = [28, 36, 44, 72, 32, 76, 40]
   for (let i = 0; i < 7; i++) {
-    const x = S * ((i * 67 + Math.sin(t * 0.6 + i) * 8) % (W / S)), y = S * (34 + ((i * 29) % 40) + Math.cos(t * 0.8 + i * 2) * 4)
-    g.fillStyle = 'rgba(240, 210, 120, 0.18)'
-    g.fillRect(Math.round(x - S * 3), Math.round(y - S * 3), Math.round(S * 6), Math.round(S * 6))
+    const x = S * ((i * 67 + Math.sin(t * 0.6 + i) * 8) % (W / S)), y = S * ((heights[i] ?? 40) + Math.cos(t * 0.8 + i * 2) * 3)
+    const glow = g.createRadialGradient(x, y, 0, x, y, S * 4.5)
+    glow.addColorStop(0, 'rgba(244, 214, 130, 0.34)')
+    glow.addColorStop(0.4, 'rgba(240, 200, 110, 0.12)')
+    glow.addColorStop(1, 'rgba(240, 200, 110, 0)')
+    g.fillStyle = glow
+    g.beginPath(); g.arc(x, y, S * 4.5, 0, Math.PI * 2); g.fill()
     g.fillStyle = '#f4dc90'
-    g.fillRect(Math.round(x), Math.round(y), Math.round(S), Math.round(S))
+    g.beginPath(); g.arc(x, y, S * 0.8, 0, Math.PI * 2); g.fill()
   }
 }
 
@@ -613,7 +619,17 @@ export class FightScreen {
       draw(artOf(a, 'a', this.f, this.game.lookOf('loin')), 'right', 132, 192, 'a', this.standing('a', a))
     }
     // beasts that joined the man phase, watching from the side, beside the man, clear of both status boxes
-    this.f.joined.forEach((p, i) => {
+    // (Chapter 7 round 3) Sable's owls that flew on ahead of her sit on a low branch up the road, ahead of her
+    if (this.f.fight.id === 'c7-sable' && this.f.joined.length) {
+      g.fillStyle = '#2a2018'
+      g.fillRect(236, 70, 26 + this.f.joined.length * 26, 4)
+      g.fillStyle = '#3a2c20'
+      g.fillRect(236, 70, 26 + this.f.joined.length * 26, 1)
+      this.f.joined.forEach((_, i) => {
+        const ow = this.game.figure('owl', 'down', (beat + i) % 2, 1.5)
+        g.drawImage(ow, Math.round(256 + i * 26 - ow.width / 2), Math.round(72 - ow.height))
+      })
+    } else this.f.joined.forEach((p, i) => {
       const s = this.game.figure(beastArt(p.name), 'left', beat)
       g.drawImage(s, 390 + i * 27, 80)
     })

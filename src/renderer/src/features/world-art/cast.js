@@ -215,7 +215,8 @@ function sprite(o,dir,fr){
 /* (Chapter 7) Sable's hood: deep, over the ears, the face in its shadow with only the eyes showing, pale */
 function hood(K,o,dir,hy,fr){const {r,e,t,p}=K;const H=o.hatC,HD=shade(o.hatC);
  if(dir===2){e(12,hy-1,8.6,7.8,H);t([[4,hy+2],[20,hy+2],[18,hy+8],[6,hy+8]],H);r(11.5,hy-7,1,13,HD);return}
- if(dir===1){e(13,hy-1,8,7.6,H);t([[6,hy+3],[20,hy+2],[19,hy+8],[8,hy+8]],H);e(7.6,hy+1,4,4.6,'#0c0c12');if(fr!==5){p(6.4,hy,'#d8dce8');p(8.6,hy,'#d8dce8')}return}
+ /* (Chapter 7 round 3) side on, the hood's peak comes forward past the face, so the dark sits inside it and nothing of the snout shows */
+ if(dir===1){e(13,hy-1,8,7.6,H);t([[6,hy+3],[20,hy+2],[19,hy+8],[8,hy+8]],H);t([[1,hy-4],[9,hy-8],[9,hy+6],[1.2,hy+6.4]],H);e(8.4,hy+1.2,3.2,4,'#0c0c12');t([[1,hy-4],[5,hy-5.4],[5,hy+6],[1.2,hy+6.4]],H);r(4.6,hy-3,.6,8,HD);if(fr!==5){p(6.4,hy,'#d8dce8');p(8.8,hy,'#d8dce8')}return}
  e(12,hy-1,9,7.8,H);t([[3,hy+2],[21,hy+2],[19,hy+8],[5,hy+8]],H);r(3.6,hy-1,1,8,HD);r(19.4,hy-1,1,8,HD);
  e(12,hy+1.4,5.6,5,'#0c0c12');if(fr!==5){p(9.6,hy,'#d8dce8');p(14,hy,'#d8dce8')}}
 /* Hester asleep across someone's arms, in her dungarees as she fell asleep, her head at their shoulder and her feet out
@@ -356,9 +357,9 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   if(sm){e(cx-1.8*k,Y(26.4),1.6,1.1,'#d8c8a4');e(cx+1.8*k,Y(26.4),1.6,1.1,'#d8c8a4');r(cx-2.8*k,Y(27),.6,.6,'#3a2a1a');r(cx+2.2*k,Y(27),.6,.6,'#3a2a1a')}
   else{r(cx-2.4*k,Y(26)+0,1.4,1.6,'#e8b45a');r(cx+1*k,Y(26),1.4,1.6,'#e8b45a')}
   K.s(cx,Y(20)+hb,6*k,7*k,BK,BD,null,.3);
-  if(dir!==2){for(let i=0;i<4;i++)p(cx-2*k+i*1.3*k,Y(21+(i%2))+hb,BD);e(cx,Y(22)+hb,3.6*k,4.4*k,sm?'#a8a4a0':'#f0e6d0')}
+  if(dir!==2){for(let i=0;i<4;i++)p(cx-2*k+i*1.3*k,Y(21+(i%2))+hb,BD);e(cx,Y(22)+hb,3.6*k,4.4*k,sm?'#9c8264':'#f0e6d0');if(sm)e(cx,Y(22.8)+hb,2.4*k,3*k,'#b09a7a')}
   else{for(let i=0;i<5;i++)p(cx-3*k+i*1.5*k,Y(18+(i%2)*2)+hb,'#f4efe4')}
-  if(sm)for(let i=0;i<7;i++)p(cx-3.4*k+((i*5)%7)*1.1*k,Y(17+((i*3)%5)*1.6)+hb,'#f4efe4');
+  if(sm)for(let i=0;i<7;i++)p(cx-3.4*k+((i*5)%7)*1.1*k,Y(17+((i*3)%5)*1.6)+hb,'#c4b090');
   const hy=Y(12)+hb;K.s(cx,hy,6.2*k,5.6*k,BK,BD,null,.3);
   if(sm)for(let i=0;i<5;i++)p(cx-3*k+i*1.5*k,hy-2.6*k+(i%2),'#f4efe4');
   if(sm&&(dir===2||swivel)){t([[cx-5*k,hy-4.4*k],[cx-3.6*k,hy-7.2*k],[cx-2.6*k,hy-4.6*k]],BK);t([[cx+5*k,hy-4.4*k],[cx+3.6*k,hy-7.2*k],[cx+2.6*k,hy-4.6*k]],BK)}
@@ -366,7 +367,7 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   if(dir===1){e(cx-1.6*k,hy+.4,4*k,4.4*k,FC);r(cx-5.4*k,hy+1,1,1.6,'#c8a060');if(!blink){e(cx-2.6*k,hy-.2,1.2*k,1.3*k,NIGHT);p(cx-2.8*k,hy-.6,'#fff')}outline(c);return c}
   /* the heart-shaped face, two black eyes (bigger on the hootlet), a pale beak between them */
   e(cx-2.2*k,hy+.4,3.2*k,4.4*k,FC);e(cx+2.2*k,hy+.4,3.2*k,4.4*k,FC);t([[cx-5.4*k,hy-3*k],[cx,hy-1*k],[cx+5.4*k,hy-3*k],[cx,hy-4.6*k]],BK);
-  if(sm){e(cx-2.2*k,hy,2*k,2.1*k,'#f0c030');e(cx+2.2*k,hy,2*k,2.1*k,'#f0c030');e(cx-2.2*k,hy,1.1*k,1.2*k,NIGHT);e(cx+2.2*k,hy,1.1*k,1.2*k,NIGHT);p(cx-2.6*k,hy-.6,'#fff');p(cx+1.8*k,hy-.6,'#fff')}
+  if(sm){/* (round 3) two big round eyes, a dark middle each, shut only on the blink */if(blink){r(cx-3.8*k,hy+.4,2.2,.8,NIGHT);r(cx+.8*k,hy+.4,2.2,.8,NIGHT)}else{for(const ex of [cx-2.6,cx+2.6]){e(ex,hy+.3,1.8,2.3,'#3a2a1a');e(ex,hy+.3,1.3,1.8,'#ffd040');r(ex-.6,hy-.3,1.2,1.6,NIGHT);p(ex-1,hy-1,'#fff8d8')}}}
   else if(!blink){const er=1.2;e(cx-2.2*k,hy,er*k,er*1.1*k,NIGHT);e(cx+2.2*k,hy,er*k,er*1.1*k,NIGHT);p(cx-2.6*k,hy-.6,'#fff');p(cx+1.8*k,hy-.6,'#fff')}else{r(cx-3.4*k,hy,2.4*k,.8,NIGHT);r(cx+1*k,hy,2.4*k,.8,NIGHT)}
   r(cx-.5,hy+1.6*k,1,1.8*k,'#d8b07a');
   if(sm&&!swivel){t([[cx-5*k,hy-4.4*k],[cx-3.6*k,hy-7.2*k],[cx-2.6*k,hy-4.6*k]],BK);t([[cx+5*k,hy-4.4*k],[cx+3.6*k,hy-7.2*k],[cx+2.6*k,hy-4.6*k]],BK)}
@@ -588,7 +589,8 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  // (Chapter 7) a hood over all of it: the face gone into its shadow, the eyes pale in the dark
  if(o.hat==='hood'){const HH=o.hatC,HD=shade(o.hatC);K.s(20,16,19,17,HH,HD,null,.3);K.t([[1,22],[39,22],[40,40],[0,40]],HH);K.t([[20,22],[39,22],[40,40],[20,40]],HD);
   e(20,22,11,12,'#08080c');K.d(20,22,12.6,13.4,'#08080c',.5);for(let y=4;y<15;y+=1)r(5+y*.3,y,.8,1.2,HD);
-  if(!blink){r(14.6,19.4,2.6,1.2,'#d8dce8');r(22.8,19.4,2.6,1.2,'#d8dce8');r(15.4,19.6,1,.8,'#8a94b0');r(23.6,19.6,1,.8,'#8a94b0')}
+  /* (Chapter 7 round 3) the eyes two pale points, not slots; with the lantern lit, a warm catchlight on its side of each */
+  if(!blink){e(15.9,20,1.1,.8,'#c4c8d6');e(24.1,20,1.1,.8,'#c4c8d6');if(id==='sable'&&look!=='sable.dark'){r(16.4,19.5,.7,.6,'#ffd8a0');r(24.6,19.5,.7,.6,'#ffd8a0')}}
   if(o.robe&&id!=='sable'){r(19,33,2,7,'#8a7a50')}}
  /* (Chapter 7 round 1) Sable close: a dark wool scarf wound up to her chin, her shoulders under the hood, and the
     lantern held low at the bottom right lighting her from under, warm on the edge of her face and hood */
@@ -596,8 +598,14 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
     hood's edge one unbroken line, brightest nearest it and fading up; a gloved hand on the lantern's bail */
  if(id==='sable'){const lit=look!=='sable.dark',SC='#3a3440',SD='#2a2632';
   K.t([[8,34],[32,34],[35,40],[5,40]],'#1a1c24');K.t([[20,34],[32,34],[35,40],[20,40]],'#121318');
-  K.t([[10.5,29.5],[29.5,29.5],[31,34.6],[9,34.6]],SC);K.t([[20,29.5],[29.5,29.5],[31,34.6],[20,34.6]],SD);
-  r(11,31.2,18,.6,SD);r(10,33.2,20.4,.6,'#22202a');K.t([[13,34],[17,34],[16.4,40],[12.6,40]],SC);r(13.4,36.5,3.2,.5,SD);r(13.2,38.4,3.4,.5,SD);
+  /* (round 3) the scarf as cloth: two wraps that dip in the middle under the chin, folded over at her right, and its
+     end falling the other way, toward the lantern */
+  for(let x=9.4;x<30.8;x+=.5){const u=(x-9.4)/21.4,dip=1.6*Math.sin(Math.PI*u),sh=x>20;
+   r(x,29.2+dip,.6,2.6,sh?SD:SC);r(x,31.6+dip*.8,.6,2.6,sh?'#26222e':'#332e3a');r(x,31.4+dip*.8,.6,.5,'#1e1c26');r(x,34+dip*.6,.6,.5,'#1a1820')}
+  K.t([[9.2,29.4],[13.4,30],[12.2,33.6],[9.4,32.6]],'#463f4c');r(10,30.4,2.4,.5,SC);
+  K.t([[23.4,33.2],[27,32.8],[30.6,40],[26.6,40]],SD);K.t([[24.4,33.4],[26,33.2],[28.4,40],[27,40]],'#322c3a');r(25.4,36.4,2.8,.5,'#1e1c26');r(26.6,38.6,2.8,.5,'#1e1c26');
+  /* and inside the hood, on the lantern's side, a sliver of her: the line of a jaw and a chin, caught warm from under */
+  if(lit){K.t([[20.6,29.6],[25,29],[28.4,24.6],[29.6,25.4],[27,30.2],[21,30.6]],'#4a3228');K.t([[23.4,29.8],[26.2,29.4],[29,25.2],[29.6,25.6],[27,30.2],[23.6,30.4]],'#7a5440');r(26.6,28.4,1.2,.8,'#9a6c4c')}
   K.t([[20,34.6],[22.4,40],[17.6,40]],'#0c0d10');
   if(lit){r(32,30,6,8,'#3a3028');r(32.6,31.4,4.8,5,'#f4c25a');r(33.4,32,3,2,'#ffe6a0');r(33.8,28,2.4,2,'#3a3028');
    light(g,K,35,34,26,'rgba(255,190,90,.34)');
