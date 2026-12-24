@@ -439,7 +439,7 @@ describe('Chapter 7, round 4', () => {
   it('a lost man ride with hardly a hit on him is timid, and Sable says so', () => {
     const flags = new Set([...C6_DONE, 'c7', 'c7.in', 'c7.through', 'c7.shadow', 'c7.sable.2', 'c7-sable.p1.won'])
     const f = setUpFight('c7-sable', 2, flags, 7) as StoryFight
-    const legs = f.fight.man!.legs
+    const legs = f.fight.man!.legs!
     const timid = fightFlags({ ...f, dealt: Math.floor(legs * TIMID_SHARE) - 1 }, 'lost')
     expect(timid.set).toContain('c7-sable.timid')
     const some = fightFlags({ ...f, dealt: Math.ceil(legs * TIMID_SHARE) + 1 }, 'lost')
