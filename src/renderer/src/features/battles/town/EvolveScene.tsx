@@ -1,7 +1,8 @@
-// A Hoggeymon evolving, over the whole game window (core/battles/evolution.ts). It glows, flickers between what it is
-// and what it's becoming, faster and faster, then a flash and the new stage. The rider can stop it while it changes
-// (B, or Not now): it settles back and asks again after its next level. Under Reduce Motion nothing flickers: the two
-// shapes fade across slowly and the light holds still.
+// A Hoggeymon evolving, over the whole game window (core/battles/evolution.ts). It glows, swings between what it is
+// and what it's becoming, quicker and quicker, then a soft bloom and the new stage. Nothing flashes: every change is a
+// fade, at most three a second, and there's no full-window white. The rider can stop it while it changes
+// (B, or Not now): it settles back and asks again after its next level. Under Reduce Motion the two shapes fade across slowly
+// and the light holds still.
 import { useEffect, useRef, useState } from 'react'
 import { petKind } from '@core/battles/pets'
 import { GBox } from './game-ui'
@@ -206,14 +207,24 @@ export function EvolveScene({
           draw(shapes.a, 1 - x)
           draw(shapes.b, x)
         } else {
-          // flicker between the two, faster and faster, the new one growing as it wins
-          const hz = 1.2 + k * k * 9
-          const showB = Math.sin((t / 1000) * hz * Math.PI * 2) > 0.2 - k * 0.6
-          draw(showB ? shapes.b : shapes.a, 1, showB ? 1 + 0.08 * k : 1 - 0.04 * k)
+          // swing between the two shapes, quicker as it goes but never past three changes a second (safe for
+          // photosensitive riders: each swing fades, nothing snaps), the new one growing as it wins
+          // the swing's rate rises from 0.5 to 1.4 a second (2.8 changes): its phase is that rate added up over time
+          const ts = t / 1000
+          const phase = Math.PI * 2 * (0.5 * ts + (0.45 * ts * ts) / (MORPH_MS / 1000))
+          const x = Math.min(1, Math.max(0, 0.5 - 0.5 * Math.cos(phase) + k * k * 0.5))
+          draw(shapes.a, 1 - x, 1 - 0.04 * k)
+          draw(shapes.b, x, 1 + 0.08 * k)
         }
       } else if (p === 'flash') {
-        draw(b, 1)
-        g.fillStyle = `rgba(255,255,255,${1 - t / FLASH_MS})`
+        // a soft bloom from the middle, never a full-window white flash
+        const k = t / FLASH_MS
+        draw(shapes.b, 1 - k)
+        draw(b, k)
+        const bloom = g.createRadialGradient(cx, cy, 0, cx, cy, size)
+        bloom.addColorStop(0, `rgba(255,240,200,${0.45 * (1 - k)})`)
+        bloom.addColorStop(1, 'rgba(255,240,200,0)')
+        g.fillStyle = bloom
         g.fillRect(0, 0, W, H)
       } else if (p === 'done') {
         const pop = reduce ? 1 : 1 + 0.06 * Math.exp(-t / 250) * Math.sin(t / 40)
