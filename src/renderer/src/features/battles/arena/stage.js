@@ -18,14 +18,15 @@ import { Ink } from './pets'
   /* ---------- an arena's backdrop, drawn once for the size it's shown at ---------- */
   const PAD = ['#5d6a86', '#46516b', '#39435c', '#0d1120']
   const BUILT = {}
-  function stadium(id, S) {
-    if (BUILT[id]?.S === S) return BUILT[id]
+  function stadium(id, S, me = ME) {
+    const key = `${id}:${me.y}`
+    if (BUILT[key]?.S === S) return BUILT[key]
     const th = ARENA_THEMES.find((t) => t.id === id) || ARENA_THEMES[0]
     const c = document.createElement('canvas'); c.width = Math.round(AW * S); c.height = Math.round(AH * S)
     const g = c.getContext('2d'), crowd = [], H = backdropKit(g, S, crowd, TC)
     th.bg(H)
-    H.pads([[ME, 1], [FOE, FAR]], th.pad || PAD)
-    return (BUILT[id] = { S, c, crowd, th })
+    H.pads([[me, 1], [FOE, FAR]], th.pad || PAD)
+    return (BUILT[key] = { S, c, crowd, th })
   }
 
   /** The LED ribbon's words, `S` pixels to a unit, w units wide. */
@@ -38,7 +39,10 @@ import { Ink } from './pets'
     // device pixels to a unit: the canvas as big as it's shown, 7 (2,240 across) at most
     const fit = () => Math.min(7, Math.max(2, ((cv.clientWidth || 960) * (window.devicePixelRatio || 1)) / AW))
     let S = fit(); cv.width = Math.round(AW * S); cv.height = Math.round(AH * S)
-    let themeId = opts.theme || 'pen', ARN = stadium(themeId, S), th = ARN.th
+    // `lift` raises your pet and its plate, for a box drawn over the arena's foot
+    const lift = opts.lift || 0
+    const MEh = lift ? { ...ME, y: ME.y - lift } : ME
+    let themeId = opts.theme || 'pen', ARN = stadium(themeId, S, MEh), th = ARN.th
     let visible = true, stopped = false
     const reduce = opts.reduce ?? matchMedia('(prefers-reduced-motion: reduce)').matches
     const BEATS = { sprint: 'diesel', diesel: 'climb', climb: 'spin', spin: 'sprint' }
@@ -227,7 +231,7 @@ import { Ink } from './pets'
     async function comeIn(side, v) {
       const old = side > 0 ? me : foe
       if (old && old.alpha > 0.05) await both(tween(old, 'ox', -side * 40, 300), tween(old, 'alpha', 0, 300))
-      const p = mk(v, side > 0 ? ME : FOE, side); p.alpha = 0; p.ox = -side * 40
+      const p = mk(v, side > 0 ? MEh : FOE, side); p.alpha = 0; p.ox = -side * 40
       if (side > 0) me = p; else foe = p
       FX(0.5, (g, t) => { g.globalCompositeOperation = 'lighter'; ring(g, p.at.x, p.at.y, 6 + t * p.at.rx, 1 - t, TC[p.t], 3) })
       say(`Go, ${p.n}`, p.at.x, p.at.y - p.at.h - 18, '#eff4fa', 11, { dur: 1.2 })
@@ -264,7 +268,7 @@ import { Ink } from './pets'
       return busy
     }
     /** Puts both pets in the ring at once, as the bout stands (no show). */
-    function setPets(mine, theirs) { me = mk(mine, ME, 1); foe = mk(theirs, FOE, -1) }
+    function setPets(mine, theirs) { me = mk(mine, MEh, 1); foe = mk(theirs, FOE, -1) }
     /** Sets the bars to the bout as it stands, once a round has played. */
     function sync(mine, theirs) { for (const [p, v] of [[me, mine], [foe, theirs]]) if (p && v && p.k === v.id) { p.legs = v.pct; p.alpha = v.pct > 0 ? 1 : p.alpha; p.rot = 0; p.oy = 0 } }
 
@@ -308,10 +312,10 @@ import { Ink } from './pets'
       g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(8,13,32,.34)'; g.fillRect(-2, -2, 8, 11); fans.set(key, f); return f }
     /** Keeps the canvas as sharp as its place on the screen, when the window or its zoom changes. */
     let checked = 0, fresh = false
-    const redraw = () => { for (const k in BUILT) delete BUILT[k]; ARN = stadium(themeId, S); rib = ribbon(ribText, S) }
+    const redraw = () => { for (const k in BUILT) delete BUILT[k]; ARN = stadium(themeId, S, MEh); rib = ribbon(ribText, S) }
     document.fonts?.load(DISPLAY(20)).then((f) => { if (f.length && !stopped && !fresh) { fresh = true; redraw() } }, () => {})
     function resize() { if (T - checked < 0.4) return; checked = T; const want = fit(); if (Math.abs(want - S) < 0.01) return
-      S = want; cv.width = Math.round(AW * S); cv.height = Math.round(AH * S); ARN = stadium(themeId, S); fans = new Map(); rib = ribbon(ribText, S) }
+      S = want; cv.width = Math.round(AW * S); cv.height = Math.round(AH * S); ARN = stadium(themeId, S, MEh); fans = new Map(); rib = ribbon(ribText, S) }
     let last = performance.now(), T = 0
     const frame = (now) => { if (stopped) { running = false; return } if (!me || !foe) { last = now; requestAnimationFrame(frame); return } const real = Math.min(0.05, (now - last) / 1000); last = now; const dt = real * speed; clock += dt; T += real
       for (let i = waits.length - 1; i >= 0; i--) if (clock >= waits[i][0]) { const r = waits[i][1]; waits.splice(i, 1); r() }
@@ -337,7 +341,7 @@ import { Ink } from './pets'
       if (th.beams) [[13, 1], [307, -1]].forEach(([x, d], i) => { const sw = reduce ? 0 : Math.sin(T * 0.5 + i * 2) * 18; D.beam(x, 7, x + (110 + sw) * d, 190, 40, '255,246,214', 0.3)
         glow(ctx, x, 7, 14, 'rgba(255,246,214,.9)', 0.8) })
       // pad glows
-      ;[[ME, me], [FOE, foe]].forEach(([p, q]) => { const pulse = 0.55 + 0.25 * Math.sin(T * 3 + p.x); ctx.globalAlpha = pulse; ctx.strokeStyle = TC[q.t]; ctx.lineWidth = 1.2 * S; ctx.beginPath(); ctx.ellipse(p.x * S, p.y * S, (p.rx - 1.5) * S, (p.ry - 0.6) * S, 0, 0, 7); ctx.stroke()
+      ;[[MEh, me], [FOE, foe]].forEach(([p, q]) => { const pulse = 0.55 + 0.25 * Math.sin(T * 3 + p.x); ctx.globalAlpha = pulse; ctx.strokeStyle = TC[q.t]; ctx.lineWidth = 1.2 * S; ctx.beginPath(); ctx.ellipse(p.x * S, p.y * S, (p.rx - 1.5) * S, (p.ry - 0.6) * S, 0, 0, 7); ctx.stroke()
         glow(ctx, p.x, p.y, p.rx * 1.2, TC[q.t], 0.25 * pulse) })
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
       // pyro
@@ -361,7 +365,7 @@ import { Ink } from './pets'
       ctx.globalAlpha = 1
       if (th.front) { ctx.save(); th.front(D); ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' }
       // plates
-      plate(foe, 6, 4, 100, false); plate(me, 202, 142, 110, true)
+      plate(foe, 6, 4, 100, false); plate(me, 202, lift ? 98 : 142, 110, true)
       // texts
       for (let i = texts.length - 1; i >= 0; i--) { const t = texts[i], k = (clock - t.t0) / t.dur; if (k >= 1) { texts.splice(i, 1); continue }
         const pop = t.pop ? Math.min(1, k * 8) * (k < 0.15 ? 1 + (0.15 - k) * 3 : 1) : 1; ctx.save(); ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1; ctx.translate(t.x * S, (t.y - t.rise * k) * S); ctx.scale(pop, pop)
@@ -400,7 +404,7 @@ import { Ink } from './pets'
       sign: (t, x, y, c, size, on) => { ctx.save(); ctx.font = DISPLAY(size * S); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const w = ctx.measureText(t).width / S; ctx.fillStyle = 'rgba(10,7,20,.88)'; ctx.beginPath(); ctx.roundRect((x - 3) * S, (y - 2) * S, (w + 6) * S, (size + 4) * S, 2 * S); ctx.fill(); ctx.strokeStyle = on ? c : '#3a3450'; ctx.lineWidth = 0.6 * S; if (on) { ctx.shadowColor = c; ctx.shadowBlur = 4 * S } ctx.stroke(); ctx.fillStyle = on ? c : '#3a3450'; ctx.fillText(t, x * S, (y + size / 2 + 0.4) * S); if (on) { ctx.shadowBlur = 0; ctx.globalAlpha = 0.45; ctx.fillStyle = '#fff'; ctx.fillText(t, x * S, (y + size / 2 + 0.4) * S) } ctx.restore() },
       zap: (x1, y1, x2, y2, c) => bolt(ctx, x1, y1, x2, y2, c, 2, 16),
       text: (t, x, y, c, size) => { ctx.font = DISPLAY(size * S); ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = c; ctx.fillText(t, x * S, y * S) } }
-    function setTheme(id) { themeId = id; ARN = stadium(id, S); th = ARN.th; parts.length = 0; D.bolt = null }
+    function setTheme(id) { themeId = id; ARN = stadium(id, S, MEh); th = ARN.th; parts.length = 0; D.bolt = null }
     const wake = () => { if (visible && !running && !stopped) { running = true; last = performance.now(); requestAnimationFrame(frame) } }
     const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { visible = es[0].isIntersecting && !document.hidden; wake() }) : null
     io?.observe(cv)

@@ -38,7 +38,7 @@ export function BattleArena({
   useEffect(() => {
     const cv = canvas.current
     if (!cv || !cv.getContext('2d')) return // no canvas (tests): the words below still say it all
-    const s = createArena(cv, { theme, ribbon, petView: stagePet, moveName: (id) => moveById(id)?.name })
+    const s = createArena(cv, { lift: fill ? 34 : 0, theme, ribbon, petView: stagePet, moveName: (id) => moveById(id)?.name })
     stage.current = s
     seen.current = null
     return () => {
