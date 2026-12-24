@@ -159,7 +159,7 @@ const edge = new Painter(24, 14, 'o')
  * except one that's flown on ahead of her (`c7.owl.<n>.away`, after the owls lost and while she rides). */
 // (round 2) still there through what she says after, till the fade she goes in; the lower one sat a little lower on
 // its post, clear of the bar on the gate above it
-const owls = [0, 1].map((i) => ({ who: 'owl', x: 19, y: i ? 8 : 5, dx: i ? 0 : 3, dy: i ? 7 : -10, when: ['c7.shadow', '!c7.dawn', '!c7.done', `!c7.owl.${i}.away`] }))
+const owls = [0, 1].map((i) => ({ who: 'owl', x: 19, y: i ? 8 : 5, dx: 0, dy: i ? 7 : -10, when: ['c7.shadow', '!c7.dawn', '!c7.done', `!c7.owl.${i}.away`] }))
 
 export const GLOAM_EDGE: GameMap = {
   id: 'gloamwood.edge',
