@@ -36,6 +36,7 @@ import { readBank, spendCharge } from './bank'
 import { readTeamMembers, readTeamPicks, readTeamUids } from './team'
 import { GUARDS_KEY, readGuards } from './guards'
 import { featsAfterRide } from './feats'
+import type { RideMarks } from '@core/battles/ride-marks'
 
 export const PEN_KEY = 'battles.pen'
 export const HOG_BALL = 'hog-ball'
@@ -120,6 +121,8 @@ export async function catchFromRide(ride: {
   distanceM: number
   movingS: number
   endedAt: number
+  /** What the ride doesn't keep itself, for the feats. */
+  marks?: RideMarks
 }): Promise<Encounter | null> {
   try {
     if (ride.simulated) return null
@@ -130,7 +133,7 @@ export async function catchFromRide(ride: {
       db()
         .kv.get(GUARDS_KEY)
         .then((r) => readGuards(r?.value)),
-      featsAfterRide(ride.rideId),
+      featsAfterRide(ride.rideId, ride.marks),
     ])
     return await changePen((pen) => {
       const r = penAfterRide(

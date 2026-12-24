@@ -1,8 +1,9 @@
 // Feat pets (Ray, 24 December 2026: "yes please add them all"): 108 pets that aren't on the minutes ladder. Each is
 // unlocked by doing something on a ride (dex/text-feats.ts says what, in words), and from then on it can turn up on a
 // real ride at its rarity: about once in that many ridden minutes (RARITY). This file is the part worked out from the
-// rides: which feats a ride and the rides before it have done. A feat it can't tell yet (weather, friends, the Locker,
-// the road's shape) stays locked; its words still say how, and later batches add the checks.
+// rides: which feats a ride and the rides before it have done. Feats that needed what CrankHog doesn't keep (real
+// weather, the bike, the sea) were given ones it can tell, and what a ride doesn't keep itself is marked as it's saved
+// (ride-marks.ts).
 //
 // Everything here comes from saved ride summaries and the rider's own clock, passed in, so it's pure and every device
 // of the rider's comes to the same feats from the same rides.
@@ -11,6 +12,8 @@ import { FEAT_PETS, RARITY, type FeatPet } from './dex/text-feats'
 import { bursts, crossings, hairpins, longestRun, metresAtGrade, stops, type FeatStream } from './feat-streams'
 import { seedFromId } from '../pixel-road/noise'
 import { weatherTimeline, type WeatherKind } from '../pixel-road/weather'
+import { CATALOG } from '../wardrobe/catalog'
+import type { LockerLook, RideMarks } from './ride-marks'
 
 /** A ride as feats read it: its summary's numbers and its start and end on the rider's clock. */
 export interface FeatRide {
@@ -47,6 +50,15 @@ export interface FeatRide {
   /** The rider's clock at the start and the end. */
   readonly start: Clock
   readonly end: Clock
+  readonly avgHr?: number | null
+  /** The max heart rate the ride was ridden at (its snapshot). */
+  readonly hrMax?: number | null
+  /** The journey it rode, by course id (a rider's own route is `route:…`). */
+  readonly journeyId?: string | null
+  /** Sir Loin's race on it. */
+  readonly hog?: { readonly lead: 'you' | 'hog' | 'level'; readonly gapM: number } | null
+  /** What the ride doesn't keep itself (ride-marks.ts): only rides from the build that marks them have any. */
+  readonly marks?: RideMarks
 }
 
 export interface Clock {
@@ -169,6 +181,44 @@ function fitness(rides: readonly FeatRide[]): number[] {
 }
 
 const stream = (r: FeatRide) => r.stream
+
+/** Seconds over `pct` of FTP while the Pixel Road had weather `k`. */
+function secondsOverIn(r: FeatRide, pct: number, k: WeatherKind): number {
+  const st = stream(r)
+  if (!st || r.ftpW <= 0) return 0
+  const tl = weatherTimeline(seedFromId(r.id))
+  let n = 0
+  for (let i = 0; i < st.power.length; i++) {
+    const w = st.power[i]!
+    if (Number.isFinite(w) && w > r.ftpW * pct && tl.at(i).spell.kind === k) n++
+  }
+  return n
+}
+
+/** The most metres climbed inside any `windowS` seconds, from the ride's altitude. */
+export function mostClimbIn(st: FeatStream, windowS: number): number {
+  const up: number[] = [0]
+  let prev = NaN
+  for (let i = 0; i < st.altitude.length; i++) {
+    const a = st.altitude[i]!
+    const gain = Number.isFinite(a) && Number.isFinite(prev) && a > prev ? a - prev : 0
+    if (Number.isFinite(a)) prev = a
+    up.push(up[up.length - 1]! + gain)
+  }
+  let best = 0
+  for (let i = windowS; i < up.length; i++) best = Math.max(best, up[i]! - up[i - windowS]!)
+  if (up.length <= windowS) best = up[up.length - 1]!
+  return best
+}
+
+const FREE_ITEMS = new Set(CATALOG.filter((i) => i.unlock.kind === 'free').map((i) => i.id))
+/** Bought or earned: anything but the Locker's free kit. */
+const notFree = (id: string) => !FREE_ITEMS.has(id)
+const lookKey = (l: LockerLook) => `${l.helmet}|${l.jersey}|${l.pants}|${l.bike}`
+const builtInJourney = (id: string | null | undefined): id is string => !!id && !id.startsWith('route:')
+/** Rides that count with this one: the ones before and the ride itself. */
+const withRide = (r: FeatRide, b: readonly FeatRide[]) => [...b, r]
+const along = (r: FeatRide, minS: number) => (r.marks?.friends ?? []).filter((f) => f.s >= minS)
 const sprintW = (r: FeatRide) => r.ftpW * 1.5
 
 type Check = (r: FeatRide, before: readonly FeatRide[]) => boolean
@@ -337,6 +387,52 @@ const CHECKS: Readonly<Record<string, Check>> = {
   },
   'pet.tinytiger': (r) => r.movingS > 30 && r.movingS < 300,
   'pet.lostcomet': (r) => km(r) > 300,
+  // the replacements for feats that needed data CrankHog doesn't keep (Ray, 24 December 2026)
+  'pet.heatlizard': (r) => r.movingS >= 3600 && (r.avgHr ?? 0) > 0.85 * (r.hrMax || 185),
+  'pet.frostbiteferret': (r) => r.start.h < 6 && (r.start.mo === 12 || r.start.mo <= 2),
+  // hail: rain and snow on one ride, a quarter of an hour of each (about one hour's ride in 60 has it)
+  'pet.hailhog': (r) => (weatherOf(r).get('rain') ?? 0) >= 900 && (weatherOf(r).get('snow') ?? 0) >= 900,
+  'pet.thunderyak': (r) => secondsOverIn(r, 1.2, 'rain') >= 300,
+  'pet.mistralmink': (r) => (weatherOf(r).get('dust') ?? 0) >= 1200,
+  'pet.headlampcrab': (r, b) => night(r.end) && withRide(r, b).filter((x) => night(x.end)).length >= 5,
+  'pet.ghostrider2': (r, b) => {
+    const commute = (x: FeatRide) => x.start.dow >= 1 && x.start.dow <= 5 && x.start.h >= 6 && x.start.h < 9
+    return commute(r) && withRide(r, b).filter(commute).length >= 20
+  },
+  'pet.cablecarcat': (r) => {
+    const st = stream(r)
+    return !!st && (r.elevationGainM ?? 0) >= 1000 && mostClimbIn(st, 3600) >= 1000
+  },
+  'pet.gravelgator': (r) => km(r) >= 50 && !!r.np && !!r.avgPower && r.np / r.avgPower > 1.15,
+  'pet.bigfootcleat': (r) => km(r) >= 50 && night(r.start),
+  'pet.seagullofdoom': (r) => r.marks?.flat === 'coast-road' && r.movingS >= 20 * 60,
+  'pet.mochimole': (r, b) => builtInJourney(r.journeyId) && new Set(withRide(r, b).map((x) => x.journeyId).filter(builtInJourney)).size >= 3,
+  'pet.drafthedgehog': (r) => along(r, 3600).length > 0,
+  'pet.ducklingdrafter': (r) => (r.marks?.groupS ?? 0) >= 3600,
+  'pet.groupridegnu': (r) => (r.marks?.atOnce ?? 0) >= 3,
+  'pet.wingmanwombat': (r, b) =>
+    along(r, 300).some((f) => withRide(r, b).filter((x) => along(x, 300).some((g) => g.id === f.id)).length >= 10),
+  'pet.valentinevulture': (r) => r.start.mo === 2 && r.start.d === 14 && along(r, 300).length > 0,
+  'pet.ghostpacer': (r) => r.hog?.lead === 'you',
+  'pet.sprintshrimp': (r) => r.hog?.lead === 'you' && r.hog.gapM < -100,
+  'pet.chainlube': (r, b) => withRide(r, b).reduce((a, x) => a + km(x), 0) >= 1000,
+  'pet.powermeterpanda': (r) => r.marks?.power === true,
+  'pet.aerohelmetibis': (r, b) => {
+    const kitted = (x: FeatRide) => !!x.marks?.look && notFree(x.marks.look.helmet)
+    return kitted(r) && withRide(r, b).filter(kitted).length >= 20
+  },
+  'pet.sockheightheron': (r, b) => !!r.marks?.look && new Set(withRide(r, b).flatMap((x) => (x.marks?.look ? [lookKey(x.marks.look)] : []))).size >= 10,
+  'pet.oddsock': (r) => {
+    const l = r.marks?.look
+    return !!l && notFree(l.helmet) && notFree(l.jersey) && notFree(l.pants) && notFree(l.bike)
+  },
+  'pet.catchwords': (r, b) => r.marks?.coach === true && withRide(r, b).filter((x) => x.marks?.coach).length >= 25,
+  'pet.quantumquokka': (r, b) => {
+    const d = r.marks?.device
+    if (!d) return false
+    const day = dayKey(r.start)
+    return withRide(r, b).some((x) => x.marks?.device && x.marks.device !== d && dayKey(x.start) === day)
+  },
   'pet.mimicbottle': (r, b) => /empty (bottle )?cage/.test(notes(r)) && [...b, r].filter((x) => /empty (bottle )?cage/.test(notes(x))).length >= 10,
 }
 
@@ -344,39 +440,7 @@ const CHECKS: Readonly<Record<string, Check>> = {
  * The feats CrankHog can't check yet, and why: what they need isn't kept (real weather, the bike ridden, who rode
  * along, where the road was) or lives in the cloud. Their pets stay locked; Ray decides what to do with them.
  */
-export const UNCHECKED_FEATS: Readonly<Record<string, string>> = {
-  'pet.heatlizard': 'Real air temperature: CrankHog keeps no real weather.',
-  'pet.frostbiteferret': 'Real air temperature: CrankHog keeps no real weather.',
-  'pet.hailhog': 'Hail: the Pixel Road has no hail, and real weather isn’t kept.',
-  'pet.thunderyak': 'Thunderstorms: the Pixel Road has none, and real weather isn’t kept.',
-  'pet.mistralmink': 'Wind direction: not kept.',
-  'pet.headlampcrab': 'Bike lights: not known.',
-  'pet.ghostrider2': 'Rides to work: not marked.',
-  'pet.cablecarcat': 'Ski lifts on a climb: no map data for them.',
-  'pet.gravelgator': 'Road surface: not kept.',
-  'pet.bigfootcleat': 'Off-road: road surface isn’t kept.',
-  'pet.seagullofdoom': 'By the sea: no coastline data.',
-  'pet.mochimole': 'Countries: no borders data.',
-  'pet.drafthedgehog': 'Group rides: who rode along isn’t saved with a ride.',
-  'pet.ducklingdrafter': 'Leading a group: who rode along isn’t saved with a ride.',
-  'pet.groupridegnu': 'Friends riding along: not saved with a ride.',
-  'pet.ghostpacer': 'Ghost races: who won isn’t saved with a ride.',
-  'pet.wingmanwombat': 'Friends riding along: not saved with a ride.',
-  'pet.valentinevulture': 'Friends riding along: not saved with a ride.',
-  'pet.sprintshrimp': 'Sprints against a friend: not recorded.',
-  'pet.highfivehyena': 'Watchers’ waves: kept only for the ride’s recap on one device.',
-  'pet.cheerchinchilla': 'Rides watched: not counted.',
-  'pet.legendaryhog': 'Boar chases escaped: in the cloud, not read here yet.',
-  'pet.chainlube': 'The bike a ride was on: not kept.',
-  'pet.tyrelevertick': 'The bike a ride was on: not kept.',
-  'pet.powermeterpanda': 'Pairing a power meter: not recorded.',
-  'pet.nbp1': 'The Locker has no bikes to add yet.',
-  'pet.aerohelmetibis': 'What was worn on each ride: not kept.',
-  'pet.sockheightheron': 'The Locker has no socks.',
-  'pet.oddsock': 'The Locker has no socks.',
-  'pet.catchwords': 'Coach lines heard: not counted.',
-  'pet.quantumquokka': 'Two devices at once: not recorded.',
-}
+export const UNCHECKED_FEATS: Readonly<Record<string, string>> = {}
 
 /** What the cloud and the rider's watch already know, for the feats that aren't about one ride. */
 export interface FeatCounts {
@@ -387,6 +451,14 @@ export interface FeatCounts {
   /** The rider's own posts on their crews' smack boards, of the ones read. */
   readonly postsByMe?: number
   /** Their crews' races as they stand: whether the rider runs the book, and the field's results. */
+  /** Different friends who watched the rider's rides ("Who watched", kept on the device). */
+  readonly watchedBy?: number
+  /** Cheers the rider sent on the Watch page. */
+  readonly cheersSent?: number
+  /** Boars escaped in chases (the database's count). */
+  readonly boarsEscaped?: number
+  /** Bikes owned in the Locker beyond the free ones. */
+  readonly bikesOwned?: number
   readonly races?: readonly {
     readonly myBook: boolean
     readonly results: readonly { readonly me: boolean; readonly status: string; readonly seconds: number | null }[]
@@ -408,6 +480,11 @@ const goodNight = (n: { sleepS?: number | null; sleepScore?: number | null }) =>
 const COUNTED: Readonly<Record<string, (c: FeatCounts) => boolean>> = {
   'pet.kudoskangaroo': (c) => (c.kudosGiven ?? 0) >= 100,
   'pet.duelduck': (c) => (c.duelsWon ?? 0) >= 5,
+  'pet.highfivehyena': (c) => (c.watchedBy ?? 0) >= 10,
+  'pet.cheerchinchilla': (c) => (c.cheersSent ?? 0) >= 10,
+  'pet.legendaryhog': (c) => (c.boarsEscaped ?? 0) >= 25,
+  'pet.tyrelevertick': (c) => (c.bikesOwned ?? 0) >= 3,
+  'pet.nbp1': (c) => (c.bikesOwned ?? 0) >= 5,
   'pet.crewcrow': (c) => (c.postsByMe ?? 0) >= 50,
   'pet.bettingbeaver': (c) => (c.races ?? []).some((r) => r.myBook),
   'pet.podiumpeacock': (c) => (c.races ?? []).some((r) => placed(r.results, 'first')),

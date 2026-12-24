@@ -39,6 +39,7 @@ import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
 import { bankFinishedRide } from '../battles/bank'
 import { catchFromRide, xpFromRide } from '../battles/pen'
+import { finishRideMarks, startRideMarks, stopRideMarks } from '../battles/ride-marks'
 
 /** The note that this browser can't keep the screen on goes up once a page load. */
 let screenWakeNoted = false
@@ -93,6 +94,8 @@ export class RideRunner {
   private readonly sessionListeners = new Set<(session: RideSession) => void>()
   /** The mission this ride is, if any. */
   private mission: MissionRide | null = null
+  /** The flat course this ride goes round (a Flat ride with Map on Strava on), for the feats. */
+  private flatCourse: string | null = null
 
   constructor(private readonly deps: RideRunnerDeps) {
     bridge().on('ride.command', (cmd) => this.command(cmd))
@@ -164,6 +167,8 @@ export class RideRunner {
     this.session = session
     this.journey = journey
     this.mission = opts.mission ?? null
+    this.flatCourse = !journey && !(plan instanceof RoutePlan) && roadPrefs.gps ? (flatCourseForBuild(roadPrefs.flatCourse, isNative())?.id ?? null) : null
+    startRideMarks()
     // before the store takes the new ride's id, so Sir Loin's race is read as it stood. Only extras:
     // if watching for them fails, the ride goes on without them (like prepareRideJourney)
     this.stopExtras()
@@ -311,7 +316,7 @@ export class RideRunner {
       await recordTestOnRide(session.rideId)
       await bankFinishedRide({ rideId: session.rideId, simulated: session.options.simulated, athlete: session.options.athlete, records })
       await xpFromRide({ rideId: session.rideId, simulated: session.options.simulated, movingS: saved.summary.movingS })
-      await catchFromRide({ rideId: session.rideId, simulated: session.options.simulated, distanceM: saved.summary.distanceM, movingS: saved.summary.movingS, endedAt })
+      await catchFromRide({ rideId: session.rideId, simulated: session.options.simulated, distanceM: saved.summary.distanceM, movingS: saved.summary.movingS, endedAt, marks: finishRideMarks(this.flatCourse) })
       const moments = await saveMoments(session.rideId, (saved.summary.fit?.fileName ?? saved.summary.name).replace(/\.fit$/i, ''))
       const finishedJourney = rj?.saved.justFinished && rj.saved.journeyId ? await getJourney(rj.saved.journeyId) : null
       rideStore.setState({
@@ -337,6 +342,7 @@ export class RideRunner {
       })
       void this.loadRecoveries()
     } finally {
+      stopRideMarks()
       this.session = null
       this.journey = null
       this.mission = null
@@ -353,6 +359,7 @@ export class RideRunner {
     this.detach()
     dropMoments()
     await bridge().invoke('journal.remove', { rideId: session.rideId })
+    stopRideMarks()
     this.session = null
     this.journey = null
     this.mission = null
