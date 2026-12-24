@@ -827,7 +827,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
       { narrate: 'Past the gate, the heath. Somewhere out on it, a long way off, horns, and riders shouting.' },
     ] },
   ],
-  'c7.east.later': [{ narrate: 'The heath, and the shouting somewhere out on it. Chapter 8 isn’t built yet; this is as far as the story goes for now.' }, { back: true }],
+  'c7.east.later': [{ if: ['c8'], then: [{ run: 'c8.into' }], else: [{ run: 'c8.open' }] }],
   // (round 1) after it's done, the wood is only a wood by day: walked back through, either way
   'c7.back.through': [
     // (round 3) the grey only the first time: once he's been back through, it's day

@@ -90,7 +90,24 @@ function cobble(g: G, x: number, y: number, tx: number, ty: number): void {
 }
 
 /** What a stall or a trough stands on: the square's setts if it's on the square, else the grass (the bridge's stalls). */
+/** The Pan's salt (Chapter 8): white, cracked into plates, with a crust that catches the moon. */
+function salt(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#aeaca2')
+  dith(g, x, y, TILE, TILE, '#a09e94', 0.18)
+  // the cracks between the plates: a line along one edge and one across, set by the tile so the plates join up
+  const cx = 3 + Math.floor(hash(tx, ty, 61) * 10), cy = 3 + Math.floor(hash(tx, ty, 62) * 10)
+  rect(g, x + cx, y, 1, cy, '#86837a'); rect(g, x, y + cy, TILE, 1, '#86837a')
+  if (hash(tx, ty, 63) > 0.5) rect(g, x + cx, y + cy, 1, TILE - cy, '#94918a')
+  for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 64) * 15), y + Math.floor(hash(tx, ty, k + 68) * 15), '#cac8be')
+}
+
+/** Whether a tile beside this one is the Pan's salt: then what stands on it (a lamp, the start line) stands on salt. */
+function onSalt(map: GameMap, tx: number, ty: number): boolean {
+  return [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === 'salt')
+}
+
 function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): boolean {
+  if (onSalt(map, tx, ty)) { salt(g, x, y, tx, ty); return true }
   const on = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === 'cobble')
   if (on) cobble(g, x, y, tx, ty)
   else grass(g, x, y, tx, ty)
@@ -644,9 +661,11 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       px(g, x + 10, y + 9, '#d8b84a')
       return
     }
+    case 'salt': return salt(g, x, y, tx, ty)
     case 'startline': {
-      path(g, x, y, tx, ty, map)
-      for (let j = 0; j < TILE; j += 2) rect(g, x + 6 + ((j / 2) % 2) * 2, y + j, 2, 2, '#f4efe4')
+      if (onSalt(map, tx, ty)) salt(g, x, y, tx, ty)
+      else path(g, x, y, tx, ty, map)
+      for (let j = 0; j < TILE; j += 2) rect(g, x + 5 + ((j / 2) % 2) * 3, y + j, 3, 2, '#f4efe4')
       return
     }
     /* the bridge at Bramblecross */

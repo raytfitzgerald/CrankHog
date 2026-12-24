@@ -108,6 +108,9 @@ function beastArt(name: string): string {
   if (n.startsWith('barn owl')) return 'owl'
   if (n.startsWith('hootlet') || n.startsWith('owlet')) return 'hootlet'
   if (n.startsWith('lamp moth')) return 'moth'
+  if (n.startsWith('salt crab')) return 'crab'
+  if (n.endsWith('lurcher')) return 'lurcher'
+  if (n === 'squall') return 'squall'
   return ['bracken', 'gristle', 'pip', 'mouse', 'bell', 'moss'].includes(n) ? n : 'badger'
 }
 
@@ -115,9 +118,12 @@ function beastArt(name: string): string {
  * Where a fight is fought: Chapter 6's are up the Sawtooth (the switchbacks, and the ride down), its dogs in Agathe's
  * yard; Chapter 7's in Gloamwood, at night, under the oaks.
  */
-type FightPlace = 'hills' | 'mountain' | 'yard' | 'wood'
+type FightPlace = 'hills' | 'mountain' | 'yard' | 'wood' | 'heath' | 'pan'
 export function fightPlace(id: string, phase: 1 | 2): FightPlace {
   if (id.startsWith('c7-')) return 'wood'
+  // Chapter 8's: the hold-up and Wren's bet out on the heath, the crab and the twins on the Pan's salt
+  if (id === 'c8-heath' || id === 'c8-wren') return 'heath'
+  if (id === 'c8-crab' || id === 'c8-twins') return 'pan'
   if (id === 'c6-agathe') return phase === 1 ? 'yard' : 'mountain'
   if (id === 'c6-kidlet') return 'mountain'
   return 'hills'
@@ -183,6 +189,48 @@ function woodBack(g: CanvasRenderingContext2D, t: number): void {
     g.beginPath(); g.arc(x, y, S * 4.5, 0, Math.PI * 2); g.fill()
     g.fillStyle = '#f4dc90'
     g.beginPath(); g.arc(x, y, S * 0.8, 0, Math.PI * 2); g.fill()
+  }
+}
+
+/** (Chapter 8) The heath behind a fight: low rolling bracken, purple heather in it, and the road across, under a wide sky. */
+function heathBack(g: CanvasRenderingContext2D, night: boolean): void {
+  hills(g, night ? '#2a2a3c' : '#8a8a6a', W, H, (x) => S * (74 + Math.sin(x / S / 60) * 5))
+  hills(g, night ? '#2e3424' : '#7a7a3e', W, H, (x) => S * (84 + Math.sin(x / S / 33 + 1) * 4))
+  g.fillStyle = night ? '#3a2e44' : '#8a5a8a'
+  for (let y = Math.round(S * 84); y < Math.round(S * 92); y += 3) for (let x = (y * 5) % 9; x < W; x += 11) g.fillRect(x, y, 3, 1)
+  hills(g, night ? '#26301e' : '#6a7a34', W, H, (x) => S * (92 + Math.sin(x / S / 40) * 2))
+  g.fillStyle = night ? '#1e2618' : '#5a6a2a'
+  for (let y = Math.round(S * 94); y < H; y += 5) for (let x = (y * 7) % 11; x < W; x += 13) g.fillRect(x, y, 2, 1)
+}
+
+/** (Chapter 8) The Pan behind a fight: white salt flat to the hills, under the full moon, the lamps either end of the strip. */
+function panBack(g: CanvasRenderingContext2D, t: number): void {
+  // the moon, and the far hills black against the sky
+  g.fillStyle = 'rgba(240, 240, 220, 0.12)'
+  g.beginPath(); g.arc(S * 230, S * 26, S * 14, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#f0eedc'
+  g.beginPath(); g.arc(S * 230, S * 26, S * 8, 0, Math.PI * 2); g.fill()
+  g.fillStyle = '#d8d6c4'
+  g.beginPath(); g.arc(S * 227, S * 24, S * 2, 0, Math.PI * 2); g.fill()
+  hills(g, '#141a2a', W, H, (x) => S * (78 + Math.sin(x / S / 25) * 3 + Math.sin(x / S / 9) * 1.2))
+  // the salt, flat, cracked into plates, brighter toward the moon
+  hills(g, '#b8b8b4', W, H, () => S * 84)
+  g.fillStyle = '#c8c8c2'
+  g.fillRect(0, Math.round(S * 90), W, H - Math.round(S * 90))
+  g.fillStyle = '#a4a4a0'
+  for (let y = Math.round(S * 86); y < H; y += Math.round(S * 4)) for (let x = (y * 13) % 37; x < W; x += Math.round(S * 26)) g.fillRect(x, y, Math.round(S * 9), 1)
+  // the lamps on their poles at the strip's two ends, flickering
+  for (const lx of [40, 290]) {
+    g.fillStyle = '#2a2a34'
+    g.fillRect(Math.round(S * lx), Math.round(S * 60), Math.round(S * 1.4), Math.round(S * 26))
+    const a = 0.25 + Math.sin(t * 9 + lx) * 0.04
+    const glow = g.createRadialGradient(S * lx, S * 60, 0, S * lx, S * 60, S * 12)
+    glow.addColorStop(0, `rgba(250, 220, 140, ${a})`)
+    glow.addColorStop(1, 'rgba(250, 220, 140, 0)')
+    g.fillStyle = glow
+    g.beginPath(); g.arc(S * lx, S * 60, S * 12, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#f4dc8a'
+    g.fillRect(Math.round(S * (lx - 1)), Math.round(S * 58), Math.round(S * 3.4), Math.round(S * 3))
   }
 }
 
@@ -253,7 +301,7 @@ function owlOnBranch(g: CanvasRenderingContext2D, ow: HTMLCanvasElement, trunkX:
 }
 
 /** The riders Loin races who are women, for the fight's lines (Chapter 7 round 1: her owls are "with her"). */
-const SHE = new Set(['Sable', 'Mother Agathe'])
+const SHE = new Set(['Sable', 'Mother Agathe', 'Wren'])
 
 /** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
 const LINE_MAX = 104
@@ -594,12 +642,14 @@ export class FightScreen {
     const place = fightPlace(this.f.fight.id, this.f.phase)
     if (place === 'hills') for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
     else if (place === 'wood') woodBack(g, t)
+    else if (place === 'heath') heathBack(g, night)
+    else if (place === 'pan') panBack(g, t)
     else mountainBack(g, place, night)
     // the two patches of ground they stand on
     // in a race Loin's patch sits higher, so the move menu's box (taller than the telling's) never cuts into his wheels
     const race = this.f.phase === 2
     const ay = race ? RACE_LIFT : 0
-    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#4a7530' : place === 'wood' ? '#2a3020' : '#6a6460'
+    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#4a7530' : place === 'wood' ? '#2a3020' : place === 'heath' ? (night ? '#2a3420' : '#5a6a2a') : place === 'pan' ? '#a8a8a2' : '#6a6460'
     oval(g, 348, 122, 60, 13.5, patch)
     oval(g, 132, 189 - ay, 72, 15, patch)
     const a = this.onField('a'), b = this.onField('b')

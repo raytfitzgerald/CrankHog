@@ -93,6 +93,12 @@ const NPCS=[
  ['agathe','Mother Agathe','The Sawtooth','Keeps a farm at the top of the Sawtooth with two old dogs. Everyone in the valley says the Family\'s money goes up the mountain to her.','"Sit down before you fall down."',{hide:'#c8a08a',sh:'#a07a66',dk:'#7a5a4a',snout:'#d8b4a0',shirt:'#5a6a4a',shirt2:'#3e4a32',pants:'#3a3a32',tusk:2,hair:'bun',hairC:'#b8b4ac',apron:true,apronC:'#d8d0bc',item:'spoon',size:1.28,heavy:true,big:true}],
  ['sable','Sable','Gloamwood','Keeps the gates of Gloamwood for the Family and lets riders in at dusk, one at a time, by the sound of their freewheel. Nobody can say how old she is.','"Wheel."',{hide:'#9a8a86',sh:'#7a6a68',dk:'#5a4c4c',snout:'#a89894',shirt:'#22242e',shirt2:'#14161c',pants:'#1a1c24',tusk:0,robe:true,hat:'hood',hatC:'#262834',band:'#262834',item:'lantern',itemBack:true,thin:true,tall:true,sleeve:'#2c2e3a',robeC:'#14161c'}],
  ['nightrider','Family night rider','Gloamwood','Rides Gloamwood with no light. Waits in the dark for anyone the Family wants stopped, and hits them once, hard.','"Lights off."',{hide:'#8a7a6e',sh:'#6a5a50',dk:'#4a3e36',snout:'#9a8a7e',shirt:'#16161c',shirt2:'#0c0c10',pants:'#16161c',tusk:2,hat:'cap',hatC:'#0e0e12',capBand:'#1e1e26',hair:'tuft',hairC:'#1a1614',scar:true,scarC:'#5a2a26'}],
+ ['isolde','Dame Isolde Varr','The heath','A captain of the Wardens\' road company. Silver hair cropped short, a face like the edge of a slate, and she writes down every second of every ride she sits in on.','"First light."',{hide:'#c8aca0',sh:'#a48a7e',dk:'#7e665c',snout:'#d8bcb0',shirt:'#2a5080',shirt2:'#1e3a60',pants:'#2e3448',tusk:1,hair:'short',hairC:'#d4d4da',tabard:'#d8b84a',tall:true,thin:true,scar:true,scarC:'#8a6a60'}],
+ ['wren','Wren','The heath','Isolde\'s squire, a courier from Bridgewater. Faster than Loin and happy to say so. Talks to him as if he were anybody.','"Off my line."',{hide:'#d8b098',sh:'#b48c74',dk:'#8e6a56',snout:'#e4c2aa',shirt:'#2a5080',shirt2:'#1e3a60',pants:'#4a4030',tusk:0,hair:'tails',hairC:'#8a4a24',freckles:true,item:'satchel',thin:true}],
+ ['squire','Hask','The heath','A squire in the road company a year longer than Loin. Does the banners. Wants Gristle on a chain.','"I do the banners."',{hide:'#e0b8a4',sh:'#bc9480',dk:'#967060',snout:'#ecc8b4',shirt:'#2a5080',shirt2:'#1e3a60',pants:'#2e3448',tusk:1,hair:'flop',hairC:'#c8a05a',stripe:'#d8b84a'}],
+ ['carter','Warden carter','The heath','Drives a supply cart for the Wardens. Oats, rope, Halden stores. Has been held up before.','"It\'s oats."',{hide:'#bc9884',sh:'#987460',dk:'#72544a',snout:'#ccaa94',shirt:'#3e5a7a',shirt2:'#2a3e58',pants:'#4a4030',tusk:2,hat:'brim',hatC:'#5a4a30',band:'#2a5080',heavy:true}],
+ ['ivo','Ivo Dacre','The Pan','Runs the drag races on the Pan every full moon, takes the bets, writes everything in his book and never stops talking. Fenn\'s twin.','"Nobody remembers the names."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#7a2a4a',shirt2:'#5a1a34',pants:'#24242c',tusk:2,whisk:true,hat:'flat',hatC:'#2a2a30',band:'#d8b84a',stripe:'#d8b84a',item:'book',heavy:true}],
+ ['fenn','Fenn Dacre','The Pan','Ivo\'s twin, and nothing like him. Nine years unbeaten in the Pan\'s final. Doesn\'t talk.','"I don\'t do the talking."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#24242c',shirt2:'#14141a',pants:'#2a2a30',tusk:2,band:'#d8b84a',hair:'short',hairC:'#2a2220',thin:true,tall:true,scar:true,scarC:'#5a3a36'}],
 ];
 C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
@@ -131,7 +137,9 @@ const STAGES=[
  ['loin6','Act VI','What it costs','The title screen\'s Sir Loin: massive, bloodied, black and red, with the Legendary blade.',{bulk:5,tusk:6,shirt:'#1a1a22',shirt2:'#0e0e14',trim:'#be222a',brand:true,scars:true,blood:true,blade:true,browA:2,hair:'shag',hairC:'#a86470',scarf:null,pants:'#1a1a22'}]];
 for(const [id,,,,ov] of STAGES)if(ov)C[id]=Object.assign({},L0,{name:'Loin'},ov);
 /* Mother Agathe's dogs (Chapter 6), drawn as Bracken is: body, white, shade */
-const DOGC={bell:['#b07a3e','#f0e6d0','#7e5428'],moss:['#5e625a','#a4a89a','#3e423c']};
+const DOGC={bell:['#b07a3e','#f0e6d0','#7e5428'],moss:['#5e625a','#a4a89a','#3e423c'],
+ /* (Chapter 8) the Dacre twins' dogs: Ivo's rough grey lurcher, and Squall, Fenn's whippet, white with a fawn ear */
+ lurcher:['#7a7870','#b8b6ac','#54524c'],squall:['#e8e0d0','#f8f4ec','#c4a880']};
 const ANIMALS={
  hens:{name:'The hens',role:'Lowfield. Everyone\'s and no one\'s. Chased daily by Tam and Tibb; never caught.'},
  nettle:{name:'Nettle',role:'Lowfield. Nan Briar\'s goat. Eats washing, hats and, once, a letter from Halden.'},
@@ -146,6 +154,9 @@ const ANIMALS={
  bracken:{name:'Bracken',role:'Barnaby\'s sheepdog. Follows him everywhere on the farm. Goes missing on midsummer night.'},
  owl:{name:'Barn owl',role:'Gloamwood. One of Sable\'s two barn owls. A white heart of a face, and it never makes a sound.'},
  hootlet:{name:'A hootlet',role:'Gloamwood. An owlet down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round.'},
+ lurcher:{name:'Ivo\'s lurcher',role:'The Pan. Long, rough and grey, and much better at waiting than its owner.'},
+ squall:{name:'Squall',role:'The Pan. Fenn Dacre\'s whippet, white with a fawn ear. Shivers on the line, then goes like the wind she\'s named for.'},
+ crab:{name:'A salt crab',role:'The Pan. White as the salt and soft: it\'s lost its shell, and it\'s furious about it. Waves its claws at everybody.'},
  moth:{name:'The lamp moth',role:'Gloamwood. A moth the size of your hand that glows like a lantern turned down low. Likes Pip. Not Loin.'},
 };
 
@@ -375,6 +386,16 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   outline(c);return c}
  /* the lamp moth: broad wings like old paper with the light coming through, a fat furred body, feathered feelers, and
     a glow round it that pulses slowly (frames); it flutters a pixel up and down */
+ /* (Chapter 8) the salt crab: white as the Pan, soft without its shell (a pinkish bloom through it), side-on legs,
+    eyes up on stalks and both claws up and waving, the right one bigger; it scuttles sideways whichever way it faces */
+ if(id==='crab'){const W1='#ece8dc',W2='#c8c2b2',PK='#e4b8b0',sx=dir===2?0:st*.6,wave=fr%2;
+  for(let i=0;i<3;i++){r(5+sx-i*.6,23+i*1.4,4,1,W2);r(15+sx+i*.6,23+i*1.4,4,1,W2);r(4+sx-i*.6,24+i*1.4,1,2,W2);r(19+sx+i*.6,24+i*1.4,1,2,W2)}
+  e(12+sx,23,6.4,3.8,W1);d(12+sx,24.4,5,2,W2,.5);e(12+sx,22.4,3.6,1.8,PK);
+  if(dir!==2){r(10+sx,17.4,.8,3.4,W2);r(13.4+sx,17.4,.8,3.4,W2);e(10.4+sx,17,1,1,NIGHT);e(13.8+sx,17,1,1,NIGHT);p(10.2+sx,16.6,'#fff');p(13.6+sx,16.6,'#fff')}
+  /* the claws: up on their arms, opening and shutting in turn */
+  r(6+sx,18-wave,1.2,4,W2);e(5.6+sx,16-wave,2.4,2,W1);r(4+sx,13.6-wave,1.2,2.4,W1);r(6.4+sx,13.6-wave+wave,1.2,2,W1);
+  r(17+sx,18-(1-wave),1.4,4,W2);e(17.8+sx,15.4-(1-wave),3,2.6,W1);r(16+sx,12-(1-wave),1.6,3,W1);r(19+sx,12.4,1.4,2.4+(1-wave),W1);
+  outline(c);return c}
  if(id==='moth'){const fy=fr%2?-1:0,open=fr%4<2,cy=18+fy,W1='#d8c48a',W2='#b8a060',GL='#fff0b0';
   for(const [a,rr] of [[.22,10],[.14,8]]){g.fillStyle=`rgba(255,226,140,${a})`;const u=K.px(1);g.beginPath();g.ellipse(12*u,cy*u,rr*u,rr*.8*u,0,0,Math.PI*2);g.fill()}
   const ww=open?8:6;
@@ -652,6 +673,17 @@ function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2
   const er=sm?4.6:3;if(sm){e(13.5,20,er+1.4,er*1.1+1.4,'#f0c030');e(26.5,20,er+1.4,er*1.1+1.4,'#f0c030')}if(sm||!blink){e(13.5,20,er,er*1.1,NIGHT);e(26.5,20,er,er*1.1,NIGHT);r(12,18,1.6,1.6,'#fff');r(25,18,1.6,1.6,'#fff');if(m===1){r(13.5,19.4,2,1,'#e8a040');r(26.5,19.4,2,1,'#e8a040')}}else{r(9,20,9,1,NIGHT);r(22,20,9,1,NIGHT)}
   K.t([[18.6,24],[21.4,24],[20,29]],'#d8b07a');for(let i=0;i<6;i++)p(10+i*4,35+(i%2),BD);
   light(g,K,30,6,30,'rgba(255,230,160,.10)');frame(g,n);return c}
+ /* (Chapter 8) the salt crab under the moon: white on the white of the Pan, both claws up, furious */
+ if(id==='crab'){r(0,0,40,40,'#2a3448');d(20,30,34,12,'#d8d6cc',.9);e(20,34,22,8,'#e4e2d8');
+  const W1='#f0ece2',W2='#c8c2b2',PK='#e8bcb2',up=m===1?2:0;
+  for(let i=0;i<3;i++){r(6-i,27+i*2,7,1.4,W2);r(27+i,27+i*2,7,1.4,W2)}
+  e(20,27,11,6,W1);d(20,29,9,3,W2,.5);e(20,26,6,2.6,PK);
+  r(15.4,17,1.4,6,W2);r(23.2,17,1.4,6,W2);e(16,16.4,2,2,W1);e(24,16.4,2,2,W1);
+  if(blink){r(14.6,16.2,2.8,.8,NIGHT);r(22.6,16.2,2.8,.8,NIGHT)}else{e(16,16.4,1.2,1.2,NIGHT);e(24,16.4,1.2,1.2,NIGHT);p(15.6,15.8,'#fff');p(23.6,15.8,'#fff')}
+  r(9,17-up,2,8,W2);e(8.4,12-up,4,3.4,W1);K.t([[5,10-up],[6,4-up],[8.4,9-up]],W1);K.t([[9,9-up],[11,5-up],[11,10-up]],W1);
+  r(29,16-up,2.4,9,W2);e(31,10.4-up,5,4.4,W1);K.t([[27,8-up],[28,1-up],[31,7-up]],W1);K.t([[32,7-up],[36,2-up],[35.4,9-up]],W1);
+  if(m===2){r(17.6,21,4.8,.8,NIGHT)}else{r(18,21,4,.8,NIGHT);r(17.6,21.8,.8,.8,NIGHT);r(21.6,21.8,.8,.8,NIGHT)}
+  frame(g,n);return c}
  if(id==='moth'){r(0,0,40,40,'#101624');const u=K.px(1);for(const [a,rr] of [[.18,22],[.12,16]]){g.fillStyle=`rgba(255,226,140,${a})`;g.beginPath();g.ellipse(20*u,21*u,rr*u,rr*.85*u,0,0,Math.PI*2);g.fill()}
   const W1='#d8c48a',W2='#b8a060',GL='#fff0b0';
   K.t([[20,18],[2,6],[0,24],[16,24]],W1);K.t([[20,18],[38,6],[40,24],[24,24]],W1);K.t([[20,22],[4,32],[16,36]],W2);K.t([[20,22],[36,32],[24,36]],W2);
