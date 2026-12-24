@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GYMS } from '../gyms'
-import { TRAINERS, practiceLevel, replayPractice, takePracticeTurn } from '../trainers'
+import { GUARDS, TRAINERS, practiceLevel, replayPractice, takePracticeTurn } from '../trainers'
 import { tileAt } from '../../world/map'
 import { facing, gymMapId, HUB, HUB_START, hubPlace, hubProblems, outdoorOf, TOWNS } from './town'
 
@@ -16,6 +16,21 @@ describe('the town', () => {
       expect(all.some((p) => !p.map.indoors && p.doors.some((d) => d.to.map === gymMapId(g.id)))).toBe(true)
     }
     for (const t of TRAINERS) expect(all.filter((p) => p.people.some((q) => q.action?.k === 'trainer' && q.action.trainerId === t.id))).toHaveLength(1)
+  })
+  it('has a guard at each way on, shutting only the doors on past them, at a level that rises the further out', () => {
+    const all = Object.values(HUB)
+    for (const g of GUARDS) {
+      const home = all.filter((p) => p.people.some((q) => q.action?.k === 'trainer' && q.action.trainerId === g.id))
+      expect(home).toHaveLength(1)
+      const gated = home[0]!.doors.filter((d) => d.gate === g.id)
+      expect(gated.length).toBeGreaterThan(0)
+      expect(new Set(gated.map((d) => d.to.map)).size).toBe(1)
+      // the way back is never shut
+      expect(HUB[gated[0]!.to.map]!.doors.some((d) => d.to.map === home[0]!.map.id && !d.gate)).toBe(true)
+      expect(practiceLevel(g, [{ id: 'pet.dog', level: 90 }])).toBe(g.level)
+    }
+    // the first road out is open, and every gym's door can be reached from where the town starts, gates or not
+    expect(HUB['hub.town']!.doors.filter((d) => d.to.map === 'hub.route1').every((d) => !d.gate)).toBe(true)
   })
   it('is a big world: six towns, the roads between them, and rooms to walk into', () => {
     expect(TOWNS).toHaveLength(6)

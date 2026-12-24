@@ -13,7 +13,8 @@ import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
 import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
 import { petKind } from '@core/battles/pets'
-import { replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
+import { isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
+import { beatGuard, useGuards } from '../../../battles/guards'
 import { profileKey } from '../../../platform/web-profiles'
 import { useCloud } from '../../../cloud/runtime'
 import { useCommunity } from '../../../community/runtime'
@@ -109,6 +110,11 @@ export function TownPage() {
   const bouts = useBouts(mine)
   const pen = usePen()
   const gyms = useGyms()
+  const guards = useGuards()
+  const guardsRef = useRef(guards)
+  useEffect(() => {
+    guardsRef.current = guards
+  }, [guards])
   const bank = useCharges()
   const { team } = useTeam()
   const ready = team.length === 3
@@ -166,7 +172,11 @@ export function TownPage() {
         setVisited(visitedNow)
         writeKept(kept.current)
       },
-      { start: first.at ?? undefined, onStep: (m, x, y, grass) => stepRef.current(m, x, y, grass) },
+      {
+        start: first.at ?? undefined,
+        onStep: (m, x, y, grass) => stepRef.current(m, x, y, grass),
+        gateOpen: (id) => guardsRef.current.includes(id),
+      },
     )
     game.current = g
     const save = setInterval(() => {
@@ -349,6 +359,7 @@ export function TownPage() {
     }
     if (a.k === 'trainer') {
       const tr = trainerById(a.trainerId)
+      if (tr && isGuard(tr) && guards.includes(tr.id)) return say(name, [`“${tr.lost}”`])
       return say(
         name,
         [t.says],
@@ -638,14 +649,26 @@ export function TownPage() {
         side="a"
         them={tr.name}
         theme={tr.arena}
-        ribbon={`PRACTICE  ·  ${tr.name.toUpperCase()}  ·  A WIN EARNS XP  ·  `}
+        ribbon={
+          isGuard(tr)
+            ? `ROAD GUARD  ·  ${tr.name.toUpperCase()}  ·  LEVEL ${tr.level}  ·  WIN TO PASS  ·  `
+            : `PRACTICE  ·  ${tr.name.toUpperCase()}  ·  A WIN EARNS XP  ·  `
+        }
         bank={bank}
         practice
         onTurn={(t) => setP(takePracticeTurn(p, t).practice)}
         over={won ? (won === 'a' ? 'You won.' : `${tr.name} won. “${tr.won}”`) : undefined}
         run={
           won === 'a'
-            ? [{ label: 'Continue', run: () => finishWin(`trainer:${tr.id}`, topLevel(r.bout, 'b'), tr.name, `“${tr.lost}”`) }]
+            ? [
+                {
+                  label: 'Continue',
+                  run: () => {
+                    if (isGuard(tr)) void beatGuard(tr.id)
+                    finishWin(`trainer:${tr.id}`, topLevel(r.bout, 'b'), tr.name, isGuard(tr) ? `“${tr.lost}” The road on is open.` : `“${tr.lost}”`)
+                  },
+                },
+              ]
             : won
               ? [
                   { label: 'Back to town', run: close },

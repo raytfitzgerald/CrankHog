@@ -88,7 +88,12 @@ export class HubGame {
     private readonly canvas: HTMLCanvasElement,
     private readonly onTalk: (t: HubTalk) => void,
     private readonly onPlace?: (mapId: string, name: string) => void,
-    private readonly opts: { start?: HubSpot; onStep?: (mapId: string, x: number, y: number, grass: boolean) => void } = {},
+    private readonly opts: {
+      start?: HubSpot
+      onStep?: (mapId: string, x: number, y: number, grass: boolean) => void
+      /** Whether a road guard's door is open to the rider yet. */
+      gateOpen?: (trainerId: string) => boolean
+    } = {},
   ) {
     canvas.width = W
     canvas.height = H
@@ -245,6 +250,19 @@ export class HubGame {
     this.me = advance(this.me, dt)
     if (wasWalking && !isWalking(this.me)) {
       const door = doorAt(this.place, this.me.x, this.me.y)
+      if (door?.gate && !(this.opts.gateOpen?.(door.gate) ?? true)) {
+        // the guard steps in: back a step, and they say their piece
+        this.me = standing(this.me.fromX, this.me.fromY, this.me.dir)
+        this.order = []
+        const a = this.actors.find((q) => q.p.action?.k === 'trainer' && q.p.action.trainerId === door.gate)
+        if (a) {
+          const dx = this.me.x - a.w.x
+          const dy = this.me.y - a.w.y
+          a.w = { ...a.w, dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up' }
+          this.onTalk({ name: a.p.name, says: a.p.says, action: a.p.action })
+        }
+        return
+      }
       if (door) {
         this.enter(door.to.map, door.to.x, door.to.y, door.to.dir)
         return

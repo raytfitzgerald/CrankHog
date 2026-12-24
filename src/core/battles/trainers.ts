@@ -1,6 +1,7 @@
 // Trainers in the town (the hub): riders out with their pets, up for a friendly bout. A practice fight is played by
 // the same rules as a gym (the trainer's turns are wild pets' rules, `wildTurn`), at the rider's own team's level,
-// with nothing to win or lose: no charges spent, no badges, no XP, and nobody tired after. Ids are kept: never rename.
+// with nothing to lose: no charges spent and nobody tired after, and a little XP for a win (earn-xp.ts). The road guards
+// (GUARDS) fight at a fixed level and open the road on past them once beaten. Ids are kept: never rename.
 
 import { newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import { wildTurn } from './catching'
@@ -15,6 +16,8 @@ export interface Trainer {
   readonly team: readonly [string, string, string]
   /** Levels over (or under) the rider's team's average. */
   readonly over: number
+  /** A road guard's fixed level: their team is this strong whoever comes, and the road past them opens once beaten. */
+  readonly level?: number
   /** Their arena. */
   readonly arena: string
   /** What they say before. */
@@ -197,7 +200,37 @@ export const TRAINERS: readonly Trainer[] = [
   },
 ]
 
-export const trainerById = (id: string): Trainer | undefined => TRAINERS.find((t) => t.id === id)
+/**
+ * The road guards (Ray, 24 December 2026): one at the way out of each part of the world, at a fixed level, so a rider
+ * goes further as their pets get good enough to beat them. Beaten once, the road stays open (kv `battles.guards`).
+ */
+export const GUARDS: readonly Trainer[] = [
+  guardOf('tr.guard.millbrook', 'Constable Pratt', 12, ['pet.goose', 'pet.dog', 'pet.ducks'], 'pen', 'Millbrook', 'Rules are rules.', 'Go on then. Mind the geese.'),
+  guardOf('tr.guard.gravel', 'Big Lou', 7, ['pet.crab', 'pet.pigeon', 'pet.crab'], 'canyon', 'Gravel Run', 'Gravel eats beginners.', 'Fair enough. The gravel’s all yours.'),
+  guardOf('tr.guard.flats', 'Dockmaster Hale', 34, ['pet.drone', 'pet.ducks', 'pet.ufo'], 'reef', 'the Flats Road', 'Paperwork. Come back with better pets.', 'Stamped. Through you go.'),
+  guardOf('tr.guard.saltpan', 'Sergeant Ruiz', 45, ['pet.geese', 'pet.drone', 'pet.goose'], 'ice', 'Saltpan', 'Out there it’s flat and fast. You’re neither.', 'All right. Drink water out there.'),
+  guardOf('tr.guard.pines', 'Ranger Odile', 28, ['pet.ghost', 'pet.hatchling', 'pet.crab'], 'forest', 'Pinewood Climb', 'The woods aren’t for everyone.', 'The trees will have you. Off you go.'),
+  guardOf('tr.guard.crag', 'Old Fitch', 34, ['pet.hatchling', 'pet.crab', 'pet.drake'], 'volcano', 'Crag End', 'Crag End is uphill both ways.', 'Hm. Maybe you’ll make it.'),
+  guardOf('tr.guard.pass', 'Marshal Ines', 50, ['pet.drake', 'pet.ghost', 'pet.ufo'], 'storm', 'Switchback Pass', 'Thirty-one hairpins. You’d be the thirty-second.', 'The pass is open. Count the bends.'),
+  guardOf('tr.guard.peak', 'The Gatekeeper', 58, ['pet.dragon', 'pet.drake', 'pet.ghost'], 'summit', 'the Summit', 'Above here, nobody helps you.', 'Go up. The Warden’s waiting.'),
+]
+
+function guardOf(
+  id: string,
+  name: string,
+  level: number,
+  team: readonly [string, string, string],
+  arena: string,
+  past: string,
+  won: string,
+  lost: string,
+): Trainer {
+  return { id, name, team, over: 0, level, arena, says: `Nobody goes on to ${past} until they’ve beaten me. My pets are level ${level}.`, won, lost }
+}
+
+export const isGuard = (t: Trainer): boolean => t.level !== undefined
+
+export const trainerById = (id: string): Trainer | undefined => TRAINERS.find((t) => t.id === id) ?? GUARDS.find((t) => t.id === id)
 
 /** A practice fight under way. Not kept: walk away and it's gone. */
 export interface Practice {
@@ -208,6 +241,7 @@ export interface Practice {
 
 /** The trainer's level against a team: the team's average, give or take theirs. */
 export function practiceLevel(trainer: Trainer, team: readonly TeamPick[]): number {
+  if (trainer.level !== undefined) return clampLevel(trainer.level)
   const avg = team.reduce((a, t) => a + t.level, 0) / Math.max(1, team.length)
   return clampLevel(Math.round(avg) + trainer.over)
 }

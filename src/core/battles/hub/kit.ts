@@ -53,6 +53,8 @@ export interface HubDoor {
     readonly y: number
     readonly dir: Dir
   }
+  /** A road guard's trainer id: the door stays shut to the rider until they've beaten them. */
+  readonly gate?: string
 }
 
 export interface HubPlace {
@@ -143,6 +145,13 @@ export class Draft {
   }
   door(x: number, y: number, map: string, tx: number, ty: number, dir: Dir): this {
     this.doors.push({ x, y, to: { map, x: tx, y: ty, dir } })
+    return this
+  }
+  /** Shuts every door from here to `map` until the rider beats the guard `trainerId`. */
+  gate(map: string, trainerId: string): this {
+    this.doors.forEach((d, i) => {
+      if (d.to.map === map) this.doors[i] = { ...d, gate: trainerId }
+    })
     return this
   }
   place(): HubPlace {

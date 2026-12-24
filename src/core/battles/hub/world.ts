@@ -34,6 +34,11 @@ function trainer(d: Draft, id: string, x: number, y: number, dir: Dir, wander = 
   if (!t) return
   d.person({ id, who: id, name: t.name, x, y, dir, ...(wander ? { wander } : {}), says: t.says, action: { k: 'trainer', trainerId: id } })
 }
+/** A road guard by the way out to `to`: the doors there stay shut until they're beaten. Call after the join. */
+function guard(d: Draft, id: string, x: number, y: number, dir: Dir, to: Draft): void {
+  trainer(d, id, x, y, dir)
+  d.gate(to.id, id)
+}
 let folkN = 0
 /** Someone to talk to. Their look is one of the town's twelve, picked in turn. */
 function folk(d: Draft, name: string, x: number, y: number, dir: Dir, says: string, wander = 0, action?: HubAction): void {
@@ -564,6 +569,18 @@ peak.thing(22, 9, 'A cairn at the very top. Someone has balanced a water bottle 
 mapSign(peak, 7, 10, 'THE SUMMIT. On a clear day you can see Pen Town, the sea at the Quay, and the salt shining at Saltpan.')
 folk(peak, 'Summit hiker', 20, 13, 'left', 'The Warden’s pets have never lost up here. Neither has the wind.', 1)
 joinNS(peak, 14, pass, 10)
+
+/* ---------- the road guards ---------- */
+
+// one at each way on, on the near side (trainers.ts GUARDS): Spoke Lane is open from the start
+guard(lane, 'tr.guard.millbrook', 14, 1, 'left', mill)
+guard(town, 'tr.guard.gravel', 46, 15, 'down', gravel)
+guard(quay, 'tr.guard.flats', 19, 32, 'right', flatsRoad)
+guard(flatsRoad, 'tr.guard.saltpan', 9, 38, 'right', salt)
+guard(town, 'tr.guard.pines', 1, 15, 'down', pines)
+guard(pines, 'tr.guard.crag', 1, 11, 'down', crag)
+guard(crag, 'tr.guard.pass', 18, 1, 'right', pass)
+guard(pass, 'tr.guard.peak', 9, 1, 'right', peak)
 
 /* ---------- all of it ---------- */
 
