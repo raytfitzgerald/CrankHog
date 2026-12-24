@@ -490,7 +490,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { run: 'c7.moth.ask' },
   ],
   'c7.moth.again': [
-    { narrate: 'The big moth is back on the grass, glowing, as if nothing happened. Pip leans out to it from his shoulder.' },
+    { narrate: 'The big moth’s light comes back up, as if nothing happened. Pip leans out to it from his shoulder.' },
     { run: 'c7.moth.ask' },
   ],
   // (round 2) a scene of its own, saved as it starts: closing the page in the fight brings it back to the question
@@ -513,7 +513,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
       // (round 1) four in the crate: say who sits out
       { narrate: 'That’s four of them with him now, and only three go out at a time. The field mouse, the smallest, sits the fights out in the crate from here.' },
     ], else: [
-      { narrate: 'It goes up into the branches with the others, and its light goes out with theirs. Pip looks at Loin as if it’s his fault. It probably is.' },
+      { narrate: 'The others go back up into the branches, and their lights go out. The big one stays on the grass with its light turned right down. Pip looks at Loin as if it’s his fault. It probably is.' },
     ] },
   ],
 
@@ -551,7 +551,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c7-hootlet.after': [
     { if: ['c7-hootlet.won'], then: [
-      { walk: 'hootlet', path: ['up'], off: true },
+      { walk: 'hootlet', path: ['up', 'up', 'up'], off: true },
       { wait: 0, walks: true },
       { narrate: 'The owlet goes up into the oaks in a huff of feathers and doesn’t come back down.' },
       { if: ['c7-moth.won'], then: [
