@@ -4,8 +4,8 @@
 // Pen workout), and a bout off the bike spends one each time the move is used.
 // Live boss fights spend none: the rider rides each move there and then.
 
-import { cleanFromInBand, judgeAsk, type Sample } from './clean'
-import { askSeconds, moveById, MOVES, type Move } from './moves'
+import { cleanFromInBand, judgeAsk, partInBand, type Sample } from './clean'
+import { askSeconds, moveById, MOVES, type AskPart, type Move } from './moves'
 
 export const MAX_CHARGES = 3
 export const PASS_CLEAN = 0.85
@@ -29,19 +29,22 @@ const MOST_SHORT = (() => {
   return 1 - share + 0.011
 })()
 
-/** Whether the effort from second `t` could still pass: a quick no once too many of its seconds are short on power, before judging it in full. */
-function couldPass(move: Move, ride: readonly Sample[], t: number, ftp: number): boolean {
-  let left = move.ask.reduce((a, p) => a + p.s, 0) * MOST_SHORT
-  let at = t
-  for (const p of move.ask) {
-    const floor = (p.lo * ftp) / 100
-    for (let i = 0; i < p.s; i++, at++) {
-      const w = ride[at]?.watts
-      if (w !== null && w !== undefined && w < floor && --left < 0) return false
-    }
-    at += p.restS ?? 0
+/**
+ * How many of a ride's seconds up to each one fell short of a part of an ask, kept while the ride is: with thousands of moves
+ * to look for, a stretch is counted in one step rather than second by second.
+ */
+const shortOf = new WeakMap<readonly Sample[], Map<string, Int32Array>>()
+function shortUpTo(ride: readonly Sample[], p: AskPart, ftp: number): Int32Array {
+  let by = shortOf.get(ride)
+  if (!by) shortOf.set(ride, (by = new Map()))
+  const key = `${p.lo}|${p.rpmMin}|${p.rpmMax}|${ftp}`
+  let n = by.get(key)
+  if (!n) {
+    n = new Int32Array(ride.length + 1)
+    ride.forEach((s, i) => (n![i + 1] = n![i]! + (s.watts !== null && !partInBand(p, s, ftp) ? 1 : 0)))
+    by.set(key, n)
   }
-  return true
+  return n
 }
 
 /** Every time the ride rode the move's ask well enough, one after another, never overlapping, up to `most`. */
@@ -51,10 +54,22 @@ export function effortsIn(move: Move, ride: readonly Sample[], ftp: number, most
   const out: Banked[] = []
   if (!first || len <= 0 || ftp <= 0) return out
   const floor = (first.lo * ftp) / 100
+  let from = 0
+  let seen = 0
+  const parts = move.ask.map((p) => {
+    const part = { from, to: from + p.s, short: shortUpTo(ride, p, ftp) }
+    from += p.s + (p.restS ?? 0)
+    seen += p.s
+    return part
+  })
+  const spare = seen * MOST_SHORT
   for (let t = 0; t + len <= ride.length && out.length < most; t++) {
     const w = ride[t]?.watts
     if (w === null || w === undefined || w < floor) continue // a quick no before judging the whole ask
-    if (!couldPass(move, ride, t, ftp)) continue
+    // too many of its seconds short to pass, whatever the rest did
+    let short = 0
+    for (const p of parts) short += p.short[t + p.to]! - p.short[t + p.from]!
+    if (short > spare) continue
     const j = judgeAsk(move, ride.slice(t, t + len), ftp)
     if (j.judged && j.clean >= PASS_CLEAN) {
       out.push({ moveId: move.id, atS: t, clean: j.clean })
