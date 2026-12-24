@@ -4,8 +4,8 @@
 // Pen workout), and a bout off the bike spends one each time the move is used.
 // Live boss fights spend none: the rider rides each move there and then.
 
-import { judgeAsk, type Sample } from './clean'
-import { askSeconds, moveById, MOVES, type Move } from './moves'
+import { cleanFromInBand, judgeAsk, partInBand, type Sample } from './clean'
+import { askSeconds, moveById, MOVES, type AskPart, type Move } from './moves'
 
 export const MAX_CHARGES = 3
 export const PASS_CLEAN = 0.85
@@ -22,16 +22,54 @@ export interface Banked {
 
 export const charges = (bank: Bank, moveId: string): number => Math.max(0, Math.min(MAX_CHARGES, bank[moveId] ?? 0))
 
-/** Every time the ride rode the move's ask well enough, one after another, never overlapping. */
-export function effortsIn(move: Move, ride: readonly Sample[], ftp: number): Banked[] {
+/** The most of an ask's seconds that can fall short with it still banked. */
+const MOST_SHORT = (() => {
+  let share = 1
+  while (share > 0 && cleanFromInBand(share - 0.01) >= PASS_CLEAN) share -= 0.01
+  return 1 - share + 0.011
+})()
+
+/**
+ * How many of a ride's seconds up to each one fell short of a part of an ask, kept while the ride is: with thousands of moves
+ * to look for, a stretch is counted in one step rather than second by second.
+ */
+const shortOf = new WeakMap<readonly Sample[], Map<string, Int32Array>>()
+function shortUpTo(ride: readonly Sample[], p: AskPart, ftp: number): Int32Array {
+  let by = shortOf.get(ride)
+  if (!by) shortOf.set(ride, (by = new Map()))
+  const key = `${p.lo}|${p.rpmMin}|${p.rpmMax}|${ftp}`
+  let n = by.get(key)
+  if (!n) {
+    n = new Int32Array(ride.length + 1)
+    ride.forEach((s, i) => (n![i + 1] = n![i]! + (s.watts !== null && !partInBand(p, s, ftp) ? 1 : 0)))
+    by.set(key, n)
+  }
+  return n
+}
+
+/** Every time the ride rode the move's ask well enough, one after another, never overlapping, up to `most`. */
+export function effortsIn(move: Move, ride: readonly Sample[], ftp: number, most = Infinity): Banked[] {
   const len = askSeconds(move)
   const first = move.ask[0]
   const out: Banked[] = []
   if (!first || len <= 0 || ftp <= 0) return out
   const floor = (first.lo * ftp) / 100
-  for (let t = 0; t + len <= ride.length; t++) {
+  let from = 0
+  let seen = 0
+  const parts = move.ask.map((p) => {
+    const part = { from, to: from + p.s, short: shortUpTo(ride, p, ftp) }
+    from += p.s + (p.restS ?? 0)
+    seen += p.s
+    return part
+  })
+  const spare = seen * MOST_SHORT
+  for (let t = 0; t + len <= ride.length && out.length < most; t++) {
     const w = ride[t]?.watts
     if (w === null || w === undefined || w < floor) continue // a quick no before judging the whole ask
+    // too many of its seconds short to pass, whatever the rest did
+    let short = 0
+    for (const p of parts) short += p.short[t + p.to]! - p.short[t + p.from]!
+    if (short > spare) continue
     const j = judgeAsk(move, ride.slice(t, t + len), ftp)
     if (j.judged && j.clean >= PASS_CLEAN) {
       out.push({ moveId: move.id, atS: t, clean: j.clean })
@@ -55,7 +93,7 @@ export function bankRide(
     if (!move || move.free) continue
     const room = MAX_CHARGES - charges(next, id)
     if (room <= 0) continue
-    const found = effortsIn(move, ride, ftp).slice(0, room)
+    const found = effortsIn(move, ride, ftp, room)
     if (found.length) next[id] = charges(next, id) + found.length
     banked.push(...found)
   }

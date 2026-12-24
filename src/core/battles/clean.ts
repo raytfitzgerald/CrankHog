@@ -43,7 +43,8 @@ export function cleanFromInBand(inBand: number): number {
   return Math.round(c * 100) / 100
 }
 
-function partInBand(p: AskPart, s: Sample, ftp: number): boolean {
+/** Whether a second with a power reading rides that part of an ask. */
+export function partInBand(p: AskPart, s: Sample, ftp: number): boolean {
   const w = s.watts as number
   // over the top is still riding it: only short of the band is short
   if (w < watts(p.lo, ftp)) return false
