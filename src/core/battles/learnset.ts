@@ -103,6 +103,14 @@ const usable = (id: string, live: boolean): boolean => {
   return !live || askSeconds(m) <= LIVE_ASK_MAX_S
 }
 
+/**
+ * A move the pet could have been taught under any learnset its type has had: its type's core and pool, and its own
+ * signature moves. Learnsets change (490087b3 spread them across kinds of move), and a rider never loses a move they
+ * already taught, so a held move outside today's learnset still goes into the bout as the Moves screen shows it.
+ */
+export const mayHold = (petId: string, type: BattleType, id: string): boolean =>
+  coreFor(type).includes(id) || poolOf(type).some((m) => m.id === id) || DEX_MOVES.some((m) => m.id === id && m.onlyPet === petId)
+
 /** Most moves a pet takes into a bout, besides Push on. */
 export const PICK_MAX = 5
 
@@ -112,7 +120,7 @@ export function pickProblem(petId: string, type: BattleType, level: number, chos
   const pick = [...new Set(chosen)].filter((id) => id !== PUSH_ON)
   if (pick.length === 0) return 'Pick at least one move.'
   if (pick.length > PICK_MAX) return 'Five moves at most.'
-  if (!pick.every((id) => known.has(id))) return 'It doesn\'t know one of these moves yet.'
+  if (!pick.every((id) => known.has(id) || mayHold(petId, type, id))) return "It doesn't know one of these moves yet."
   if (pick.some((id) => moveById(id)?.kind === 'dud')) return 'One of these moves does nothing.'
   if (opts.live && pick.some((id) => !usable(id, true))) return 'One of these moves is too long for a bout on the bike.'
   if (!pick.some((id) => (moveById(id)?.power ?? 0) > 0)) return 'Pick at least one move that hits.'

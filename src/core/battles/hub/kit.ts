@@ -100,6 +100,8 @@ export const OUTSIDE: Record<string, TileDef> = {
   G: T('stonewall', false),
   U: T('trough', false),
   e: T('woodpile', false),
+  /** Under a town's landmark (landmarks.ts): its ground, drawn over by the landmark. */
+  X: T('mark', false),
 }
 export const INSIDE: Record<string, TileDef> = {
   '#': T('wall', false),

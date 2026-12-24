@@ -13,6 +13,7 @@
 
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
+import { LANDMARKS } from './landmarks'
 import { enter, house, joinNS, joinWE, outdoors, room as bareRoom, type Draft, type HubAction, type HubPlace } from './kit'
 import type { Dir } from '../../world/types'
 
@@ -598,8 +599,17 @@ guard(pass, 'tr.guard.peak', 9, 1, 'right', peak)
 
 /* ---------- all of it ---------- */
 
+const OUTDOORS = [town, lane, mill, gravel, quay, flatsRoad, salt, pines, crag, pass, peak]
+// each town's landmark stands on tiles nobody walks through, and says its piece from the tile under its middle
+for (const l of LANDMARKS) {
+  const d = OUTDOORS.find((o) => o.id === l.map)
+  if (!d) continue
+  d.p.rect(l.x, l.y, l.w, l.h, 'X')
+  d.thing(l.x + Math.floor(l.w / 2), l.y + l.h - 1, l.says)
+}
+
 /** Every place: the towns, the roads, and every room you can walk into. */
-export const PLACES: readonly HubPlace[] = [town, lane, mill, gravel, quay, flatsRoad, salt, pines, crag, pass, peak, ...ROOMS].map((d) => d.place())
+export const PLACES: readonly HubPlace[] = [...OUTDOORS, ...ROOMS].map((d) => d.place())
 
 /** The towns, for the world map and for getting about: where you arrive in each. */
 export const TOWNS: readonly { readonly map: string; readonly x: number; readonly y: number }[] = [

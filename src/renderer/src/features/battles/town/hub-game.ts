@@ -15,6 +15,8 @@ import type { Look } from '@core/wardrobe/look'
 import { avatarSprite } from './avatar-sprite'
 import { LOOKS } from './looks'
 import { drawAir } from './air'
+import { drawLandmark } from './landmarks'
+import { landmarksOf } from '@core/battles/hub/landmarks'
 
 /**
  * Art pixels to the world's unit in the town: finer than the story's 1.5, so the riders get the avatar's own pixels
@@ -387,6 +389,8 @@ export class HubGame {
       put(a.p.who, a.w, i * 3.1, a.p.name, a.p.id, a.p.id.startsWith('friend:') ? (a.p.friend === false ? 'rider' : 'friend') : undefined),
     )
     put('you', this.me, 0)
+    const lt = this.opts.still ? 0 : this.time
+    for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt) })
     who.sort((a, b) => a.y - b.y).forEach((q) => q.draw())
     if (!this.place.map.indoors) drawAir(g, feelOf(this.place.map.id), W, H, camX, camY, this.time, !!this.opts.still)
     if (this.fade > 0) {

@@ -812,6 +812,15 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'cobble': return cobble(g, x, y, tx, ty)
+    case 'mark': {
+      // under a town's landmark: the nearest ground round it, which the landmark is then drawn over
+      for (let r = 1; r < 6; r++)
+        for (const [dx, dy] of [[0, r], [-r, 0], [r, 0], [0, -r]] as const) {
+          const a = at(dx, dy)
+          if (a === 'sand' || a === 'scree' || a === 'grass' || a === 'cobble') return paintTile(g, a, x, y, tx, ty, map)
+        }
+      return grass(g, x, y, tx, ty)
+    }
     case 'trough': {
       // (round 2) on the scree where the scree is (the hairpin's spring), on grass or cobbles elsewhere
       if (troughOnScree(map, tx, ty)) scree(g, x, y, tx, ty, map)

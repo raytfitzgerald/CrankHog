@@ -1,0 +1,67 @@
+// Each town's landmark (December 2026, Ray: "make each town have its own little feel"): one big thing you see as you
+// walk in and nowhere else, standing on a footprint of tiles nobody walks through. Pen Town has its fountain already.
+// The renderer draws them (features/battles/town/landmarks.ts); they stand in the picture's depth by their bottom row.
+
+export type LandmarkKind = 'waterwheel' | 'lighthouse' | 'saltheaps' | 'hogstone' | 'cairn'
+
+export interface Landmark {
+  readonly map: string
+  readonly kind: LandmarkKind
+  /** The footprint, in tiles. */
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  /** What it says when you face it from below. */
+  readonly says: string
+}
+
+export const LANDMARKS: readonly Landmark[] = [
+  {
+    map: 'hub.millbrook',
+    kind: 'waterwheel',
+    x: 32,
+    y: 2,
+    w: 2,
+    h: 3,
+    says: 'Otto’s old wheel. The river still turns it, though the mill stopped grinding years ago. It just likes going round.',
+  },
+  {
+    map: 'hub.quay',
+    kind: 'lighthouse',
+    x: 31,
+    y: 5,
+    w: 2,
+    h: 2,
+    says: 'The Quay light. The keeper retired, so it runs itself now. It still swings round to look at every rider who comes in.',
+  },
+  {
+    map: 'hub.saltpan',
+    kind: 'saltheaps',
+    x: 30,
+    y: 11,
+    w: 3,
+    h: 2,
+    says: 'Salt, raked into heaps to dry. Riders come from all over to lick it after a long one. Please don’t lick it.',
+  },
+  {
+    map: 'hub.crag',
+    kind: 'hogstone',
+    x: 31,
+    y: 10,
+    w: 3,
+    h: 3,
+    says: 'The Hog Stone. Stand just here and squint, and it’s a hog. Nobody knows who balanced it. Nobody wants to be under it when it goes.',
+  },
+  {
+    map: 'hub.peak',
+    kind: 'cairn',
+    x: 22,
+    y: 11,
+    w: 2,
+    h: 2,
+    says: 'The summit cairn. Everyone who rides up here adds a stone. The flags are for the ones who said they would and didn’t.',
+  },
+]
+
+export const landmarksOf = (map: string): readonly Landmark[] => LANDMARKS.filter((l) => l.map === map)

@@ -45,7 +45,8 @@ describe('learnsets', () => {
     const known = knownAt('pet.pigeon', 'spin', 100)
     const hit = known.find((id) => !coreFor('spin').includes(id) && (moveById(id)?.power ?? 0) > 0 && askSeconds(moveById(id)!) > 0)!
     expect(loadout('pet.pigeon', 'spin', 100, [hit])).toEqual([hit, PUSH_ON])
-    expect(loadout('pet.pigeon', 'spin', 1, [hit])).toEqual([...coreFor('spin'), PUSH_ON])
+    // held moves outside today's learnset still count (an older learnset taught them); a made-up one never does
+    expect(loadout('pet.pigeon', 'spin', 1, [hit])).toEqual([hit, PUSH_ON])
     expect(loadout('pet.pigeon', 'spin', 100, ['made-up'])).toEqual([...coreFor('spin'), PUSH_ON])
   })
   it('keeps long efforts out of a live bout', () => {

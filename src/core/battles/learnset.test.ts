@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { answerLearn, coreFor, freshMemory, knownAt, learnProblem, learnset, LIVE_ASK_MAX_S, loadout, pickProblem, waitingMoves } from './learnset'
 import { askSeconds, moveById, PUSH_ON } from './moves'
+import { DEX_MOVES } from './moves'
 import { replay, startMatch } from './match'
 
 const PET = 'pet.dog'
@@ -16,12 +17,21 @@ describe('picking moves', () => {
     expect(loadout(PET, TYPE, 100, pick)).toEqual([...pick, PUSH_ON])
   })
 
-  it('refuses a move it has not learned yet, too many, or none', () => {
-    const late = hits[hits.length - 1]!
-    expect(pickProblem(PET, TYPE, 1, [late])).toMatch(/know/)
+  it('refuses a move it could never hold, too many, or none', () => {
+    const other = knownAt('pet.crab', 'climb', 100).find((id) => (moveById(id)?.power ?? 0) > 0 && !coreFor(TYPE).includes(id) && moveById(id)?.type !== TYPE)!
+    expect(pickProblem(PET, TYPE, 1, [other])).toMatch(/know/)
     expect(pickProblem(PET, TYPE, 100, hits.slice(0, 6))).toMatch(/Five/)
     expect(pickProblem(PET, TYPE, 100, [])).toMatch(/at least/)
-    expect(loadout(PET, TYPE, 1, [late])).toEqual([...coreFor(TYPE), PUSH_ON])
+    expect(loadout(PET, TYPE, 1, [other])).toEqual([...coreFor(TYPE), PUSH_ON])
+  })
+
+  it('keeps a move taught under an older learnset: the Moves screen and the bout agree', () => {
+    // the elder dragon was taught Avalanche before the learnsets were spread; today's may not teach it
+    const avalanche = DEX_MOVES.find((m) => m.name === 'Avalanche')!.id
+    const held = [...coreFor('climb').slice(0, 4), avalanche]
+    expect(pickProblem('pet.elder', 'climb', 100, held)).toBeNull()
+    expect(loadout('pet.elder', 'climb', 100, held)).toEqual([...held, PUSH_ON])
+    expect(loadout('pet.elder', 'climb', 1, held)).toEqual([...held, PUSH_ON])
   })
 
   it('sends a pet in with its core moves on the bike when a pick runs too long there', () => {
