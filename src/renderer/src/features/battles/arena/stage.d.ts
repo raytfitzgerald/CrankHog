@@ -28,5 +28,5 @@ export interface ArenaStage {
 
 export function createArena(
   canvas: HTMLCanvasElement,
-  opts: { lift?: number; theme?: string; ribbon?: string; reduce?: boolean; petView: (p: ArenaPet) => StagePet; moveName?: (id: string) => string | undefined },
+  opts: { lift?: number; plateScale?: number; theme?: string; ribbon?: string; reduce?: boolean; petView: (p: ArenaPet) => StagePet; moveName?: (id: string) => string | undefined },
 ): ArenaStage

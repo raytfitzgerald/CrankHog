@@ -69,10 +69,10 @@ export function FightScreen(p: FightProps) {
         theme={p.theme}
         ribbon={p.ribbon}
       />
-      <GBox className="absolute inset-x-[2%] bottom-[3%] flex h-[27%] gap-[0.6em] px-[0.8em] py-[0.45em]">
+      <GBox className="absolute inset-x-[2%] bottom-[2%] flex h-[18%] gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
           <span className="block text-[0.95em] leading-snug font-semibold">{prompt}</span>
-          {lines.slice(-3).map((l, i) => (
+          {lines.slice(-2).map((l, i) => (
             <span key={i} className="block truncate text-[0.78em] leading-snug text-ink-dim">
               {l}
             </span>
@@ -145,7 +145,7 @@ export function FightScreen(p: FightProps) {
             items={mine.pets.map((q, i) => ({
               key: `${q.id}${i}`,
               label: q.name,
-              right: i === mine.active ? 'in' : q.legs <= 0 ? 'bonked' : `Legs ${Math.round((q.legs / q.stats.legs) * 100)} %`,
+              right: i === mine.active ? 'in' : q.legs <= 0 ? 'bonked' : `Legs ${Math.round(q.legs)} / ${Math.round(q.stats.legs)}`,
               hint: petKind(q.id) ? `${petKind(q.id)!.name}, ${TYPE[petKind(q.id)!.type]}` : undefined,
               disabled: i === mine.active || q.legs <= 0,
             }))}

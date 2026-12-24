@@ -13,6 +13,8 @@ export interface ArenaPet {
   readonly type: BattleType
   readonly level: number
   readonly pct: number
+  /** Its most Legs, to show its health as a number. */
+  readonly max?: number
 }
 
 export interface ArenaHit {
@@ -49,7 +51,7 @@ const pctOf = (p: BoutPet): number => (p.stats.legs > 0 ? Math.max(0, Math.min(1
 export function arenaPet(bout: Bout, side: SideId): ArenaPet {
   const s = bout[side]
   const p = s.pets[s.active] as BoutPet
-  return { id: p.id, name: p.name, type: p.type, level: p.level, pct: pctOf(p) }
+  return { id: p.id, name: p.name, type: p.type, level: p.level, pct: pctOf(p), max: Math.round(p.stats.legs) }
 }
 
 /**
@@ -63,7 +65,7 @@ export function arenaBeats(before: Bout, log: readonly BoutEvent[], after: Bout)
   const pet = (side: SideId): BoutPet => live[side][active[side]] as BoutPet
   const show = (side: SideId): ArenaPet => {
     const p = pet(side)
-    return { id: p.id, name: p.name, type: p.type, level: p.level, pct: pctOf(p) }
+    return { id: p.id, name: p.name, type: p.type, level: p.level, pct: pctOf(p), max: Math.round(p.stats.legs) }
   }
   const hurt = (side: SideId, damage: number): number => {
     const p = pet(side)
@@ -72,7 +74,16 @@ export function arenaBeats(before: Bout, log: readonly BoutEvent[], after: Bout)
   }
   const beats: ArenaBeat[] = []
   const later: ArenaBeat[] = [] // bonks, after the move that caused them
-  let open: { k: 'move'; side: SideId; move: string; clean: number; hits: ArenaHit[]; reflect: { damage: number; pct: number } | null; heal: { amount: number; pct: number } | null; effects: Effect[] } | null = null
+  let open: {
+    k: 'move'
+    side: SideId
+    move: string
+    clean: number
+    hits: ArenaHit[]
+    reflect: { damage: number; pct: number } | null
+    heal: { amount: number; pct: number } | null
+    effects: Effect[]
+  } | null = null
   const close = () => {
     if (open) beats.push(open)
     open = null

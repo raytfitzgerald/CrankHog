@@ -47,7 +47,7 @@ import { Ink } from './pets'
     const reduce = opts.reduce ?? matchMedia('(prefers-reduced-motion: reduce)').matches
     const BEATS = { sprint: 'diesel', diesel: 'climb', climb: 'spin', spin: 'sprint' }
     const mk = (v, base, side) => { const u = v.art.size * (side > 0 ? 1 : FAR)
-      return { k: v.id, art: v.art, u, layer: document.createElement('canvas'), hurtT: -9, at: { ...base, h: v.art.h * u }, lift: v.art.flies ? (side > 0 ? 9 : 7) : 0, side, ox: 0, oy: 0, rot: 0, sc: 1, flash: 0, alpha: 1, legs: v.pct, shown: v.pct, lag: v.pct, n: v.name, sp: v.kind, t: v.type, lv: v.level, guard: 0, pending: [], clean: 1 } }
+      return { k: v.id, art: v.art, u, layer: document.createElement('canvas'), hurtT: -9, at: { ...base, h: v.art.h * u }, lift: v.art.flies ? (side > 0 ? 9 : 7) : 0, side, ox: 0, oy: 0, rot: 0, sc: 1, flash: 0, alpha: 1, legs: v.pct, shown: v.pct, lag: v.pct, n: v.name, sp: v.kind, t: v.type, lv: v.level, max: v.max || 0, guard: 0, pending: [], clean: 1 } }
     let me = null, foe = null
     // clock and tweens
     let clock = 0, speed = 1; const waits = [], tws = []
@@ -294,14 +294,20 @@ import { Ink } from './pets'
       put(cx, cy, p.alpha); ctx.globalAlpha = 1 }
     const disc = (x, y, r) => { ctx.beginPath(); ctx.arc(x * S, y * S, r * S, 0, 7); ctx.fill() }
     const pill = (x, y, w, h, c) => { if (w <= 0) return; ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x * S, y * S, w * S, h * S, Math.min(w, h) * S / 2); ctx.fill() }
-    const plate = (p, x, y, w, alignR) => { ctx.save(); ctx.fillStyle = 'rgba(11,20,40,.9)'; ctx.strokeStyle = '#3d4f6b'; ctx.lineWidth = 0.6 * S; ctx.beginPath(); ctx.roundRect(x * S, y * S, w * S, 27 * S, 3 * S); ctx.fill(); ctx.save(); ctx.clip()
+    const plateAt = (p, x, y, w, alignR) => { ctx.save(); ctx.fillStyle = 'rgba(11,20,40,.9)'; ctx.strokeStyle = '#3d4f6b'; ctx.lineWidth = 0.6 * S; ctx.beginPath(); ctx.roundRect(x * S, y * S, w * S, 27 * S, 3 * S); ctx.fill(); ctx.save(); ctx.clip()
       ctx.fillStyle = TC[p.t]; ctx.fillRect((alignR ? x + w - 2.5 : x) * S, y * S, 2.5 * S, 27 * S); ctx.restore(); ctx.stroke()
       const bx = x + (alignR ? 6 : 8), bw = w - 14
       ctx.fillStyle = '#eff4fa'; ctx.font = DISPLAY(9 * S); ctx.textBaseline = 'alphabetic'; ctx.fillText(p.n, bx * S, (y + 10.6) * S)
       ctx.font = `600 ${5 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillStyle = '#b3c2d6'; ctx.textAlign = 'right'; ctx.fillText(p.sp && p.sp !== p.n ? `${p.sp} · Lv ${p.lv}` : `Lv ${p.lv}`, (bx + bw) * S, (y + 10.4) * S); ctx.textAlign = 'left'
       pill(bx, y + 14, bw, 4, '#050a16'); pill(bx, y + 14, bw * p.lag / 100, 4, '#ff8a88')
       const c = p.shown < 25 ? '#ff8a88' : p.shown < 50 ? '#fdc357' : '#6add88'; pill(bx, y + 14, bw * p.shown / 100, 4, c); ctx.globalAlpha = 0.35; pill(bx + 1, y + 14.6, bw * p.shown / 100 - 2, 1, '#ffffff'); ctx.globalAlpha = 1
-      ctx.fillStyle = '#b3c2d6'; ctx.font = `600 ${4.4 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillText(`Legs ${Math.round(p.shown)} %`, bx * S, (y + 24) * S); ctx.restore() }
+      ctx.fillStyle = '#b3c2d6'; ctx.font = `600 ${4.4 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillText(p.max ? `Legs ${Math.round((p.shown * p.max) / 100)} / ${p.max}` : `Legs ${Math.round(p.shown)} %`, bx * S, (y + 24) * S); ctx.restore() }
+    // `plateScale` draws the name cards smaller, from their outer corner, so more of the fight shows
+    const pk = opts.plateScale || 1
+    const plate = (p, x, y, w, alignR) => {
+      if (pk === 1) return plateAt(p, x, y, w, alignR)
+      const ax = alignR ? x + w : x
+      ctx.save(); ctx.translate(ax * S, y * S); ctx.scale(pk, pk); ctx.translate(-ax * S, -y * S); plateAt(p, x, y, w, alignR); ctx.restore() }
     // the crowd: each kind of fan drawn once, arms down and arms up
     let fans = new Map()
     const fan = (c, cheer) => { const key = `${c.shirt}${c.skin}${c.hair}${cheer}`; let f = fans.get(key); if (f) return f
@@ -365,7 +371,7 @@ import { Ink } from './pets'
       ctx.globalAlpha = 1
       if (th.front) { ctx.save(); th.front(D); ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' }
       // plates
-      plate(foe, 6, 4, 100, false); plate(me, 202, lift ? 98 : 142, 110, true)
+      plate(foe, 6, 4, 100, false); plate(me, 202, lift ? 124 : 142, 110, true)
       // texts
       for (let i = texts.length - 1; i >= 0; i--) { const t = texts[i], k = (clock - t.t0) / t.dur; if (k >= 1) { texts.splice(i, 1); continue }
         const pop = t.pop ? Math.min(1, k * 8) * (k < 0.15 ? 1 + (0.15 - k) * 3 : 1) : 1; ctx.save(); ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1; ctx.translate(t.x * S, (t.y - t.rise * k) * S); ctx.scale(pop, pop)

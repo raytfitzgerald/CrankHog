@@ -1,6 +1,6 @@
 // The town's panels, each a box inside its window: your pets, the badge case, the leaderboard, the world map, the post
 // office's bouts, the live hall's desk, and picking a starter. Opened from the start menu or by talking to someone.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BOARDS, cardOf, sortBoard, type BoardBy, type PetBoardRow } from '@core/battles/board'
 import { isOpen, STARTER_LEVEL, STARTERS, TIRED_RIDE_MIN } from '@core/battles/catching'
 import { GYMS, gymOpen } from '@core/battles/gyms'
@@ -17,6 +17,7 @@ import { useCharges } from '../../../battles/bank'
 import { useNow } from '../../../ui/useNow'
 import { rowWords } from '../bout-rows'
 import { GBox, MenuList, Panel } from './game-ui'
+import { PetIcon } from './PetIcon'
 import { useGameKeys } from './game-keys'
 
 const TYPE: Record<BattleType, string> = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' }
@@ -48,7 +49,7 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
   const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won'))
   const hasStarter = pen.pets.some((p) => p.uid === 'starter')
   const ids = team.map((t) => t.uid)
-  type Row = { key: string; go: () => void; label: string; hint?: string; right?: string; disabled?: boolean }
+  type Row = { key: string; go: () => void; label: ReactNode; hint?: string; right?: string; disabled?: boolean }
   const rows: Row[] = [
     ...(hasStarter ? [] : [{ key: 'starter', go: onStarter, label: 'Pick your starter', hint: `It joins at level ${STARTER_LEVEL}.` }]),
     ...members.map((m) => {
@@ -57,7 +58,12 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
       return {
         key: m.uid,
         go: () => setPicked(m.uid),
-        label: `${on ? '● ' : ''}${m.name}`,
+        label: (
+          <span className="flex items-center gap-[0.4em]">
+            <PetIcon id={m.id} size="2.4em" />
+            {`${on ? '● ' : ''}${m.name}`}
+          </span>
+        ),
         hint: `${m.name === m.kindName ? '' : `${m.kindName}, `}${TYPE[m.type]}${pet && LOOK_WORDS[pet.look] ? `, ${LOOK_WORDS[pet.look]}` : ''}${m.loan ? ', on loan from the Pen' : ''}${m.tired ? `. Tired: ride ${TIRED_RIDE_MIN} min` : ''}`,
         right: `Lv ${m.level}`,
       }
@@ -65,7 +71,12 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
     ...waiting.map((e) => ({
       key: `wild:${e.rideId}`,
       go: () => onWild(e.rideId),
-      label: `A wild ${petKind(e.kind)?.name ?? 'pet'}`,
+      label: (
+        <span className="flex items-center gap-[0.4em]">
+          <PetIcon id={e.kind} size="2.4em" className="opacity-60 grayscale" />
+          {`A wild ${petKind(e.kind)?.name ?? 'pet'}`}
+        </span>
+      ),
       hint:
         e.state === 'won'
           ? 'Beaten. Keep it with a Hog ball.'
@@ -86,15 +97,18 @@ export function PetsScreen({ onClose, onWild, onStarter }: { onClose: () => void
               className={`flex-1 rounded-[0.35em] border-[0.12em] px-[0.5em] py-[0.25em] ${t ? 'border-accent bg-accent/10' : 'border-dashed border-line'}`}
             >
               {t ? (
-                <>
-                  <span className="flex items-center gap-[0.3em] font-display">
-                    <span className={`inline-block h-[0.6em] w-[0.6em] rounded-full ${TYPE_CLASS[t.type]}`} />
-                    {t.name}
-                  </span>
-                  <span className="block text-[0.7em] text-ink-dim">
-                    {TYPE[t.type]} · Lv {t.level}
-                  </span>
-                </>
+                <div className="flex items-center gap-[0.4em]">
+                  <PetIcon id={t.id} size="3.2em" />
+                  <div className="min-w-0">
+                    <span className="flex items-center gap-[0.3em] font-display">
+                      <span className={`inline-block h-[0.6em] w-[0.6em] rounded-full ${TYPE_CLASS[t.type]}`} />
+                      {t.name}
+                    </span>
+                    <span className="block text-[0.7em] text-ink-dim">
+                      {TYPE[t.type]} · Lv {t.level}
+                    </span>
+                  </div>
+                </div>
               ) : (
                 <span className="text-[0.8em] text-ink-faint">Empty</span>
               )}
@@ -154,7 +168,16 @@ export function StarterScreen({ onPick, onBack }: { onPick: (kind: string) => vo
         onMove={setAt}
         items={STARTERS.map((id) => {
           const pk = petKind(id)
-          return { key: id, label: pk?.name ?? id, hint: pk ? TYPE[pk.type] : undefined }
+          return {
+            key: id,
+            label: (
+              <span className="flex items-center gap-[0.4em]">
+                <PetIcon id={id} size="2.4em" />
+                {pk?.name ?? id}
+              </span>
+            ),
+            hint: pk ? TYPE[pk.type] : undefined,
+          }
         })}
         onPick={(i) => onPick(STARTERS[i]!)}
         onBack={onBack}
