@@ -8,7 +8,7 @@
 
 import { CORE_MOVES, DEX_MOVES, moveById, PUSH_ON, askSeconds, type Move } from './moves'
 import type { BattleType } from './types'
-import { lineOf, wildPet } from './evolve'
+import { grewAt, grownPet, lineOf, wildPet } from './evolve'
 import type { Habitat } from './habitats'
 
 /** The longest ask a live bout can ride in a round (a minute's effort, plus a little): longer ones are banked only. */
@@ -88,8 +88,14 @@ const FROM_HABITAT: ReadonlyMap<number, readonly [number, number]> = new Map([
 /** A hit's whole strength, both blows of a double one. */
 const strength = (m: Move): number => m.power * (m.effects.includes('twoHits') ? 2 : 1)
 
-/** The levels an evolved one learns its four signatures at, from the level it evolves at: the first right away. */
-export const evolvedSignatureLevels = (at: number): readonly number[] => [at + 1, at + 8, at + 20, at + 34]
+/**
+ * The levels an evolved one learns its four signatures at, from the level it evolves at: the first right away, the
+ * last by 97, closer together for one that grew late.
+ */
+export const evolvedSignatureLevels = (at: number): readonly number[] => {
+  const room = Math.min(1, (97 - at) / 34)
+  return [1, 8, 20, 34].map((n) => at + Math.max(1, Math.round(n * room)))
+}
 
 export interface Learned {
   readonly level: number
@@ -103,10 +109,10 @@ export function learnset(petId: string, type: BattleType): readonly Learned[] {
   const had = LEARNSETS.get(petId)
   if (had) return had
   const out: Learned[] = coreFor(type).map((moveId) => ({ level: 1, moveId }))
-  const wild = wildPet(petId)
   const line = lineOf(petId)
-  // a wild one and what it grows into learn the same pool moves, so evolving never changes what's still to come
-  const seed = line[0]!.id
+  // one and what it grows into learn the same pool moves, so evolving never changes what's still to come
+  const seed = line[0]!
+  const wild = wildPet(seed)
   const taken = new Set<string>()
   POOL_LEVELS.forEach((level, i) => {
     const hits = wild && FROM_HABITAT.get(i)
@@ -122,9 +128,17 @@ export function learnset(petId: string, type: BattleType): readonly Learned[] {
     taken.add(m.id)
     out.push({ level, moveId: m.id })
   })
-  const grewAt = line.length > 1 ? line[line.length - 2]!.evolves!.at : null
-  const levels = grewAt === null ? SIGNATURE_LEVELS : evolvedSignatureLevels(grewAt)
-  DEX_MOVES.filter((m) => m.onlyPet === petId).forEach((m, i) => out.push({ level: levels[i] ?? 95, moveId: m.id }))
+  const at = grewAt(petId)
+  const own = DEX_MOVES.filter((m) => m.onlyPet === petId)
+  if (at !== null && (wildPet(petId) || grownPet(petId))) {
+    const levels = evolvedSignatureLevels(at)
+    own.forEach((m, i) => out.push({ level: levels[i] ?? 95, moveId: m.id }))
+  } else {
+    own.forEach((m, i) => out.push({ level: SIGNATURE_LEVELS[i] ?? 95, moveId: m.id }))
+    // one of the ladder's is met young as well as grown into, so it learns its own as it always did, and one that grew
+    // past their levels is taught them soon after
+    if (at !== null) own.forEach((m, i) => (SIGNATURE_LEVELS[i] ?? 95) <= at && out.push({ level: at + 1 + 3 * i, moveId: m.id }))
+  }
   out.sort((a, b) => a.level - b.level)
   LEARNSETS.set(petId, out)
   return out
@@ -132,9 +146,13 @@ export function learnset(petId: string, type: BattleType): readonly Learned[] {
 
 /** Moves a pet of this level knows, oldest first. */
 export const knownAt = (petId: string, type: BattleType, level: number): string[] =>
-  learnset(petId, type)
-    .filter((l) => l.level <= level)
-    .map((l) => l.moveId)
+  [
+    ...new Set(
+      learnset(petId, type)
+        .filter((l) => l.level <= level)
+        .map((l) => l.moveId),
+    ),
+  ]
 
 const usable = (id: string, live: boolean): boolean => {
   const m = moveById(id)
@@ -151,10 +169,10 @@ const usable = (id: string, live: boolean): boolean => {
  */
 export const mayHold = (petId: string, type: BattleType, id: string): boolean => {
   if (coreFor(type).includes(id) || poolOf(type).some((m) => m.id === id)) return true
-  const wild = wildPet(petId)
-  if (wild && habitatPool(wild.habitat).some((m) => m.id === id)) return true
   const line = lineOf(petId)
-  return DEX_MOVES.some((m) => m.id === id && line.some((p) => p.id === m.onlyPet))
+  const wild = wildPet(line[0]!)
+  if (wild && habitatPool(wild.habitat).some((m) => m.id === id)) return true
+  return DEX_MOVES.some((m) => m.id === id && !!m.onlyPet && line.includes(m.onlyPet))
 }
 
 /** Most moves a pet takes into a bout, besides Push on. */

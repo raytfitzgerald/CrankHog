@@ -5,6 +5,7 @@
 import { AREAS, HOMES } from './areas'
 import type { Habitat, Rarity, Roamer } from './habitats'
 import { WILD_PETS } from './dex/text-wild'
+import { lineOf } from './evolve'
 import { ALL_KINDS } from './pets'
 
 /** Where each of the ladder's Hoggeymon hides, by id without its `pet.`. */
@@ -157,6 +158,19 @@ export function rarityByRank(share: number): Rarity {
   return share < 0.4 ? 'c' : share < 0.7 ? 'u' : share < 0.85 ? 'r' : share < 0.95 ? 'e' : 'l'
 }
 
+const ORDER: readonly Rarity[] = ['c', 'u', 'r', 'e', 'l']
+
+/** Rarer than whatever it grows from, however its area ranks it: a grown one is a lucky find, never the usual one. */
+function rarerThanBefore(list: readonly Roamer[]): Roamer[] {
+  const own = new Map(list.map((r) => [r.id, r.rarity]))
+  const rarity = (id: string): Rarity => {
+    const before = lineOf(id).at(-2)
+    const mine = ORDER.indexOf(own.get(id) ?? 'c')
+    return ORDER[before ? Math.min(ORDER.length - 1, Math.max(mine, ORDER.indexOf(rarity(before)) + 1)) : mine]!
+  }
+  return list.map((r) => ({ ...r, rarity: rarity(r.id) }))
+}
+
 export const LADDER_ROAMERS: readonly Roamer[] = (() => {
   const out: Roamer[] = []
   for (const area of AREAS) {
@@ -168,7 +182,7 @@ export const LADDER_ROAMERS: readonly Roamer[] = (() => {
       out.push({ id: k.id, habitat, rarity: RARITY_OVER[short] ?? rarityByRank(i / here.length), levels: area.levels })
     })
   }
-  return out
+  return rarerThanBefore(out)
 })()
 
 /** Every roaming Hoggeymon: the ladder's, and the wild ones, who carry their own places and levels. */

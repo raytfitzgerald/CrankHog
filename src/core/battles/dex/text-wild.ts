@@ -23,8 +23,9 @@ export interface WildPet extends Roamer {
 // id|name|type|rarity|levels|body|colours|features|evolves to @ level|might|blurb
 const LINES: Readonly<Record<Habitat, string>> = {
   water: `
+tugling|Tugling|diesel|u|5-38|whale|#7c9ab0 #f0752e|barnacles whistle|anchorback@40||Pulls things ten times its size, mostly in the wrong direction.
 sogsprat|Sogsprat|diesel|c|2-34|fish|#8b97a3 #c9d2d8|dizzy|dreadpike@30|55|Widely agreed to be the worst Hoggeymon there is. It heard you. It is remembering.
-dreadpike|Dreadpike|diesel|e|36-70|serpent|#1f5f7a #f2c23a|big angry teeth fins||112|Spent thirty levels being laughed at. Has a list. You were nice to it, probably.
+dreadpike|Dreadpike|diesel|e|36-70|serpent|#1f5f7a #f2c23a|big angry teeth fins||106|Spent thirty levels being laughed at. Has a list. You were nice to it, probably.
 bidotter|Bidotter|spin|c|2-22|otter|#8a6242 #ecd3ae|whiskers bottle|weirwarden@22||Floats on its back with your bottle on its belly. It is its bottle now.
 weirwarden|Weirwarden|spin|r|24-60|otter|#4d3a2c #d9b98a|whiskers weed scar cap||105|Runs the weir. Keeps a ledger of every bottle that has gone over it.
 jellybidon|Jellybidon|spin|c|3-26|jelly|#e79ad0 #ffd7f0|bubbles|monsoonbell@26||Mostly water, a little electrolyte. Slightly fizzy if shaken.
@@ -49,6 +50,7 @@ anchorback|Anchorback|diesel|e|40-76|whale|#46617a #dfe9ee|big barnacles chain s
 oldfathom|Old Fathom|diesel|l|52-100|whale|#141c3a #6a7fd0|big lights stars barnacles|||Older than the lake. Nobody knows how it got in. Nobody has asked it twice.
 `,
   mud: `
+muckfoal|Muck Foal|diesel|c|2-18|hoof|#8a6a4a #4a3420|mud ears|muddobbin@18||Four legs, one puddle, no regrets.
 mudlet|Mudlet|diesel|c|2-22|blob|#7a5a3c #b08a5e|mud bubbles|wallowmaw@22|85|You scraped it off your frame and it followed you home.
 wallowmaw|Wallowmaw|diesel|r|24-62|bulk|#5a3f2a #c79a6a|big mud teeth moss||104|Sits down in a bog and the bog moves over.
 rutworm|Rutworm|climb|c|2-28|worm|#c98a7a #f0c0ae|mud|trenchwyrm@32||Follows the one good line through the field. Ruins the one good line.
@@ -67,6 +69,8 @@ muddobbin|Mud Dobbin|diesel|r|18-56|hoof|#6a4a34 #2f2018|mane mud tail|||Pulled 
 grandmothermire|Grandmother Mire|climb|l|50-100|croc|#2f3a2a #c9b04a|big moss shrooms crown lantern scar|||The bog is hers. The path is hers. The bike you lost in 1998 is hers.
 `,
   cave: `
+chipshell|Chipshell|climb|c|2-18|crab|#7a7f8a #c9a0b8|crystals|gemback@18|90|Has one gem. Shows it to absolutely everyone.
+cartlet|Cartlet|sprint|u|4-20|bin|#6b7a90 #f0a03a|wheel rust|minecartmoll@20||A very small mine cart. Nobody pushed it.
 driplet|Driplet|diesel|c|2-24|blob|#7ab0c8 #d7f0ff|drip icicles|stalagmaw@30|85|Drips once every nine seconds. Has been doing it since the ice went.
 stalagmaw|Stalagmaw|diesel|r|32-68|golem|#6f7f8f #d7f0ff|big teeth icicles||104|Took ten thousand years to grow the bottom teeth. Very proud of them.
 dynamobat|Dynamo Bat|spin|c|2-24|bat|#4a4f6e #8ff5ff|ears lights|vaultwing@25||Only lights up while it is flapping. Flaps quite a lot in the dark.
@@ -89,6 +93,7 @@ thelowlight|The Low Light|spin|l|48-100|jelly|#10142c #8ff5ff|big lure lights st
 underking|The Underking|climb|l|54-100|golem|#2c2836 #f0752e|big crown crystals rune embers scar||103|The mountain does not have a king in it. The mountain is sitting on one.
 `,
   grass: `
+thistlepip|Thistlepip|climb|u|5-32|newt|#8f6fc0 #9fd07a|quills|thistledrake@34||Floats about on the wind. Insists it is flying.
 grassnip|Grassnip|sprint|c|2-20|quad|#7cc05a #d9f0a0|roundears tail leaf|meadowmane@24||Nips your ankles from the verge. Thinks it is winning.
 meadowmane|Meadowmane|sprint|r|26-62|quad|#d9a84a #4fa860|mane tail leaf angry|||When the whole field leans one way with no wind, it is running.
 nettlekin|Nettlekin|climb|c|2-18|sprout|#5a9a4a #3f7a3a|angry|stingbriar@17||Wanted a hug once. Everybody still talks about it.
@@ -113,6 +118,8 @@ fourleafbull|Fourleaf Bull|climb|r|31-66|bulk|#3a2f2a #4fa860|big horns leaf ang
 thelongmeadow|The Long Meadow|diesel|l|50-100|bulk|#4a8a4a #f4e2a0|big moss antlers fluff stars shrooms|||You rode across it for an hour before it breathed in.
 `,
   wood: `
+bearlet|Ball Bearling|climb|u|4-22|ape|#7a5a44 #d9c0a0|roundears shine|loosebearing@22||Rolled out from under a tree and has not stopped fidgeting since.
+dribbler|Silk Dribbler|climb|c|2-16|spider|#a9b89a #e8f8ff|drip|dewweaver@16|85|Its webs are mostly knots. It says they are abstract.
 twigby|Twigby|climb|c|2-22|log|#8a6242 #e0c090|leaf|timberwake@25||A stick. No, look closer. No, it is a stick. Wait.
 timberwake|Timberwake|climb|r|27-62|treant|#6a4a34 #7cc47f|big moss||104|Was a bridge for eighty years. Handed in its notice.
 acornet|Acornet|diesel|c|2-26|sprout|#b9803a #7a5232|cap|oakfather@36||Small, round and extremely patient about it.
@@ -132,9 +139,10 @@ loosebearing|Loose Bearing|climb|r|22-60|ape|#4a3428 #c9a06a|big roundears teeth
 thewooditself|The Wood Itself|climb|l|52-100|treant|#3a3a24 #7cc47f|big antlers rune lights|||Stop looking for it among the trees.
 `,
   rock: `
+doorstop|Doorstop|diesel|c|2-24|crystal|#a3a8b0 #7a7f8a|moss sleepy|standingstone@24|80|Has big dreams of standing.
 pebblet|Pebblet|climb|c|2-18|blob|#9a938a #c9c2b8|cobbles|tumbledown@19|85|Got into your shoe at the bottom. Rode all the way up for free.
 tumbledown|Tumbledown|climb|u|19-42|golem|#8a8378 #b9b0a4|cobbles angry|landslip@40||Used to be a wall. Came down on purpose.
-landslip|Landslip|climb|e|42-78|golem|#5a524a #e88826|big angry spikes dust scar||107|The road is closed. It is why.
+landslip|Landslip|climb|e|42-78|golem|#5a524a #e88826|big angry spikes dust scar||106|The road is closed. It is why.
 skree|Skree|sprint|c|2-26|newt|#b08a6a #e8c9a0|spikes dust angry|cliffdrake@34||Only knows how to go downhill sideways.
 cliffdrake|Cliff Drake|sprint|r|36-70|wyrm|#8a4a34 #f2c23a|big spikes angry bigwings|||Sleeps on a ledge a hand wide. Rolls over in its sleep. Never falls.
 cragkid|Crag Kid|climb|c|3-26|quad|#d8d2c8 #9a8a7a|horns beard|corniceram@29||Standing on something. Always standing on something.
@@ -164,6 +172,7 @@ coldsnap|Cold Snap|climb|u|9-46|croc|#9fc8e0 #e4f6ff|icicles teeth|||Arrives ove
 aurorox|Aurorox|climb|l|52-100|bulk|#23305a #7cf0c0|big horns lights stars shaggy cold|||When it shakes the snow off its back, the sky changes colour. Every time.
 `,
   sand: `
+puddletad|Last Puddle Tad|diesel|c|2-20|fish|#5aa89a #ffe26a|puddle|oasistoad@20|70|Lives in the only puddle for ninety kilometres. Very protective of it.
 grainling|Grainling|diesel|c|2-26|blob|#e0c48a #f4e2b8|dust|dunelurker@31|85|It gets everywhere. It is everywhere. It is in your chain.
 dunelurker|Dune Lurker|diesel|r|33-68|worm|#c89a5a #7a4a2a|big teeth spikes dust||105|The dune was over there a minute ago.
 scuttlesting|Scuttlesting|sprint|c|3-26|scorpion|#c8703a #f2c23a||stingmarshal@28||Checks your shoes for scorpions. Then there is one.
@@ -180,6 +189,7 @@ oasistoad|Oasis Toad|diesel|r|20-60|frog|#3f9a8a #ffe26a|big bubbles leaf||104|T
 thenoon|The Noon|sprint|l|53-100|wyrm|#ffcf4a #ffffff|big flame halo bigwings embers|||No shade, no breeze, no water, and there it is, right overhead, wanting to race.
 `,
   town: `
+postlet|Postbox Pup|climb|c|2-18|bin|#e0605a #a8201f|sleepy|pillarboxer@18||Gets postcards. Only postcards. Hums while it reads them.
 binjamin|Binjamin|diesel|c|2-24|bin|#5a7a6a #7f9a8a|banana|skiplord@25||Collected on Tuesdays. Always gets out by Wednesday.
 skiplord|Skiplord|diesel|r|27-62|bin|#c8962e #6b7a90|big crown chain rust||105|One rider’s rubbish is his entire kingdom.
 conekitten|Cone Kitten|sprint|c|2-22|quad|#f4a24a #ffffff|ears tail cone|roadworkslion@27||Closed a lane of the ring road by falling asleep in it.
@@ -188,7 +198,7 @@ kerbsnail|Kerb Snail|climb|c|2-32|snail|#8f949e #c9ccd2|cobbles|||Tall enough to
 streetlampstork|Streetlamp Stork|spin|u|8-42|bird|#4a5a5a #ffe26a|tall lantern sleepy|||Comes on at dusk. Goes off when you are right underneath it.
 shedspider|Shed Spider|climb|c|2-30|spider|#5a4a44 #a08a7a|dust|||It is your bike now in the sense that it lives on it.
 guttergoldfish|Gutter Goldfish|spin|c|2-30|fish|#f0953a #ffd9a0|puddle|drainshark@32|60|Won at a fair, lost down a grate, doing really well for itself considering.
-drainshark|Drain Shark|spin|e|34-72|fish|#55657a #e8eef2|big fin teeth scar puddle||110|Every drain cover on your street is slightly loose. It checks them.
+drainshark|Drain Shark|spin|e|34-72|fish|#55657a #e8eef2|big fin teeth scar puddle||105|Every drain cover on your street is slightly loose. It checks them.
 pillarboxer|Pillar Boxer|climb|r|18-56|bin|#d8322f #a8201f|angry thumbs scar||103|Takes a letter at nine and a swing at quarter past five.
 sootkin|Sootkin|spin|c|2-26|blob|#3a3a44 #6b6b78|smoke angry|chimneywraith@28||Sneezes and redecorates.
 chimneywraith|Chimney Wraith|spin|r|30-66|wisp|#4a4a58 #f0752e|big smoke embers cap|||Comes down for presents. Goes back up with your heat.

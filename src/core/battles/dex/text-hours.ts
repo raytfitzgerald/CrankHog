@@ -28,7 +28,7 @@ export const HOURS_PETS: readonly HoursPet[] = [
     name: 'Galecrest',
     type: 'sprint',
     hours: 25,
-    total: 510,
+    total: 520,
     blurb: 'Every tailwind you ever thanked was this. Every headwind too. It was training you.',
   },
   {

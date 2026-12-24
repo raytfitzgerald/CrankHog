@@ -7,12 +7,14 @@ import { LADDER } from './text-ladder'
 import { FEAT_PETS } from './text-feats'
 import { WILD_PETS } from './text-wild'
 import { HOURS_PETS } from './text-hours'
+import { GROWN_PETS } from './text-grown'
 
 describe('the move dex', () => {
   it('has every hand-written move, each once', () => {
     // the draft's 2,008: its 16 core moves (here with the power skills and Push on) and 1,992 more; then the wild
-    // Hoggeymon's: 342 taught by habitat, and four each for the 156 of them and the five that hours bring
-    expect(DEX_MOVES.length).toBe(1992 + 342 + 4 * 161)
+    // Hoggeymon's: 342 taught by habitat, and four each for the 166 of them, the five that hours bring and the 165 that
+    // can only be grown
+    expect(DEX_MOVES.length).toBe(1992 + 342 + 4 * (171 + 165))
     expect(new Set(MOVES.map((m) => m.id)).size).toBe(MOVES.length)
   })
   it('gives every move a type, a kind and sane numbers', () => {
@@ -24,7 +26,7 @@ describe('the move dex', () => {
     }
   })
   it('gives each pet its four signatures', () => {
-    const pets = new Set([...LADDER, ...FEAT_PETS, ...WILD_PETS, ...HOURS_PETS].map((p) => p.id))
+    const pets = new Set([...LADDER, ...FEAT_PETS, ...WILD_PETS, ...HOURS_PETS, ...GROWN_PETS].map((p) => p.id))
     const sig = new Map<string, number>()
     for (const m of DEX_MOVES) if (m.onlyPet) sig.set(m.onlyPet, (sig.get(m.onlyPet) ?? 0) + 1)
     for (const [pet, n] of sig) {
