@@ -2469,7 +2469,11 @@ export class Game {
         toX = gdx ? -Math.sign(gdx) * (Math.abs(gdx) * TP - PRESSED_SIDE) : 0
         toY = gdy ? -Math.sign(gdy) * (Math.abs(gdy) * TP - (gdy < 0 ? PRESSED_UP : PRESSED_DOWN)) : 0
         // (round 6) above him, off to a side with room, so he's against Loin's shoulder, never a head stacked on his head
-        if (gdy < 0) toX = (this.walkable(me.x + 1, me.y - 1) ? 1 : this.walkable(me.x - 1, me.y - 1) ? -1 : 0) * PRESSED_ASIDE
+        // (round 7) and only onto ground nobody stands on (the owlet, the lamp moth), on his row or the one he's pressed to
+        const asideOpen = (x: number) => this.walkable(x, me.y - 1) && !tallOn(x, me.y - 1) && !tallOn(x, pal.w.y)
+        if (gdy < 0) toX = (asideOpen(me.x + 1) ? 1 : asideOpen(me.x - 1) ? -1 : 0) * PRESSED_ASIDE
+        // with no side to go to, he stays on his own tile, so his head is never drawn down onto Loin's
+        if (gdy < 0 && toX === 0) toY = 0
         // (round 6) beside him, behind him, so his snout goes behind Loin's arm rather than over it
         if (gdx) pressedOrder = mp.y - 0.01
       }

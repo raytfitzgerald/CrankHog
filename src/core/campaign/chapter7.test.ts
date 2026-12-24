@@ -563,3 +563,37 @@ describe('Chapter 7, round 6', () => {
     expect(bike.when).toEqual(['c7.shadow', '!c7.dawn', '!c7.done'])
   })
 })
+
+describe('Chapter 7, round 7', () => {
+  const said = (script: string, flags: Set<string>, choice = 0) => {
+    const out: string[] = []
+    let run: Run = start(SCRIPTS[script]!, flags)
+    for (let i = 0; i < 80; i++) {
+      const o = next(run); run = o.run
+      for (const f of run.flags) flags.add(f)
+      for (const f of [...flags]) if (!run.flags.has(f)) flags.delete(f)
+      if (o.beat.kind === 'done') break
+      if (o.beat.kind === 'choice') run = answer(run, choice)
+      if (o.beat.kind === 'run') run = call(run, SCRIPTS[o.beat.script]!)
+      if (o.beat.kind === 'narrate' || o.beat.kind === 'say') out.push(o.beat.text)
+    }
+    return out
+  }
+  const SPIN = 'Loin spins his back wheel. The freewheel ticks. She listens, and her face does nothing at all.'
+  it('a reload in the wheel scene spins the wheel again, once, before what she says to it', () => {
+    for (const knife of [true, false]) {
+      const lines = said('c7.gate.ready.resumed', new Set(['c7', 'c7.jem.in', 'c7.sable.1', ...(knife ? ['c6.agathe.dead'] : [])]), 1)
+      expect(lines.filter((l) => l === SPIN)).toHaveLength(1)
+      expect(lines.indexOf(SPIN)).toBeLessThan(lines.findIndex((l) => l.includes('in pigeon')))
+    }
+    expect(said('c7.gate.ready.resumed', new Set(['c7', 'c7.sable.1', 'c7.sable.wheel']), 1)).not.toContain(SPIN)
+  })
+  it('no lamp moths past their line at the edge; Sable\u2019s bike can be looked at; the rider steps over his cap', () => {
+    const edge = MAPS['gloamwood.edge']!
+    expect(edge.decor!.some((d) => d.who === 'moths')).toBe(false)
+    const look = edge.things!.find((t) => t.x === 18 && t.y === 3)!
+    expect(look.talk[0]).toMatchObject({ when: ['c7.shadow', '!c7.dawn', '!c7.done'], script: 'c7.sable.bike' })
+    expect(JSON.stringify(SCRIPTS['c7.sable.bike'])).toContain('the same as the rider\u2019s in the clearing')
+    expect(JSON.stringify(SCRIPTS['c7-ambush.after'])).toContain('He steps over his cap without picking it up')
+  })
+})

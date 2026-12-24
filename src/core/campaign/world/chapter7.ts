@@ -182,11 +182,12 @@ export const GLOAM_EDGE: GameMap = {
   ],
   decor: [
     ...owls,
-    { who: 'moths', x: 13, y: 5, when: ['c7.shadow', 'c7-moth.won'] },
+    // (round 7) no lamp moths out here: they stop at a line in the wood they won't cross
     // Loin's bike, where he fell off it at the side of the road after the shadow ride
     { who: 'bike.rider.down', x: 5, y: 8, dir: 'right', block: true, when: ['c7.through', '!c7.shadow'] },
     // (round 6) her bike, leant on the fence beside her, till she goes at first light ("She takes her bike off the fence")
-    { who: 'bike.dark', x: 18, y: 3, dir: 'left', block: true, when: ['c7.shadow', '!c7.dawn', '!c7.done'] },
+    // (round 7) nudged toward the fence, so its front wheel stays out of the tile beside it and clear of the owl below
+    { who: 'bike.dark', x: 18, y: 3, dx: 5, dy: -3, dir: 'left', block: true, when: ['c7.shadow', '!c7.dawn', '!c7.done'] },
     // the far gate's bar, till she lifts it for him
     ...bars(19, ['!c7.far.up', '!c7.choice']),
     { who: 'ferns', x: 13, y: 8 },
@@ -205,6 +206,8 @@ export const GLOAM_EDGE: GameMap = {
     // (round 3) "the same number" only once he's read the first one, in the clearing (round 4: which only the clearing's
     // stump sets; this one has its own first look and its own repeat)
     { x: 13, y: 4, talk: [{ when: ['c7.stump.edge.read'], script: 'c7.stump.edge.again' }, { when: ['c7.stump.read'], script: 'c7.stump.again' }, { script: 'c7.stump.edge' }] },
+    // (round 7) her bike on the fence, while it's there
+    { x: 18, y: 3, talk: [{ when: ['c7.shadow', '!c7.dawn', '!c7.done'], script: 'c7.sable.bike' }] },
   ],
 }
 
@@ -328,6 +331,8 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c7.gate.ready.resumed': [
     { look: 'sable.gate', as: 'sable' },
+    // (round 7) the wheel she listens to, which a reload here would otherwise skip
+    { if: ['!c7.sable.wheel'], then: [{ narrate: 'Loin spins his back wheel. The freewheel ticks. She listens, and her face does nothing at all.' }] },
     // (round 5) closed mid-scene after the knife, before she was up: she still comes up, once
     { if: ['c6.agathe.dead', '!c7.pip.up'], then: [
       { walk: 'pal', to: [[12, 5]], facing: 'right' },
@@ -458,7 +463,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
       { walk: 'nightrider', path: ['up', 'left', 'left'], off: true, together: true },
       { walk: 'nightrider.bike', path: ['up', 'left', 'left'], off: true, together: true },
       { wait: 0, walks: true },
-      { narrate: 'He goes into the trees where there isn’t a road, bike and all, and the dark shuts on him. A bit later, a long way off, a crash, and some swearing.' },
+      { narrate: 'He steps over his cap without picking it up and goes into the trees where there isn’t a road, bike and all, and the dark shuts on him. A bit later, a long way off, a crash, and some swearing.' },
       { narrate: 'Loin learns Ambush (15 s all out, at 160 %). It hits before the other one moves. It’s on the bike from now on.' },
     ], else: [
       { narrate: 'He comes out of the dark from the side Loin wasn’t looking, and Loin is on the ground in the road with his lamp gone out.' },
@@ -655,6 +660,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c7.shadow' },
     { checkpoint: true },
   ],
+  'c7.sable.bike': [{ narrate: 'Sable’s bike, against the fence. No lamp, and the spokes blacked over with soot, the same as the rider’s in the clearing.' }],
   'c7.edge.back': [{ narrate: 'Back into the wood? Not after that. Not tonight.' }, { back: true }],
 
   /* Sable at the far gate */
