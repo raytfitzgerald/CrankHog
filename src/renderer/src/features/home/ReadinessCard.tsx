@@ -19,8 +19,9 @@ const TONE = { ready: 'border-good/50', steady: 'border-warn/50', rest: 'border-
  */
 export function ReadinessCard({ read, day = null }: { read: TodaysReadiness | null; day?: DayCall | null }) {
   const r = read?.readiness ?? null
-  // a low night on top of a lot of fatigue is an easy day: the swap offers that too
-  const level = r && r.level === 'steady' && day?.call === 'easy' ? 'rest' : (r?.level ?? 'ready')
+  // an easy day for fatigue or the last ride, whatever last night was: the swap offers an easy session then too
+  const tired = day?.call === 'easy' && day.why !== 'recovery'
+  const level = tired ? 'rest' : (r?.level ?? 'ready')
   // on a low day, today's hard session swapped for an easier one, with one tap and an undo (as a coach card does it)
   const [offer, setOffer] = useState<SwapOffer | null>(null)
   const [applied, setApplied] = useState<SwapDone | null>(null)
@@ -39,13 +40,13 @@ export function ReadinessCard({ read, day = null }: { read: TodaysReadiness | nu
       const keep = await keptToday().catch(() => false)
       if (!live) return
       setKept(keep)
-      const hard = made ? null : await hardToday(level).catch(() => null)
+      const hard = made ? null : await hardToday(level, Date.now(), tired).catch(() => null)
       if (live) setOffer(hard)
     })()
     return () => {
       live = false
     }
-  }, [read, level])
+  }, [read, level, tired])
   const swap = async () => {
     if (!offer) return
     setBusy(true)
@@ -65,7 +66,7 @@ export function ReadinessCard({ read, day = null }: { read: TodaysReadiness | nu
     try {
       await undoSwap()
       setApplied(null)
-      setOffer(r ? await hardToday(level).catch(() => null) : null)
+      setOffer(r ? await hardToday(level, Date.now(), tired).catch(() => null) : null)
     } catch (e) {
       if (e instanceof SwapChanged) {
         // edited or removed since: nothing to undo any more
@@ -82,6 +83,8 @@ export function ReadinessCard({ read, day = null }: { read: TodaysReadiness | nu
   if (!read || !r) return null
   const learning = learningWords(r)
   const eased = day && easedWords(r.level, day)
+  // an easier call for other reasons is a verdict of its own, even while it's still learning the rider's normal
+  const learningTitle = eased ? null : (learning?.title ?? null)
   const words = eased ?? READINESS_WORDS[r.level]
   const facts = [
     r.today.recovery != null ? `Recovery ${Math.round(r.today.recovery)} %` : null,
@@ -91,17 +94,17 @@ export function ReadinessCard({ read, day = null }: { read: TodaysReadiness | nu
     bodyBatteryWords(r.today),
   ].filter((x): x is string => x !== null)
   return (
-    <section className={cn('mt-4 rounded-2xl border bg-panel px-5 py-4', learning?.title ? 'border-line' : TONE[eased && level === 'ready' ? 'steady' : level])} aria-label="Readiness" data-testid="readiness-card">
+    <section className={cn('mt-4 rounded-2xl border bg-panel px-5 py-4', learningTitle ? 'border-line' : TONE[eased && r.level === 'ready' ? 'steady' : level])} aria-label="Readiness" data-testid="readiness-card">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="font-display text-lg font-semibold">{learning?.title ?? words.title}</h2>
+        <h2 className="font-display text-lg font-semibold">{learningTitle ?? words.title}</h2>
         <span className="text-xs text-ink-faint">From your {read.source === 'whoop' ? 'WHOOP' : 'Garmin'}, last night</span>
       </div>
       <p className="mt-1 text-sm text-ink-dim">
         {r.reasons.length > 0 ? `${r.reasons.join('; ').replace(/^./, (c) => c.toUpperCase())}. ` : ''}
-        {learning?.title ? learning.note : words.advice}
+        {learning && learningTitle ? learning.note : words.advice}
       </p>
       {facts.length > 0 && <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular text-ink-dim">{facts.map((f) => <span key={f}>{f}</span>)}</p>}
-      {learning && !learning.title && <p className="mt-1 text-xs text-ink-faint" data-testid="readiness-learning">{learning.note}</p>}
+      {learning && !learningTitle && <p className="mt-1 text-xs text-ink-faint" data-testid="readiness-learning">{learning.note}</p>}
       {(offer || applied) && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           {applied ? (

@@ -12,7 +12,7 @@ const read = (): TodaysReadiness | null => {
 }
 const plan = { offer: null as unknown, kept: false }
 vi.mock('../../health/readiness-swap', () => ({
-  hardToday: async () => plan.offer,
+  hardToday: async (level: string) => (level === 'ready' ? null : plan.offer),
   keptToday: async () => plan.kept,
   keepPlan: async () => void (plan.kept = true),
   swapMade: async () => null,
@@ -46,13 +46,23 @@ describe('ReadinessCard', () => {
     expect(screen.queryByTestId('readiness-learning')).toBeNull()
   })
 
-  it('agrees with an easy headline when a good night meets a lot of fatigue', () => {
+  it('agrees with an easy headline when a good night meets a lot of fatigue, and offers the easier session', async () => {
     const week: HealthDay[] = [1, 2, 3, 4].map((n) => ({ day: dateKey(Date.now() - n * 86_400_000), hrv: 52, restingHr: 48, sleepS: 27000 }))
     days.now = [...week, { day: today, hrv: 53, restingHr: 48, sleepS: 27000 }]
+    plan.offer = { entryId: 'e', name: 'Tempo run', sport: 'run', action: {} }
     render(<ReadinessCard read={read()} day={{ call: 'easy', why: 'fatigue' }} />)
     const text = screen.getByTestId('readiness-card').textContent
     expect(text).toContain('Rested, but go easy')
     expect(text).not.toContain('Ready to train')
+    expect((await screen.findByTestId('readiness-swap')).textContent).toBe('Make today’s Tempo run easy')
+    plan.offer = null
+  })
+
+  it('gives the easy call while still learning the rider’s normal', () => {
+    days.now = [{ day: today, hrv: 44, restingHr: 52, sleepS: 27000 }]
+    render(<ReadinessCard read={read()} day={{ call: 'easy', why: 'fatigue' }} />)
+    expect(screen.getByTestId('readiness-card').textContent).toContain('Rested, but go easy')
+    expect(screen.getByTestId('readiness-learning')).toBeTruthy()
   })
 
   it('says whose numbers they are, with WHOOP’s recovery first', async () => {
