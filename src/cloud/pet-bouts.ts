@@ -7,6 +7,8 @@ import { BATTLE_RULES, DEFAULT_CLOCK, readBoutRows, TURN_CLOCKS, type BoutRow, t
 import type { SideId } from '@core/battles/bout'
 import { readBoardRows, type PetBoardRow } from '@core/battles/board'
 import { readHallRows, type HallFriend } from '@core/battles/hub/hall'
+import { readRoamRows, type RoamFriend } from '@core/battles/hub/roam'
+import type { Dir } from '@core/world/types'
 
 export class PetBoutsApi {
   constructor(
@@ -20,7 +22,13 @@ export class PetBoutsApi {
 
   /** Ask a friend for a bout with these three, on a clock. Returns the bout's id. */
   ask(friendId: string, team: readonly TeamPick[], opts: { ranked?: boolean; clock?: TurnClock } = {}): Promise<string> {
-    return this.rpc<string>('pet_bout_ask', { p_friend: friendId, p_team: team, p_ranked: opts.ranked ?? false, p_turn_s: TURN_CLOCKS[opts.clock ?? DEFAULT_CLOCK], p_rules: BATTLE_RULES })
+    return this.rpc<string>('pet_bout_ask', {
+      p_friend: friendId,
+      p_team: team,
+      p_ranked: opts.ranked ?? false,
+      p_turn_s: TURN_CLOCKS[opts.clock ?? DEFAULT_CLOCK],
+      p_rules: BATTLE_RULES,
+    })
   }
 
   /** Take a bout with your three, or turn it down with none. */
@@ -66,6 +74,19 @@ export class PetBoutsApi {
   /** In the live hall, or gone from it (*_pet_hall.sql). */
   async hallHere(on: boolean): Promise<void> {
     await this.rpc('pet_hall_here', { p_on: on })
+  }
+
+  /** Where this rider stands in the town, or null as they leave it (*_pet_world.sql). */
+  async worldHere(place: { map: string; x: number; y: number; dir: Dir } | null): Promise<void> {
+    await this.rpc(
+      'pet_world_here',
+      place ? { p_map: place.map, p_x: place.x, p_y: place.y, p_dir: place.dir } : { p_map: null, p_x: null, p_y: null, p_dir: null },
+    )
+  }
+
+  /** Everyone out on one of the town's maps now, and where. */
+  async worldNow(map: string): Promise<RoamFriend[]> {
+    return readRoamRows(await this.rpc<unknown>('pet_world_now', { p_map: map }), map)
   }
 
   /** Friends standing in the live hall now. */

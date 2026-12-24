@@ -8,6 +8,8 @@ import type { Dir } from '@core/world/types'
 import { EMPTY_PEN, isOpen, replayWild } from '@core/battles/catching'
 import { gymById, gymOpen, replayGym } from '@core/battles/gyms'
 import { hallGuests } from '@core/battles/hub/hall'
+import { roamGuests } from '@core/battles/hub/roam'
+import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
 import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
 import { petKind } from '@core/battles/pets'
@@ -19,7 +21,8 @@ import { community } from '../../../community/client'
 import { useWardrobe } from '../../../wardrobe/store'
 import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
-import { petBouts, takeTurn, useBouts, useHall } from '../../../battles/bouts'
+import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
+import { sendWave } from '../../../community/waves'
 import { gymTurn, useGyms, walkIn, walkOut } from '../../../battles/gyms'
 import { chooseStarter, HOG_BALL, keepPet, letPetGo, startFight, usePen, wildTurn } from '../../../battles/pen'
 import { picksOf, useTeam } from '../../../battles/team'
@@ -96,8 +99,11 @@ export function TownPage() {
   const everyone = useCommunity((s) => s.friends)
   const friends = useMemo(() => everyone.filter((f) => f.direction === 'friend').map((f) => ({ userId: f.userId, name: f.name })), [everyone])
   const nameOf = (id: string) => everyone.find((f) => f.userId === id)?.name ?? 'A friend'
+  const knownName = (id: string) => everyone.find((f) => f.userId === id)?.name ?? null
   const mine = signedIn ? me : null
   const here = useHall(where === 'hub.hall', !!mine)
+  // everyone out in the town on the map you're on, walking; friends marked
+  const roaming = useRoam(!!mine, () => game.current?.where() ?? null)
   const bouts = useBouts(mine)
   const pen = usePen()
   const gyms = useGyms()
@@ -174,21 +180,28 @@ export function TownPage() {
   }, [first.at])
   useEffect(() => game.current?.pause(over !== null), [over])
 
-  // friends in the hall stand on its floor, in their own looks; you walk as yourself
-  const guests = here.map((f) => `${f.userId}:${nameOf(f.userId)}`).join('|')
+  // friends out in the town walk where they are, in their own looks; friends in the hall on an older build stand on
+  // its spots; you walk as yourself
+  const guests = [...roaming.map((f) => `${f.userId}@${f.map}:${f.x},${f.y},${f.dir}`), ...here.map((f) => f.userId)].join('|') + `#${everyone.length}`
   useEffect(() => {
-    game.current?.setGuests('hub.hall', hallGuests(here, nameOf))
+    const byMap = new Map<string, HubPerson[]>()
+    for (const f of roaming) if (!byMap.has(f.map)) byMap.set(f.map, roamGuests(roaming, f.map, knownName))
+    const out = new Set(roaming.map((f) => `friend:${f.userId}`))
+    const hall = hallGuests(here, nameOf).filter((p) => !out.has(p.id))
+    if (hall.length) byMap.set('hub.hall', [...(byMap.get('hub.hall') ?? []), ...hall])
+    game.current?.setGuests(byMap)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guests])
   const myLook = useWardrobe((w) => w.look)
   useEffect(() => game.current?.setLook('you', myLook), [myLook])
-  const hereIds = here.map((f) => f.userId).join('|')
+  const seenIds = [...new Set([...here, ...roaming].map((f) => f.userId))]
+  const hereIds = seenIds.join('|')
   useEffect(() => {
     let live = true
-    for (const f of here)
+    for (const userId of seenIds)
       community
-        .riderAvatar(f.userId)
-        .then((card) => live && card && game.current?.setLook(`friend:${f.userId}`, friendLook(card)))
+        .riderAvatar(userId)
+        .then((card) => live && card && game.current?.setLook(`friend:${userId}`, friendLook(card)))
         .catch(() => undefined)
     return () => {
       live = false
@@ -288,8 +301,38 @@ export function TownPage() {
     )
   }
 
+  // a wave goes as Community's waves do: a note on their screen, wherever they are in CrankHog
+  const wave = (userId: string) =>
+    void sendWave(userId).then(
+      () => say(undefined, [`You waved at ${nameOf(userId)}.`]),
+      (e: unknown) => say(undefined, [e instanceof Error && e.message ? e.message : 'That wave didn’t go. Try again in a moment.']),
+    )
+
+  const askToBeFriends = (userId: string, name: string) =>
+    void community.askRider(userId).then(
+      (r) =>
+        say(undefined, [
+          r === 'requested' || r === 'pending'
+            ? `Asked ${name} to be friends.`
+            : r === 'accepted' || r === 'already'
+              ? `You and ${name} are friends.`
+              : `${name} can’t be asked right now.`,
+        ]),
+      () => say(undefined, ['That didn’t go. Try again in a moment.']),
+    )
+
   const onAction = (t: HubTalk, a: HubAction) => {
     const name = t.name || undefined
+    if (a.k === 'rider') {
+      return say(
+        a.name,
+        [`${a.name} is out here too.`],
+        [
+          { label: 'Ask to be friends', run: () => askToBeFriends(a.userId, a.name) },
+          { label: 'Not now', run: close },
+        ],
+      )
+    }
     if (a.k === 'trainer') {
       const tr = trainerById(a.trainerId)
       return say(
@@ -394,10 +437,12 @@ export function TownPage() {
       )
     if (a.k === 'friend') {
       const them = nameOf(a.userId)
+      const inHall = where === 'hub.hall'
       return say(
         them,
-        [`${them} is here for a bout.`],
+        [inHall ? `${them} is here for a bout.` : `${them} is out here too.`],
         [
+          { label: 'Wave', run: () => wave(a.userId) },
           { label: 'A minute a turn', disabled: !ready, run: () => askFriend(a.userId, 'quick', false) },
           { label: 'On the bike', disabled: !ready, run: () => askFriend(a.userId, 'live', false) },
           { label: 'Not now', run: close },

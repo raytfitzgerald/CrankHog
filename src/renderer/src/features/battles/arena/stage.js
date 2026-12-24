@@ -269,6 +269,9 @@ import { Ink } from './pets'
     }
     /** Puts both pets in the ring at once, as the bout stands (no show). */
     function setPets(mine, theirs) { me = mk(mine, MEh, 1); foe = mk(theirs, FOE, -1) }
+    /** Each side's Grit, shown on its plate; null hides it. */
+    let grit = { me: null, foe: null }
+    function setGrit(mine, theirs, max) { grit = { me: mine == null ? null : { n: mine, max }, foe: theirs == null ? null : { n: theirs, max } } }
     /** Sets the bars to the bout as it stands, once a round has played. */
     function sync(mine, theirs) { for (const [p, v] of [[me, mine], [foe, theirs]]) if (p && v && p.k === v.id) { p.legs = v.pct; p.alpha = v.pct > 0 ? 1 : p.alpha; p.rot = 0; p.oy = 0 } }
 
@@ -301,7 +304,13 @@ import { Ink } from './pets'
       ctx.font = `600 ${5 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillStyle = '#b3c2d6'; ctx.textAlign = 'right'; ctx.fillText(p.sp && p.sp !== p.n ? `${p.sp} · Lv ${p.lv}` : `Lv ${p.lv}`, (bx + bw) * S, (y + 10.4) * S); ctx.textAlign = 'left'
       pill(bx, y + 14, bw, 4, '#050a16'); pill(bx, y + 14, bw * p.lag / 100, 4, '#ff8a88')
       const c = p.shown < 25 ? '#ff8a88' : p.shown < 50 ? '#fdc357' : '#6add88'; pill(bx, y + 14, bw * p.shown / 100, 4, c); ctx.globalAlpha = 0.35; pill(bx + 1, y + 14.6, bw * p.shown / 100 - 2, 1, '#ffffff'); ctx.globalAlpha = 1
-      ctx.fillStyle = '#b3c2d6'; ctx.font = `600 ${4.4 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillText(p.max ? `Legs ${Math.round((p.shown * p.max) / 100)} / ${p.max}` : `Legs ${Math.round(p.shown)} %`, bx * S, (y + 24) * S); ctx.restore() }
+      ctx.fillStyle = '#b3c2d6'; ctx.font = `600 ${4.4 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillText(p.max ? `Legs ${Math.round((p.shown * p.max) / 100)} / ${p.max}` : `Legs ${Math.round(p.shown)} %`, bx * S, (y + 24) * S)
+      // the side's Grit, as pips at the end of the Legs line: lit for each point it has, out of the most it can hold
+      const gr = p.side > 0 ? grit.me : grit.foe
+      if (gr) { const pw = 2.6, gap = 0.9, n = gr.max, right = bx + bw, left = right - n * (pw + gap) + gap
+        ctx.textAlign = 'right'; ctx.fillStyle = '#f2c23a'; ctx.fillText(`Grit ${gr.n}`, (left - 2) * S, (y + 24) * S); ctx.textAlign = 'left'
+        for (let i = 0; i < n; i++) { ctx.fillStyle = i < gr.n ? '#f2c23a' : '#26324a'; ctx.beginPath(); ctx.roundRect((left + i * (pw + gap)) * S, (y + 20.6) * S, pw * S, 3.4 * S, 0.8 * S); ctx.fill() } }
+      ctx.restore() }
     // `plateScale` draws the name cards smaller, from their outer corner, so more of the fight shows
     const pk = opts.plateScale || 1
     const plate = (p, x, y, w, alignR) => {
@@ -418,7 +427,7 @@ import { Ink } from './pets'
     document.addEventListener('visibilitychange', onVis)
     requestAnimationFrame(frame)
     return {
-      play, setPets, sync, setTheme,
+      play, setPets, sync, setTheme, setGrit,
       setRibbon: (txt) => { ribText = txt; rib = ribbon(txt, S) },
       setSpeed: (k) => { speed = k },
       busy: () => busy,

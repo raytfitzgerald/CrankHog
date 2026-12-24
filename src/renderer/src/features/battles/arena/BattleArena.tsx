@@ -59,15 +59,23 @@ export function BattleArena({
     if (!s) return
     const was = seen.current
     seen.current = { bout, rounds: logs.length }
+    const grit = () => s.setGrit(bout[side].grit, bout[foe].grit, MAX_GRIT)
     if (!was) {
       s.setPets(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
+      grit()
       return
     }
     if (logs.length === was.rounds + 1) {
       const beats = arenaBeats(was.bout, logs[logs.length - 1] ?? [], bout)
-      void s.play(beats, side).then(() => s.sync(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe))))
+      void s.play(beats, side).then(() => {
+        s.sync(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
+        grit()
+      })
     } else if (logs.length !== was.rounds) {
-      void s.busy().then(() => s.setPets(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe))))
+      void s.busy().then(() => {
+        s.setPets(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
+        grit()
+      })
     }
   }, [bout, logs, side, foe])
 

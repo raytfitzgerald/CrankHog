@@ -19,6 +19,8 @@ export interface ArenaStage {
   play(beats: readonly ArenaBeat[], mine: SideId): Promise<void>
   setPets(mine: StagePet, theirs: StagePet): void
   sync(mine: StagePet | null, theirs: StagePet | null): void
+  /** Each side's Grit on its plate, out of `max`; null hides it. */
+  setGrit(mine: number | null, theirs: number | null, max: number): void
   setTheme(id: string): void
   setRibbon(text: string): void
   setSpeed(k: number): void

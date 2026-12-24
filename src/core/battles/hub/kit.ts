@@ -18,6 +18,8 @@ export type HubAction =
   | { readonly k: 'map' }
   /** A friend standing in the live hall (hall.ts): challenge them there and then. */
   | { readonly k: 'friend'; readonly userId: string }
+  /** Someone out in the town who isn't a friend (roam.ts): ask them to be one. */
+  | { readonly k: 'rider'; readonly userId: string; readonly name: string }
 
 export interface HubPerson {
   readonly id: string
@@ -31,6 +33,8 @@ export interface HubPerson {
   readonly wander?: number
   readonly says: string
   readonly action?: HubAction
+  /** A friend out in the town (their name tag says so); everyone else's is plain. */
+  readonly friend?: boolean
 }
 
 export interface HubThing {

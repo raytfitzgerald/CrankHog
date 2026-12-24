@@ -49,6 +49,7 @@ vi.mock('../../../battles/bank', () => ({ useCharges: () => ({ root: 1 }) }))
 vi.mock('../../../battles/bouts', () => ({
   useBouts: () => ({ rows, error: null, refresh: async () => undefined }),
   useHall: () => [],
+  useRoam: () => [],
   petBouts: {
     ask: vi.fn(),
     answer: (...a: unknown[]) => answer(...(a as [])),

@@ -20,7 +20,12 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'saveProfile':
       // the card's shape is the rider's own (core/community/profile-card.ts); friends read it through readCard
       // (left out, the card already in the cloud stays as it is)
-      return api.saveProfile({ ...op.profile, status: op.profile.status ?? null, card: op.profile.card as unknown as ProfilePush['card'], avatar: op.profile.avatar as unknown as ProfilePush['avatar'] })
+      return api.saveProfile({
+        ...op.profile,
+        status: op.profile.status ?? null,
+        card: op.profile.card as unknown as ProfilePush['card'],
+        avatar: op.profile.avatar as unknown as ProfilePush['avatar'],
+      })
     case 'friends':
       return api.friends()
     case 'addFriend':
@@ -216,6 +221,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.petBouts.hallHere(op.on)
     case 'petHallNow':
       return api.petBouts.hallNow()
+    case 'petWorldHere':
+      return api.petBouts.worldHere(op.place)
+    case 'petWorldNow':
+      return api.petBouts.worldNow(op.map)
     case 'petCardSave':
       return api.petBouts.saveCard(op.badges, op.caught, op.kinds)
     case 'hogbucksBoards':

@@ -1,7 +1,7 @@
 // A fight, the whole window: the arena, and under it the games' box, what happened on the left and FIGHT, SWAP, REST
 // and RUN on the right. Every fight in the town comes through here: trainers, gyms, wild pets and friends.
 import { useMemo, useState } from 'react'
-import { activePet, costOf, MAX_GRIT, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
+import { activePet, costOf, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { charges, type Bank } from '@core/battles/bank'
 import { turnProblem, type Turn } from '@core/battles/match'
 import { moveById } from '@core/battles/moves'
@@ -77,9 +77,6 @@ export function FightScreen(p: FightProps) {
               {l}
             </span>
           ))}
-          <span className="mt-[0.1em] block font-display text-[0.7em] text-ink-faint">
-            Grit {mine.grit} / {MAX_GRIT} · theirs {bout[side === 'a' ? 'b' : 'a'].grit} / {MAX_GRIT}
-          </span>
         </div>
         {!p.over && menu === 'main' && (
           <div className="w-[38%] shrink-0">
