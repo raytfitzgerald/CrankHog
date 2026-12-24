@@ -121,6 +121,11 @@ export interface GameMap {
   readonly indoors?: boolean
   /** Its houses' windows stay lit at night as well as at dusk (a lamp left burning in the kitchen). */
   readonly nightLamps?: boolean
+  /**
+   * Under the trees (Gloamwood): its night is deeper than the open valley's, so the lanterns and the moths are the light,
+   * and its dusk is longer and redder.
+   */
+  readonly deep?: boolean
 }
 
 /** A line of a script. */

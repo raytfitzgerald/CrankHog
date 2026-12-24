@@ -139,6 +139,9 @@ function shownWidth(room: number): { w: number; smooth: boolean } {
   return { w: Math.max(1, Math.floor(room)), smooth: false }
 }
 
+/** (Chapter 7 round 1) A number and its % kept on one line in the phone's copy ("60 to 75 %" never wraps before the %). */
+const keepPercent = (text: string): string => text.replace(/(\d) %/g, '$1\u00a0%')
+
 export function CampaignPage() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const game = useRef<Game | null>(null)
@@ -557,14 +560,14 @@ export function CampaignPage() {
                   {phoneLine.text && (
                     <p className={phoneLine.italic ? 'italic' : ''}>
                       {phoneLine.name && <span className="font-semibold text-accent">{phoneLine.name}: </span>}
-                      {phoneLine.text}
+                      {keepPercent(phoneLine.text)}
                     </p>
                   )}
                   {phoneLine.options && (
                     <ul className="mt-1 text-sm">
                       {phoneLine.options.map((o, i) => (
                         <li key={i} data-opt={i} data-picked={i === phoneLine.picked ? '' : undefined} className={`py-0.5 ${i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}`}>
-                          <span aria-hidden className="inline-block w-4 align-middle text-[0.75em] leading-none">{i === phoneLine.picked ? '\u25b6' : ''}</span>{o}
+                          <span aria-hidden className="inline-block w-4 align-middle text-[0.75em] leading-none">{i === phoneLine.picked ? '\u25b6' : ''}</span>{keepPercent(o)}
                         </li>
                       ))}
                     </ul>

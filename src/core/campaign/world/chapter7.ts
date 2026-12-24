@@ -28,24 +28,32 @@ const gate = new Painter(24, 14, 'g')
   .set(3, 3, 'n').set(9, 2, 'n').set(12, 10, 'n').set(4, 10, 'n').set(14, 3, 'n')
   .set(2, 9, 'F').set(8, 10, 'F').set(11, 4, 'F').set(13, 9, 'F')
 
+/** The bar across a gate of the Family's, two tiles of it, down until somebody lifts it (`up`). */
+const bars = (x: number, when: readonly string[]) => [6, 7].map((y) => ({ who: 'gate.bar', x, y, when }))
+
 export const GLOAM_GATE: GameMap = {
   id: 'gloamwood.gate',
   name: 'The Gloamwood gate',
   rows: gate.rows(),
   legend: WOOD_TILES,
+  deep: true,
   warps: [
     // three steps in from the Sawtooth road's east edge, so Gristle comes in behind him clear of it
     { x: 0, y: 6, to: { map: 'sawtooth.road', x: 20, y: 6, dir: 'left' } },
     { x: 0, y: 7, to: { map: 'sawtooth.road', x: 20, y: 7, dir: 'left' } },
   ],
   npcs: [
-    // Sable, this side of her gate, with her lantern, until she's let him in
-    { id: 'sable.gate', who: 'sable', x: 15, y: 5, dir: 'left', keepsFacing: true, when: ['c7', '!c7.in'], talk: [{ when: ['c7.sable.1'], script: 'c7.gate.ready' }, { script: 'c7.gate' }] },
-    // a drover waiting to be let through, same as everyone
+    // Sable, this side of her gate, her lantern in her hand, not lit till the light's gone (round 1: one lantern, hers)
+    { id: 'sable.gate', who: 'sable.dark', x: 15, y: 5, dir: 'left', keepsFacing: true, when: ['c7', '!c7.sable.1', '!c7.in'], talk: [{ script: 'c7.gate' }] },
+    // and once she's lit it: the dark's come
+    { id: 'sable.gate.lit', who: 'sable', x: 15, y: 5, dir: 'left', keepsFacing: true, when: ['c7', 'c7.sable.1', '!c7.in'], talk: [{ when: ['c7.sable.wheel'], script: 'c7.gate.again' }, { script: 'c7.gate.ready' }] },
+    // a drover waiting to be let through, same as everyone, his bike beside him
     { id: 'jem.gate', who: 'jem', x: 11, y: 8, dir: 'right', when: ['c7', '!c7.jem.in'], talk: [{ when: ['c7.jem.1'], script: 'c7.jem.again' }, { script: 'c7.jem' }] },
+    { id: 'jem.bike', who: 'bike.rider', x: 12, y: 8, dir: 'right', keepsFacing: true, when: ['c7', '!c7.jem.in'], talk: [{ script: 'c7.jem.bike' }] },
   ],
   decor: [
-    { who: 'lantern', x: 15, y: 4, block: true, when: ['c7', '!c7.in'] },
+    // the gate's bar, down till she lifts it (and by day, after the wood, left up)
+    ...bars(16, ['!c7.gate.up', '!c7.done']),
   ],
   triggers: [
     ...[6, 7].flatMap((y) => [
@@ -55,20 +63,23 @@ export const GLOAM_GATE: GameMap = {
   ],
   things: [
     { x: 6, y: 5, talk: [{ script: 'c7.gate.sign' }] },
-    ...[[16, 5], [16, 8]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ script: 'c7.fence' }] })),
+    // (round 1: the fence along from Sable, where Loin can stand to look at it)
+    ...[[16, 4], [16, 8]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ script: 'c7.fence' }] })),
   ],
 }
 
 /* ---------- the clearing: halfway, a ring of old ashes, and three ways that all look like the road ---------- */
 const clearing = new Painter(22, 16, 'g')
   .rect(0, 0, 22, 1, 'o').rect(0, 15, 22, 1, 'o').rect(0, 0, 1, 16, 'o').rect(21, 0, 1, 16, 'o')
-  // the road in from the south, across the clearing, and out to the north
-  .rect(3, 9, 2, 6, 'p').rect(3, 7, 12, 2, 'p').rect(13, 0, 2, 7, 'p')
+  // the road in from the south (gone into the trees a length on, as if it was never there), across, and out north
+  .rect(3, 9, 2, 5, 'p').rect(3, 14, 2, 1, 'o').rect(3, 7, 12, 2, 'p').rect(13, 0, 2, 7, 'p')
   // a way west that looks like the road and isn't: a branch down across it
   .rect(1, 7, 2, 2, 'p').set(1, 7, 'B').set(1, 8, 'B')
   // the oaks round the clearing, close in
   .rect(1, 1, 5, 3, 'o').rect(16, 1, 5, 2, 'o').rect(1, 11, 2, 4, 'o').rect(17, 12, 4, 3, 'o').rect(6, 13, 4, 2, 'o')
   .set(10, 2, 'o').set(18, 6, 'o').set(11, 12, 'o').set(7, 1, 'o').set(15, 13, 'o')
+  // (round 1) the road north goes on between the trees: oaks either side of it, so the rider and his bike shut it
+  .rect(12, 1, 1, 5, 'o').rect(15, 1, 1, 5, 'o')
   .set(8, 10, 'r').set(5, 6, 's')
   .set(9, 4, 'F').set(16, 9, 'F').set(12, 11, 'F').set(6, 9, 'F')
 
@@ -77,33 +88,49 @@ export const GLOAM_CLEARING: GameMap = {
   name: 'Gloamwood',
   rows: clearing.rows(),
   legend: WOOD_TILES,
+  deep: true,
   warps: [],
   npcs: [
-    // a rider with no light, standing in the road north, his bike across the other half of it
-    { id: 'nightrider', who: 'nightrider', x: 13, y: 5, dir: 'down', keepsFacing: true, when: ['c7.in', '!c7-ambush.won'], talk: [{ when: ['c7-ambush.lost'], script: 'c7.ambush.again' }, { script: 'c7.ambush' }] },
-    // the lamp moth, the big one, on the grass under the branches where the rest of them are
-    { id: 'moth', who: 'moth', x: 17, y: 9, dir: 'left', keepsFacing: true, when: ['c7.in', '!c7-moth.won'], talk: [{ when: ['c7-moth.lost'], script: 'c7.moth.again' }, { script: 'c7.moth' }] },
+    // a rider with no light, standing in the road north, his bike across the other half of it (one of the people on
+    // the map, so it goes with him into the trees)
+    { id: 'nightrider', who: 'nightrider', x: 13, y: 5, dir: 'down', keepsFacing: true, when: ['c7.in', '!c7-ambush.won'], talk: [{ when: ['c7-ambush.lost'], script: 'c7.ambush.again' }, { when: ['c7.ambush.1'], script: 'c7.ambush.short' }, { script: 'c7.ambush' }] },
+    { id: 'nightrider.bike', who: 'bike.dark', x: 14, y: 5, dir: 'left', keepsFacing: true, when: ['c7.in', '!c7-ambush.won'], talk: [{ script: 'c7.rider.bike' }] },
+    // the lamp moth, the big one, on the grass under the branches where the rest of them are (face on: wings open)
+    { id: 'moth', who: 'moth', x: 17, y: 9, dir: 'down', keepsFacing: true, when: ['c7.in', '!c7-moth.won'], talk: [{ when: ['c7-moth.lost'], script: 'c7.moth.again' }, { when: ['c7.moth.1'], script: 'c7.moth.short' }, { script: 'c7.moth' }] },
     // an owlet, down out of the canopy, on the grass by the oaks, with its head going round
-    { id: 'hootlet', who: 'hootlet', x: 7, y: 5, dir: 'right', when: ['c7.in', '!c7-hootlet.won'], talk: [{ when: ['c7-hootlet.lost'], script: 'c7.hootlet.again' }, { script: 'c7.hootlet' }] },
+    { id: 'hootlet', who: 'hootlet', x: 7, y: 5, dir: 'right', when: ['c7.in', '!c7-hootlet.won'], talk: [{ when: ['c7-hootlet.lost'], script: 'c7.hootlet.again' }, { when: ['c7.hootlet.1'], script: 'c7.hootlet.short' }, { script: 'c7.hootlet' }] },
   ],
   decor: [
-    { who: 'bike.rider', x: 14, y: 5, dir: 'left', block: true, when: ['c7.in', '!c7-ambush.won'] },
     // the lamp moths over the clearing: a little light of their own wherever they settle
     { who: 'moths', x: 16, y: 7, when: ['c7.in'] },
     { who: 'moths', x: 19, y: 10, when: ['c7.in'] },
-    { who: 'moths', x: 12, y: 3, when: ['c7.in', 'c7-moth.won'] },
+    { who: 'moths', x: 11, y: 3, when: ['c7.in', 'c7-moth.won'] },
+    // (round 1) the wood floor: a stump, a fallen oak, ferns, and toadstools with a faint light of their own
+    { who: 'stump', x: 19, y: 4, block: true },
+    { who: 'log', x: 8, y: 3, block: true },
+    { who: 'ferns', x: 2, y: 10 },
+    { who: 'ferns', x: 16, y: 11 },
+    { who: 'ferns', x: 10, y: 6 },
+    { who: 'toadstools', x: 10, y: 11 },
+    { who: 'toadstools', x: 19, y: 8 },
+    { who: 'toadstools', x: 7, y: 12 },
+    // the rider's cap, where he left it in the road
+    { who: 'cap.dropped', x: 13, y: 4, when: ['c7-ambush.won'] },
   ],
   triggers: [
     ...[13, 14].flatMap((x) => [
       { x, y: 0, script: 'c7.wood.ask2', when: ['c7.in', '!c7.through'] },
     ]),
     // back the way he came: the road behind isn't there
-    ...[3, 4].map((x) => ({ x, y: 14, script: 'c7.behind' })),
+    ...[3, 4].map((x) => ({ x, y: 13, script: 'c7.behind' })),
   ],
   things: [
     { x: 5, y: 6, talk: [{ script: 'c7.clearing.sign' }] },
     { x: 8, y: 10, talk: [{ when: ['c7.lost.1'], script: 'c7.ashes.lost' }, { script: 'c7.ashes' }] },
     ...[7, 8].map((y) => ({ x: 1, y, talk: [{ script: 'c7.branch' }] })),
+    { x: 8, y: 3, talk: [{ script: 'c7.log' }] },
+    { x: 19, y: 4, talk: [{ script: 'c7.stump' }] },
+    { x: 13, y: 4, talk: [{ when: ['c7-ambush.won'], script: 'c7.cap' }] },
   ],
 }
 
@@ -120,24 +147,36 @@ const edge = new Painter(24, 14, 'o')
   .set(22, 2, 'F').set(21, 10, 'F').set(23, 11, 'n').set(23, 1, 'n')
   .set(13, 5, 'F').set(15, 8, 'F').set(4, 8, 'F')
 
+/** Her barn owls on the gateposts (round 1: sat up on the posts' tops, clear of her): there till she goes with them,
+ * except one that's flown on ahead of her (`c7.owl.<n>.away`, after the owls lost and while she rides). */
+const owls = [0, 1].map((i) => ({ who: 'owl', x: 19, y: i ? 8 : 5, dx: 0, dy: -10, when: ['c7.shadow', '!c7.choice', `!c7.owl.${i}.away`] }))
+
 export const GLOAM_EDGE: GameMap = {
   id: 'gloamwood.edge',
   name: 'The far side of Gloamwood',
   rows: edge.rows(),
   legend: WOOD_TILES,
+  deep: true,
   warps: [],
   npcs: [
-    // the masked rider, stopped a few metres on in the dark, breathing hard
+    // the masked rider, stopped a few metres on in the dark, breathing hard, his bike beside him
     { id: 'hogfather.road', who: 'leader', x: 9, y: 7, dir: 'left', keepsFacing: true, when: ['c7.through', '!c7.shadow'], talk: [] },
-    // Sable at her far gate, with the owls, as the night ends
-    { id: 'sable.far', who: 'sable', x: 18, y: 5, dir: 'left', keepsFacing: true, when: ['c7.shadow', '!c7.choice'], talk: [{ when: ['c7-sable.lost'], script: 'c7.sable.again' }, { when: ['c7.sable.2'], script: 'c7.sable.ready' }, { script: 'c7.sable' }] },
+    { id: 'hogfather.bike', who: 'bike.dark', x: 10, y: 7, dir: 'left', keepsFacing: true, when: ['c7.through', '!c7.shadow'], talk: [] },
+    // Sable at her far gate, with the owls, as the night ends (a tile in from the posts, so the owls are clear of her)
+    { id: 'sable.far', who: 'sable', x: 17, y: 5, dir: 'left', keepsFacing: true, when: ['c7.shadow', '!c7.choice'], talk: [{ when: ['c7-sable.lost'], script: 'c7.sable.again' }, { when: ['c7.sable.2'], script: 'c7.sable.ready' }, { script: 'c7.sable' }] },
+    // Jem, out on the heath, who went in ahead of him at dusk
+    { id: 'jem.heath', who: 'jem', x: 21, y: 9, dir: 'left', when: ['c7.done'], talk: [{ when: ['c7.jem.heath.1'], script: 'c7.jem.heath.again' }, { script: 'c7.jem.heath' }] },
   ],
   decor: [
-    { who: 'lantern', x: 18, y: 4, block: true, when: ['c7.shadow', '!c7.choice'] },
-    // her two barn owls on the gateposts, until they come down for his pets
-    { who: 'owl', x: 19, y: 5, dx: 0, dy: -6, when: ['c7.shadow', '!c7-sable.p1.won'] },
-    { who: 'owl', x: 19, y: 8, dx: 0, dy: -6, when: ['c7.shadow', '!c7-sable.p1.won'] },
+    ...owls,
     { who: 'moths', x: 13, y: 5, when: ['c7.shadow', 'c7-moth.won'] },
+    // Loin's bike, where he fell off it at the side of the road after the shadow ride
+    { who: 'bike.rider.down', x: 5, y: 8, dir: 'right', when: ['c7.through', '!c7.shadow'] },
+    // the far gate's bar, till she lifts it for him
+    ...bars(19, ['!c7.far.up', '!c7.choice']),
+    { who: 'ferns', x: 13, y: 8 },
+    { who: 'toadstools', x: 4, y: 5 },
+    { who: 'stump', x: 13, y: 4, block: true },
   ],
   triggers: [
     ...[6, 7].flatMap((y) => [
@@ -147,11 +186,27 @@ export const GLOAM_EDGE: GameMap = {
       { x: 0, y, script: 'c7.back.through', when: ['c7.done'] },
     ]),
   ],
-  things: [],
+  things: [
+    { x: 13, y: 4, talk: [{ script: 'c7.stump' }] },
+  ],
 }
 
 /* ---------- the scripts ---------- */
 const AT_CLEARING = { map: 'gloamwood.clearing', x: 4, y: 12, dir: 'up' } as const
+
+/** Who she names, and what Loin sees as she names them: whatever he did with them (Chapters 5 and 6). */
+const NAMED: Script = [
+  { if: ['c6.agathe.dead'], then: [{ narrate: 'Agathe. He sees the waystone, and her hands, and her never once looking away.' }], else: [
+    { if: ['c6.agathe.wardens'], then: [{ narrate: 'Agathe, who’s in Hollis’s back room tonight because he put her there.' }], else: [
+      { if: ['c6.agathe.free'], then: [{ narrate: 'Agathe, home at the top of the Sawtooth with her dogs, because he let her go.' }] },
+    ] },
+  ] },
+  { if: ['c5.brannock.dead'], then: [{ narrate: 'Brannock, who the river has.' }], else: [
+    { if: ['c5.brannock.wardens'], then: [{ narrate: 'Brannock, up at the Wardens’ post with his hands in his lap.' }], else: [
+      { if: ['c5.brannock.free'], then: [{ narrate: 'Brannock, walking the river the long way, his hands held to his chest.' }] },
+    ] },
+  ] },
+]
 
 export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   // from the Sawtooth road's east edge, once the mountain's done with
@@ -177,37 +232,66 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { back: true },
   ],
   'c7.jem': [
-    { say: 'jem', text: 'Waiting on her, same as you. Same as everybody.', mood: 0 },
-    { say: 'jem', text: 'She lets you in when she’s heard you. Don’t ask me what she’s listening for. Twenty years and I’ve never known.', mood: 0 },
+    { say: 'jem', text: 'Lowfield. Over the Sawtooth already, then. Waiting on her, same as me. Same as everybody.', mood: 0 },
+    { say: 'jem', text: 'That’s Sable. She lets you in when she’s heard you. Don’t ask me what she’s listening for. I’ve been through her gate more times than I can count, and I’ve never known.', mood: 0 },
+    { say: 'jem', text: 'The cattle go round by the river. Three days. I go through. Saves me two, if she likes my wheel.', mood: 0 },
     { set: 'c7.jem.1' },
   ],
   'c7.jem.again': [{ say: 'jem', text: 'Patience. It’s not dark yet.', mood: 0 }],
+  'c7.jem.bike': [{ narrate: 'Jem’s bike. Older than Loin, and mended with fence wire in four places. There’s a cowbell on the bars with a sock stuffed in it.' }],
 
   /* Sable at the gate */
   'c7.gate': [
     { narrate: 'A woman in a long dark coat with the hood up. He looks right at her and can’t have said afterwards how old she was, or what colour her eyes were, or anything.' },
+    { look: 'sable.gate', as: 'sable' },
+    { unset: 'dusk' },
+    { set: 'night' },
     { narrate: 'She lights the lantern. That’s the dark, then.' },
     // the drover first: she knows him
     { if: ['c7.jem.in'], then: [], else: [
+      { say: 'jem', text: 'Evening, Sable.', mood: 0 },
       { say: 'sable', text: 'Coker.', mood: 0 },
+      { narrate: 'Jem Coker. She knows everybody’s name.' },
+      { walk: 'jem.bike', to: [[15, 7]], together: true },
+      { walk: 'jem.gate', to: [[14, 7]], facing: 'right' },
+      { wait: 0, walks: true },
       { narrate: 'Jem wheels his bike up to the gate and spins the back wheel. The freewheel ticks. She listens to it with her head on one side, the way you’d listen to someone coming up the stairs.' },
+      { set: 'c7.gate.up' },
       { narrate: 'She lifts the bar and he goes through, and the wood has him in a length.' },
-      { walk: 'jem.gate', to: [[15, 7]], path: ['right', 'right', 'right', 'right'], off: true },
+      { walk: 'jem.bike', path: ['right', 'right', 'right'], off: true, together: true },
+      { walk: 'jem.gate', path: ['right', 'right', 'right', 'right'], off: true },
+      { unset: 'c7.gate.up' },
       { set: 'c7.jem.in' },
     ] },
     { say: 'sable', text: 'Wheel.', mood: 0 },
     { set: 'c7.sable.1' },
     { run: 'c7.gate.ready' },
   ],
+  // (round 1) a scene of its own, saved as it starts: closing the page in the ride brings it back here, Jem gone through
   'c7.gate.ready': [
+    { checkpoint: true },
     { narrate: 'Loin spins his back wheel. The freewheel ticks. She listens, and her face does nothing at all.' },
-    { narrate: 'Pip, on his shoulder, says something to her in pigeon.' },
+    { if: ['c6.agathe.dead'], then: [
+      { narrate: 'Pip, back on his shoulder for the first time since the waystone, says something to her in pigeon.' },
+    ], else: [
+      { narrate: 'Pip, on his shoulder, says something to her in pigeon.' },
+    ] },
     { say: 'sable', text: 'Hm. The bird I know.', mood: 0 },
+    { narrate: 'Hester’s bird. He has no idea how she’d know Hester’s bird.' },
     { say: 'sable', text: 'Lights on. Easy, all the way. The ones who hurry in my wood, the wood keeps.', mood: 0 },
+    { set: 'c7.sable.wheel' },
+    { run: 'c7.gate.go' },
+  ],
+  'c7.gate.ready.resumed': [{ set: 'c7.sable.wheel' }, { run: 'c7.gate.again' }],
+  // talked to again: she's heard his wheel once
+  'c7.gate.again': [
+    { say: 'sable', text: 'Wheel’s heard. Lights on. Easy.', mood: 0 },
+    { run: 'c7.gate.go' },
+  ],
+  'c7.gate.go': [
     { choice: ['Ride into Gloamwood (15 min easy, at 60 to 75 %, in the dark)', 'Not yet'], then: [
       [
-        { unset: 'dusk' },
-        { set: 'night' },
+        { set: 'c7.gate.up' },
         { narrate: 'She lifts the bar. The lantern swings, and the trees close behind him.' },
         { ride: 'c7.wood.1' },
       ],
@@ -226,13 +310,14 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { fade: 'in' },
     { if: ['c7.wood.1.over'], then: [
       { narrate: 'He went at it too hard, and twice the road brought him back past the same split oak, and he only knew it the second time.' },
+      { narrate: 'Then a clearing, with a ring of old ashes in the middle of it, and three ways out that all look like the road. Halfway, maybe. You can’t tell in here.' },
     ], else: [
       { narrate: 'Halfway, maybe. You can’t tell in here. The road comes out into a clearing with a ring of old ashes in the middle of it, and three ways out that all look like the road.' },
     ] },
     { narrate: 'Over the clearing, little lights come and go under the branches. Moths. Lamp moths, the size of your hand, glowing like a lantern turned down low.' },
     { narrate: 'They come down to look at Pip. When Loin moves, they go dark.' },
     { camera: 'nightrider' },
-    { narrate: 'And in the road north, where it goes on, a rider standing by his bike with no light at all.' },
+    { narrate: 'And in the road north, where it goes on between the oaks, a rider standing by his bike with no light at all.' },
     { camera: null },
   ],
   'c7.behind': [{ narrate: 'The road he came in by. He’d swear it was here. There’s only trees.' }, { back: true }],
@@ -240,11 +325,24 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7.branch': [{ narrate: 'A branch as thick as Loin, down across the way, with the leaves still green on it. It wasn’t there when the moths came down. He’s almost sure.' }],
   'c7.ashes': [{ narrate: 'A ring of stones, and ashes in it gone cold a long time ago. Somebody sat here once and waited for it to get light.' }],
   'c7.ashes.lost': [{ narrate: 'The same ring of stones. The same cold ashes. He’s been round once. He knows it now.' }],
+  'c7.log': [{ narrate: 'An old oak, down a long time, soft with rot. Something lives in it, and would rather he went on.' }],
+  'c7.stump': [{ narrate: 'A stump, cut clean, the rings gone grey. Someone counted them once and scratched the number in the top: 212.' }],
+  'c7.cap': [{ narrate: 'The rider’s cap, black, dropped in the road. Inside the band, the Family’s mark. Under it a name, scratched out so hard the cloth’s gone through.' }],
+  'c7.rider.bike': [{ narrate: 'His bike, across the road. No lamp on it, and the spokes blacked over with soot so they won’t catch the moon.' }],
 
   /* the rider with no light */
   'c7.ambush': [
     { say: 'nightrider', text: 'Lights off in Gloamwood, pig. Sable’s rule’s for guests.', mood: 0 },
     { say: 'nightrider', text: 'You’re not a guest. You’re the one from Lowfield, with the shoulder. They said you’d come up the road with a knife.', mood: 0 },
+    { if: ['c6.agathe.dead'], then: [{ say: 'loin', text: 'I’ve still got it.' }], else: [
+      { if: ['c5.brannock.dead'], then: [{ say: 'loin', text: 'I’ve still got it.' }] },
+    ] },
+    { set: 'c7.ambush.1' },
+    { run: 'c7.ambush.ask' },
+  ],
+  // (round 1) talked to again before any ride: he's said his piece
+  'c7.ambush.short': [
+    { say: 'nightrider', text: 'Still here, pig?', mood: 0 },
     { run: 'c7.ambush.ask' },
   ],
   'c7.ambush.again': [
@@ -254,17 +352,21 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7.ambush.ask': [
     { narrate: 'Night riders don’t ride with you. They wait in the dark and hit you once, hard, before you’ve seen them. A sprinter, all of it in the first few seconds.' },
     { choice: ['Ride at him (Loin, live on the bike)', 'Not yet'], then: [
-      [{ checkpoint: true }, { narrate: 'He’s off before Loin’s clipped in, out of the saddle, no light, the gravel coming up off his back wheel.' }, { fight: 'c7-ambush', phase: 2 }],
+      [{ narrate: 'He’s off before Loin’s clipped in, out of the saddle, no light, the gravel coming up off his back wheel.' }, { fight: 'c7-ambush', phase: 2 }],
       [{ narrate: 'Loin backs off into the clearing. The rider doesn’t move. He doesn’t need to.' }],
     ] },
   ],
   'c7-ambush.after': [
     { if: ['c7-ambush.won'], then: [
-      { walk: 'nightrider', path: ['left', 'left', 'up'], off: true },
+      { narrate: 'The rider’s on his back in the road, his cap gone, looking up at the branches.' },
+      { say: 'nightrider', text: 'He said let you by if you were any good. You’re not. Go on.', mood: 0 },
+      // (round 1) into the oaks beside the road, his bike with him
+      { walk: 'nightrider', path: ['left'], off: true, together: true },
+      { walk: 'nightrider.bike', path: ['left', 'left'], off: true },
       { narrate: 'He goes into the trees where there isn’t a road, bike and all, and the dark shuts on him. A bit later, a long way off, a crash, and some swearing.' },
       { narrate: 'Loin learns Ambush (15 s all out, at 160 %). It hits before the other one moves. It’s on the bike from now on.' },
     ], else: [
-      { narrate: 'He comes out of the dark from the side Loin wasn’t looking, and Loin is on the ground in the ashes with his lamp gone out.' },
+      { narrate: 'He comes out of the dark from the side Loin wasn’t looking, and Loin is on the ground in the road with his lamp gone out.' },
       { say: 'nightrider', text: 'Lights off, I said.', mood: 0 },
       { narrate: 'He goes back to stand in the road. You can go again.' },
     ] },
@@ -272,14 +374,20 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
 
   /* the lamp moth */
   'c7.moth': [
+    // (the moths come only to Pip: kept for an ending where she goes home to Hester, which nothing reaches yet)
     { if: ['pip', '!dead:pip'], then: [
       { narrate: 'The moths come down off the branches to Pip and settle on her, one and then six and then more, till she’s lit up like a lantern and very pleased with herself.' },
       { narrate: 'One of them stays on the grass, bigger than the rest, its wings like old paper with the light coming through. It looks at Pip. Then, for a long time, at Loin.' },
       { narrate: 'Pip says something to it. Whatever it was, it comes a length closer, and looks at your pets.' },
+      { set: 'c7.moth.1' },
       { run: 'c7.moth.ask' },
     ], else: [
       { narrate: 'The moths go dark as he comes near, every one of them, and the clearing’s black.' },
     ] },
+  ],
+  'c7.moth.short': [
+    { narrate: 'The big moth is still on the grass, glowing, waiting on Pip.' },
+    { run: 'c7.moth.ask' },
   ],
   'c7.moth.again': [
     { narrate: 'The big moth is back on the grass, glowing, as if nothing happened. Pip is already over there.' },
@@ -288,7 +396,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7.moth.ask': [
     { narrate: 'A lamp moth is a spinner, light as anything: a sprinter’s hit goes straight through where it was. A climber’s what catches it. Put Gristle on it.' },
     { choice: ['Let your pets meet it (a pet fight)', 'Not now'], then: [
-      [{ checkpoint: true }, { fight: 'c7-moth', phase: 1 }],
+      [{ fight: 'c7-moth', phase: 1 }],
       [{ narrate: 'It turns its light down and waits. Moths have all night.' }],
     ] },
   ],
@@ -296,6 +404,8 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { if: ['c7-moth.won'], then: [
       { narrate: 'It doesn’t go up into the dark. It goes into the crate, and settles in the corner by the field mouse, and turns its light right down to sleep.' },
       { narrate: 'The lamp moth comes with you. Where it goes, the others light the road.' },
+      // (round 1) four in the crate: say who sits out
+      { narrate: 'There are four of them in the crate now, and only three go out at a time. The field mouse, the smallest, sits the fights out from here.' },
     ], else: [
       { narrate: 'It goes up into the branches with the others, and its light goes out with theirs. Pip looks at Loin as if it’s his fault. It probably is.' },
     ] },
@@ -304,6 +414,11 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   /* the owlet */
   'c7.hootlet': [
     { narrate: 'An owlet, down out of the canopy, all fluff and feet and enormous eyes. Its head goes all the way round, and comes back, and stops on the field mouse.' },
+    { set: 'c7.hootlet.1' },
+    { run: 'c7.hootlet.ask' },
+  ],
+  'c7.hootlet.short': [
+    { narrate: 'The owlet’s still there. Its head goes round once, to show it’s seen you.' },
     { run: 'c7.hootlet.ask' },
   ],
   'c7.hootlet.again': [
@@ -313,7 +428,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
   'c7.hootlet.ask': [
     { narrate: 'It’s a spinner, and quick: anything slow, it’s already somewhere else. A climber is what catches a spinner, and a spinner’s hits do little to one. Put Gristle on it.' },
     { choice: ['Have a go at it (your pets, if they want it)', 'Leave it be'], then: [
-      [{ checkpoint: true }, { fight: 'c7-hootlet', phase: 1 }],
+      [{ fight: 'c7-hootlet', phase: 1 }],
       [{ narrate: 'Loin leaves the owlet to it. It turns its head away, all the way round, to make the point.' }],
     ] },
   ],
@@ -321,12 +436,18 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { if: ['c7-hootlet.won'], then: [
       { narrate: 'The owlet goes up into the oaks in a huff of feathers and doesn’t come back down.' },
       { if: ['c7-moth.won'], then: [
-        { narrate: 'Pip, the field mouse, Gristle and the lamp moth go up a level each.' },
+        // (round 1) the moth's level from the owlet only when it was there for it
+        { set: 'c7.hootlet.moth' },
+        { narrate: 'Pip, Gristle and the lamp moth go up a level each. So does the field mouse, watching from the crate.' },
       ], else: [
         { narrate: 'Pip, the field mouse and Gristle go up a level each.' },
       ] },
     ], else: [
-      { narrate: 'The owlet stands on the field mouse until it gives up, then lets it go, as if it wasn’t worth eating after all.' },
+      { if: ['c7-moth.won'], then: [
+        { narrate: 'The owlet stands on the lamp moth until its light goes out, then lets it go, as if it wasn’t worth eating after all.' },
+      ], else: [
+        { narrate: 'The owlet stands on the field mouse until it gives up, then lets it go, as if it wasn’t worth eating after all.' },
+      ] },
     ] },
   ],
 
@@ -352,15 +473,21 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { if: ['c7.wood.2.over'], then: [
       // ridden too hard: the wood turns him round, and he's back where he started
       { fade: 'out' },
-      { set: 'c7.lost.1' },
       { unset: 'c7.wood.2.over' },
       { warp: AT_CLEARING },
       { checkpoint: true },
       { fade: 'in' },
-      { narrate: 'He went at it. Of course he did. And the road bent, and bent again, and the trees went past faster and faster.' },
-      { narrate: 'And here’s a ring of old ashes in a clearing, and three ways out that all look like the road.' },
+      { if: ['c7.lost.1'], then: [
+        { narrate: 'Again. The same bends, the same oak, the same ashes. The wood is very patient.' },
+      ], else: [
+        { narrate: 'He went at it. Of course he did. And the road bent, and bent again, and the trees went past faster and faster.' },
+        { narrate: 'And here’s a ring of old ashes in a clearing, and three ways out that all look like the road.' },
+      ] },
+      { set: 'c7.lost.1' },
       { narrate: 'The wood keeps the ones who hurry. Easy, this time, or it’ll keep him all night.' },
     ], else: [
+      // (round 1) on into the dark: the clearing never shows under what comes next
+      { fade: 'out' },
       { set: 'c7.through' },
       { checkpoint: true },
       { run: 'c7.shadow.ask' },
@@ -369,16 +496,23 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
 
   /* the Hogfather */
   'c7.shadow.ask': [
-    { narrate: 'Deep in the wood, where the moths don’t go, another freewheel ticks behind him in the dark.' },
+    { fade: 'out' },
+    { if: ['c7-moth.won'], then: [
+      { narrate: 'Deep in the wood, the moths’ lights stop all at once, as if at a line they won’t cross. Behind him in the dark, another freewheel ticks.' },
+    ], else: [
+      { narrate: 'Deep in the wood, where the moths don’t go, another freewheel ticks behind him in the dark.' },
+    ] },
     { narrate: 'A rider comes up alongside, with no light. Tall. A long coat. And where his face should be, steel, with the moon on it.' },
     { narrate: 'An iron mask. The Hogfather.' },
-    { narrate: 'Loin has been waiting two chapters for this. He doesn’t think. He goes.' },
+    { narrate: 'Loin has been waiting since midsummer for this. He doesn’t think. He goes.' },
     { narrate: 'Go as hard as you like, for as long as you can. He’ll be on your wheel. Stop when you have to.' },
-    { choice: ['After him (no target, ride as hard and as long as you can)'], cancel: null, then: [[{ ride: 'c7.shadow' }]] },
+    { choice: ['Drop him (no target, ride as hard and as long as you can)'], cancel: null, then: [[{ ride: 'c7.shadow' }]] },
   ],
   'c7.shadow.done': [
     { fade: 'out' },
-    { warp: { map: 'gloamwood.edge', x: 6, y: 7, dir: 'right' } },
+    // (round 1) at the side of the road, sat down in the grass beside his bike, where the ride left him
+    { warp: { map: 'gloamwood.edge', x: 6, y: 8, dir: 'right' } },
+    { set: 'c7.sick' },
     { checkpoint: true },
     { camera: 'hogfather.road' },
     { fade: 'in' },
@@ -387,17 +521,24 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'A few lengths on, in the dark, the masked rider has stopped too. He’s breathing as hard as Loin is.' },
     { say: 'leader', text: 'Breathe out on climbs.', mood: 0 },
     { narrate: 'Four words, through the iron, in a voice he can’t place.' },
-    { narrate: 'Loin goes for him, bike and all.' },
-    { walk: 'hogfather.road', path: ['right', 'up', 'up'], off: true, together: true },
+    { unset: 'c7.sick' },
+    { say: 'loin', text: 'You.' },
+    { narrate: 'Loin goes for him.' },
+    // (into the oaks beside the road, not across the open grass, his bike beside him)
+    { walk: 'hogfather.road', path: ['up', 'up', 'up'], off: true, together: true },
+    { walk: 'hogfather.bike', path: ['up', 'up', 'up'], off: true, together: true },
     { walk: 'loin', to: [[8, 7]], path: [], facing: 'right' },
+    { wait: 0, walks: true },
     { camera: null },
     { narrate: 'Gone. Into the trees, where there isn’t a road, without a sound, as if the wood opened for him and shut behind.' },
     { narrate: 'Breathe out on climbs. Barnaby’s words. Barnaby said them up every hill in the valley, every day of Loin’s life, until the night he didn’t.' },
     { narrate: 'Loin screams at the trees until he has no voice. Every filthy word he knows. That he’ll find him. That he’ll hang him up in a barn, and make him watch.' },
+    { set: 'c7.sick' },
     { narrate: 'Sitting in the road afterwards, he decides it. The man who killed his brother is wearing his brother’s words to laugh at him.' },
     { narrate: 'It’s the angriest he’s ever been.' },
     { say: 'gristle', text: '...', mood: 1 },
     { narrate: 'Gristle stands over him in the road till he gets up.' },
+    { unset: 'c7.sick' },
     { set: 'c7.shadow' },
     { checkpoint: true },
   ],
@@ -421,10 +562,12 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'sable', text: 'The owls first.', mood: 0 },
     { run: 'c7.owls.ask' },
   ],
+  // (round 1) a scene of its own, saved as it starts: closing the page in the owls' fight keeps what she said
   'c7.owls.ask': [
-    { narrate: 'Barn owls are spinners, quick and quiet, and there are two of them. A climber is what catches a spinner, and a spinner’s hits do little to one: put Gristle on them, and save his Grit for the big moves.' },
+    { checkpoint: true },
+    { narrate: 'Barn owls are spinners, quick and quiet, and there are two of them. A climber is what catches a spinner, and a spinner’s hits do little to one: put Gristle on them, and spend his Grit on Grind down whenever he has it.' },
     { choice: ['Let the owls have your pets (your pets against two barn owls)', 'Not yet'], then: [
-      [{ checkpoint: true }, { fight: 'c7-sable', phase: 1 }],
+      [{ fight: 'c7-sable', phase: 1 }],
       [{ say: 'sable', text: 'It’s nearly light. I can wait till it is.', mood: 0 }],
     ] },
   ],
@@ -433,6 +576,9 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
       { narrate: 'The owls go back up onto the gateposts and fold themselves away, and look at your pets as if they’d never been anywhere.' },
     ], else: [
       { narrate: 'The owls come down without a sound, and when they go back up your pets are lying in the road and don’t know what happened.' },
+      // (round 1) whichever wasn't put down goes with her, off its post
+      { if: ['c7-sable.down.0'], then: [], else: [{ set: 'c7.owl.0.away' }] },
+      { if: ['c7-sable.down.1'], then: [], else: [{ set: 'c7.owl.1.away' }] },
       { if: ['c7-sable.down.0'], then: [{ narrate: 'One of them flies on ahead of her.' }], else: [{ if: ['c7-sable.down.1'], then: [{ narrate: 'One of them flies on ahead of her.' }], else: [{ narrate: 'Both of them fly on ahead of her.' }] }] },
     ] },
     { say: 'sable', text: 'Now you. The long way round, and back to the gate.', mood: 0 },
@@ -443,7 +589,7 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'sable', text: 'Again, then. It’s not light yet.', mood: 0 },
     { if: ['c7-sable.p1.lost'], then: [
       { choice: ['The owls again first (your pets against two barn owls)', 'Straight after her (Sable, live on the bike)', 'Not yet'], then: [
-        [{ checkpoint: true }, { fight: 'c7-sable', phase: 1 }],
+        [{ run: 'c7.owls.again' }],
         [{ run: 'c7.sable.go' }],
         [{ say: 'sable', text: 'I can wait.', mood: 0 }],
       ] },
@@ -454,11 +600,20 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
       ] },
     ] },
   ],
+  'c7.owls.again': [{ checkpoint: true }, { fight: 'c7-sable', phase: 1 }],
   'c7.sable.go': [{ checkpoint: true }, { narrate: 'She takes her bike off the fence without a sound.' }, { run: 'c7.sable.tip' }, { fight: 'c7-sable', phase: 2 }],
   'c7.sable.tip': [{ narrate: 'Sable is a diesel: easy beside you for as long as it takes, then round you at the tick of a freewheel. A sprinter’s punch is what hurts a diesel. Don’t panic.' }],
   'c7-sable.after': [
+    // (round 1) whichever owl flew on with her is back on its post
+    { if: ['c7.owl.0.away'], then: [{ narrate: 'Her owl drops back onto its gatepost as if it never left.' }], else: [
+      { if: ['c7.owl.1.away'], then: [{ narrate: 'Her owl drops back onto its gatepost as if it never left.' }] },
+    ] },
+    { unset: 'c7.owl.0.away' },
+    { unset: 'c7.owl.1.away' },
     { if: ['c7-sable.won'], then: [
-      { narrate: 'All the way round the wood’s edge in the last of the dark she sat beside him and never once looked at him, and three times she came round at the sound of a freewheel, and three times he was there.' },
+      { narrate: 'All the way round the wood’s edge in the last of the dark she sat beside him and never once looked at him.' },
+      { narrate: 'Three times she came round at the sound of a freewheel, and three times he was there.' },
+      { set: 'c7.far.up' },
       { narrate: 'At the gate she stops, and gets off, and lifts the bar.' },
       { say: 'sable', text: 'You didn’t panic. You’re angrier than anyone I’ve let through, and you didn’t panic. Good.', mood: 0 },
       { run: 'c7.listen' },
@@ -469,7 +624,12 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
       { if: ['c7-sable.close'], then: [
         { say: 'sable', text: 'Nearly. The third time, you looked round. Don’t look round.', mood: 0 },
       ], else: [
-        { say: 'sable', text: 'You went at the first freewheel like it owed you money. Again. Slower.', mood: 0 },
+        // (round 1) ridden under her the whole way, she says so, rather than "slower"
+        { if: ['c7-sable.under'], then: [
+          { say: 'sable', text: 'You sat on my wheel and never once came round. That’s not calm. That’s asleep. Again.', mood: 0 },
+        ], else: [
+          { say: 'sable', text: 'You went at the first freewheel like it owed you money. Again. Slower.', mood: 0 },
+        ] },
       ] },
       { narrate: 'She’s back by her gate, with the lantern. You can go again.' },
     ] },
@@ -478,17 +638,26 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { camera: 'sable.far' },
     { face: 'sable.far', dir: 'left' },
     { say: 'sable', text: 'Midsummer. The night your lot died.', mood: 0 },
-    { say: 'sable', text: 'Every Family rider in this valley was at the Keep that night, for his council. Every one. I was there. I can name them for you, all of them, if you want.', mood: 0 },
+    { say: 'sable', text: 'Every Family rider in this valley was at the Keep that night, for the Hogfather’s council. Every one. I was there. I can name them for you, all of them, if you want.', mood: 0 },
     { choice: ['Listen', 'Don’t'], cancel: null, then: [
       [
         { set: 'c7.choice' }, { set: 'c7.sable.listened' },
         { narrate: 'She names them. It takes a long time. Brannock’s there, and Fell, and Agathe, and people he’s never heard of, and every one of them was at the Keep, a day’s ride from Lowfield, all night.' },
+        ...NAMED,
+        { say: 'loin', text: 'You’re lying.' },
         { narrate: 'He doesn’t believe her. He hears every name.' },
         { say: 'sable', text: 'Somebody was in your yard that night. It wasn’t us. Ask yourself who.', mood: 0 },
+        { narrate: 'Who gains. Agathe asked him that, at the foot of the Sawtooth.' },
+        { say: 'sable', text: 'And ask Fell where the Lowfield page went. He knows. He’s never once said.', mood: 0 },
       ],
       [
         { set: 'c7.choice' }, { set: 'c7.sable.walked' },
+        { say: 'loin', text: 'I know who. I just rode with him.' },
         { narrate: 'He walks past her and through the gate. She lets him.' },
+        { walk: 'loin', to: [[21, 7]], facing: 'right' },
+        { if: ['pip', '!dead:pip'], then: [
+          { narrate: 'Pip goes back to her once, and Sable says something to Pip, too low to hear, and Pip comes back.' },
+        ] },
         { say: 'sable', text: 'When you want them, the names will keep. I won’t forget one.', mood: 0 },
       ],
     ] },
@@ -496,6 +665,8 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { fade: 'out' },
     { leave: 'sable.far' },
     { unset: 'night' },
+    // (round 1) the first light: grey, not yet day
+    { set: 'c7.dawn' },
     { fade: 'in' },
     { narrate: 'When he looks round she’s gone, and the lantern with her, and the wood is just a wood, grey in the first light.' },
     { narrate: 'Loin learns The Long Dark (10:00 at 75 %) and Freewheel Click (30 s easy, at 70 %). They’re on the bike from now on.' },
@@ -505,8 +676,25 @@ export const CHAPTER7_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Past the gate, the heath. Somewhere out on it, a long way off, horns, and riders shouting.' },
   ],
   'c7.east.later': [{ narrate: 'The heath, and the shouting somewhere out on it. Chapter 8 isn’t built yet; this is as far as the story goes for now.' }, { back: true }],
-  'c7.back.through': [{ narrate: 'Back through Gloamwood? Not by daylight. The gate on the Sawtooth side is shut till dark, and the wood’s not his.' }, { back: true }],
-  'c7.through': [{ narrate: 'Shut till dark. And the night’s over.' }, { back: true }],
+  // (round 1) after it's done, the wood is only a wood by day: walked back through, either way
+  'c7.back.through': [
+    { narrate: 'He goes back the way he came, in the grey, and the wood lets him. By day it’s only a wood.' },
+    { fade: 'out' },
+    { warp: { map: 'gloamwood.gate', x: 15, y: 7, dir: 'left' } },
+    { fade: 'in' },
+  ],
+  'c7.through': [
+    { narrate: 'Through Gloamwood again, by day. Nobody at the gate, and nobody in the wood. It’s only a wood.' },
+    { fade: 'out' },
+    { warp: { map: 'gloamwood.edge', x: 1, y: 7, dir: 'right' } },
+    { fade: 'in' },
+  ],
+  'c7.jem.heath': [
+    { say: 'jem', text: 'She let you out, then. Took me four nights, my first time. I kept going at it like you.', mood: 0 },
+    { say: 'jem', text: 'Hear that, out on the heath? That’s not cattle.', mood: 0 },
+    { set: 'c7.jem.heath.1' },
+  ],
+  'c7.jem.heath.again': [{ narrate: 'Jem’s looking out over the heath toward the horns, his hat in his hand.' }],
 
   /* Gristle */
   'c7.gristle.with': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle looks at the wall of trees, and then at the woman by the gate, and keeps his length back.' }],

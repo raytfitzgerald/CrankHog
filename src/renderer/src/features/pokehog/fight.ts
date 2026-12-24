@@ -180,6 +180,9 @@ function woodBack(g: CanvasRenderingContext2D, t: number): void {
   }
 }
 
+/** The riders Loin races who are women, for the fight's lines (Chapter 7 round 1: her owls are "with her"). */
+const SHE = new Set(['Sable', 'Mother Agathe'])
+
 /** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
 const LINE_MAX = 104
 
@@ -221,7 +224,9 @@ export class FightScreen {
     if (f.phase === 1) this.say(`${foe.name} wants a fight. ${activePet(f.bout.a).name} goes in.`)
     else if (f.fight.id === 'c2-hester') this.say('Six heats to the bridge. She takes the early ones. Short and hard every heat, the way you carry beans, and her legs go first.')
     else this.say(f.fight.man?.legs === null ? `${foe.name}. You can\u2019t drop him. See how close you get.` : `Loin against ${f.fight.man?.called ?? foe.name}, on the bike.`)
-    if (f.joined.length) this.say(`${f.joined.map((p) => p.name).join(' and ')} ${f.joined.length > 1 ? 'are' : 'is'} with them, and will strike every third round.`)
+    // (Chapter 7 round 1) with her, or him: whoever Loin rides against
+    const them = f.phase === 2 && f.fight.man ? (SHE.has(f.fight.man.name) ? 'her' : 'him') : 'them'
+    if (f.joined.length) this.say(`${f.joined.map((p) => p.name).join(' and ')} ${f.joined.length > 1 ? 'are' : 'is'} with ${them}, and will strike every third round.`)
   }
 
   static open(id: string, phase: 1 | 2, flags: ReadonlySet<string>, chapter: number, game: Game): FightScreen | SetupProblem {
@@ -245,9 +250,13 @@ export class FightScreen {
     // a man who can't be dropped, every ask ridden under its band: `<id>.easy` (never on the dev panel's skip)
     const easy = unwinnable && win === undefined && this.asks > 0 && this.easyAsks === this.asks
     const id = `${f.fight.id}.easy`
+    // (Chapter 7 round 1) any ride against a man lost with most of its asks under their band: `<id>.under`, so the line
+    // after can say he was too easy rather than too hard (never on the dev panel's skip)
+    const under = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.asks > 0 && this.easyAsks * 2 > this.asks
+    const uid = `${f.fight.id}.under`
     return {
-      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : [])],
-      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : [])],
+      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : [])],
+      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid])],
       after: FightScreen.afterScript(f.fight.id, f.phase),
     }
   }
@@ -520,6 +529,24 @@ export class FightScreen {
     oval(g, 348, 122, 60, 13.5, patch)
     oval(g, 132, 189 - ay, 72, 15, patch)
     const a = this.onField('a'), b = this.onField('b')
+    // (Chapter 7 round 1) Sable stands back in the trees behind her owls with her lantern lit, the dark lifting round
+    // her, and the owl still to come waits on a low branch behind the one fighting
+    if (this.f.fight.id === 'c7-sable' && this.f.phase === 1) {
+      const lx = 440, ly = 106
+      for (const [rad, al] of [[46, 0.1], [30, 0.12], [16, 0.16]] as const) {
+        g.fillStyle = `rgba(255,214,140,${al})`
+        g.beginPath(); g.ellipse(lx - 6, ly - 30, rad, rad * 0.9, 0, 0, Math.PI * 2); g.fill()
+      }
+      const sab = this.game.figure('sable', 'left', Math.floor(t * 3) % 2 ? 0 : 5, 2)
+      g.drawImage(sab, Math.round(lx - sab.width / 2), Math.round(ly - sab.height))
+      const waiting = this.f.bout.b.pets.find((p) => p !== b && p.legs > 0)
+      if (waiting) {
+        g.fillStyle = '#2a2018'
+        g.fillRect(268, 66, 46, 4)
+        const ow = this.game.figure('owl', 'down', Math.floor(t * 3) % 2 ? 0 : 1, 1.5)
+        g.drawImage(ow, Math.round(292 - ow.width / 2), Math.round(68 - ow.height))
+      }
+    }
     // people breathe on frame 5; for the animals that's a blink, so they bob on frame 1 instead
     const beat = Math.floor(t * 3) % 2
     const shake = (side: 'a' | 'b') => (this.hit?.side === side ? Math.round(Math.sin(t * 80) * 4) : 0)

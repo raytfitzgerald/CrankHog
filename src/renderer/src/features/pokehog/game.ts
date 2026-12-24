@@ -229,6 +229,8 @@ const SAT_DY = 14
 const SAT_CROP = 10
 /** Someone sat down where they stood (a look ending `.sat`, the door guard in the gutter): this much of his legs goes into the ground. */
 const GROUND_SIT = 11
+/** Whether the rider asked for less motion (the masked rider's breathing holds still). */
+const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 /** The road out's bridge: the deck's length, and the verge before its near end where Coyle stands. */
 const BRIDGE_LEN = 170
 const BRIDGE_BANK = 40
@@ -375,6 +377,8 @@ export class Game {
   private sprites = new Map<string, HTMLCanvasElement>()
   private light: HTMLCanvasElement | null = null
   private lightKey = ''
+  /** (Chapter 7 round 1) the dark under Gloamwood's trees on a ride, kept between frames */
+  private woodDark: HTMLCanvasElement | null = null
   onChange: () => void = () => {}
 
   /** The dev panel's story-ride controls. */
@@ -1860,7 +1864,10 @@ export class Game {
 
   /** The share of FTP the stand-in rides at its `n`th second: auto-ride's wander about the band, or the power set. */
   private autoShare(r: RideState, n: number): number {
-    return this.auto ? (r.ride.open ? 0.7 : (r.ride.low + r.ride.high) / 2) + Math.sin(n / 40) * (r.ride.fury ? 0.5 : 0.05) : this.power
+    // (Chapter 7 round 1) Gloamwood's easy stretches, their band well under the Fury line, wander inside the band, so
+    // auto-ride rides them as asked; the rest swing wide, to show the Fury
+    const wide = !!r.ride.fury && !(r.ride.world === 'gloamwood' && !r.ride.open)
+    return this.auto ? (r.ride.open ? 0.7 : (r.ride.low + r.ride.high) / 2) + Math.sin(n / 40) * (wide ? 0.5 : 0.05) : this.power
   }
 
   /** What's being ridden now, as a share of FTP: the last second's, or what the next will be before the first. */
@@ -2263,7 +2270,10 @@ export class Game {
       const back = wheelBack(a)
       // (on the road it's also a little ahead and up the road's far side, so it's the far side of her, its bars at her
       // hands, rather than round her legs)
-      const lead = back * (TP - grid(WHEEL_LEAD)), rise = Math.round(back * grid(WHEEL_RISE))
+      const lead = back * (TP - grid(WHEEL_LEAD)), rise0 = Math.round(back * grid(WHEEL_RISE))
+      // (Chapter 7 round 1) the masked rider stopped up the road after the ride, breathing as hard as Loin is: a pixel
+      // of heave, still under Reduce Motion
+      const rise = rise0 + (a.npc.id === 'hogfather.road' && !isWalking(a.w) && !REDUCED ? Math.round(Math.max(0, Math.sin(this.time * 5))) : 0)
       put(who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, (shifts.get(a) ?? 0) + standOff(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
         lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : undefined)
     })
@@ -2309,6 +2319,8 @@ export class Game {
     const sat = (this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still)
       // the morning after (round 23): sat in the grass beside them under the sheet, till Coyle's cart has been
       || (this.flags.has('c4.dawn.sheet') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 9 && still)
+      // (Chapter 7 round 1) sat in the grass at the wood's edge after the masked rider's ride, sick, and again after
+      || (this.flags.has('c7.sick') && this.map.id === 'gloamwood.edge' && still)
     if (still) {
       // Act II's bridge: asking Brannock for the toll from the planks beside him, Loin stands a little back off him
       const bnk = this.map.id === 'bramblecross.bridge' && this.flags.has('c5') ? this.actors.find((a) => a.npc.id === 'brannock' && !isWalking(a.w)) : undefined
@@ -2574,8 +2586,13 @@ export class Game {
 
   /** The light on the people, flat: night's blue, the evening's gold, or none by day. */
   private flatTint(): string | null {
-    if (this.flags.has('night')) return 'rgba(17,29,54,.42)'
+    // (Chapter 7 round 1) under Gloamwood's trees (a deep map) the night is darker and bluer, the dusk longer and
+    // redder, and the morning after comes in grey and pink
+    const deep = !!this.map.deep
+    if (this.flags.has('night')) return deep ? 'rgba(10,18,46,.52)' : 'rgba(17,29,54,.42)'
+    if (deep && this.flags.has('c7.dawn')) return 'rgba(196,164,186,.2)'
     if (timeOfDay(this.flags) !== 'dusk') return null
+    if (deep) return 'rgba(214,92,52,.3)'
     return this.map.indoors ? 'rgba(240,160,80,.1)' : 'rgba(255,146,40,.24)'
   }
 
@@ -2604,12 +2621,14 @@ export class Game {
   /** At night a lantern or a lamp set down makes its own ring of warm light round it, dithered like the rest. */
   private drawGlows(g: CanvasRenderingContext2D, ox: number, oy: number): void {
     // (Chapter 6 round 3) and a lantern carried goes with whoever carries it, the light on the hand it's in
-    const carried = this.actors.filter((a) => (a.as ?? '').endsWith('.lantern')).map((a) => { const q = position(a.w); return { who: 'lantern', x: q.x + 0.3, y: q.y } })
+    // (Chapter 7 round 1) Sable's lantern once lit goes with her too, and the lamp moth glows where it sits
+    const lit = (a: Actor) => { const who = a.as ?? a.npc.who; return who.endsWith('.lantern') || who === 'sable' ? 'lantern' : who === 'moth' ? 'moths' : null }
+    const carried = this.actors.flatMap((a) => { const who = lit(a); if (!who || a.off) return []; const q = position(a.w); return [{ who, x: q.x + (who === 'lantern' ? 0.3 : 0), y: q.y }] })
     for (const d of [...this.decorShown(), ...carried]) {
-      // (Chapter 7) and Gloamwood's lamp moths, a smaller ring where they settle
-      if (d.who !== 'lantern' && d.who !== 'lamp.cup' && d.who !== 'moths') continue
-      const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2, R = TP * (d.who === 'lantern' ? 2.6 : d.who === 'moths' ? 1.6 : 2)
-      g.fillStyle = 'rgba(255,196,110,.22)'
+      // (Chapter 7) and Gloamwood's lamp moths, a smaller ring where they settle, and the toadstools, paler and smaller
+      if (d.who !== 'lantern' && d.who !== 'lamp.cup' && d.who !== 'moths' && d.who !== 'toadstools') continue
+      const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2, R = TP * (d.who === 'lantern' ? 2.6 : d.who === 'moths' ? 1.6 : d.who === 'toadstools' ? 0.9 : 2)
+      g.fillStyle = d.who === 'toadstools' ? 'rgba(200,236,210,.2)' : 'rgba(255,196,110,.22)'
       for (let y = Math.floor(cy - R); y < cy + R; y++) for (let x = Math.floor(cx - R); x < cx + R; x++) {
         const k = Math.hypot(x - cx, y - cy) / R
         if (k < 1 && (BAYER[(y & 3) * 4 + (x & 3)] ?? 1) < (1 - k) * 0.9) g.fillRect(x, y, 1, 1)
@@ -2640,7 +2659,8 @@ export class Game {
   /** Indoors a warm room with dark corners; outdoors morning light through the trees. Dithered, never smooth. */
   private drawLight(g: CanvasRenderingContext2D): void {
     const dusk = timeOfDay(this.flags) === 'dusk'
-    const key = `${this.map.id}:${this.flags.has('night') ? 'n' : dusk ? 'e' : 'd'}`
+    const deep = !!this.map.deep, dawn = deep && this.flags.has('c7.dawn') && !this.flags.has('night')
+    const key = `${this.map.id}:${this.flags.has('night') ? 'n' : dawn ? 'm' : dusk ? 'e' : 'd'}`
     if (!this.light || this.lightKey !== key) {
       this.lightKey = key
       const night = this.flags.has('night')
@@ -2654,10 +2674,14 @@ export class Game {
         const i = (y * W + x) * 4
         const dx = (x - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2)
         const d = Math.sqrt(dx * dx + dy * dy)
-        const dark = night ? 0.45 + Math.max(0, d - 0.3) * 0.6 : indoors ? Math.max(0, d - 0.8) * 0.8 : Math.max(0, d - 0.95) * 0.5
+        const dark = night ? (deep ? 0.6 : 0.45) + Math.max(0, d - 0.3) * 0.6 : dawn ? Math.max(0, d - 0.7) * 0.7 : deep && dusk ? 0.12 + Math.max(0, d - 0.45) * 0.8 : indoors ? Math.max(0, d - 0.8) * 0.8 : Math.max(0, d - 0.95) * 0.5
         const b = BAYER[(y & 3) * 4 + (x & 3)] ?? 1
         if (night && d < 0.25 && b < (0.25 - d) * 0.4) { img.data[i] = 255; img.data[i + 1] = 190; img.data[i + 2] = 110; img.data[i + 3] = 50 }
-        else if (b < dark) { img.data[i] = 17; img.data[i + 1] = 29; img.data[i + 2] = 54; img.data[i + 3] = 150 }
+        else if (b < dark) { img.data[i] = deep ? 8 : 17; img.data[i + 1] = deep ? 14 : 29; img.data[i + 2] = deep ? 40 : 54; img.data[i + 3] = deep && night ? 175 : 150 }
+        // (Chapter 7 round 1) the morning after under the trees: grey light with pink in it
+        else if (dawn) { img.data[i] = 214; img.data[i + 1] = 182; img.data[i + 2] = 200; img.data[i + 3] = b < 0.5 ? 46 : 22 }
+        else if (deep && dusk && !indoors && b < Math.max(0, d - 0.3) * 0.9) { img.data[i] = 70; img.data[i + 1] = 34; img.data[i + 2] = 80; img.data[i + 3] = 130 }
+        else if (deep && dusk && !indoors) { img.data[i] = 214; img.data[i + 1] = 84; img.data[i + 2] = 44; img.data[i + 3] = 118 }
         // a lamp's warmth in the middle of a room, faint enough never to read as dirt on the floor
         else if (indoors && d < 0.35 && b < (0.35 - d) * 0.15) { img.data[i] = 255; img.data[i + 1] = 226; img.data[i + 2] = 170; img.data[i + 3] = 16 }
         // the evenings: low gold light, dithered warm over everything outdoors and darker toward the top and the edges
@@ -2680,6 +2704,8 @@ export class Game {
     g.clearRect(0, 0, W, H)
     const cam = v.camArtPx * ART_K
     this.drawScenery(g, ride.scene, cam)
+    // (Chapter 7 round 1) Gloamwood's own: oaks over the road, no sky, the track dirt under the trees
+    if (ride.world === 'gloamwood') this.drawWood(g, cam)
     this.drawBoards(g)
     const total = ride.minutes * 60
     // somewhere to arrive: the bridge at Bramblecross comes into view up the valley over the last stretch of the haul,
@@ -2786,6 +2812,126 @@ export class Game {
       g.fillStyle = tint
       g.fillRect(0, 0, W, PICTURE_H)
       g.restore()
+    }
+    if (ride.world === 'gloamwood') this.drawWoodDark(g, loinY)
+  }
+
+  /**
+   * (Chapter 7 round 1) The ride through Gloamwood: the canopy closing over the road so no sky shows, oak trunks in two
+   * layers (the far ones dim, scrolling slower), roots and bracken at the verge, and the road itself a dirt track. Drawn
+   * over the Pixel Road's frame and under the riders.
+   */
+  private drawWood(g: CanvasRenderingContext2D, cam: number): void {
+    const v = this.ride!.view
+    const hash = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x) }
+    // the track: the road's top dirtied over, ruts and leaf litter, a few rows deep
+    for (let x = 0; x < W; x++) {
+      const top = v.roadTop(x), wx = Math.floor(x + cam)
+      g.fillStyle = 'rgba(70,52,34,.72)'
+      g.fillRect(x, top, 1, 34)
+      if (hash(wx) < 0.18) { g.fillStyle = '#5a4430'; g.fillRect(x, top + 2 + Math.floor(hash(wx + 7) * 28), 1, 1) }
+      if (hash(wx * 3) < 0.05) { g.fillStyle = '#7a5a2a'; g.fillRect(x, top + 4 + Math.floor(hash(wx + 3) * 24), 2, 1) }
+    }
+    // the wood's own dark behind everything, hiding the Pixel Road's sky, hills and pines: fog low down, black up high
+    for (let x = 0; x < W; x++) {
+      const foot = v.roadTop(x) - 1
+      g.fillStyle = '#0c111a'
+      g.fillRect(x, 0, 1, foot)
+      g.fillStyle = '#18202a'
+      g.fillRect(x, Math.max(0, foot - 40), 1, Math.min(foot, 40))
+      g.fillStyle = '#1e2832'
+      g.fillRect(x, Math.max(0, foot - 14), 1, Math.min(foot, 14))
+    }
+    // the far trunks, dim in the fog and close together, scrolling slower than the road, the near ones nearly black;
+    // then the canopy over everything
+    const layer = (speed: number, gap: number, wide: number, col: string, dark: string, seed: number) => {
+      const off = cam * speed
+      const first = Math.floor((off - 40) / gap)
+      for (let n = first; n * gap - off < W + 40; n++) {
+        const x = Math.round(n * gap - off + hash(n + seed) * gap * 0.5), w = Math.round(wide * (0.8 + hash(n * 2 + seed) * 0.5))
+        const foot = v.roadTop(x + w / 2) - 2
+        g.fillStyle = col
+        g.fillRect(x, 0, w, foot)
+        g.fillStyle = dark
+        g.fillRect(x + w - Math.max(2, Math.round(w / 3)), 0, Math.max(2, Math.round(w / 3)), foot)
+        // a root flaring out each side at the foot, and a knot or two up the trunk
+        g.fillStyle = col
+        g.fillRect(x - 3, foot - 3, w + 6, 3)
+        g.fillRect(x - 5, foot - 1, w + 10, 1)
+        g.fillStyle = dark
+        g.fillRect(x + Math.round(w / 3), Math.round(30 + hash(n + seed * 3) * 50), 2, 3)
+      }
+    }
+    layer(0.25, 22, 6, '#2a3440', '#222a36', 5)
+    layer(0.45, 34, 9, '#1c2228', '#141a1e', 11)
+    layer(0.8, 70, 16, '#1e1810', '#120e08', 29)
+    // the canopy: a dark band of leaves down to a ragged edge, lobes hanging lower here and there
+    for (let x = 0; x < W; x++) {
+      const wx = x + cam * 0.85
+      const edge = 46 + Math.round(Math.sin(wx / 23) * 7 + Math.sin(wx / 9.3) * 3 + (hash(Math.floor(wx / 6)) - 0.5) * 6)
+      g.fillStyle = '#121a12'
+      g.fillRect(x, 0, 1, edge)
+      g.fillStyle = '#1c2a18'
+      g.fillRect(x, edge - 5, 1, 4)
+      if (hash(Math.floor(wx)) < 0.3) { g.fillStyle = '#26381e'; g.fillRect(x, edge - 3 - Math.floor(hash(wx + 1) * 10), 1, 1) }
+    }
+    // bracken and roots along the verge, at the road's own speed
+    const first = Math.floor((cam - 20) / 26)
+    for (let n = first; n * 26 - cam < W + 20; n++) {
+      const x = Math.round(n * 26 - cam + hash(n) * 12), top = v.roadTop(x)
+      if (hash(n * 5) < 0.55) {
+        g.fillStyle = '#2a4a24'
+        for (let k = -3; k <= 3; k++) g.fillRect(x + k * 2, top - 2 - (3 - Math.abs(k)) * 2, 2, (3 - Math.abs(k)) * 2 + 2)
+        g.fillStyle = '#3a6230'
+        g.fillRect(x - 1, top - 8, 2, 6)
+      }
+    }
+  }
+
+  /**
+   * (Chapter 7 round 1) The dark under the trees, over the whole picture: deep blue, darkest of all on the masked
+   * rider's ride, with Loin's lamp throwing a cone up the road ahead of him, and the moths' lights over the road once
+   * they ride with him (never in the masked rider's ride, where he's alone).
+   */
+  private drawWoodDark(g: CanvasRenderingContext2D, loinY: number): void {
+    const r = this.ride!
+    const shadow = !!r.ride.open
+    const c = (this.woodDark ??= document.createElement('canvas'))
+    if (c.width !== W) { c.width = W; c.height = PICTURE_H }
+    const d = c.getContext('2d')!
+    d.clearRect(0, 0, W, PICTURE_H)
+    d.fillStyle = shadow ? 'rgba(4,6,14,.6)' : 'rgba(6,10,24,.46)'
+    d.fillRect(0, 0, W, PICTURE_H)
+    // the lamp: a cone from the bars forward along the road, cut out of the dark and warmed
+    const lx = LOIN_RIDER_X + 46, ly = r.view.roadTop(lx + 50) + 4
+    // a long soft oval of light on the road ahead, brightest just off the wheel, no hard edges
+    const pool = (ctx: CanvasRenderingContext2D, inner: string) => {
+      ctx.save()
+      ctx.translate(lx + 56, ly + 4)
+      ctx.scale(2.6, 1)
+      const grd = ctx.createRadialGradient(-12, 0, 2, 0, 0, 34)
+      grd.addColorStop(0, inner)
+      grd.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.fillStyle = grd
+      ctx.fillRect(-40, -40, 80, 80)
+      ctx.restore()
+    }
+    d.globalCompositeOperation = 'destination-out'
+    pool(d, 'rgba(0,0,0,.9)')
+    d.globalCompositeOperation = 'source-over'
+    g.drawImage(c, 0, 0)
+    pool(g, 'rgba(255,214,140,.16)')
+    if (shadow || !this.flags.has('c7-moth.won')) return
+    // the moths, a few small lights drifting over the road around him (still under Reduce Motion)
+    const t = r.view.reduced ? 0 : this.time
+    for (let i = 0; i < 6; i++) {
+      const x = Math.round(150 + i * 46 + Math.sin(t * 0.6 + i * 1.7) * 14), y = Math.round(loinY - 18 + Math.sin(t * 1.1 + i * 2.3) * 10 + (i % 2) * 14)
+      g.fillStyle = 'rgba(255,220,140,.18)'
+      g.fillRect(x - 3, y - 3, 7, 7)
+      g.fillStyle = 'rgba(255,230,160,.35)'
+      g.fillRect(x - 1, y - 2, 3, 5)
+      g.fillStyle = '#fff0b0'
+      g.fillRect(x, y, 1, 1)
     }
   }
 
@@ -3632,7 +3778,9 @@ export class Game {
       const widest = Math.max(...b.options.map((o) => g.measureText(o).width))
       const w = Math.min(bw, Math.max(150, Math.ceil(widest) + 36)), tw = w - 30
       const tall = b.options.map((o) => this.lines(g, o, tw, 13.5).length * 18.75 + 5.25)
-      const h = Math.round(tall.reduce((a, t) => a + t, 0) + 7.5), x = Math.max(bx, W - w - 21), y = by - h - 12
+      const h = Math.round(tall.reduce((a, t) => a + t, 0) + 7.5), x = Math.max(bx, W - w - 21)
+      // (Chapter 7 round 1) over a question someone asked, clear of their portrait's top and the name tag beside it
+      const y = by - h - (this.asked?.kind === 'say' && x < bx + 75 + 140 ? 34 : 12)
       this.panel(g, x, y, w, h)
       let oy = y + 9
       b.options.forEach((o, i) => {

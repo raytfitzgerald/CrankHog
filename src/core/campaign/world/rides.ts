@@ -382,7 +382,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   'c7.wood.1': {
     id: 'c7.wood.1',
     title: 'Gloamwood: into the dark',
-    brief: '15 minutes easy, at 60 to 75 %, in the dark. Ride it too hard and the wood turns you round. The red bar fills when you ride angry.',
+    brief: '15 minutes easy, at 60 to 75 %, in the dark. Ride it too hard and the wood will let you know. The red bar fills when you ride angry.',
     minutes: 15,
     low: 0.6,
     high: 0.75,

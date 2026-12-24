@@ -27,10 +27,10 @@ export const STORY_PETS: Readonly<Record<string, PetDef>> = {
  * three learn the kidlet on the Sawtooth's switchbacks, if they stop for it (a hard one: two levels each, listed twice).
  */
 const KIDLET = ['c6-kidlet.won', 'c6-kidlet.won']
-/** Gloamwood's owlet, a level each for whoever's with Loin then (the moth too, if it's come). */
+/** Gloamwood's owlet, a level each for whoever's with Loin then (the moth too, if it had come by then: round 1). */
 const HOOTLET = 'c7-hootlet.won'
 const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = {
-  pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET, HOOTLET], mouse: ['c5-toll-dogs.won', ...KIDLET, HOOTLET], gristle: [...KIDLET, HOOTLET], moth: [HOOTLET],
+  pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET, HOOTLET], mouse: ['c5-toll-dogs.won', ...KIDLET, HOOTLET], gristle: [...KIDLET, HOOTLET], moth: ['c7.hootlet.moth'],
 }
 
 /** How many pets fight at once (boss.ts teamFor). */
@@ -96,9 +96,11 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   { id: 'sawtooth-grind', name: 'Sawtooth Grind', moveId: 'threshold-blast', ask: '3:00 at 95 %, under 75 rpm', lo: 0.92, hi: 0.98, seconds: 180, from: 'c6.choice' },
   { id: 'hairpin', name: 'Hairpin', moveId: 'breakthrough', ask: '40 s at 120 %', lo: 1.15, hi: 1.25, seconds: 40, from: 'c6.choice' },
   // Gloamwood's: the night rider's, taken off him in the clearing; Sable's two, from the far gate
-  { id: 'ambush', name: 'Ambush', moveId: 'cyclone', ask: '15 s at 160 %', lo: 1.55, hi: null, seconds: 15, from: 'c7-ambush.won' },
-  { id: 'the-long-dark', name: 'The Long Dark', moveId: 'wall-of-legs', ask: '10:00 at 75 %', lo: 0.72, hi: 0.78, seconds: 600, from: 'c7.choice' },
-  { id: 'freewheel-click', name: 'Freewheel Click', moveId: 'rattle', ask: '30 s at 70 %', lo: 0.65, hi: 0.75, seconds: 30, from: 'c7.choice' },
+  // (round 1) a sprinter's move, as the night rider is: Breakaway, all out and first (it was a spinner's Cyclone)
+  { id: 'ambush', name: 'Ambush', moveId: 'breakaway', ask: '15 s at 160 %', lo: 1.55, hi: null, seconds: 15, from: 'c7-ambush.won' },
+  // (and Sable's two are a diesel's, as she is: sitting in for as long as it takes, and the tick of a freewheel)
+  { id: 'the-long-dark', name: 'The Long Dark', moveId: 'tempo-wall', ask: '10:00 at 75 %', lo: 0.72, hi: 0.78, seconds: 600, from: 'c7.choice' },
+  { id: 'freewheel-click', name: 'Freewheel Click', moveId: 'draft', ask: '30 s at 70 %', lo: 0.65, hi: 0.75, seconds: 30, from: 'c7.choice' },
 ]
 
 /** The far rows picked fast: Bean Carry's band is wider either side, so it rides clean more often. */

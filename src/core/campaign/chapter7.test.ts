@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { activePet, BEATS, canUse, moveById, swapIn } from '../battles'
 import { fightById, menuCursor } from './fights'
-import { answer, call, companionNow, MAPS, withPlace, next, npcsShown, objective, pick, RIDES, SCRIPTS, start, timeOfDay, type Beat, type Run } from './world'
+import { answer, call, companionNow, isCheckpoint, MAPS, withPlace, next, npcsShown, objective, pick, RIDES, SCRIPTS, start, timeOfDay, type Beat, type Run } from './world'
 import { benched, loinMoves, playStoryRound, setUpFight, storyTeam, type StoryFight } from './story'
 
 /** Plays scripts as the game does: every fight won and every ride ridden well, the chosen answers, warps followed. */
@@ -109,7 +109,8 @@ describe('Chapter 7, Gloamwood', () => {
     expect(flags.has('c7.choice') && flags.has('c7.sable.listened')).toBe(true)
     expect(flags.has('c7.done')).toBe(true)
     expect(timeOfDay(flags)).toBe('day')
-    expect(shown('gloamwood.edge', flags)).toEqual([])
+    // (round 1) Jem, out on the heath ahead of him
+    expect(shown('gloamwood.edge', flags)).toEqual(['jem.heath'])
     expect(loinMoves(flags).map((m) => m.id)).toEqual(expect.arrayContaining(['ambush', 'the-long-dark', 'freewheel-click']))
     expect(pick(MAPS['gloamwood.edge']!.triggers!.filter((t) => t.x === 23 && t.y === 6), flags)?.script).toBe('c7.east.later')
   })
@@ -145,6 +146,75 @@ describe('Chapter 7, Gloamwood', () => {
       const all = ['gloamwood.gate', 'gloamwood.clearing', 'gloamwood.edge'].flatMap((m) => npcsShown(MAPS[m]!, flags).filter((n) => n.who === 'sable'))
       expect(all.length, s.join(',')).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+describe('Chapter 7, round 1', () => {
+  it('names Sable only once the story has', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'dusk'])
+    expect(objective(flags, 'gloamwood.gate')).not.toMatch(/Sable/)
+    expect(objective(new Set([...flags, 'c7.sable.1']), 'gloamwood.gate')).toMatch(/Sable/)
+  })
+  it('keeps the gate and the far gate as scenes of their own, so a reload mid-ride or mid-fight keeps what she said', () => {
+    for (const id of ['c7.gate.ready', 'c7.owls.ask', 'c7.owls.again', 'c7.sable.go']) expect(isCheckpoint(SCRIPTS[id]!), id).toBe(true)
+    expect(SCRIPTS['c7.gate.ready.resumed']).toBeDefined()
+  })
+  it('shuts the road north with the rider and his bike: oaks either side of it', () => {
+    const m = MAPS['gloamwood.clearing']!
+    for (let y = 1; y <= 5; y++) for (const x of [12, 15]) expect(m.legend[m.rows[y]![x]!]?.walk, `${x},${y}`).toBe(false)
+    expect(m.npcs.map((n) => n.id)).toEqual(expect.arrayContaining(['nightrider', 'nightrider.bike']))
+  })
+  it('a second talk is short, for every one in the wood', () => {
+    const base = [...C6_DONE, 'c7', 'c7.in', 'night']
+    for (const [id, f, s] of [['nightrider', 'c7.ambush.1', 'c7.ambush.short'], ['moth', 'c7.moth.1', 'c7.moth.short'], ['hootlet', 'c7.hootlet.1', 'c7.hootlet.short']] as const) {
+      expect(pick(MAPS['gloamwood.clearing']!.npcs.find((n) => n.id === id)!.talk, new Set([...base, f]))?.script).toBe(s)
+    }
+    expect(pick(MAPS['gloamwood.gate']!.npcs.find((n) => n.id === 'sable.gate.lit')!.talk, new Set([...base, 'c7.sable.1', 'c7.sable.wheel']))?.script).toBe('c7.gate.again')
+  })
+  it('the owl that flies on with her comes back to its post, and both go with her', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.in', 'c7.through', 'c7.shadow', 'c7.sable.2', 'c7-sable.p1.lost', 'c7-sable.down.0'])
+    runAll('c7-sable.p1', flags)
+    expect(flags.has('c7.owl.1.away')).toBe(false)
+    const lost = new Set([...C6_DONE, 'c7', 'c7.in', 'c7.through', 'c7.shadow', 'c7.sable.2', 'c7-sable.p1.lost', 'c7-sable.down.0', 'c7.owl.1.away', 'c7-sable.lost'])
+    runAll('c7-sable.after', lost)
+    expect(lost.has('c7.owl.1.away')).toBe(false)
+    const owls = (MAPS['gloamwood.edge']!.decor ?? []).filter((d) => d.who === 'owl')
+    expect(owls.every((o) => o.when?.includes('!c7.choice'))).toBe(true)
+  })
+  it('the moth gets the owlet\u2019s level only if it was there for it', () => {
+    const after = new Set([...C6_DONE, 'c7', 'c7.in', 'c7-hootlet.won', 'moth', 'c7-moth.won'])
+    expect(storyTeam(after).find((p) => p.id === 'moth')?.level).toBe(12)
+    const before = new Set([...C6_DONE, 'c7', 'c7.in', 'moth', 'c7-moth.won', 'c7-hootlet.won'])
+    runAll('c7-hootlet.after', before)
+    expect(storyTeam(before).find((p) => p.id === 'moth')?.level).toBe(13)
+  })
+  it('after it\u2019s done the wood can be walked back through, both ways', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.in', 'c7.through', 'c7.shadow', 'c7.choice', 'c7.done'])
+    const at = { map: 'gloamwood.edge' }
+    trigger('gloamwood.edge', 0, 6, flags, at)
+    expect(at.map).toBe('gloamwood.gate')
+    trigger('gloamwood.gate', 16, 6, flags, at)
+    expect(at.map).toBe('gloamwood.edge')
+  })
+  it('Don\u2019t walks Loin out through the gate', () => {
+    const flags = new Set([...C6_DONE, 'c7', 'c7.in', 'c7.through', 'c7.shadow', 'c7.sable.2', 'c7-sable.p1.won', 'c7-sable.won', 'c7.far.up'])
+    const walks: string[] = []
+    let run: Run = start(SCRIPTS['c7.listen']!, flags)
+    for (let i = 0; i < 100; i++) {
+      const out = next(run)
+      run = out.run
+      if (out.beat.kind === 'done') break
+      if (out.beat.kind === 'choice') run = answer(run, 1)
+      if (out.beat.kind === 'walk') walks.push(`${out.beat.who}:${JSON.stringify(out.beat.to)}`)
+    }
+    expect(walks).toContain('loin:[[21,7]]')
+  })
+  it('the Ambush is a sprinter\u2019s move, and Sable\u2019s two a diesel\u2019s', () => {
+    const moves = loinMoves(new Set([...C6_DONE, 'c7', 'c7-ambush.won', 'c7.choice']))
+    const type = (id: string) => moveById(moves.find((m) => m.id === id)!.moveId)?.type
+    expect(type('ambush')).toBe('sprint')
+    expect(type('the-long-dark')).toBe('diesel')
+    expect(type('freewheel-click')).toBe('diesel')
   })
 })
 

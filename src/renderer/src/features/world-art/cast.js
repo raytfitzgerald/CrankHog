@@ -92,7 +92,7 @@ const NPCS=[
  ['jem','Jem Coker','On the road','A drover. Has walked cattle past every farm in the valley for twenty years, and drinks at the Toll Gate in between.','"Best beans in the valley."',{hide:'#b8907a',sh:'#946e5a',dk:'#6e5040',snout:'#c8a08a',shirt:'#6a5a3a',shirt2:'#4a3e26',pants:'#4a4030',tusk:3,whisk:true,hat:'brim',hatC:'#5a4a30',band:'#3a2a1a',heavy:true}],
  ['agathe','Mother Agathe','The Sawtooth','Keeps a farm at the top of the Sawtooth with two old dogs. Everyone in the valley says the Family\'s money goes up the mountain to her.','"Sit down before you fall down."',{hide:'#c8a08a',sh:'#a07a66',dk:'#7a5a4a',snout:'#d8b4a0',shirt:'#5a6a4a',shirt2:'#3e4a32',pants:'#3a3a32',tusk:2,hair:'bun',hairC:'#b8b4ac',apron:true,apronC:'#d8d0bc',item:'spoon',size:1.28,heavy:true,big:true}],
  ['sable','Sable','Gloamwood','Keeps the gates of Gloamwood for the Family and lets riders in at dusk, one at a time, by the sound of their freewheel. Nobody can say how old she is.','"Wheel."',{hide:'#9a8a86',sh:'#7a6a68',dk:'#5a4c4c',snout:'#a89894',shirt:'#22242e',shirt2:'#14161c',pants:'#1a1c24',tusk:0,robe:true,hat:'hood',hatC:'#262834',band:'#262834',item:'lantern',itemBack:true,thin:true,tall:true}],
- ['nightrider','Family night rider','Gloamwood','Rides Gloamwood with no light. Waits in the dark for anyone the Family wants stopped, and hits them once, hard.','"Lights off."',{hide:'#8a7a6e',sh:'#6a5a50',dk:'#4a3e36',snout:'#9a8a7e',shirt:'#16161c',shirt2:'#0c0c10',pants:'#16161c',tusk:2,hat:'cap',hatC:'#0e0e12',hair:'tuft',hairC:'#1a1614',scar:true}],
+ ['nightrider','Family night rider','Gloamwood','Rides Gloamwood with no light. Waits in the dark for anyone the Family wants stopped, and hits them once, hard.','"Lights off."',{hide:'#8a7a6e',sh:'#6a5a50',dk:'#4a3e36',snout:'#9a8a7e',shirt:'#16161c',shirt2:'#0c0c10',pants:'#16161c',tusk:2,hat:'cap',hatC:'#0e0e12',capBand:'#1e1e26',hair:'tuft',hairC:'#1a1614',scar:true,scarC:'#5a2a26'}],
 ];
 C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
@@ -100,6 +100,8 @@ for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`$
 C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
 // the collector after the gate, bareheaded: he left with his hat in his hand
 /* (Chapter 6 round 3) Agathe carrying her lantern up from the crosses, lit, on its bail in her right hand */
+/* (Chapter 7 round 1) Sable at dusk, before she lights it: the same woman with the lantern dark in her hand */
+C['sable.dark']=Object.assign({},C.sable,{item:'lanternOff'});MOODS['sable.dark']=MOODS.sable
 C['agathe.lantern']=Object.assign({},C.agathe,{item:'lantern',itemBack:true});MOODS['agathe.lantern']=MOODS.agathe
 C['collector.bare']=Object.assign({},C.collector,{hat:null,ledger:false,item:'hat',itemLeft:true,itemBack:true});MOODS['collector.bare']=MOODS.collector
 // Marjoram carrying Hester in at midsummer, asleep across her arms in her nightdress, head on her shoulder
@@ -234,7 +236,7 @@ function item(K,it,x,y){const {r,p,e}=K;
   cheese:()=>{e(x+2,y+1,3,2,'#e8c95a');p(x+1,y,'#c8a83a')},rod:()=>{for(let i=0;i<10;i++)p(x+1+i*.3,y+2-i,'#8a6a4a');p(x+4,y-8,'#d8dee8')},
   bell:()=>{e(x+1.5,y+1.5,1.8,2,'#d8b84a');p(x+1,y-1,'#6a4a2a')},satchel:()=>{r(x,y,4,3,'#6a4a2a');r(x,y,4,1,'#8a6a3a')},
   cloth:()=>{r(x-1,y,5,2,'#5a8ac8');r(x-1,y+2,5,2,'#e86a7a')},
-  hat:()=>{e(x+2,y+3,3.4,1.1,'#1a1a20');r(x+.5,y,3,3,'#1a1a20');r(x+.5,y+1.8,3,.7,'#d8b84a')},lantern:()=>{r(x+1.2,y-1.4,.8,1.6,'#3a3028');r(x,y+.2,3.2,.8,'#3a3028');r(x+.2,y+1,2.8,3.4,'#f4c25a');r(x+.6,y+1.4,2,1,'#ffe6a0');r(x,y+4.4,3.2,.9,'#3a3028');r(x+1.4,y+1,.5,3.4,'#6a4a2a')},apple:()=>{e(x+1.5,y+1.5,1.6,1.6,'#c8302a');p(x+1,y,'#5a8a3a')}};
+  hat:()=>{e(x+2,y+3,3.4,1.1,'#1a1a20');r(x+.5,y,3,3,'#1a1a20');r(x+.5,y+1.8,3,.7,'#d8b84a')},lantern:()=>{r(x+1.2,y-1.4,.8,1.6,'#3a3028');r(x,y+.2,3.2,.8,'#3a3028');r(x+.2,y+1,2.8,3.4,'#f4c25a');r(x+.6,y+1.4,2,1,'#ffe6a0');r(x,y+4.4,3.2,.9,'#3a3028');r(x+1.4,y+1,.5,3.4,'#6a4a2a')},lanternOff:()=>{r(x+1.2,y-1.4,.8,1.6,'#3a3028');r(x,y+.2,3.2,.8,'#3a3028');r(x+.2,y+1,2.8,3.4,'#3e4250');r(x+.6,y+1.4,1,1.6,'#5a6070');r(x,y+4.4,3.2,.9,'#3a3028');r(x+1.4,y+1,.5,3.4,'#2a2a30')},apple:()=>{e(x+1.5,y+1.5,1.6,1.6,'#c8302a');p(x+1,y,'#5a8a3a')}};
  (I[it]||(()=>{}))()}
 function shade(h){const [a,b,c]=rgb(h);return `rgb(${a*.75|0},${b*.75|0},${c*.75|0})`}
 function head(K,o,dir,hy,fr){const {r,e,d,t,p}=K;const blink=fr===5;const sE=K.s;const B=o.bulk||0;
@@ -256,7 +258,7 @@ function head(K,o,dir,hy,fr){const {r,e,d,t,p}=K;const blink=fr===5;const sE=K.s
   if(o.hurt){p(7,hy+4.4,'#b5161f');p(9.4,hy-.2,'#7a5a8a')}
   if(o.brows)r(7,hy-4,3,1,o.brows);if(o.glasses){r(7,hy-3,4,3,'rgba(200,230,255,.35)');r(7,hy-3,4,1,'#c9a86a')}
   if(o.tusk)r(5,hy+4,1,Math.min(3,o.tusk),'#f4efe4');if(o.whisk)r(6,hy+4,3,1,'#e8e0d0');
-  if(o.scar)r(9,hy+1,1,3,'#d8a0a0');if(o.freckles)for(const [x,y] of [[8.7,2],[10,2.7],[11.3,2],[10.6,3.6]])r(x,hy+y,.67,.67,o.dk)
+  if(o.scar)r(9,hy+1,1,3,o.scarC||'#d8a0a0');if(o.freckles)for(const [x,y] of [[8.7,2],[10,2.7],[11.3,2],[10.6,3.6]])r(x,hy+y,.67,.67,o.dk)
   return}
  sE(12,hy+2.5,3.6,2.3,o.snout,o.sh,null,.45);r(10.4,hy+2,.67,1.34,shade(o.dk));r(13.4,hy+2,.67,1.34,shade(o.dk));
  if(blink){r(7,hy-1,3,1,NIGHT);r(14,hy-1,3,1,NIGHT)}
@@ -269,7 +271,7 @@ function head(K,o,dir,hy,fr){const {r,e,d,t,p}=K;const blink=fr===5;const sE=K.s
  if(o.glasses){r(7,hy-3,4,3,'rgba(200,230,255,.35)');r(13,hy-3,4,3,'rgba(200,230,255,.35)');r(7,hy-3,10,1,'#c9a86a')}
  if(o.tusk){const L=Math.min(3,Math.ceil(o.tusk/1.6));r(9,hy+4,1,L,'#f4efe4');r(14,hy+4,1,L,'#f4efe4')}
  if(o.whisk){r(4,hy+3,3,1,'#e8e0d0');r(17,hy+3,3,1,'#e8e0d0');r(10,hy+5,4,1,'#e8e0d0')}
- if(o.scar){r(15,hy-4,1,5,'#d8a0a0')}
+ if(o.scar){r(15,hy-4,1,5,o.scarC||'#d8a0a0')}
  /* freckles: a little spray on each cheek, so they still read on the finer grid (redrawn by hand, 18 Dec) */
  if(o.freckles)for(const [x,y] of [[6.7,1],[8,1.7],[7.4,2.6],[16.7,1],[15.4,1.7],[16,2.6]])r(x,hy+y,.67,.67,o.dk)}
 function hairHat(K,o,dir,hy){const {r,e,d,t,p}=K;
@@ -279,7 +281,7 @@ function hairHat(K,o,dir,hy){const {r,e,d,t,p}=K;
  if(o.hair==='shag'){e(12,hy-5,7,2.4,o.hairC);t([[6,hy-4],[8,hy-8],[11,hy-5]],o.hairC);t([[13,hy-5],[16,hy-8],[18,hy-4]],o.hairC)}
  if(o.hair==='bun'){e(12,hy-5,6.5,2.2,o.hairC);e(12,hy-8,3,2.5,o.hairC);if(o.kerchief)r(9,hy-6,7,1,o.kerchief)}
  if(o.hair==='tails'){e(12,hy-5,6,2,o.hairC);if(dir!==1){e(4,hy+2,1.3,2.6,o.hairC);e(20,hy+2,1.3,2.6,o.hairC);r(3,hy-1,2,1,o.ribbon);r(19,hy-1,2,1,o.ribbon)}else{e(18,hy+2,1.3,2.6,o.hairC);r(17,hy-1,2,1,o.ribbon)}}
- if(o.hat==='cap'){e(12,hy-5,7,2.6,o.hatC);r(6,hy-5,12,1,'#f4efe4');if(dir===0)r(7,hy-3,10,1.5,shade(o.hatC));if(dir===1)r(3,hy-4,5,1.5,shade(o.hatC))}
+ if(o.hat==='cap'){e(12,hy-5,7,2.6,o.hatC);r(6,hy-5,12,1,o.capBand||'#f4efe4');if(dir===0)r(7,hy-3,10,1.5,shade(o.hatC));if(dir===1)r(3,hy-4,5,1.5,shade(o.hatC))}
  if(o.hat==='flat'){e(12,hy-5,7.5,2.4,o.hatC);d(12,hy-6,6,1.5,shade(o.hatC),.5);if(dir===0)r(6,hy-4,12,1.2,shade(o.hatC));if(dir===1)r(4,hy-4,5,1.2,shade(o.hatC))}
  if(o.hat==='brim'||o.hat==='veil'){e(12,hy-5,9,2,o.hatC);e(12,hy-7,5,2.6,o.hatC);r(7,hy-6,10,1,o.band)}
  if(o.hat==='veil'&&dir!==2){K.dr(4,hy-4,16,9,'#e8e2d2',.3)}}
@@ -346,20 +348,28 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   outline(c);return c}
  /* (Chapter 7) Gloamwood's birds: Sable's barn owls, tall, a white heart of a face on a gold-buff back; the hootlet a
     ball of grey fluff with eyes too big for it. dir 1 side on, 2 from behind */
- if(id==='owl'||id==='hootlet'){const sm=id==='hootlet',k=sm?.7:1,cx=12,base=27,BK=sm?'#8a8a90':'#c89a5a',BD=sm?'#6a6a72':'#a07440',FC=sm?'#c8c4bc':'#f4efe4',hb=bob*.5;
+ if(id==='owl'||id==='hootlet'){const sm=id==='hootlet',k=sm?.7:1,cx=12,base=27,BK=sm?'#8a6a48':'#c89a5a',BD=sm?'#5e4630':'#a07440',FC=sm?'#d8c8a4':'#f4efe4',hb=bob*.5;
+  /* (Chapter 7 round 1) the hootlet: brown down speckled white, buff face, yellow eyes, ear tufts, feathered feet; on
+     the blink frame its head goes all the way round instead (the back of its head over its front) */
+  const swivel=sm&&fr===5&&dir===0;
   const Y=(v)=>base-(base-v)*k;
-  r(cx-2.4*k,Y(26)+0,1.4,1.6,'#e8b45a');r(cx+1*k,Y(26),1.4,1.6,'#e8b45a');
+  if(sm){e(cx-1.8*k,Y(26.4),1.6,1.1,'#d8c8a4');e(cx+1.8*k,Y(26.4),1.6,1.1,'#d8c8a4');r(cx-2.8*k,Y(27),.6,.6,'#3a2a1a');r(cx+2.2*k,Y(27),.6,.6,'#3a2a1a')}
+  else{r(cx-2.4*k,Y(26)+0,1.4,1.6,'#e8b45a');r(cx+1*k,Y(26),1.4,1.6,'#e8b45a')}
   K.s(cx,Y(20)+hb,6*k,7*k,BK,BD,null,.3);
   if(dir!==2){for(let i=0;i<4;i++)p(cx-2*k+i*1.3*k,Y(21+(i%2))+hb,BD);e(cx,Y(22)+hb,3.6*k,4.4*k,sm?'#a8a4a0':'#f0e6d0')}
   else{for(let i=0;i<5;i++)p(cx-3*k+i*1.5*k,Y(18+(i%2)*2)+hb,'#f4efe4')}
+  if(sm)for(let i=0;i<7;i++)p(cx-3.4*k+((i*5)%7)*1.1*k,Y(17+((i*3)%5)*1.6)+hb,'#f4efe4');
   const hy=Y(12)+hb;K.s(cx,hy,6.2*k,5.6*k,BK,BD,null,.3);
-  if(dir===2){r(cx-.5,hy-3*k,1,5*k,BD);outline(c);return c}
+  if(sm)for(let i=0;i<5;i++)p(cx-3*k+i*1.5*k,hy-2.6*k+(i%2),'#f4efe4');
+  if(sm&&(dir===2||swivel)){t([[cx-5*k,hy-4.4*k],[cx-3.6*k,hy-7.2*k],[cx-2.6*k,hy-4.6*k]],BK);t([[cx+5*k,hy-4.4*k],[cx+3.6*k,hy-7.2*k],[cx+2.6*k,hy-4.6*k]],BK)}
+  if(dir===2||swivel){r(cx-.5,hy-3*k,1,5*k,BD);outline(c);return c}
   if(dir===1){e(cx-1.6*k,hy+.4,4*k,4.4*k,FC);r(cx-5.4*k,hy+1,1,1.6,'#c8a060');if(!blink){e(cx-2.6*k,hy-.2,1.2*k,1.3*k,NIGHT);p(cx-2.8*k,hy-.6,'#fff')}outline(c);return c}
   /* the heart-shaped face, two black eyes (bigger on the hootlet), a pale beak between them */
   e(cx-2.2*k,hy+.4,3.2*k,4.4*k,FC);e(cx+2.2*k,hy+.4,3.2*k,4.4*k,FC);t([[cx-5.4*k,hy-3*k],[cx,hy-1*k],[cx+5.4*k,hy-3*k],[cx,hy-4.6*k]],BK);
-  if(!blink){const er=sm?1.8:1.2;e(cx-2.2*k,hy,er*k,er*1.1*k,NIGHT);e(cx+2.2*k,hy,er*k,er*1.1*k,NIGHT);p(cx-2.6*k,hy-.6,'#fff');p(cx+1.8*k,hy-.6,'#fff')}else{r(cx-3.4*k,hy,2.4*k,.8,NIGHT);r(cx+1*k,hy,2.4*k,.8,NIGHT)}
+  if(sm){e(cx-2.2*k,hy,2*k,2.1*k,'#f0c030');e(cx+2.2*k,hy,2*k,2.1*k,'#f0c030');e(cx-2.2*k,hy,1.1*k,1.2*k,NIGHT);e(cx+2.2*k,hy,1.1*k,1.2*k,NIGHT);p(cx-2.6*k,hy-.6,'#fff');p(cx+1.8*k,hy-.6,'#fff')}
+  else if(!blink){const er=1.2;e(cx-2.2*k,hy,er*k,er*1.1*k,NIGHT);e(cx+2.2*k,hy,er*k,er*1.1*k,NIGHT);p(cx-2.6*k,hy-.6,'#fff');p(cx+1.8*k,hy-.6,'#fff')}else{r(cx-3.4*k,hy,2.4*k,.8,NIGHT);r(cx+1*k,hy,2.4*k,.8,NIGHT)}
   r(cx-.5,hy+1.6*k,1,1.8*k,'#d8b07a');
-  if(sm){t([[cx-5*k,hy-4.4*k],[cx-3.6*k,hy-7.2*k],[cx-2.6*k,hy-4.6*k]],BK);t([[cx+5*k,hy-4.4*k],[cx+3.6*k,hy-7.2*k],[cx+2.6*k,hy-4.6*k]],BK)}
+  if(sm&&!swivel){t([[cx-5*k,hy-4.4*k],[cx-3.6*k,hy-7.2*k],[cx-2.6*k,hy-4.6*k]],BK);t([[cx+5*k,hy-4.4*k],[cx+3.6*k,hy-7.2*k],[cx+2.6*k,hy-4.6*k]],BK)}
   outline(c);return c}
  /* the lamp moth: broad wings like old paper with the light coming through, a fat furred body, feathered feelers, and
     a glow round it that pulses slowly (frames); it flutters a pixel up and down */
@@ -537,7 +547,7 @@ function drawPortrait(look,m,talk,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,
  if(o.hair==='shag'){K.s(20,9,13,4,o.hairC,shade(o.hairC),null,.3);K.t([[9,10],[11,2],[16,8]],o.hairC);K.t([[17,8],[21,1],[24,8]],o.hairC);K.t([[24,9],[29,2],[31,10]],o.hairC)}
  if(o.hair==='bun'){K.s(20,9,13,3.8,o.hairC,shade(o.hairC),null,.3);K.s(20,4,5,3.6,o.hairC,shade(o.hairC),null,.2);if(o.kerchief)r(8,7,24,1.6,o.kerchief)}
  if(o.hair==='tails'){e(20,9,12,3.4,o.hairC);K.s(4.5,25,2.4,5,o.hairC,shade(o.hairC),null,.2);K.s(35.5,25,2.4,5,o.hairC,shade(o.hairC),null,.2);r(3,17,4,2.4,o.ribbon);r(33,17,4,2.4,o.ribbon)}
- if(o.hat==='cap'){K.s(20,8,14,4.6,o.hatC,shade(o.hatC),null,.3);r(8,10,24,1.4,'#f4efe4');r(9,11.4,20,2,shade(o.hatC));r(16,4,8,1,'#f4efe4')}
+ if(o.hat==='cap'){K.s(20,8,14,4.6,o.hatC,shade(o.hatC),null,.3);r(8,10,24,1.4,o.capBand||'#f4efe4');r(9,11.4,20,2,shade(o.hatC));r(16,4,8,1,o.capBand||'#f4efe4')}
  if(o.hat==='flat'){K.s(20,8,15,4,o.hatC,shade(o.hatC),null,.3);r(7,10,26,1.6,shade(o.hatC))}
  if(o.hat==='brim'||o.hat==='veil'){e(20,9,19,2.6,o.hatC);e(20,5,10,4.4,o.hatC);r(10,6.6,20,1.6,o.band)}
  // eyes by mood
@@ -558,7 +568,7 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  if(o.dust)for(const [x,y] of [[10,12],[28,14],[16,30],[25,9],[31,24]])r(x,y,1,1,'#f4efe4');
  if(o.freckles)for(const [x,y] of [[10,23],[12,24.5],[9,25.5],[28,23],[30,24.5],[31,22.5]])r(x,y,1,1,DK);
  if(o.blood){r(24,8,5,2,'#b5161f');r(26,10,1.2,5,'#8a0f16');r(10,28,3,1.4,'#b5161f');r(15,36,4,2,'#8a0f16')}
- if(o.scar){r(27,9,1.2,14,'#d8a0a0');r(26,12,3,1,'#d8a0a0');r(26,17,3,1,'#d8a0a0')}
+ if(o.scar){const SC2=o.scarC||'#d8a0a0';r(27,9,1.2,14,SC2);r(26,12,3,1,SC2);r(26,17,3,1,SC2)}
  // snout and mouth
  e(20,26,8,5,S);K.s(20,25.4,7,4,o.snout,S,null,.5);r(16,25,2,2,'#3a1a26');r(22,25,2,2,'#3a1a26');r(17,23.4,4,.8,'rgba(255,255,255,.35)');
  const happy=(id==='loin'&&m<2&&!o.after)||(id==='tusker'&&m<2)||(id==='marjoram'&&m===1)||(id==='hester'&&m===1)||(id==='coyle'&&m<2)||(id==='brannock'&&m===2)||(id==='barnaby'&&m===1);
@@ -580,6 +590,12 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
   e(20,22,11,12,'#08080c');K.d(20,22,12.6,13.4,'#08080c',.5);for(let y=4;y<14;y+=3)r(5+y*.3,y,.8,2,HD);
   if(!blink){r(14.6,19.4,2.6,1.2,'#d8dce8');r(22.8,19.4,2.6,1.2,'#d8dce8');r(15.4,19.6,1,.8,'#8a94b0');r(23.6,19.6,1,.8,'#8a94b0')}
   if(o.robe){r(19,33,2,7,'#8a7a50')}}
+ /* (Chapter 7 round 1) Sable close: a dark wool scarf wound up to her chin, her shoulders under the hood, and the
+    lantern held low at the bottom right lighting her from under, warm on the edge of her face and hood */
+ if(id==='sable'){K.t([[9,33],[31,33],[34,40],[6,40]],'#1a1c24');e(20,33.5,10,3.2,'#3a3440');for(let i=0;i<5;i++)r(12+i*3.6,32.2+(i%2),2.2,.7,'#4a4250');
+  if(look!=='sable.dark'){r(32,30,6,8,'#3a3028');r(32.6,31.4,4.8,5,'#f4c25a');r(33.4,32,3,2,'#ffe6a0');r(33.8,28,2.4,2,'#3a3028');
+   light(g,K,35,34,26,'rgba(255,190,90,.34)');for(let y=12;y<30;y+=1.5)r(30.4-Math.abs(y-21)*.25,y,1,1.2,'rgba(255,200,110,.55)')}
+  else{r(32,30,6,8,'#3a3028');r(32.6,31.4,4.8,5,'#3e4250')}}
  // daylight from the top left; grey light on Loin after the night
  light(g,K,4,4,35,o.hat==='hood'?'rgba(200,210,240,.08)':o.after?'rgba(200,212,232,.16)':'rgba(255,240,200,.22)');
  frame(g,n);return c}
@@ -609,11 +625,11 @@ function animalPortrait(id,m,t){const blink=!RM&&t>0&&(Math.floor(t*10)%41===0);
 function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,p}=K;
  /* (Chapter 7) Gloamwood's: the owls' white hearts of faces, the hootlet's eyes, the moth's lit wings, all on the dark of the wood */
  if(id==='owl'||id==='hootlet'){const sm=id==='hootlet';r(0,0,40,40,'#141c2a');d(20,14,26,18,'#1e2a3a',.5);
-  const BK=sm?'#8a8a90':'#c89a5a',BD=sm?'#6a6a72':'#a07440',FC=sm?'#d0ccc4':'#f4efe4';
+  const BK=sm?'#8a6a48':'#c89a5a',BD=sm?'#5e4630':'#a07440',FC=sm?'#d8c8a4':'#f4efe4';
   K.s(20,38,16,10,BK,BD,null,.3);K.s(20,20,15,14,BK,BD,null,.3);
-  if(sm){K.t([[6,12],[9,2],[13,9]],BK);K.t([[34,12],[31,2],[27,9]],BK);for(let i=0;i<8;i++)r(7+i*3.4,7+(i%2),1,2,'#a8a8b0')}
-  K.t([[6,10],[20,15],[34,10],[20,6]],BK);e(13.5,21,7.6,10,FC);e(26.5,21,7.6,10,FC);K.d(20,24,12,9,sm?'#b8b4ac':'#e8dcc4',.3);
-  const er=sm?4.6:3;if(!blink){e(13.5,20,er,er*1.1,NIGHT);e(26.5,20,er,er*1.1,NIGHT);r(12,18,1.6,1.6,'#fff');r(25,18,1.6,1.6,'#fff');if(m===1){r(13.5,19.4,2,1,'#e8a040');r(26.5,19.4,2,1,'#e8a040')}}else{r(9,20,9,1,NIGHT);r(22,20,9,1,NIGHT)}
+  if(sm){K.t([[6,12],[9,2],[13,9]],BK);K.t([[34,12],[31,2],[27,9]],BK);for(let i=0;i<8;i++)r(7+i*3.4,7+(i%2),1,2,'#f4efe4');for(let i=0;i<9;i++)r(8+((i*7)%24),30+((i*5)%8),1.2,1.2,'#f4efe4')}
+  K.t([[6,10],[20,15],[34,10],[20,6]],BK);e(13.5,21,7.6,10,FC);e(26.5,21,7.6,10,FC);K.d(20,24,12,9,sm?'#c4b08a':'#e8dcc4',.3);
+  const er=sm?4.6:3;if(sm){e(13.5,20,er+1.4,er*1.1+1.4,'#f0c030');e(26.5,20,er+1.4,er*1.1+1.4,'#f0c030')}if(sm||!blink){e(13.5,20,er,er*1.1,NIGHT);e(26.5,20,er,er*1.1,NIGHT);r(12,18,1.6,1.6,'#fff');r(25,18,1.6,1.6,'#fff');if(m===1){r(13.5,19.4,2,1,'#e8a040');r(26.5,19.4,2,1,'#e8a040')}}else{r(9,20,9,1,NIGHT);r(22,20,9,1,NIGHT)}
   K.t([[18.6,24],[21.4,24],[20,29]],'#d8b07a');for(let i=0;i<6;i++)p(10+i*4,35+(i%2),BD);
   light(g,K,30,6,30,'rgba(255,230,160,.10)');frame(g,n);return c}
  if(id==='moth'){r(0,0,40,40,'#101624');const u=K.px(1);for(const [a,rr] of [[.18,22],[.12,16]]){g.fillStyle=`rgba(255,226,140,${a})`;g.beginPath();g.ellipse(20*u,21*u,rr*u,rr*.85*u,0,0,Math.PI*2);g.fill()}
@@ -688,16 +704,17 @@ function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,e,p}=K;
  /* lines and wheels on the grid's own pixels: a line one unit wide is one pixel, the down tube two */
  const q=SC,line=(x0,y0,x1,y1,col,w=1)=>{const P=w>1?Math.max(1,Math.round(w*q*.7)):1,n=Math.ceil(Math.max(Math.abs(x1-x0),Math.abs(y1-y0))*2*q);const seen=new Set();g.fillStyle=col;for(let i=0;i<=n;i++){const X=Math.round((x0+(x1-x0)*i/n)*q),Y=Math.round((y0+(y1-y0)*i/n)*q),k=X+','+Y;if(seen.has(k))continue;seen.add(k);g.fillRect(X,Y,P,P)}};
  const wheel=(cx,cy)=>{const ringAt=(rad,col)=>{for(let a=0;a<96*q;a++){const t=a/(96*q)*Math.PI*2;g.fillStyle=typeof col==='function'?col(t):col;g.fillRect(Math.round((cx+Math.cos(t)*rad)*q-.5),Math.round((cy+Math.sin(t)*rad)*q-.5),1,1)}};
-  ringAt(6.5,'#24242e');ringAt(6.5-.7/q,'#24242e');ringAt(5.8,'#3a3a46');ringAt(5,(t)=>t>3.6&&t<5.4?'#e0e4ec':'#9aa0ac');
-  for(let k=0;k<6;k++){const t=k/6*Math.PI+.3;line(cx-Math.cos(t)*4.4,cy-Math.sin(t)*4.4,cx+Math.cos(t)*4.4,cy+Math.sin(t)*4.4,'rgba(150,156,168,.55)')}
-  r(cx-1,cy-1,2,2,'#d8dee8');p(cx-1,cy-1,'#ffffff')};
+  /* (Chapter 7) a night rider's: the rims and spokes blacked over with soot, so they never catch the moon (o.dim) */
+  const D=o.dim;ringAt(6.5,'#24242e');ringAt(6.5-.7/q,'#24242e');ringAt(5.8,'#3a3a46');ringAt(5,D?(t)=>t>3.6&&t<5.4?'#5a6070':'#3e4250':(t)=>t>3.6&&t<5.4?'#e0e4ec':'#9aa0ac');
+  for(let k=0;k<6;k++){const t=k/6*Math.PI+.3;line(cx-Math.cos(t)*4.4,cy-Math.sin(t)*4.4,cx+Math.cos(t)*4.4,cy+Math.sin(t)*4.4,D?'rgba(70,76,90,.5)':'rgba(150,156,168,.55)')}
+  r(cx-1,cy-1,2,2,D?'#4a4e5a':'#d8dee8');p(cx-1,cy-1,D?'#5a5e6a':'#ffffff')};
  wheel(7.5,16.5);wheel(28.5,16.5);
  const RED=o.frame||'#9a4a2e',RD=o.dark||'#5e2a1a',RL=o.light||'#c27a58';
  line(17,17.5,7.5,16.5,RD);line(13,8,7.5,16.5,RD); // stays
  line(17,17.5,26,9.5,RED,2);line(17,17.5,13.5,8,RED);line(13,7.5,25.5,6.5,RED);line(13.5,7,25,6,RL); // down, seat, top tubes
  r(25,5,2,5,RED);p(25,5,RL); // head tube
  line(26,10,28.5,16.5,'#5a5e68');line(27,10,29,16,'#8a909c'); // fork
- line(25.5,5,25.5,3,'#9aa0ac');r(25,3,4,1,'#c0c6d0');line(29,3,30,5,'#c0c6d0');line(30,5,29,7,'#c0c6d0');r(27,7,2,1,'#c0c6d0');r(28,3,2,1,'#3a2a22'); // stem and drops with tape
+ const BAR=o.dim?'#3e4250':'#c0c6d0';line(25.5,5,25.5,3,o.dim?'#3a3e4a':'#9aa0ac');r(25,3,4,1,BAR);line(29,3,30,5,BAR);line(30,5,29,7,BAR);r(27,7,2,1,BAR);r(28,3,2,1,'#3a2a22'); // stem and drops with tape
  line(13,7.5,12,5,'#b8bcc8');r(9,4,6,1.6,'#6a4024');r(9,4,6,.6,'#9a6a40');r(14,5,1,1,'#4a2a18'); // seatpost and saddle
  for(let a=0;a<30*q;a++){const t=a/(30*q)*Math.PI*2;g.fillStyle='#8a909c';g.fillRect(Math.round((17+Math.cos(t)*2.3)*q-.5),Math.round((17.5+Math.sin(t)*2.3)*q-.5),1,1)}r(16,16.5,2,2,'#d8dee8');
  line(17,15.2,7.5,15,'#3a3a46');line(17,19.8,7.5,18,'#3a3a46'); // chain

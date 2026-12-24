@@ -57,7 +57,8 @@ function chapterSeven(has: (f: string) => boolean, map?: string): string | null 
     return map === 'gloamwood.clearing' ? 'On north through the wood. Easy, or it\u2019ll turn you round.' : 'On through the wood.'
   }
   if (has('c7.sable.1')) return 'Sable\u2019s heard your wheel. Talk to her when you\u2019re ready to ride in.'
-  return 'Sable, at the gate, with the lantern. She lets riders in at dark, one at a time.'
+  // (round 1) not by name till the story's given it: Jem does, or she's named as she speaks
+  return 'The woman at the gate, with the lantern. She lets riders in at dark, one at a time.'
 }
 
 /** Chapter 6's lines: the climb, the gate, supper, the crosses, the cot, the morning, the descent. */
