@@ -538,7 +538,7 @@ export const CHAPTER6_SCRIPTS: Readonly<Record<string, Script>> = {
   'c6.stove': [{ narrate: 'A big black range, and on it a pot that could feed the whole of Lowfield. Could have.' }],
   'c6.stove.after': [{ narrate: 'The pot’s scraped clean and full of water for tomorrow. There’s always a tomorrow up here.' }],
   'c6.stove.morning': [{ narrate: 'The water’s on to boil. She’s been up for hours.' }],
-  'c6.stove.free': [{ narrate: 'The range is laid and not lit, the pot on it full of water and barley. It will be, she said.' }],
+  'c6.stove.free': [{ narrate: 'The range is laid and not lit, the pot on it full of water and barley. Not yet. It will be.' }],
   'c6.stove.gone': [{ narrate: 'The range is cold. The pot’s still full of the water she put in it for tomorrow.' }],
   'c6.photos': [{ narrate: 'Two boys on one bike, laughing at whoever’s holding the camera. The same two, older, on two bikes, trying not to.' }],
   'c6.photos.after': [{ narrate: 'Tomas and Jude. The older one has her hands. The younger one has her chin, and is pulling a face with it.' }],
