@@ -27,14 +27,10 @@ describe('Hoggeymon progress never goes back between two devices', () => {
     expect(out.u1!.offered).toBe(4)
     expect(out.u2).toBeDefined()
   })
-  it('adds the charges of a ride banked only on the other device, once', () => {
+  it('keeps a charge spent on the other device spent', () => {
     const m = BANKABLE[0]!
-    const local = { charges: { [m]: 1 }, rides: { r1: [{ moveId: m, atS: 10, clean: 1 }] } }
-    const remote = { charges: { [m]: 1 }, rides: { r2: [{ moveId: m, atS: 10, clean: 1 }] } }
-    const once = merge('battles.bank', local, remote) as typeof local
-    expect(Object.keys(once.rides)).toEqual(['r1', 'r2'])
-    expect(once.charges[m]).toBe(2)
-    // the merged copy meeting itself again adds nothing
-    expect((merge('battles.bank', once, once) as typeof local).charges).toEqual(once.charges)
+    const local = { charges: { [m]: 2 }, base: { [m]: 3 }, baseAt: 0, log: [{ id: 'spend:a', at: 5, take: m }], rides: {}, ridesAt: {} }
+    const remote = { charges: { [m]: 2 }, base: { [m]: 3 }, baseAt: 0, log: [{ id: 'spend:b', at: 6, take: m }], rides: {}, ridesAt: {} }
+    expect((merge('battles.bank', local, remote) as { charges: Record<string, number> }).charges[m]).toBe(1)
   })
 })

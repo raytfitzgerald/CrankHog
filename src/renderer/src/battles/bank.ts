@@ -5,7 +5,7 @@
 // bank), with what each of the last rides banked, so a ride banks once
 // whichever device saved it and its card can say what it gave.
 import { useLiveQuery } from 'dexie-react-hooks'
-import { bankSavedRide, payFor, readBankRecord, samplesOf, spend, type Bank, type BankRecord, type Banked } from '@core/battles/bank'
+import { bankSavedRide, payFor, readBankRecord, samplesOf, spendFrom, type Bank, type BankRecord, type Banked } from '@core/battles/bank'
 import { battleFtp } from '@core/battles/clean'
 import type { AthleteSnapshot } from '@core/ride/types'
 import type { RideRecord } from '@core/ride/recorder'
@@ -59,9 +59,9 @@ export async function spendCharge(moveId: string): Promise<boolean> {
   // read and written in one go, so a ride banking at the same moment never brings a spent charge back
   return db().transaction('rw', db().kv, async () => {
     const record = await readBank()
-    const left = spend(record.charges, moveId)
-    if (!left) return false
-    if (left !== record.charges) await db().kv.put({ key: BANK_KEY, value: { ...record, charges: left } })
+    const next = spendFrom(record, moveId, crypto.randomUUID(), Date.now())
+    if (!next) return false
+    if (next !== record) await db().kv.put({ key: BANK_KEY, value: next })
     return true
   })
 }
