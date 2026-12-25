@@ -17,6 +17,7 @@ import {
   penWithHours,
   tireForLostBouts,
   tireTeam,
+  TIRED_RIDE_MIN,
   letGo,
   settleName,
   penAfterRide,
@@ -323,7 +324,8 @@ export async function tireAfterBouts(rows: readonly BoutRow[], me: string): Prom
 export async function xpFromRide(ride: { rideId: string; simulated: boolean; movingS: number; startedAt?: number }): Promise<Gain[]> {
   if (ride.simulated) return []
   try {
-    const uids = await readTeamUids()
+    // a ride long enough to rest a tired team pays them too (core/battles/catching.ts TIRED_RIDE_MIN)
+    const uids = await readTeamUids(ride.movingS >= TIRED_RIDE_MIN * 60)
     return await changePen((pen) => {
       // when it started too, so its copies from Garmin or intervals.icu never earn again (synced-rides.ts)
       const span = ride.startedAt !== undefined ? { at: ride.startedAt, s: Math.round(ride.movingS) } : undefined

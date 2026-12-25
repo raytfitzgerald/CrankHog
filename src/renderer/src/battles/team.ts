@@ -72,13 +72,24 @@ export function readTeam(value: unknown, members: readonly Member[]): Member[] {
 }
 
 /**
+ * The team that rides, tired ones too when `tiredToo`: a ride long enough to rest them pays them its XP like the rest
+ * (a tired team's resting ride paid nothing before).
+ */
+export function teamOf(value: unknown, members: readonly Member[], tiredToo = false): Member[] {
+  const ms = tiredToo ? members.map((m) => (m.tired ? { ...m, tired: false } : m)) : members
+  return withLoaners(readTeam(value, ms), ms)
+}
+
+/**
  * The three that fight: the picked team, and while the rider has fewer than three rested pets of their own, all of
  * those and the Pen's loaners in the empty places. None at all without one rested pet of their own.
  */
 export function withLoaners(team: readonly Member[], members: readonly Member[]): Member[] {
   const mine = members.filter((m) => !m.tired && !m.uid.startsWith(DEV_PREFIX))
-  if (team.length >= 3 || mine.length === 0 || mine.length >= 3) return [...team]
+  if (team.length >= 3 || mine.length === 0) return [...team]
+  // places the rider never filled go to their own first, in the pen's order, so a third catch never empties the team
   const own = [...team, ...mine.filter((m) => !team.some((t) => t.uid === m.uid))].slice(0, 3)
+  if (own.length >= 3) return own
   const loans = LOANERS.filter((id) => !own.some((m) => m.id === id)).flatMap((id): Member[] => {
     const k = petKind(id)
     return k ? [{ uid: LOAN_PREFIX + id, id, name: plainName(k.name), kindName: k.name, type: k.type, level: LOAN_LEVEL, tired: false, loan: true }] : []
@@ -91,11 +102,11 @@ export async function setTeam(uids: readonly string[]): Promise<void> {
   await db().kv.put({ key: TEAM_KEY, value: own.slice(0, 3) })
 }
 
-async function readBoth(): Promise<{ members: Member[]; team: Member[] }> {
+async function readBoth(tiredToo = false): Promise<{ members: Member[]; team: Member[] }> {
   const [pen, team, picks] = await Promise.all([db().kv.get(PEN_KEY), db().kv.get(TEAM_KEY), db().kv.get(MOVES_KEY)])
   const memories = readMoveMemories(picks?.value)
   const members = membersOf(pen?.value, import.meta.env.DEV).map((m) => (memories[m.uid] ? { ...m, memory: memories[m.uid] } : m))
-  return { members, team: withLoaners(readTeam(team?.value, members), members) }
+  return { members, team: teamOf(team?.value, members, tiredToo) }
 }
 
 /** Who can be brought, and who's on the team now. */
@@ -124,10 +135,10 @@ export const picksOf = (team: readonly Member[]): TeamPick[] =>
     return same ? { id: m.id, level: m.level } : { id: m.id, level: m.level, moves }
   })
 
-/** The uids on the team now (tired ones are already left out). Never throws. */
-export async function readTeamUids(): Promise<string[]> {
+/** The uids on the team now: tired ones are left out, unless `tiredToo` (for a ride that rests them). Never throws. */
+export async function readTeamUids(tiredToo = false): Promise<string[]> {
   try {
-    return (await readBoth()).team.filter((m) => !m.loan).map((m) => m.uid)
+    return (await readBoth(tiredToo)).team.filter((m) => !m.loan).map((m) => m.uid)
   } catch {
     return []
   }

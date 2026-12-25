@@ -19,7 +19,9 @@ vi.mock('../db/db', () => ({
     rides: { where: () => ({ aboveOrEqual: () => ({ toArray: async () => [] }) }) },
   }),
 }))
-vi.mock('./team', () => ({ readTeamUids: async () => ['u1'] }))
+// u1 is on the team; while it's tired only a ride that rests it (tiredToo) brings it along
+let tired = false
+vi.mock('./team', () => ({ readTeamUids: async (tiredToo?: boolean) => (tired && !tiredToo ? [] : ['u1']) }))
 vi.mock('../db/athlete-repo', () => ({ athleteSnapshot: async () => ({ ftpW: 250, ftpDefault: false }) }))
 vi.mock('../plan/garmin-detail', () => ({ hasGarminDetail: () => false, loadGarminDetail: async () => ({}) }))
 vi.mock('../usage/track', () => ({ track: () => undefined }))
@@ -36,6 +38,16 @@ describe('counting synced rides after a sync', () => {
     kv.clear()
     puts.length = 0
     kv.set(PEN_KEY, { pets: [pet], encounters: [] })
+    tired = false
+  })
+  it('pays a tired team for the synced ride that rests it (players’ bug, 25 Dec 2026: it paid nothing)', async () => {
+    tired = true
+    kv.set(PEN_KEY, { pets: [pet], encounters: [], tired: { u1: now - 6 * 3_600_000 } })
+    activities = [{ id: 'icu-2', source: 'intervals', group: 'ride', sport: 'Ride', startedAt: now - 3 * 3_600_000, movingS: 5_400, avgW: 180 }]
+    await countSyncedRides()
+    const after = kv.get(PEN_KEY) as { pets: { xp: number }[]; tired?: Record<string, number> }
+    expect(after.pets[0]!.xp).toBeGreaterThan(0)
+    expect(after.tired?.u1).toBeUndefined()
   })
   it('writes nothing when there is nothing new', async () => {
     activities = []

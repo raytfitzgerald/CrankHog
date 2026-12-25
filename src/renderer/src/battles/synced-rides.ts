@@ -1,6 +1,7 @@
 // Rides synced from Garmin Connect and intervals.icu earn the team XP after each sync (core/battles/synced-rides.ts),
 // and a Garmin ride's samples bank charges once read. What each gave goes in the pen's news, which the town says the
 // next time it's opened (`unseenNews`), since nobody watches these rides being saved.
+import { TIRED_RIDE_MIN } from '@core/battles/catching'
 import { BANKABLE, bankSavedRide, readBankRecord } from '@core/battles/bank'
 import { battleFtp } from '@core/battles/clean'
 import { earnFromSynced, samplesFromStreams, SYNCED_BACK_MS, syncedToCount, withNews, type RideNews } from '@core/battles/synced-rides'
@@ -33,17 +34,19 @@ export function countSyncedRides(): Promise<void> {
 async function pass(): Promise<void> {
   const now = Date.now()
   const from = now - SYNCED_BACK_MS - 86_400_000
-  const [uids, activities, rides] = await Promise.all([
+  const [uids, all, activities, rides] = await Promise.all([
     readTeamUids(),
+    readTeamUids(true),
     db().activities.where('startedAt').aboveOrEqual(from).toArray(),
     db().rides.where('startedAt').aboveOrEqual(from).toArray(),
   ])
-  if (!uids.length) return
+  if (!all.length) return
   const spans = rides.map((r) => ({ startedAt: r.startedAt, movingS: r.movingS }))
   const counted = await changePen((pen) => {
     let out = pen
     const picked = syncedToCount(activities, spans, pen, now)
-    for (const r of picked) out = earnFromSynced(out, uids, r, now).pen
+    // one long enough to rest a tired team pays them too, as a CrankHog ride does (pen.ts xpFromRide)
+    for (const r of picked) out = earnFromSynced(out, r.movingS >= TIRED_RIDE_MIN * 60 ? all : uids, r, now).pen
     return { pen: out, out: picked }
   })
   for (const r of counted) track('battles.synced', { source: r.source ?? 'intervals', indoor: !!r.indoor, minutes: Math.floor(r.movingS / 60) })

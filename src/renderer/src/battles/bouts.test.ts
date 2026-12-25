@@ -8,7 +8,7 @@ vi.mock('../community/runtime', () => ({ communityStore: {} }))
 const { pollMs, settleDue } = await import('./bouts')
 const { waitingOnMe } = await import('./bouts-store')
 const { askWords, newAsks, readEvery } = await import('./runtime')
-const { readTeam, membersOf, withLoaners } = await import('./team')
+const { readTeam, membersOf, teamOf, withLoaners } = await import('./team')
 
 const base = {
   id: 'x', a: 'me', b: 'sam', ranked: false, turn_s: 86400, rules: BATTLE_RULES, status: 'on', round: 1, due_at: '2026-12-18T12:00:00Z', winner: null, ended: null, rounds: [], mine: null, theirs_in: false,
@@ -72,7 +72,21 @@ describe('pet bouts at runtime', () => {
     const one = pen('pet.dog')
     expect(withLoaners([], one).map((m) => [m.id, !!m.loan])).toEqual([['pet.dog', false], ['pet.pigeon', true], ['pet.crab', true]])
     const three = pen('pet.dog', 'pet.ghost', 'pet.goose')
-    expect(withLoaners([], three)).toEqual([])
+    // a third catch with no team picked by hand makes the first three the team (players' bug, 25 Dec 2026: it emptied)
+    expect(withLoaners([], three)).toEqual(three)
+    expect(withLoaners(three.slice(2), three).map((m) => m.uid)).toEqual(['p2', 'p0', 'p1'])
     expect(withLoaners(three, three)).toEqual(three)
+  })
+  it('lets a ride that rests a tired team pay them too', () => {
+    const pen = {
+      pets: ['pet.dog', 'pet.ghost', 'pet.goose'].map((kind, i) => ({ uid: `p${i}`, kind, name: kind, look: 'plain', xp: 500, caughtAt: i })),
+      encounters: [],
+      rides: [],
+      tired: { p0: 1, p1: 1, p2: 1 },
+    }
+    const members = membersOf(pen, false)
+    expect(members.every((m) => m.tired)).toBe(true)
+    expect(teamOf(['p0', 'p1', 'p2'], members)).toEqual([])
+    expect(teamOf(['p0', 'p1', 'p2'], members, true).map((m) => m.uid)).toEqual(['p0', 'p1', 'p2'])
   })
 })

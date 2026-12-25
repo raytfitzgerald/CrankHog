@@ -36,6 +36,13 @@ const TP = TILE * S
 const PET_WHO = 'pet:'
 /** Guests come and go with setGuests: friends out in the town, and the Hoggeymon in the paddock. */
 const isGuest = (id: string): boolean => id.startsWith('friend:') || id.startsWith(PET_WHO)
+/** Another rider out in the town. */
+const isRider = (id: string): boolean => id.startsWith('friend:')
+/**
+ * Whether someone standing on a tile stops a walker getting onto it. Riders walk through each other everywhere (the
+ * rider and friends alike), so another rider standing in a doorway can never shut anyone in; everyone else is solid.
+ */
+export const stopsWalker = (walkerIsRider: boolean, standerId: string): boolean => !(walkerIsRider && isRider(standerId))
 
 const ASLEEP = ':asleep'
 /**
@@ -200,9 +207,10 @@ export class HubGame {
         // a Hoggeymon in the paddock given a new spot (the team came in after the pen, or changed) goes straight to it:
         // its old place may be the new spot of another, and it couldn't wander that far home
         const moved = p.id.startsWith(PET_WHO) && (had.p.x !== p.x || had.p.y !== p.y)
-        return [{ ...had, p, w: (far || moved) && !this.mine(p.x, p.y) ? standing(p.x, p.y, p.dir) : had.w }]
+        return [{ ...had, p, w: (far || moved) && (isRider(p.id) || !this.mine(p.x, p.y)) ? standing(p.x, p.y, p.dir) : had.w }]
       }
-      return this.mine(p.x, p.y) ? [] : [{ p, w: standing(p.x, p.y, p.dir), next: 3 }]
+      // a rider may stand where the rider is (they walk through each other); anyone else comes at the next change
+      return this.mine(p.x, p.y) && !isRider(p.id) ? [] : [{ p, w: standing(p.x, p.y, p.dir), next: 3 }]
     })
     this.actors = [...fixed, ...kept]
   }
@@ -283,7 +291,7 @@ export class HubGame {
   }
 
   private taken = (x: number, y: number): boolean =>
-    this.actors.some((a) => (a.w.x === x && a.w.y === y) || (isWalking(a.w) && a.w.fromX === x && a.w.fromY === y))
+    this.actors.some((a) => stopsWalker(true, a.p.id) && ((a.w.x === x && a.w.y === y) || (isWalking(a.w) && a.w.fromX === x && a.w.fromY === y)))
 
   private act(): void {
     if (isWalking(this.me)) return
@@ -358,7 +366,8 @@ export class HubGame {
       if (a.p.id.startsWith('friend:')) {
         if (isWalking(a.w)) continue
         const d = stepToward(a.w, a.p)
-        const others = (x: number, y: number) => this.mine(x, y) || this.actors.some((o) => o !== a && o.w.x === x && o.w.y === y)
+        // riders pass through the rider and each other: only the town's own people stand in their way
+        const others = (x: number, y: number) => this.actors.some((o) => o !== a && stopsWalker(true, o.p.id) && o.w.x === x && o.w.y === y)
         if (d) a.w = tryStep(a.w, d, this.place.map, others, false)
         else if (a.w.dir !== a.p.dir) a.w = { ...a.w, dir: a.p.dir }
         continue
