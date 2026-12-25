@@ -62,11 +62,16 @@ export async function readPenNow(): Promise<Pen> {
   }
 }
 
-/** Read, change and write the pen in one go, so two changes never cross. */
+/**
+ * Read, change and write the pen in one go, so two changes never cross. A change that hands back the pen it was given
+ * writes nothing: the pen syncs, and every write starts another sync, so a pass after each sync that wrote the pen when
+ * nothing had changed would sync for ever (25 December 2026).
+ */
 export async function changePen<T>(f: (pen: Pen) => { pen: Pen; out: T }): Promise<T> {
   return db().transaction('rw', db().kv, async () => {
-    const { pen, out } = f(readPen((await db().kv.get(PEN_KEY))?.value))
-    await db().kv.put({ key: PEN_KEY, value: pen })
+    const was = readPen((await db().kv.get(PEN_KEY))?.value)
+    const { pen, out } = f(was)
+    if (pen !== was) await db().kv.put({ key: PEN_KEY, value: pen })
     return out
   })
 }
@@ -316,7 +321,10 @@ export async function evolveInPen(uid: string): Promise<void> {
     const p = pen.pets.find((x) => x.uid === uid)
     // asked from the scene, a not now said earlier doesn't hold it back
     const to = p ? readyToEvolve({ ...p, notNowAt: undefined }, STAGES) : null
-    return { pen: p && to ? evolve({ ...pen, pets: pen.pets.map((x) => (x.uid === uid ? { ...x, notNowAt: undefined } : x)) }, uid, STAGES, Date.now()) : pen, out: to ? { to, kind: p!.kind } : null }
+    return {
+      pen: p && to ? evolve({ ...pen, pets: pen.pets.map((x) => (x.uid === uid ? { ...x, notNowAt: undefined } : x)) }, uid, STAGES, Date.now()) : pen,
+      out: to ? { to, kind: p!.kind } : null,
+    }
   })
   if (!into) return
   const mems = readMoveMemories((await db().kv.get(MOVES_KEY))?.value)
