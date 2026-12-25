@@ -14,7 +14,13 @@
 --
 -- An app that says neither (every version before this) is taken as before, by its own stamp, with 1.
 
--- Said by an app as it writes, and never read back: the trigger takes it off as a change goes in.
+-- Said by an app as it writes, and never read back: the trigger takes it off as a change goes in over a record. On an
+-- INSERT it has to stay: an upsert runs the INSERT trigger first, and what that leaves is what the UPDATE is given, so
+-- taking it off there would take it off every upsert. A new record keeps the one it came with, which counts for nothing
+-- (the trigger only listens to a base_rev that differs from the row's own).
+--
+-- After a rider deletes their cloud data their revs start again from 1, so a device that still remembers old ones could
+-- match a new record's by chance. Accepted: it takes a wiped account signed in to again from a device that slept through it.
 alter table public.records add column base_rev bigint;
 
 create or replace function public.records_before_write() returns trigger

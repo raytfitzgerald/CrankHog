@@ -183,6 +183,36 @@ describe('files sync', () => {
     expect(cloud.blobs.size).toBe(0)
   })
 
+  it('brings a file back when the server keeps a newer copy than the one deleted here', async () => {
+    const cloud = new FakeCloud()
+    const a = macFiles('a')
+    const b = macFiles('b')
+    const on = (docs: string) => join(docs, 'Rides', 'one.fit')
+    mkdirSync(join(a.docs, 'Rides'), { recursive: true })
+    writeFileSync(on(a.docs), 'old')
+    await a.sync.pass(cloud)
+    await b.sync.pass(cloud)
+    rmSync(on(b.docs))
+    // the other Mac's newer copy lands between this one's pull and its delete
+    writeFileSync(on(a.docs), 'newer')
+    const soon = Date.now() / 1000 + 60
+    utimesSync(on(a.docs), soon, soon)
+    const push = cloud.push.bind(cloud)
+    cloud.push = async (rs) => {
+      cloud.push = push
+      await a.sync.pass(cloud)
+      return push(rs)
+    }
+    await b.sync.pass(cloud)
+    expect(readFileSync(on(b.docs), 'utf8')).toBe('newer')
+    // and it stays, on both
+    await b.sync.pass(cloud)
+    await a.sync.pass(cloud)
+    expect(readFileSync(on(b.docs), 'utf8')).toBe('newer')
+    expect(a.trashed).toEqual([])
+    expect(cloud.records.get('file|Rides/one.fit')?.deleted).toBe(false)
+  })
+
   it('holds back deleting a whole moved folder', async () => {
     const cloud = new FakeCloud()
     const a = macFiles('a')

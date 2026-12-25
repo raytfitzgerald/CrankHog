@@ -75,7 +75,7 @@ export async function syncPhoneFiles(api: CloudApi, deviceId: () => string, allo
   if (plan.deletes.length > 0) {
     const now = Date.now()
     const revs = await api.push(plan.deletes.map((d) => ({ scope: 'files' as const, kind: KIND.file, key: d.key, data: null, blobPath: null, deleted: true, hash: null, changedAt: now, deviceId: device, baseRev: byId.get(recordId(KIND.file, d.key))?.rev })))
-    // a delete the server refused leaves the newer file its content
+    // a delete the server refused leaves the newer file its content. It isn't fetched back: files only go up from a phone
     await api.removeBlobs(plan.deletes.filter((d) => revs.has(recordId(KIND.file, d.key))).map((d) => fileBlobPath(d.key)))
     await db().syncState.bulkPut(plan.deletes.map((d) => ({ id: recordId(KIND.file, d.key), kind: KIND.file, key: d.key, hash: '', rev: revs.get(recordId(KIND.file, d.key)) ?? 0, deleted: true })))
   }
