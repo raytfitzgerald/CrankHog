@@ -28,7 +28,7 @@ export function pigeon(k: Ink, m: Mood): void {
     // head and bill
     k.body(`M22.5,-44.5L31,-41.2Q31.6,-39.9 30,-39.6L22,-39.8Z`, '#3a4152', { depth: 1 })
     k.body(oval(16.5, -44.5, 8.2, 7.6), grey, { depth: 2.4 })
-    k.body(oval(23, -44.6, 2.4, 1.7), '#f0f2f6', { depth: 0.7, outline: false })
+    k.mark(oval(23.2, -43.4, 1.7, 1.1), '#f0f2f6', 0.8)
     eye(k, 18.2, -45.4, 3, m, { iris: '#1b1d22', white: '#ff9a2e', lid: grey })
   })
   // wing
@@ -58,13 +58,12 @@ function oneGoose(k: Ink, m: Mood, phase: number): void {
       k.body(`M5,-4.6Q9,-3.4 18.4,0.2Q19.4,1.8 17,2Q10,2.2 5,1.8Z`, FOOT, { depth: 1.2 })
       k.mark(oval(11.4, -1.5, 0.9, 0.5), '#8a3a06')
       k.body(oval(0.6, -1.2, 8, 7), white, { ...shade, depth: 2.4 })
-      k.mark('M5.6,-5.6Q8,-3 7.4,2.8Q4.6,0 5.6,-5.6Z', FOOT)
       eye(k, 2.8, -2.4, 2.7, m, { iris: '#1a2c55', lid: '#dfe5ee', brow: 0.55 })
     })
   })
   // the folded wing, three rows of feathers
   k.body(`M5,-31C-6,${-36 - b} -21,-31 -33,-19C-28,-17 -26,-17 -24,-17C-22,-14.6 -19,-14.4 -16,-15C-8,-13 3,-15 7,-22C8.6,-26 8,-29 5,-31Z`, '#ffffff', { hi: '#ffffff', lo: '#b7c3d8', depth: 3, edge: true, outline: false })
-  k.line('M-24,-17C-17,-19 -10,-20 -4,-25M-16,-15C-9,-16.6 -3,-19 1,-24M-32,-19.4C-23,-22 -14,-25 -8,-29', '#a5b2ca', 1.1)
+  k.line('M-24,-17C-17,-19 -10,-20 -4,-25M-16,-15C-9,-16.6 -3,-19 1,-24M-32,-19.4C-23,-22 -14,-25 -8,-29', '#a5b2ca', 0.8, 0.5)
 }
 
 export function goose(k: Ink, m: Mood): void {
