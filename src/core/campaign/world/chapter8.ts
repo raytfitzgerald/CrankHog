@@ -266,7 +266,7 @@ export const PAN_FLATS: GameMap = {
     // (round 2) the company stay till the end of it, and go back west to camp together under the last fade
     { id: 'hask.pan', who: 'squire', x: 17, y: 8, dir: 'left', keepsFacing: true, when: ['c8.raid.in', '!c8.done'], talk: [{ script: 'c8.hask.pan' }] },
     { id: 'warden.pan', who: 'company', x: 7, y: 5, dir: 'right', keepsFacing: true, when: ['c8.raid.in', '!c8.done', '!c8.twins.held'], talk: [{ script: 'c8.warden.pan' }] },
-    { id: 'warden.pan2', who: 'company.2', x: 7, y: 9, dir: 'up', keepsFacing: true, when: ['c8.raid.in', '!c8.done', '!c8.twins.held'], talk: [{ script: 'c8.warden.pan' }] },
+    { id: 'warden.pan2', who: 'company.2', x: 7, y: 11, dir: 'up', keepsFacing: true, when: ['c8.raid.in', '!c8.done', '!c8.twins.held'], talk: [{ script: 'c8.warden.pan' }] },
   ],
   decor: [
     // Ivo's fans at the far end, past the finish: two big wooden sails on frames, a crank behind each, two tiles tall
@@ -285,6 +285,10 @@ export const PAN_FLATS: GameMap = {
     ...[[3, 6], [4, 10], [5, 11]].flatMap(([x, y]) => RAID_BIKES_GO.map((when) => ({ who: 'bike.warden', x: x ?? 0, y: y ?? 0, dir: 'right' as const, block: true, when }))),
     ...RAID_BIKES.map((when) => ({ who: 'bike.warden', x: 3, y: 11, dir: 'right' as const, block: true, when })),
     { who: 'bunting', x: 8, y: 2 },
+    // (round 6) Ivo's trestle bare once the twins are gone, as looking at it says
+    { who: 'trestle.bare.l', x: 3, y: 3, when: ['c8.twins.gone'] },
+    { who: 'trestle.bare', x: 4, y: 3, when: ['c8.twins.gone'] },
+    { who: 'trestle.bare.r', x: 5, y: 3, when: ['c8.twins.gone'] },
   ],
   triggers: [
     ...[7, 8].flatMap((y) => [
@@ -423,12 +427,15 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     ], else: [
       { narrate: 'They come at him from three sides, and the last thing he sees is somebody\u2019s back wheel and then the road.' },
       // (Chapter 8 round 3) by how it was ridden: too easy, nearly, hardly at all, or just beaten
-      { if: ['c8-heath.under'], then: [{ say: 'tollrider', text: 'Round us, was it? You want to go round faster than that.', mood: 0 }], else: [
+      // (round 6) "round us" only when he did try to go round (a spin move ridden, `c8-heath.spun`)
+      { if: ['c8-heath.under', 'c8-heath.spun'], then: [{ say: 'tollrider', text: 'Round us, was it? You want to go round faster than that.', mood: 0 }], else: [
+       { if: ['c8-heath.under'], then: [{ say: 'tollrider', text: 'That\u2019s your best? Go round, piggy. Faster.', mood: 0 }], else: [
         { if: ['c8-heath.close'], then: [{ say: 'tollrider', text: 'Nearly. Nobody out-sprints the Family, piggy. Go round.', mood: 0 }], else: [
           { if: ['c8-heath.timid'], then: [{ say: 'tollrider', text: 'That it? Go round.', mood: 0 }], else: [
             { say: 'tollrider', text: 'Told you. Go round.', mood: 0 },
           ] },
         ] },
+       ] },
       ] },
       { narrate: 'They go back to the oats. You can go again.' },
     ] },
@@ -745,7 +752,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
       often: [{ narrate: 'The line: surges, too many to count. Pays for each: yes.' }],
       twice: [{ narrate: 'The line: two surges. Pays for each: yes.' }],
       once: [{ narrate: 'The line: one surge. Pays for it: yes.' }],
-      under: [{ narrate: 'The line: no surges. Gaps on Wren\u2019s wheel: plenty. Pays for those too.' }],
+      under: [{ narrate: 'The line: no surges. Gaps on Wren\u2019s wheel: plenty. Wren paid for those.' }],
       clean: [{ narrate: 'The line: no surges. Held the wheel.' }],
     }),
     byRide('c8.drills', {
@@ -1004,7 +1011,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { checkpoint: true },
     { fade: 'in' },
     // (round 1) ridden badly, he still gets through, by nothing at all
-    { if: ['c8.bracket.won'], then: [
+    // (round 6) the drags judged on their own: a clean win needs them sprinted (`c8.bracket.sat`, any sat up in)
+    { if: ['c8.bracket.won', '!c8.bracket.sat'], then: [
       { narrate: 'Round one, twelve seconds. A boy from the hill farms, who looked at Loin\u2019s shoulder on the line and was a length down before he looked back.' },
       { narrate: 'Round two, fifteen. A Family rider with a gold tooth, who swore the whole way.' },
       { narrate: 'Round three, twenty. A woman who\u2019d won the last two moons, and stopped smiling halfway down the strip.' },
@@ -1014,29 +1022,43 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
       { narrate: 'Round two, fifteen. A Family rider with a gold tooth, beaten by less, swearing the whole way.' },
       { narrate: 'Round three, twenty. A woman who\u2019d won the last two moons, beaten on the line by the width of the chalk.' },
       { narrate: 'Ivo is delighted. He\u2019s never seen anybody win so badly, three times.' },
-      // (round 3) ridden too hard: tied to what Isolde said about the Fury bar
-      { if: ['c8.bracket.over'], then: [{ run: 'c8.bracket.fury' }], else: [
-        { if: ['c8.bracket.ahead.all'], then: [{ run: 'c8.bracket.fury' }], else: [
-          { if: ['c8.bracket.ahead.often'], then: [{ run: 'c8.bracket.fury' }], else: [
-            // (round 5) ridden too easy: why he only just won, and Wren, who told him not to fall asleep on it
-            { if: ['c8.bracket.under'], then: [{ run: 'c8.bracket.slack' }], else: [
-              { if: ['c8.bracket.behind.all'], then: [{ run: 'c8.bracket.slack' }], else: [
-                { if: ['c8.bracket.behind.often'], then: [{ run: 'c8.bracket.slack' }] },
+      { run: 'c8.bracket.why' },
+    ] },
+    { run: 'c8.final.ask' },
+  ],
+  /**
+   * (round 6) Why he only just won, by how it was ridden: the easy minutes between (the band, drags left out) and the
+   * drags on their own. The Fury line only for easy minutes ridden over; sat up in the drags, the slack line; the easy
+   * minutes ridden too easy with the drags sprinted, cold legs. Never one that says the opposite of the other.
+   */
+  'c8.bracket.why': [
+    { if: ['c8.bracket.over'], then: [{ run: 'c8.bracket.fury' }], else: [
+      { if: ['c8.bracket.sat'], then: [{ run: 'c8.bracket.slack' }], else: [
+        { if: ['c8.bracket.under'], then: [{ run: 'c8.bracket.cold' }], else: [
+          { if: ['c8.bracket.ahead.all'], then: [{ run: 'c8.bracket.fury' }], else: [
+            { if: ['c8.bracket.behind.all'], then: [{ run: 'c8.bracket.cold' }], else: [
+              { if: ['c8.bracket.ahead.often', '!c8.bracket.behind.often'], then: [{ run: 'c8.bracket.fury' }], else: [
+                { if: ['c8.bracket.behind.often', '!c8.bracket.ahead.often'], then: [{ run: 'c8.bracket.cold' }] },
               ] },
             ] },
           ] },
         ] },
       ] },
     ] },
-    { run: 'c8.final.ask' },
   ],
   'c8.bracket.fury': [
     { narrate: 'He went at every easy minute between like it was a drag, the Fury bar up in the red, and had nothing on the line for any of them.' },
     { narrate: 'Wren doesn\u2019t look at him. He can feel her not looking. From now on you watch it, Isolde said. He didn\u2019t.' },
   ],
   'c8.bracket.slack': [
-    { narrate: 'He sat up in every drag, as if he was saving it for something, and nearly found out what.' },
+    { if: ['c8.bracket.sat.all'], then: [{ narrate: 'He sat up in every drag, as if he was saving it for something, and nearly found out what.' }],
+      else: [{ narrate: 'He sat up in a drag when the lamp dropped, as if he was saving it for something, and nearly found out what.' }] },
     { narrate: 'Wren doesn\u2019t look at him. She doesn\u2019t need to.' },
+  ],
+  // (round 6) the drags sprinted, the easy minutes between ridden too easy: cold legs on the line
+  'c8.bracket.cold': [
+    { narrate: 'He rode the easy minutes so easy he went cold, and every lamp dropped on dead legs. The sprints came from nowhere, late.' },
+    { narrate: 'Wren doesn\u2019t look at him. Four minutes easy, Ivo said. Not four minutes asleep.' },
   ],
   'c8.final.ask': [
     { say: 'ivo', text: 'A final! My brother, ladies and gentlemen, nine years unbeaten, and a pig.', mood: 0 },
@@ -1172,7 +1194,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     // (round 5) the first a row further up, out from behind Gristle
     { walk: 'warden.pan', path: ['down', 'right', 'right', 'right', 'up', 'up'], facing: 'right', together: true },
     // (round 5) and the second a clear tile off Wren, never half over her
-    { walk: 'warden.pan2', path: ['up', 'up', 'right', 'right', 'right', 'right', 'down'], facing: 'up', together: true },
+    // (round 6) and down past the start line to (7,11), two rows clear of the crab (8,9), behind Isolde along column 7
+    { walk: 'warden.pan2', path: ['up', 'up', 'right', 'right', 'right', 'right', 'down', 'down', 'down'], facing: 'up', together: true },
     { walk: 'isolde.pan', path: ['right', 'down', 'down', 'right', 'right', 'right', 'right', 'right', 'up', 'up', 'up'], facing: 'left', together: true },
     { walk: 'hask.pan', path: ['right', 'right', 'right', 'right', 'down', 'down', ...Array<'right'>(10).fill('right'), 'up', 'up'], facing: 'left', together: true },
     { wait: 0, walks: true },
@@ -1317,14 +1340,27 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
       // (round 4) a clear cost of letting them go, as the held line is
       { say: 'isolde', text: 'The fine goes to Halden. Not one crown of it comes back to a road. You knew that.', mood: 0 },
     ] },
+    // (round 6) and if he asked her who pays for the roads, she hasn't forgotten
+    { if: ['c8.raid.roads'], then: [{ say: 'isolde', text: 'You asked me who pays for the roads. Now you know one answer.', mood: 0 }] },
     { narrate: 'She doesn\u2019t say which was the right one. She writes something in her little book, and shuts it.' },
     { say: 'isolde', text: 'Bridgewater, next. Wren\u2019s from there.', mood: 0 },
     { set: 'c8.isolde.after.1' },
   ],
   'c8.isolde.after.short': [{ say: 'isolde', text: 'Bridgewater, next. Get some sleep.', mood: 0 }],
   'c8.ivo.held': [
-    { say: 'ivo', text: 'Don\u2019t look at me like that. I\u2019m the only honest man on this salt. I write it all down.', mood: 0 },
-    { say: 'ivo', text: 'Ask your Captain who paid for her roads. Go on. Ask her.', mood: 0 },
+    // (round 6) once she's answered the roads question, he has it in writing, and says so; talked to again, short
+    { if: ['c8.raid.roads'], then: [
+      { if: ['c8.ivo.roads.heard'], then: [
+        { say: 'ivo', text: 'Nobody. Put it on a fan.', mood: 0 },
+      ], else: [
+        { say: 'ivo', text: 'You asked her! Nobody, she said. Nobody! Halden once, and now nobody, and I\u2019m the one sat on the salt.', mood: 0 },
+        { say: 'ivo', text: 'I\u2019ll have that painted on a fan. Wren\u2019s got it in writing.', mood: 0 },
+        { set: 'c8.ivo.roads.heard' },
+      ] },
+    ], else: [
+      { say: 'ivo', text: 'Don\u2019t look at me like that. I\u2019m the only honest man on this salt. I write it all down.', mood: 0 },
+      { say: 'ivo', text: 'Ask your Captain who paid for her roads. Go on. Ask her.', mood: 0 },
+    ] },
     { set: 'c8.ivo.roads' },
   ],
   'c8.fenn.held': [

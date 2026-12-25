@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
 import { S } from '../../world-art/grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down', 'tent', 'tent.big', 'banner', 'fan',
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'trestle.bare', 'trestle.bare.l', 'trestle.bare.r', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down', 'tent', 'tent.big', 'banner', 'fan',
   // (Chapter 8 round 1)
   'cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'bike.warden', 'tent.wide', 'bike.loin.down', 'bag'])
 
@@ -266,6 +266,17 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       for (let i = 0; i < 16; i += 4) { r(4 + i, 19, 3, 8, '#8a6038'); r(4 + i, 19, 1, 8, '#a47a50') }
       r(4, 19, 16, 1, '#3a2416')
       r(4, 22, 16, 2, '#3a2416'); r(4, 22, 16, 1, '#6a4a2a')
+      break
+    case 'trestle.bare': case 'trestle.bare.l': case 'trestle.bare.r':
+      // (Chapter 8 round 6) Ivo's trestle on the Pan once the twins are gone, over the stall's tile: the salt, a bare
+      // plank on its legs (one at each end of the three tiles), no awning, no wares; the middle keeps a cup's ring
+      outlined = false
+      r(4, 13, 16, 16, '#dcdfe4')
+      r(4, 26, 16, 2, '#b4b8c2')
+      r(4, 20, 16, 2, '#9a6a40'); r(4, 20, 16, 1, '#b88a5a'); r(4, 22, 16, 1, '#5a3a20')
+      if (id === 'trestle.bare.l') { r(5, 22, 1, 5, '#5a3a20'); r(7, 22, 1, 4, '#3e2814') }
+      if (id === 'trestle.bare.r') { r(18, 22, 1, 5, '#5a3a20'); r(16, 22, 1, 4, '#3e2814') }
+      if (id === 'trestle.bare') { r(10, 20, 3, 1, '#7a5434'); r(10.5, 20.5, 2, 0.5, '#9a6a40') }
       break
     case 'stall.sheeted':
       // Ned's cart under a sheet for the night, roped down: lumps of the pears' baskets under it, over the stall's tile

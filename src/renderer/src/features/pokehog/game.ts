@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragSpans, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -1055,6 +1055,9 @@ export class Game {
     // how often it went off the band each way, so a line can count it
     for (const f of [...this.flags]) if (isTimesFlag(r.ride, f)) this.flags.delete(f)
     if (well === undefined) for (const f of timesFlags(r.samples, r.ride)) this.flags.add(f)
+    // (Chapter 8 round 6) the bracket's drags, judged on their own: sat up in, or sprinted
+    for (const f of [...this.flags]) if (isDragFlag(r.ride, f)) this.flags.delete(f)
+    if (well === undefined) for (const f of dragFlags(r.samples, r.ride)) this.flags.add(f)
     this.ride = null
     this.snapDark = true
     this.saveAfter(`${r.ride.id}.done`)
@@ -2037,6 +2040,8 @@ export class Game {
     // (Chapter 7 round 1) Gloamwood's easy stretches, their band well under the Fury line, wander inside the band, so
     // auto-ride rides them as asked; the rest swing wide, to show the Fury
     const wide = !!r.ride.fury && !(r.ride.world === 'gloamwood' && !r.ride.open)
+    // (Chapter 8 round 6) auto-ride sprints the bracket's drags, as briefed
+    if (this.auto && dragSpans(r.ride).some(([a, b]) => n >= a && n < b)) return 1.5
     return this.auto ? (r.ride.open ? 0.7 : (r.ride.low + r.ride.high) / 2) + Math.sin(n / 40) * (wide ? 0.5 : 0.05) : this.power
   }
 

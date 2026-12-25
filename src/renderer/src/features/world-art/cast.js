@@ -395,9 +395,9 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   outline(c);return c}
  /* the lamp moth: broad wings like old paper with the light coming through, a fat furred body, feathered feelers, and
     a glow round it that pulses slowly (frames); it flutters a pixel up and down */
- /* (Chapter 8) the salt crab: white as the Pan, soft without its shell (a pinkish bloom through it), side-on legs,
+ /* (Chapter 8) the salt crab: white as the Pan, soft without its shell (a sandy bloom through it, never pink: Sir Loin is the only pink; Chapter 8 round 6), side-on legs,
     eyes up on stalks and both claws up and waving, the right one bigger; it scuttles sideways whichever way it faces */
- if(id==='crab'){const W1='#ece8dc',W2='#c8c2b2',PK='#e4b8b0',sx=dir===2?0:st*.6,wave=fr%2;
+ if(id==='crab'){const W1='#ece8dc',W2='#c8c2b2',PK='#cfc29e',sx=dir===2?0:st*.6,wave=fr%2;
   for(let i=0;i<3;i++){r(5+sx-i*.6,23+i*1.4,4,1,W2);r(15+sx+i*.6,23+i*1.4,4,1,W2);r(4+sx-i*.6,24+i*1.4,1,2,W2);r(19+sx+i*.6,24+i*1.4,1,2,W2)}
   e(12+sx,23,6.4,3.8,W1);d(12+sx,24.4,5,2,W2,.5);e(12+sx,22.4,3.6,1.8,PK);
   if(dir!==2){r(10+sx,17.4,.8,3.4,W2);r(13.4+sx,17.4,.8,3.4,W2);e(10.4+sx,17,1,1,NIGHT);e(13.8+sx,17,1,1,NIGHT);p(10.2+sx,16.6,'#fff');p(13.6+sx,16.6,'#fff')}
@@ -697,7 +697,7 @@ function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2
   light(g,K,30,6,30,'rgba(255,230,160,.10)');frame(g,n);return c}
  /* (Chapter 8) the salt crab under the moon: white on the white of the Pan, both claws up, furious */
  if(id==='crab'){r(0,0,40,40,'#2a3448');d(20,30,34,12,'#d8d6cc',.9);e(20,34,22,8,'#e4e2d8');
-  const W1='#f0ece2',W2='#c8c2b2',PK='#e8bcb2',up=m===1?2:0;
+  const W1='#f0ece2',W2='#c8c2b2',PK='#cfc29e',up=m===1?2:0;
   for(let i=0;i<3;i++){r(6-i,27+i*2,7,1.4,W2);r(27+i,27+i*2,7,1.4,W2)}
   e(20,27,11,6,W1);d(20,29,9,3,W2,.5);e(20,26,6,2.6,PK);
   r(15.4,17,1.4,6,W2);r(23.2,17,1.4,6,W2);e(16,16.4,2,2,W1);e(24,16.4,2,2,W1);

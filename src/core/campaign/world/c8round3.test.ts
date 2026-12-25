@@ -153,7 +153,8 @@ describe('the fights\u2019 words fit how they went', () => {
   })
   it('the hold-up lost: words by how it was ridden', () => {
     const base = [...C7_DONE, 'c8', 'c8-heath.lost']
-    expect(words('c8-heath.after', [...base, 'c8-heath.under'])).toContain('go round faster')
+    // (round 6) "round us" only once he did go round
+    expect(words('c8-heath.after', [...base, 'c8-heath.under', 'c8-heath.spun'])).toContain('go round faster')
     expect(words('c8-heath.after', [...base, 'c8-heath.close'])).toContain('Nearly')
     expect(words('c8-heath.after', [...base, 'c8-heath.timid'])).toContain('That it?')
     expect(words('c8-heath.after', base)).toContain('Told you. Go round.')

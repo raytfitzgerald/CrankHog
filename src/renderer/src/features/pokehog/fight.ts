@@ -254,10 +254,11 @@ function panBack(g: CanvasRenderingContext2D, t: number, fans = false, reduced =
   // the dark hills, where nobody stands (at 206 and 232 they were behind Fenn and his bike)
   if (fans) {
     for (const fx of [122, 146]) {
-      const cx = S * fx, cy = S * 70, R = S * 7
+      // (round 6) stood lower on the horizon, their rims clear of the heat label's box (y 83 to 98)
+      const cx = S * fx, cy = S * 74, R = S * 6.8
       g.fillStyle = '#3a2a1a'
-      g.fillRect(Math.round(cx - S * 4), Math.round(S * 77), Math.round(S * 1.4), Math.round(S * 8))
-      g.fillRect(Math.round(cx + S * 2.6), Math.round(S * 77), Math.round(S * 1.4), Math.round(S * 8))
+      g.fillRect(Math.round(cx - S * 4), Math.round(S * 79), Math.round(S * 1.4), Math.round(S * 6))
+      g.fillRect(Math.round(cx + S * 2.6), Math.round(S * 79), Math.round(S * 1.4), Math.round(S * 6))
       g.fillRect(Math.round(cx - S * 5), Math.round(S * 83.4), Math.round(S * 10), Math.round(S * 1.2))
       g.strokeStyle = '#6a4a2a'
       g.lineWidth = Math.max(1, Math.round(S * 1))
@@ -402,6 +403,8 @@ export class FightScreen {
   /** Asks ridden, and how many of them under the band (every one: the Fair's last km ridden too easy). */
   private asks = 0
   private easyAsks = 0
+  /** (Chapter 8 round 6) Whether any ask ridden on the bike was a spin move (going round), for the loss line after. */
+  private spun = false
   /** (Chapter 8 round 4) Hits the man landed on Loin through a guard of his (half blocked), so the line after can say. */
   private guardedHits = 0
   /** Set once the last line of a finished fight has been read. */
@@ -447,9 +450,12 @@ export class FightScreen {
     // (Chapter 8 round 4) lost on the bike having taken a hit of his on a guard: `<id>.guarded` (never on a skip)
     const guarded = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.guardedHits > 0
     const gid = `${f.fight.id}.guarded`
+    // (Chapter 8 round 6) lost on the bike having gone round (a spin move ridden): `<id>.spun` (never on a skip)
+    const spun = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.spun
+    const sid = `${f.fight.id}.spun`
     return {
-      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : []), ...(guarded ? [gid] : [])],
-      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid]), ...(guarded ? [] : [gid])],
+      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : []), ...(guarded ? [gid] : []), ...(spun ? [sid] : [])],
+      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid]), ...(guarded ? [] : [gid]), ...(spun ? [] : [sid])],
       after: FightScreen.afterScript(f.fight.id, f.phase),
     }
   }
@@ -707,6 +713,7 @@ export class FightScreen {
     this.offBand = avg < r.move.lo ? 'under' : r.move.hi !== null && avg > r.move.hi ? 'over' : null
     this.asks++
     if (this.offBand === 'under') this.easyAsks++
+    if (moveById(r.move.moveId)?.type === 'spin') this.spun = true
     // the ask was ridden: it counts toward the minutes on the end card
     g.addRidden(r.move.seconds)
     this.play(r.move.moveId, cleanAt(r.move, avg), g.auto ? 0.5 : 0)

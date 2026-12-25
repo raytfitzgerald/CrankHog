@@ -92,6 +92,11 @@ export interface StoryRide {
    * was written.
    */
   readonly evenFlag?: string
+  /**
+   * (Chapter 8 round 6) Sprints inside the ride, [share of its go, seconds]: the bracket's drags. Their seconds are left
+   * out of the band and every judgement of it (`easyPart`), and judged on their own against DRAG_SPRINT (`dragFlags`).
+   */
+  readonly drags?: readonly (readonly [number, number])[]
 }
 
 export const RIDES: Readonly<Record<string, StoryRide>> = {
@@ -582,6 +587,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     ghostAt: 'beside',
     // (round 2) the rider Ivo calls in each round, and the Fury bar, the one ride after it's named where surging's the point
     ghosts: [[0, 'pan.boy'], [0.3, 'tollrider'], [0.62, 'pan.woman']],
+    // (round 6) the three drags, from each "Go.": judged on their own, never as the easy riding
+    drags: [[0.1, 12], [0.4, 15], [0.73, 20]],
     fury: 1.0,
     lines: [
       { at: 0.05, who: 'ivo', text: 'Round one! A boy from the hill farms! Twelve seconds! Lamp\u2019s up!' },
@@ -602,15 +609,46 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   },
 }
 
-/** How a stand-in ride went: the share of its seconds in the band. */
-export function rideShare(samples: readonly number[], ride: StoryRide): number {
+/** (Chapter 8 round 6) A drag ridden under this share of FTP was sat up in, not sprinted. */
+export const DRAG_SPRINT = 1.2
+
+/** (Chapter 8 round 6) The seconds of each of a ride's drags, [from, to) by sample, from its go for its length. */
+export function dragSpans(ride: Pick<StoryRide, 'drags' | 'minutes'>): (readonly [number, number])[] {
+  return (ride.drags ?? []).map(([at, s]) => { const from = Math.round(at * ride.minutes * 60); return [from, from + s] as const })
+}
+
+/** (Chapter 8 round 6) The ride's samples with its drags' seconds left out: what the band judges. */
+export function easyPart(samples: readonly number[], ride: Pick<StoryRide, 'drags' | 'minutes'>): number[] {
+  const spans = dragSpans(ride)
+  if (!spans.length) return [...samples]
+  return samples.filter((_, i) => !spans.some(([a, b]) => i >= a && i < b))
+}
+
+/**
+ * (Chapter 8 round 6) How the drags ridden so far went: `<id>.sat` when any one was ridden under DRAG_SPRINT on
+ * average, `<id>.sat.all` when every one was. A drag not reached yet doesn't count.
+ */
+export function dragFlags(samples: readonly number[], ride: StoryRide): string[] {
+  const ridden = dragSpans(ride).filter(([, b]) => b <= samples.length)
+  if (!ridden.length) return []
+  const sat = ridden.filter(([a, b]) => samples.slice(a, b).reduce((x, y) => x + y, 0) / (b - a) < DRAG_SPRINT).length
+  return sat === 0 ? [] : sat === ridden.length ? [`${ride.id}.sat`, `${ride.id}.sat.all`] : [`${ride.id}.sat`]
+}
+
+/** Whether a flag is one of a ride's `dragFlags`, to clear before the next go. */
+export const isDragFlag = (ride: Pick<StoryRide, 'id'>, flag: string): boolean => flag === `${ride.id}.sat` || flag === `${ride.id}.sat.all`
+
+/** How a stand-in ride went: the share of its seconds in the band (its drags left out). */
+export function rideShare(all: readonly number[], ride: StoryRide): number {
+  const samples = easyPart(all, ride)
   if (samples.length === 0) return 0
   return samples.filter((s) => s >= ride.low && s <= ride.high).length / samples.length
 }
 
 /** A ride not ridden well because it was ridden too hard (on average over the band), as opposed to too easy. */
-export function rodeOver(samples: readonly number[], ride: StoryRide): boolean {
-  if (!samples.length || rideShare(samples, ride) >= ride.goodShare) return false
+export function rodeOver(all: readonly number[], ride: StoryRide): boolean {
+  const samples = easyPart(all, ride)
+  if (!samples.length || rideShare(all, ride) >= ride.goodShare) return false
   return samples.reduce((a, b) => a + b, 0) / samples.length > ride.high
 }
 
@@ -618,8 +656,9 @@ export function rodeOver(samples: readonly number[], ride: StoryRide): boolean {
 export const overFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.over`
 
 /** A ride not ridden well because it was ridden too easy (on average under the band). */
-export function rodeUnder(samples: readonly number[], ride: StoryRide): boolean {
-  if (!samples.length || rideShare(samples, ride) >= ride.goodShare) return false
+export function rodeUnder(all: readonly number[], ride: StoryRide): boolean {
+  const samples = easyPart(all, ride)
+  if (!samples.length || rideShare(all, ride) >= ride.goodShare) return false
   return samples.reduce((a, b) => a + b, 0) / samples.length < ride.low
 }
 
@@ -648,7 +687,8 @@ export const underFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.un
  * Whether any half minute of the ride was ridden over the band, even one that passed: Coyle can say "not once ahead
  * of me" only when it's true.
  */
-export function wentOver(samples: readonly number[], ride: Pick<StoryRide, 'low' | 'high'>, seconds = 30): boolean {
+export function wentOver(all: readonly number[], ride: Pick<StoryRide, 'low' | 'high' | 'drags' | 'minutes'>, seconds = 30): boolean {
+  const samples = easyPart(all, ride)
   for (let end = seconds; end <= samples.length; end += 5) if (judge(samples.slice(0, end), ride, seconds) === 'hard') return true
   return samples.length > 0 && samples.length < seconds && judge(samples, ride, seconds) === 'hard'
 }
@@ -681,7 +721,8 @@ export function timesOff(samples: readonly number[], ride: Pick<StoryRide, 'low'
  * The flags that say how often a ride went off the band, so a line can count what really happened:
  * `<id>.ahead.<times>`, `<id>.behind.<times>`, and `<id>.mixed` when it went both ways.
  */
-export function timesFlags(samples: readonly number[], ride: StoryRide): string[] {
+export function timesFlags(all: readonly number[], ride: StoryRide): string[] {
+  const samples = easyPart(all, ride)
   const over = timesOff(samples, ride, 'hard'), under = timesOff(samples, ride, 'easy')
   return [...(over ? [`${ride.id}.ahead.${over}`] : []), ...(under ? [`${ride.id}.behind.${under}`] : []), ...(over && under ? [`${ride.id}.mixed`] : [])]
 }

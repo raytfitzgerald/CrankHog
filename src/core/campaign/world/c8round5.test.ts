@@ -88,7 +88,8 @@ describe('the Pan', () => {
   })
   it('the bracket ridden too easy says why he only just won; ridden clean or hard, it doesn\u2019t', () => {
     const base = [...C8_PAN.filter((f) => f !== 'c8.bracket'), 'c8.ivo.1']
-    for (const t of ['c8.bracket.under', 'c8.bracket.behind.all', 'c8.bracket.behind.often']) expect(words('c8.bracket.done', [...base, t])).toContain('nearly found out what')
+    // (round 6) the slack line is the drags' own now (`c8.bracket.sat`); the easy minutes too easy get theirs
+    for (const t of ['c8.bracket.under', 'c8.bracket.behind.all', 'c8.bracket.behind.often']) expect(words('c8.bracket.done', [...base, t, 'c8.bracket.sat'])).toContain('nearly found out what')
     expect(words('c8.bracket.done', [...base, 'c8.bracket.over'])).not.toContain('nearly found out what')
     expect(words('c8.bracket.done', [...base, 'c8.bracket.won'])).not.toContain('nearly found out what')
   })
