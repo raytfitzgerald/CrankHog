@@ -92,7 +92,7 @@ export const AREAS: readonly Area[] = [
   {
     map: 'hub.route7',
     name: 'The Frostfall',
-    levels: [62, 74],
+    levels: [61, 68],
     guards: ['tr.guard.pines', 'tr.guard.crag', 'tr.guard.pass', 'tr.guard.peak', 'tr.guard.frost'],
     share: 0,
     line: 'on the ice of the Frostfall',
@@ -100,7 +100,7 @@ export const AREAS: readonly Area[] = [
   {
     map: 'hub.sky',
     name: 'Skyhold',
-    levels: [72, 88],
+    levels: [67, 76],
     guards: ['tr.guard.pines', 'tr.guard.crag', 'tr.guard.pass', 'tr.guard.peak', 'tr.guard.frost', 'tr.guard.sky'],
     share: 0,
     line: 'above the clouds at Skyhold',

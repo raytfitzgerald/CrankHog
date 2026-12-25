@@ -32,7 +32,7 @@ describe('pet bouts at runtime', () => {
     expect(settleDue(row({ rounds, round: 71 }), 'me', due - 1000)).toEqual({ k: 'result', winner: 'a' })
   })
   it('keeps three of the pen’s pets for the team, and every kind at 50 only in a development build', () => {
-    const pen = { pets: [{ uid: 'starter', kind: 'pet.dog', name: 'Rex', look: 'plain', xp: 103, caughtAt: 1 }, { uid: 'r1', kind: 'pet.crab', name: 'Crab', look: 'plain', xp: 0, caughtAt: 2 }], encounters: [], rides: [] }
+    const pen = { pets: [{ uid: 'starter', kind: 'pet.dog', name: 'Rex', look: 'plain', xp: 64, caughtAt: 1 }, { uid: 'r1', kind: 'pet.crab', name: 'Crab', look: 'plain', xp: 0, caughtAt: 2 }], encounters: [], rides: [] }
     const members = membersOf(pen, false)
     expect(members.map((m) => [m.uid, m.name, m.level])).toEqual([['starter', 'Rex', 5], ['r1', 'Crab', 1]])
     expect(readTeam(['r1', 'gone', 'r1', 'starter'], members).map((m) => m.uid)).toEqual(['r1', 'starter'])
@@ -94,6 +94,12 @@ describe('pet bouts at runtime', () => {
     // a newer rider still gets the Pen's loaners in the places their own don't fill
     const one = membersOf({ pets: [{ uid: 'a', kind: 'pet.dog', name: 'd', look: 'plain', xp: 500, caughtAt: 0 }], encounters: [], rides: [] }, false)
     expect(teamOf(['a'], one).map((m) => [m.id, !!m.loan])).toEqual([['pet.dog', false], ['pet.pigeon', true], ['pet.crab', true]])
+    // two of their own and a loaner kept by hand: a third catch takes the loaner's place (Mac test)
+    const pets = (n: number) => membersOf({ pets: ['pet.dog', 'pet.ghost', 'pet.goose'].slice(0, n).map((kind, i) => ({ uid: `p${i}`, kind, name: kind, look: 'plain', xp: 500, caughtAt: i })), encounters: [], rides: [] }, false)
+    expect(teamOf(['p0', 'p1', 'loan:pet.crab'], pets(2)).map((m) => [m.uid, !!m.loan])).toEqual([['p0', false], ['p1', false], ['loan:pet.pigeon', true]])
+    expect(teamOf(['p0', 'p1', 'loan:pet.crab'], pets(3)).map((m) => m.uid)).toEqual(['p0', 'p1', 'p2'])
+    // but one they emptied stays empty
+    expect(teamOf(['p0', 'p1'], pets(3)).map((m) => m.uid)).toEqual(['p0', 'p1'])
   })
   it('lets a ride that rests a tired team pay them too', () => {
     const pen = {

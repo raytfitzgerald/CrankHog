@@ -19,6 +19,7 @@ import { moveById, PUSH_ON } from './moves'
 import { featJoinLevel, HOURS_IDS, HOURS_MILESTONES, hoursJoinLevel, mapJoinLevel, powerAt, rideXpFactor } from './power'
 import { petDef } from './pets'
 import { ROAMERS } from './roamers'
+import { winXp, WINS_A_DAY } from './earn-xp'
 import { GUARDS, type Trainer } from './trainers'
 import { effectiveness } from './types'
 import { levelForXp, xpForLevel } from './xp'
@@ -28,11 +29,22 @@ interface Rider {
   readonly perWeek: number
   /** Banked charges a move has when they walk into a fight. */
   readonly charges: number
+  /** Days a week they play, each with the day's paid wins (WINS_A_DAY). */
+  readonly playDays: number
+  /** Days a week they ride: wins pay only in the two days after a ride (earn-xp.ts). */
+  readonly rideDays: number
+  /** Ordinary rides fill only Diesel moves (the playtest's weak biker): the rest have no charges. */
+  readonly dieselOnly?: boolean
 }
 export const RIDERS: readonly Rider[] = [
-  { name: 'weak', perWeek: 1.5, charges: 1 },
-  { name: 'casual', perWeek: 3, charges: 2 },
-  { name: 'strong', perWeek: 8, charges: 3 },
+  { name: 'weak', perWeek: 1.5, charges: 1, playDays: 3, rideDays: 3 },
+  { name: 'casual', perWeek: 3, charges: 2, playDays: 3, rideDays: 3 },
+  { name: 'strong', perWeek: 8, charges: 3, playDays: 3, rideDays: 4 },
+  { name: 'weak, Diesel only', perWeek: 1.5, charges: 1, playDays: 3, rideDays: 3, dieselOnly: true },
+  { name: 'casual, Diesel only', perWeek: 3, charges: 2, playDays: 3, rideDays: 3, dieselOnly: true },
+  { name: 'playtest’s weak biker (45 min a week, Diesel only)', perWeek: 0.75, charges: 1, playDays: 3, rideDays: 2, dieselOnly: true },
+  // hardly rides, plays every day for every paid win: must never outpace the riders
+  { name: 'hardly rides', perWeek: 0.33, charges: 1, playDays: 7, rideDays: 1 },
 ]
 
 const TRIES = Number(process.env.SIM_TRIES ?? 12)
@@ -66,12 +78,12 @@ function riderTurn(bout: Bout, left: Map<string, number>, pushOnly: boolean): Tu
 const petsOf = (team: readonly { id: string; level: number }[]): BoutPet[] => team.map((t) => petForBout(petDef(t.id, t.level)!))
 
 /** Wins in TRIES fights of a team against three foes. */
-export function wins(team: readonly { id: string; level: number }[], foes: BoutPet[], charges: number, pushOnly = false): number {
+export function wins(team: readonly { id: string; level: number }[], foes: BoutPet[], charges: number, pushOnly = false, dieselOnly = false): number {
   let won = 0
   for (let i = 0; i < TRIES; i++) {
     let bout = newBout(petsOf(team), foes)
     const left = new Map<string, number>()
-    for (const p of bout.a.pets) for (const id of p.moves) left.set(id, charges)
+    for (const p of bout.a.pets) for (const id of p.moves) left.set(id, dieselOnly && moveById(id)?.type !== 'diesel' ? 0 : charges)
     while (!bout.winner && bout.round <= MAX_ROUNDS) bout = playRound(bout, riderTurn(bout, left, pushOnly), false, wildTurn, `sim:${i}`).bout
     if (bout.winner === 'a') won++
   }
@@ -107,7 +119,10 @@ export function season(r: Rider): { gyms: Record<string, number>; guards: Record
       }
     if (w > 0) {
       const team = [...pets].sort((a, b) => strength(b) - strength(a)).slice(0, 3)
-      pets = pets.map((p) => (team.includes(p) ? { ...p, xp: p.xp + r.perWeek * 60 * rideXpFactor(p.xp, pets) } : p))
+      const wins = Math.min(r.playDays, r.rideDays * 3, 7) * WINS_A_DAY
+      pets = pets.map((p) =>
+        team.includes(p) ? { ...p, xp: p.xp + r.perWeek * 60 * rideXpFactor(p.xp, pets) + wins * winXp(levelForXp(p.xp), levelForXp(p.xp)) } : p,
+      )
     }
     pets = pets.map(grown)
     const reach = AREAS.filter((a) => reachable(a, beaten))
@@ -129,14 +144,14 @@ export function season(r: Rider): { gyms: Record<string, number>; guards: Record
     if (w % 13 === 0) teams.push(`w${w} ` + team.map((t) => `${t.id.slice(4)} L${t.level}`).join(', '))
     for (const g of [...GUARDS].sort((a, b) => a.level! - b.level!)) {
       if (beaten.includes(g.id)) continue
-      if (wins(team, guardPets(g), r.charges) >= TO_WIN) {
+      if (wins(team, guardPets(g), r.charges, false, r.dieselOnly) >= TO_WIN) {
         beaten.push(g.id)
         guards[g.id] = w
       }
     }
     for (const g of GYMS) {
       if (g.id in gyms) continue
-      if (wins(team, leaderPets(g)!, r.charges) < TO_WIN) break
+      if (wins(team, leaderPets(g)!, r.charges, false, r.dieselOnly) < TO_WIN) break
       gyms[g.id] = w
     }
   }
@@ -149,7 +164,7 @@ describe.skipIf(!process.env.CRANKHOG_SIM)('gyms over two years, fought round by
     const out: string[] = []
     for (const r of RIDERS) {
       const s = season(r)
-      out.push(`${r.name} (${r.perWeek} h a week, ${r.charges} charge a move):`)
+      out.push(`${r.name} (${r.perWeek} h a week, ${r.charges} charge a move, playing ${r.playDays} days a week):`)
       out.push('  gyms: ' + GYMS.map((g) => `${g.leader} L${g.level} w${s.gyms[g.id] ?? '-'} (team L${s.gyms[g.id] !== undefined ? s.levels[s.gyms[g.id]!] : '-'})`).join(', '))
       out.push('  guards: ' + [...GUARDS].sort((a, b) => a.level! - b.level!).map((g) => `L${g.level} w${s.guards[g.id] ?? '-'}`).join(', '))
       out.push('  teams: ' + s.teams.join(' | '))

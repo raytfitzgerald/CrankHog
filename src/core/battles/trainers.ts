@@ -309,8 +309,8 @@ export const GUARDS: readonly Trainer[] = [
   guardOf('tr.guard.peak', 'The Gatekeeper', 58, ['pet.dragon', 'pet.drake', 'pet.ghost'], 'summit', 'the Summit', 'Above here, nobody helps you.', 'Go up. The Warden’s waiting.'),
   guardOf('tr.guard.bramble', 'Keeper Ash', 16, ['pet.bramblefox', 'pet.twigby', 'pet.peatfrog'], 'forest', 'Bramble Way', 'The brambles are mine to keep.', 'Mind the thorns, then.'),
   guardOf('tr.guard.fern', 'Elder Rue', 20, ['pet.dewweaver', 'pet.gloomcap', 'pet.marshlight'], 'forest', 'Fernhollow', 'The hollow keeps to itself.', 'The hollow will have you. Wipe your feet.'),
-  guardOf('tr.guard.frost', 'Sentinel Brand', 72, ['pet.whiteout', 'pet.avalanchehound', 'pet.glaciersaint'], 'ice', 'the Frostfall', 'Past the Summit the mountain stops being kind.', 'Go on. Keep moving or freeze.'),
-  guardOf('tr.guard.sky', 'The Last Keeper', 84, ['pet.aurorox', 'pet.landslip', 'pet.tunnelregent'], 'summit', 'Skyhold', 'Nobody has walked past me in years.', 'Then you’re the first in years. Go up.'),
+  guardOf('tr.guard.frost', 'Sentinel Brand', 66, ['pet.whiteout', 'pet.avalanchehound', 'pet.glaciersaint'], 'ice', 'the Frostfall', 'Past the Summit the mountain stops being kind.', 'Go on. Keep moving or freeze.'),
+  guardOf('tr.guard.sky', 'The Last Keeper', 74, ['pet.aurorox', 'pet.landslip', 'pet.tunnelregent'], 'summit', 'Skyhold', 'Nobody has walked past me in years.', 'Then you’re the first in years. Go up.'),
 ]
 
 function guardOf(

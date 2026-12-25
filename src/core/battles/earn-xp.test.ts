@@ -9,10 +9,20 @@ const pen: Pen = {
     { uid: 'a', kind: 'pet.pigeon', name: 'Pip', look: 'plain', xp: xpForLevel(10), caughtAt: 0 },
     { uid: 'b', kind: 'pet.crab', name: 'Nip', look: 'plain', xp: 0, caughtAt: 0 },
   ],
+  // a ride the morning before, so wins pay
+  spans: [{ at: Date.UTC(2026, 11, 24, 8), s: 3600 }],
 }
 const at = Date.UTC(2026, 11, 24, 12)
 
 describe('earning XP', () => {
+  it('pays wins only in the two days after a ride (a wild win’s ride is its own)', () => {
+    const idle: Pen = { ...pen, spans: [] }
+    expect(earnFromWin(idle, ['a'], 'trainer:x', 10, at).gains).toEqual([])
+    expect(earnFromWin(idle, ['a'], 'trainer:x', 10, at).pen).toBe(idle)
+    expect(earnFromWin(idle, ['a'], 'wild:r9', 10, at).gains).toHaveLength(1)
+    expect(earnFromWin(pen, ['a'], 'trainer:x', 10, at + 44 * 3_600_000).gains).toHaveLength(1)
+    expect(earnFromWin(pen, ['a'], 'trainer:x', 10, at + 46 * 3_600_000).gains).toEqual([])
+  })
   it('writes nothing down as paid when nobody on the team can earn (a test team)', () => {
     const ride = earnFromRide(pen, ['dev:pet.dragon'], 'r1', 3600)
     expect(ride.pen).toBe(pen)

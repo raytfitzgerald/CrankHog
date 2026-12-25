@@ -1,6 +1,6 @@
 // XP for the pets on the team (pet-battles). Riding with them is the main way: a point a minute of a real ride, as
 // xp.ts says. A win earns a little too (Ray, 24 Dec 2026, "Small XP for wins"; wild wins too from 25 Dec, key wild:<rideId>): WIN_XP points, more against a pet
-// above your own and less below it, for at most WINS_A_DAY wins a UTC day, and a trainer or gym leader counts once a
+// above your own and less below it, for at most WINS_A_DAY wins a UTC day, only in the two days after a ride, and a trainer or gym leader counts once a
 // day however often they're beaten again, and a bout with a friend once. Both are written down in the pen (`earned`) so a ride or a win earns once
 // whichever device sees it.
 import { KEPT_EARNED, type Pen } from './catching'
@@ -11,6 +11,12 @@ import { addSpan, type Span } from './synced-rides'
 /** Points for a win against a pet of your own level: ten minutes' riding. */
 export const WIN_XP = 10
 export const WINS_A_DAY = 5
+/**
+ * Wins pay only this long after a real ride ends (25 December 2026: riding is how Hoggeymon grow, so a day's paid wins
+ * can't stand in for it; with every day's five, someone who hardly rode outpaced the riders). A wild win's ride is
+ * its own, so it always may.
+ */
+export const WINS_AFTER_RIDE_MS = 48 * 3_600_000
 
 export const utcDay = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
@@ -62,8 +68,14 @@ export function earnFromRide(pen: Pen, uids: readonly string[], rideId: string, 
   return { pen: { ...out, ...spans, earned: { ...e, rides: [...e.rides, rideId].slice(-KEPT_EARNED) } }, gains }
 }
 
+/** Whether a real ride ended in the WINS_AFTER_RIDE_MS before `at` (or is going on). */
+export function rodeLately(pen: Pen, at: number): boolean {
+  return (pen.spans ?? []).some((s) => s.at <= at && s.at + s.s * 1000 >= at - WINS_AFTER_RIDE_MS)
+}
+
 /** Whether a win against `key` (trainer:<id>, gym:<id>, bout:<id>) still earns today. */
 export function winCounts(pen: Pen, key: string, at: number): boolean {
+  if (!key.startsWith('wild:') && !rodeLately(pen, at)) return false
   const day = utcDay(at)
   const wins = earnedOf(pen).wins
   const today = wins.filter((w) => w.startsWith(`${day}|`))

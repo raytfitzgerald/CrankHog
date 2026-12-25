@@ -110,9 +110,12 @@ export function withLoaners(team: readonly Member[], members: readonly Member[],
   return [...own, ...loans].slice(0, 3)
 }
 
+/**
+ * Keeps the team. A loaner's place is kept as its id: it's never a member, so it counts as a place to fill
+ * (emptyToFill), and the rider's next catch takes it rather than the team staying at two.
+ */
 export async function setTeam(uids: readonly string[]): Promise<void> {
-  const own = [...new Set(uids)].filter((u) => !u.startsWith(LOAN_PREFIX))
-  await db().kv.put({ key: TEAM_KEY, value: own.slice(0, 3) })
+  await db().kv.put({ key: TEAM_KEY, value: [...new Set(uids)].slice(0, 3) })
 }
 
 async function readBoth(tiredToo = false): Promise<{ members: Member[]; team: Member[] }> {

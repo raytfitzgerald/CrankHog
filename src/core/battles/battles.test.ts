@@ -67,10 +67,11 @@ describe('stats', () => {
 })
 
 describe('xp', () => {
-  it('needs about 1,045 hours for level 100', () => {
+  it('needs about 650 hours for level 100, and 10 hours a week makes about level 63 in six months', () => {
     expect(xpForLevel(1)).toBe(0)
-    expect(xpForLevel(100) / 60).toBeGreaterThan(1040)
-    expect(xpForLevel(100) / 60).toBeLessThan(1050)
+    expect(xpForLevel(100) / 60).toBeGreaterThan(645)
+    expect(xpForLevel(100) / 60).toBeLessThan(660)
+    expect(levelForXp(26 * 600)).toBe(63)
   })
   it('round-trips levels', () => {
     for (const L of [1, 2, 10, 33, 50, 99, 100]) expect(levelForXp(xpForLevel(L))).toBe(L)

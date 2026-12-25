@@ -532,12 +532,12 @@ export function TownPage() {
     gains.length
       ? gains.flatMap((g) => [`${g.name} gained ${g.gained} XP.`, ...(g.to > g.from ? [`${g.name} grew to level ${g.to}.`] : [])])
       : earners
-        ? ['Your Hoggeymon have had all the XP wins give today. Riding with them still counts.']
+        ? ['No XP for this one. Wins pay in the two days after a ride, five a day. Riding with them always counts.']
         : [NO_EARNERS]
 
   /** A win's XP in a few words for the fight's last box: " Pip +12 XP, Bun +8 XP." */
   const xpWords = (gains: readonly Gain[]): string =>
-    gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : earners ? ' No XP: today’s five paid wins are used.' : ` ${NO_EARNERS}`
+    gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : earners ? ' No XP: wins pay in the two days after a ride, five a day.' : ` ${NO_EARNERS}`
   /** Only the levels gone up, for after a box that already said the XP. */
   const levelLines = (gains: readonly Gain[]): string[] => gains.filter((g) => g.to > g.from).map((g) => `${g.name} grew to level ${g.to}.`)
   // caught while the app closed before it was named: asked when the town is next free

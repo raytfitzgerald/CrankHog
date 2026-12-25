@@ -1,12 +1,13 @@
 // Levels come only from riding with the pet on the team (Ray: treats give no
 // XP). Each team pet earns a point a minute ridden, once its Legs are full
-// (riding heals first). Total points for a level: 6.4 × (level − 1)², so
-// level 10 is about 9 hours, level 50 about 256 hours and level 100 about
-// 1,045 hours ridden together, as the level 100 mockup said.
+// (riding heals first). Total points for a level: 4 × (level − 1)², so
+// level 10 is about 5 hours, level 50 about 160 hours and level 100 about
+// 650 hours ridden together (25 December 2026: 10 hours a week is about
+// level 63 at six months, the pace Ray said "seems right"; 6.4 before).
 
 import { MAX_LEVEL, clampLevel } from './stats'
 
-export const XP_CURVE = 6.4
+export const XP_CURVE = 4
 
 /** Total points a pet needs to be at a level. */
 export function xpForLevel(level: number): number {

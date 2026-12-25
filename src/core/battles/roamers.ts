@@ -185,5 +185,14 @@ export const LADDER_ROAMERS: readonly Roamer[] = (() => {
   return rarerThanBefore(out)
 })()
 
+/**
+ * A wild one's level as written (up to 88), with room left above (Ray, 25 December 2026: "leave a good amount of room for
+ * scaling up in the future"): past the Summit's 60 the levels close up, so today's world tops out at 76.
+ */
+export const withRoom = (level: number): number => (level <= 60 ? level : Math.round(60 + ((level - 60) * 16) / 28))
+
 /** Every roaming Hoggeymon: the ladder's, and the wild ones, who carry their own places and levels. */
-export const ROAMERS: readonly Roamer[] = [...LADDER_ROAMERS, ...WILD_PETS]
+export const ROAMERS: readonly Roamer[] = [
+  ...LADDER_ROAMERS,
+  ...WILD_PETS.map((p): Roamer => ({ ...p, levels: [withRoom(p.levels[0]), withRoom(p.levels[1])] })),
+]
