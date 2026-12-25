@@ -86,7 +86,8 @@ export function BattleArena({
         grit()
         onPlayed?.(told)
       })
-    } else onPlayed?.(told)
+      // the same rounds again (the fight shown afresh as it ended): told once what's playing has played
+    } else void s.busy().then(() => onPlayed?.(told))
   }, [bout, logs, side, foe]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = arenaPet(bout, side)

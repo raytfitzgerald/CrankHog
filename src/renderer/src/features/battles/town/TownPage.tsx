@@ -83,6 +83,9 @@ interface FightEnd {
   then: () => void
 }
 
+/** What the box says while the end of a fight is being saved, should the round play out before the save lands. */
+const WAIT = 'One moment…'
+
 /** A fight's record with one more turn on it, as the arena should show it ending (the gel round counted as the core does). */
 function withTurn<T extends { turns: readonly Turn[]; gels?: readonly number[] }>(x: T, t: Turn, gel: boolean): T {
   return { ...x, turns: [...x.turns, gel ? GEL_TURN : t], ...(gel ? { gels: [...(x.gels ?? []), x.turns.length] } : {}) }
@@ -966,9 +969,12 @@ export function TownPage() {
     // a turn that ends the fight is held on screen: the round plays out, then what it means (Ray, 25 December 2026)
     const gymGo = (t: Turn, gel: boolean) =>
       void act(async () => {
+        // a turn that will end it shows the ended fight before the save lands, so the arena plays the round from where it was
+        const ended = replayGym(withTurn(run, t, gel))
+        const look = { them: g.leader, theme: g.arena, ribbon: `${g.leader.toUpperCase()}  ·  GYM LEADER  ·  ` }
+        if (ended?.bout.winner) setOver({ k: 'gym', end: { ...ended, ...look, said: WAIT, then: () => undefined } })
         const res = await gymTurn(t, gel ? () => spendBattleItem(GEL, gels, 'gym') : undefined)
         if (!res) return
-        const ended = replayGym(withTurn(run, t, gel))
         const gains = res === 'won' ? await xpFromWin(`gym:${g.id}`, g.level) : []
         const then =
           res === 'won'
@@ -979,9 +985,7 @@ export function TownPage() {
           k: 'gym',
           end: {
             ...ended,
-            them: g.leader,
-            theme: g.arena,
-            ribbon: `${g.leader.toUpperCase()}  ·  GYM LEADER  ·  `,
+            ...look,
             said: res === 'won' ? `You win.${xpWords(gains)}` : 'Your team is out.',
             then: () => void act(then, g.leader),
           },
@@ -1023,9 +1027,12 @@ export function TownPage() {
     // the winning (or losing) move plays out before the ball is offered (Ray, 25 December 2026: it used to cut straight to it)
     const wildGo = (t: Turn, gel: boolean) =>
       void act(async () => {
+        // as at the gym: the ended fight goes up before the save lands (a lost one's record starts again from nothing)
+        const ended = replayWild(withTurn(e, t, gel))
+        const look = { them: 'The wild', theme: 'forest', ribbon: wildRibbon(kn) }
+        if (ended?.bout.winner) setOver({ k: 'wild', rideId, end: { ...ended, ...look, said: WAIT, then: () => undefined } })
         const res = await wildTurn(rideId, t, gel ? () => spendBattleItem(GEL, gels, 'wild') : undefined)
         if (!res.won && !res.lost) return
-        const ended = replayWild(withTurn(e, t, gel))
         // a wild win earns as a trainer's does, by its level against each pet's, within the same five a day (Ray, 25 Dec 2026)
         const gains = res.won ? await xpFromWin(`wild:${rideId}`, e.level) : []
         const then = res.won
@@ -1041,9 +1048,7 @@ export function TownPage() {
           rideId,
           end: {
             ...ended,
-            them: 'The wild',
-            theme: 'forest',
-            ribbon: wildRibbon(kn),
+            ...look,
             said: res.won ? `The wild ${kn} is worn out.${xpWords(gains)}` : 'Your team is out.',
             then,
           },
