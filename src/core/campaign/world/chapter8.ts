@@ -247,7 +247,8 @@ export const PAN_FLATS: GameMap = {
     // Wren, in a black-and-gold cap she got from somewhere, pretending not to know him
     { id: 'wren.pan', who: 'wren.cap', x: 5, y: 9, dir: 'right', when: ['c8.pan', '!c8.raid'], talk: [{ when: ['c8.bracket'], script: 'c8.wren.pan.final' }, { script: 'c8.wren.pan' }] },
     // (round 2) at the raid: sat on the salt with her cap off, writing on the back of a letter
-    { id: 'wren.raid', who: 'wren.sat', x: 5, y: 9, dir: 'right', when: ['c8.raid', '!c8.done'], talk: [{ script: 'c8.wren.raid' }] },
+    // (round 9) a tile west and down, (4,10), so the Wardens coming along row 8 and down column 6 pass a clear tile off her
+    { id: 'wren.raid', who: 'wren.sat', x: 4, y: 10, dir: 'right', when: ['c8.raid', '!c8.done'], talk: [{ script: 'c8.wren.raid' }] },
     // the Family's crowd, here for the money, till the Wardens come in
     { id: 'pan.rider', who: 'tollrider', x: 15, y: 3, dir: 'down', when: ['c8.pan', '!c8.raid.in'], talk: [{ script: 'c8.crowd.1' }] },
     { id: 'pan.rider2', who: 'tollrider', x: 17, y: 12, dir: 'up', when: ['c8.pan', '!c8.raid.in'], talk: [{ script: 'c8.crowd.2' }] },
@@ -282,7 +283,9 @@ export const PAN_FLATS: GameMap = {
     ...RAID_BIKES.map((when) => ({ who: 'banner', x: 6, y: 6, block: true, when })),
     // (round 3) there only once they've ridden in (`c8.raid.bikes`, or a save from before it, `c8.raid.in`); held, the
     // three who take the twins away take theirs under that fade, and Isolde's stays
-    ...[[3, 6], [4, 10], [5, 11]].flatMap(([x, y]) => RAID_BIKES_GO.map((when) => ({ who: 'bike.warden', x: x ?? 0, y: y ?? 0, dir: 'right' as const, block: true, when }))),
+    // (round 9) two moved west and down, (2,10) and (4,12), so nothing parked reaches into column 6, the Wardens' way in,
+    // nor onto Wren sat at (4,10)
+    ...[[3, 6], [2, 10], [4, 12]].flatMap(([x, y]) => RAID_BIKES_GO.map((when) => ({ who: 'bike.warden', x: x ?? 0, y: y ?? 0, dir: 'right' as const, block: true, when }))),
     ...RAID_BIKES.map((when) => ({ who: 'bike.warden', x: 3, y: 11, dir: 'right' as const, block: true, when })),
     { who: 'bunting', x: 8, y: 2 },
     // (round 6) Ivo's trestle bare once the twins are gone, as looking at it says
@@ -318,15 +321,17 @@ const AT_PAN = { map: 'pan.flats', x: 2, y: 7, dir: 'right' } as const
  * `<id>.ahead.<times>` flags), else under it (`<id>.under`, or behind it most of the way), else clean. So no line tells
  * a careful ride the surges it never made.
  */
-interface ByRide { readonly often: readonly Step[]; readonly twice: readonly Step[]; readonly once: readonly Step[]; readonly under: readonly Step[]; readonly clean: readonly Step[] }
+/** (round 9) `all`: over the band from start to finish (`<id>.ahead.all`), told as one bill, not many; else `often`. */
+interface ByRide { readonly all?: readonly Step[]; readonly often: readonly Step[]; readonly twice: readonly Step[]; readonly once: readonly Step[]; readonly under: readonly Step[]; readonly clean: readonly Step[] }
 // (round 4) only where the chase really went out over the top early (`c8.chase.even` unset); paced, she draws one
 const YESTERDAY: readonly Step[] = [{ if: ['c8.chase.even'], then: [
   { say: 'isolde', text: 'Nothing to show you. Not one surge, today, in the line, or yesterday on the heath. Good. This is what one looks like.', mood: 0 },
   { narrate: 'She draws it for him in the margin: a surge, and the hole a few minutes after it, like a bill coming due. His own page is flat as the Pan.' },
 ], else: [
   { say: 'isolde', text: 'Nothing to show you from today. Not one surge, today or in the line. So look at yesterday. The heath.', mood: 0 },
-  // (round 7) a chase ridden flat out to the end (`c8.chase.all`) had no hole in it: the bill came all at once
-  { if: ['c8.chase.all'], then: [
+  // (round 7) a chase ridden flat out to the end had no hole in it: the bill came all at once
+  // (round 9) only one that stayed up to the end (`c8.chase.kept`), not one that went out hard and faded or stopped
+  { if: ['c8.chase.kept'], then: [
     { narrate: 'And he can see it, when she shows him: the chase across the heath, out over the top from the first turn of the pedals and kept there, the whole heath of it, till the bill came due all at once and put him over the bars. Today\u2019s page is flat as the Pan.' },
   ], else: [
     { narrate: 'And he can see it, when she shows him: the chase across the heath, all of it out in the first minutes, and the hole after it he fell into, like a bill coming due. Today\u2019s page is flat as the Pan.' },
@@ -337,7 +342,7 @@ const CANT_RIDE: readonly Step[] = [
   { narrate: 'It\u2019s the first time anybody\u2019s spoken to him like a person in a month. Not like the one who lived. Like a squire who can\u2019t ride in a line.' },
 ]
 const byRide = (id: string, w: ByRide): Step => {
-  const chain: [string, readonly Step[]][] = [[`${id}.ahead.all`, w.often], [`${id}.ahead.often`, w.often], [`${id}.ahead.twice`, w.twice], [`${id}.ahead.once`, w.once], [`${id}.under`, w.under], [`${id}.behind.all`, w.under], [`${id}.behind.often`, w.under]]
+  const chain: [string, readonly Step[]][] = [[`${id}.ahead.all`, w.all ?? w.often], [`${id}.ahead.often`, w.often], [`${id}.ahead.twice`, w.twice], [`${id}.ahead.once`, w.once], [`${id}.under`, w.under], [`${id}.behind.all`, w.under], [`${id}.behind.often`, w.under]]
   return chain.reduceRight<Step>((rest, [flag, then]) => ({ if: [flag], then, else: [rest] }), { if: [], then: w.clean })
 }
 
@@ -636,6 +641,11 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     // (round 3) by how the drills were really ridden: surged (shown today's), sat in and came past (told so, and shown
     // the heath), or held (shown this morning's line where it surged, else yesterday's chase, the one surge that's sure)
     byRide('c8.drills', {
+      // (round 9) over the whole way: no surges to point at, one bill run up all at once
+      all: [
+        { say: 'isolde', text: 'Over from the first minute, and you never came back. That isn\u2019t a surge. That\u2019s a bill you ran up all at once. Look.', mood: 0 },
+        { narrate: 'And he can see it, when she shows him. His line over hers from the first minute to the last, and the legs going under it, a little more every lap.' },
+      ],
       often: [
         { say: 'isolde', text: 'Here. And here. And here. Every time you went over, you paid for it a few minutes later. Look.', mood: 0 },
         { narrate: 'And he can see it, when she shows him. Every surge, and the hole after it, like a bill coming due.' },
@@ -662,10 +672,12 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         { if: ['c8.chase.even'], then: [
           { say: 'isolde', text: 'You were saving it. For what? Nobody\u2019s going to wait for you where I\u2019m sending you.', mood: 0 },
           { narrate: 'And he can see it, when she shows him: every place she came by him, her line going up the page past his.' },
+          // (round 9) a page with no surge of his on it: a lead-in, so "That's your fury" points at something
+          { say: 'isolde', text: 'There\u2019s a number for what you didn\u2019t spend, too. Same number. It goes the other way.', mood: 0 },
         ], else: [
           { say: 'isolde', text: 'You were saving it. For what? Look at yesterday. The heath.', mood: 0 },
-          // (round 7) and the whole heath of it, where he rode it to the end
-          { if: ['c8.chase.all'], then: [
+          // (round 7) and the whole heath of it, where he rode it to the end (round 9: and stayed up, `c8.chase.kept`)
+          { if: ['c8.chase.kept'], then: [
             { narrate: 'And he can see it, when she shows him: the chase across the heath, out over the top from the first turn of the pedals and kept there, the whole heath of it, till the bill came due all at once and put him over the bars.' },
           ], else: [
             { narrate: 'And he can see it, when she shows him: the chase across the heath, all of it out in the first minutes, and the hole after it he fell into, like a bill coming due.' },
@@ -680,6 +692,11 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
           { say: 'isolde', text: 'Once I came up level with you. Nearly past. Nearly. Mind that.', mood: 0 },
         ] }] },
         byRide('c8.form', {
+        // (round 9) the line ridden over the band the whole way
+        all: [
+          { say: 'isolde', text: 'Nothing to show you from today. Not one surge. So look at this morning instead. In the line. Over, the whole way.', mood: 0 },
+          { narrate: 'And he can see it, when she shows him: every pull and every turn sat in, over the line, and the legs going under it a little more every time round, like a bill run up all at once. Today\u2019s page is flat as the Pan.' },
+        ],
         often: [
           { say: 'isolde', text: 'Nothing to show you from today. Not one surge. So look at this morning instead. In the line. Here, and here, and here.', mood: 0 },
           { narrate: 'And he can see it, when she shows him: every time he went over in the line, and the hole a few minutes after it, like a bill coming due. Today\u2019s page is flat as the Pan.' },
@@ -762,6 +779,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
       { narrate: 'Isolde\u2019s map table, and her little book on it, open, in pencil. LOWFIELD. Day 1.' },
     ] },
     byRide('c8.form', {
+      all: [{ narrate: 'The line: over, every pull and every turn sat in. Pays for it: all at once.' }],
       often: [{ narrate: 'The line: surges, too many to count. Pays for each: yes.' }],
       twice: [{ narrate: 'The line: two surges. Pays for each: yes.' }],
       once: [{ narrate: 'The line: one surge. Pays for it: yes.' }],
@@ -769,6 +787,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
       clean: [{ narrate: 'The line: no surges. Held the wheel.' }],
     }),
     byRide('c8.drills', {
+      all: [{ narrate: 'The drills: over, the whole way.' }],
       often: [{ narrate: 'The drills: surges, too many to count.' }],
       twice: [{ narrate: 'The drills: two surges.' }],
       once: [{ narrate: 'The drills: one surge.' }],
@@ -958,7 +977,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   'c8.lamp': [
     { narrate: 'A lamp on a pole, turned up high, its glass black with smoke on one side. Moths round it. Not the friendly kind.' },
     // (round 8) the lamp moth from the Gloamwood, along in the crate, has a look and thinks better of it
-    { if: ['moth'], then: [{ narrate: 'The lamp moth climbs up out of the crate, looks at them a long while, and goes back in.' }] },
+    // (round 9) once: after that the lamps are only lamps
+    { if: ['moth', '!c8.lamp.moth'], then: [{ narrate: 'The lamp moth climbs up out of the crate, looks at them a long while, and goes back in.' }, { set: 'c8.lamp.moth' }] },
   ],
   // (round 4) gone with the twins once it's over: the Wardens' evidence, held, or Ivo's to carry home, fined
   'c8.book': [{ if: ['c8.done', 'c8.twins.held'], then: [
@@ -993,7 +1013,12 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   // (round 1) after he's had you once
   // (round 5) and calls his brother over, so the rematch is offered from whichever twin he goes to
   'c8.fenn.again': [
-    { say: 'fenn', text: 'Ivo. He wants another go. Keep going when the fans come on this time, Lowfield.', mood: 0 },
+    // (round 9) he kept going into them already: the other heats are what's missing
+    { if: ['c8-twins.fans.kept', '!c8-twins.fans.sprinted', '!c8-twins.fans.spun'], then: [
+      { say: 'fenn', text: 'Ivo. He wants another go. Do something when they\u2019re off this time, Lowfield.', mood: 0 },
+    ], else: [
+      { say: 'fenn', text: 'Ivo. He wants another go. Keep going when the fans come on this time, Lowfield.', mood: 0 },
+    ] },
     { run: 'c8.twins.again' },
   ],
   'c8.ivo': [
@@ -1225,14 +1250,15 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { warp: { map: 'pan.flats', x: 9, y: 7, dir: 'right' } },
     { checkpoint: true },
     { fade: 'in' },
-    { narrate: 'Horns, closer. Over the salt from the west, flat out, a line of riders in blue with their banners up.' },
+    { narrate: 'Horns, closer. A line of riders in blue, flat out across the salt, banners up.' },
     // (round 3) they ride in under the fade, and stand by their bikes at the strip's west end when it lifts
     { fade: 'out' },
     { set: 'c8.raid.bikes' },
     // (round 4) pulled up in a loose arc, each by their own bike and two rows apart, never a column of heads; Isolde in
     // front of them
     { come: 'warden.pan', at: [4, 6], dir: 'right' },
-    { come: 'warden.pan2', at: [3, 10], dir: 'right' },
+    // (round 9) the second a tile up and west, (2,9), over his own bike at (2,10) and two clear of Wren at (4,10)
+    { come: 'warden.pan2', at: [2, 9], dir: 'right' },
     { come: 'isolde.pan', at: [6, 8], dir: 'right' },
     { come: 'hask.pan', at: [3, 8], dir: 'right' },
     { fade: 'in' },
@@ -1250,7 +1276,9 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     // every walk, above the dialogue box
     // (round 8) all three down column 6 and along row 11, a tile clear of the crab (8,9) every step, never brushing its
     // shell or claws; the same tiles at the end, so the map and old saves agree
-    { walk: 'warden.pan2', path: ['up', 'up', 'right', 'right', 'right', 'down', 'down', 'down', ...Array<'right'>(8).fill('right'), 'up', 'up', 'up'], facing: 'left', together: true },
+    // (round 9) the second along row 8 behind Hask and down column 6, two tiles clear of Wren sat at (4,10), past no
+    // parked bike (moved west and down), and along row 11 under the crab as before
+    { walk: 'warden.pan2', path: ['up', 'right', 'right', 'right', 'right', 'down', 'down', 'down', ...Array<'right'>(8).fill('right'), 'up', 'up', 'up'], facing: 'left', together: true },
     { walk: 'isolde.pan', path: ['down', 'down', 'down', ...Array<'right'>(6).fill('right'), 'up', 'up', 'up', 'up'], facing: 'left', together: true },
     { walk: 'hask.pan', path: ['right', 'right', 'right', 'down', 'down', 'down', ...Array<'right'>(11).fill('right'), 'up', 'up', 'up'], facing: 'left', together: true },
     { wait: 0, walks: true },

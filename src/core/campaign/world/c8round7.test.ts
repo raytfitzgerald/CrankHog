@@ -184,15 +184,16 @@ describe('the camp after the raid', () => {
   })
 })
 
+// (round 9) kept up to the end, `c8.chase.kept`, as well as ridden the whole heath
 describe('the drills debrief after a whole-heath chase', () => {
   const ALL = 'out over the top from the first turn of the pedals and kept there, the whole heath of it'
   it('clean drills, the chase ridden to the end: its own heath, never "the hole after it he fell into"', () => {
-    const w = words('c8.drills.done', [...CAMP, 'c8.form', 'c8.drills.ridden', 'c8.drills.held', 'c8.chase.all'])
+    const w = words('c8.drills.done', [...CAMP, 'c8.form', 'c8.drills.ridden', 'c8.drills.held', 'c8.chase.all', 'c8.chase.kept'])
     expect(w).toContain(ALL)
     expect(w).not.toContain('the hole after it he fell into')
   })
   it('drills sat in, the chase ridden to the end: the same', () => {
-    const w = words('c8.drills.done', [...CAMP, 'c8.form', 'c8.drills.ridden', 'c8.drills.under', 'c8.chase.all'])
+    const w = words('c8.drills.done', [...CAMP, 'c8.form', 'c8.drills.ridden', 'c8.drills.under', 'c8.chase.all', 'c8.chase.kept'])
     expect(w).toContain(ALL)
     expect(w).not.toContain('the hole after it he fell into')
   })

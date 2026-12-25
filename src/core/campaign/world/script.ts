@@ -175,7 +175,7 @@ function beatOf(step: Step): Beat {
  * Whether the script's next beat on screen (past fades, warps, turns and the like) is a line or a choice: a fade
  * between two lines keeps the box's camera lift, so the fade is all that moves.
  */
-export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>): boolean {
+export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>, pastWalks = false): boolean {
   let r = run
   for (let guard = 0; guard < 200; guard++) {
     const { run: on, beat } = next(r)
@@ -183,6 +183,8 @@ export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>): 
     if (beat.kind === 'say' || beat.kind === 'narrate' || beat.kind === 'choice') return true
     if (beat.kind === 'run') { const sc = scripts[beat.script]; if (!sc) return false; r = call(r, sc); continue }
     if (['fade', 'warp', 'face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup', 'still', 'stage'].includes(beat.kind)) continue
+    // (Chapter 8 round 9) and, asked, past walks and waits: a walking beat between two lines of a scene
+    if (pastWalks && (beat.kind === 'walk' || beat.kind === 'wait')) continue
     return false
   }
   return false

@@ -163,7 +163,7 @@ describe('the Pan, drawn as it is', () => {
     // (round 7) moved east of the line to (14,8): still two tiles clear of the crab, whichever way
     expect(Math.max(Math.abs(crab.x - w2.x), Math.abs(crab.y - w2.y))).toBeGreaterThanOrEqual(2)
     const walk = (SCRIPTS['c8.raid'] ?? []).find((s): s is Extract<Step, { walk: string }> => 'walk' in s && s.walk === 'warden.pan2' && 'path' in s)!
-    const end = walk.path!.reduce<[number, number]>(([x, y], d) => [x + (d === 'right' ? 1 : d === 'left' ? -1 : 0), y + (d === 'down' ? 1 : d === 'up' ? -1 : 0)], [3, 10])
+    const end = walk.path!.reduce<[number, number]>(([x, y], d) => [x + (d === 'right' ? 1 : d === 'left' ? -1 : 0), y + (d === 'down' ? 1 : d === 'up' ? -1 : 0)], [2, 9])
     expect(end).toEqual([w2.x, w2.y])
   })
 })

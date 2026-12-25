@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -152,6 +152,8 @@ const BRIDGE_AT = 144
 /** (Chapter 8 round 1) Squall at Gristle's side: how far behind his rump side on, and off his flank face on, grid px. */
 const SQUALL_BACK = 11
 const SQUALL_SIDE = 9
+/** (Chapter 8 round 9) And this much further back, stopped facing right, where his back legs sit further back, grid px. */
+const SQUALL_BACK_RIGHT = 7
 /** (Chapter 8 round 2) How much further off him she keeps while they walk, grid px. */
 const SQUALL_GAP = 5
 /** (Chapter 8 round 1) In the line: how far past Loin's sprite a rider a wheel ahead comes back to when he rides too hard (his front wheel at her back one), and the line's spacing, grid px. */
@@ -855,7 +857,7 @@ export class Game {
         const back = this.resume.pop()
         if (back) { this.run = { ...back, flags: this.flags }; continue }
         this.pipFaces = null
-        this.run = null; this.beat = null; this.lastBox = false; this.resumeId = null; this.sceneStart = null; this.camOn = null; this.asked = null; this.sceneEndedAt = this.time; this.talkRun = false; this.refreshActors(); this.showHint(); this.onChange(); return
+        this.run = null; this.beat = null; this.lastBox = false; this.holdBox = false; this.resumeId = null; this.sceneStart = null; this.camOn = null; this.asked = null; this.sceneEndedAt = this.time; this.talkRun = false; this.refreshActors(); this.showHint(); this.onChange(); return
       }
       if (b.kind === 'end') {
         this.run = null; this.beat = null; this.resume = []; this.resumeId = null; this.sceneStart = null; this.talkRun = false
@@ -879,7 +881,13 @@ export class Game {
         this.fadeBox = b.to === 'out' ? this.lastBox : !!this.run && lineAhead(this.run, SCRIPTS)
         // (in from black: the camera is already where it's going, lift and all)
         if (b.to === 'in' && this.fade < 0.05) { this.cam = null; this.fitY = null }
-      } else this.lastBox = b.kind === 'say' || b.kind === 'narrate' || b.kind === 'choice'
+      } else {
+        // (Chapter 8 round 9) a walk or a wait between two lines of a scene keeps the box's lift, so the camera doesn't
+        // drop and rise a quarter of the screen for every walking beat (Ivo's entry fee, Wren walking past)
+        const between = b.kind === 'walk' || b.kind === 'wait'
+        this.holdBox = between && (this.lastBox || this.holdBox) && !!this.run && lineAhead(this.run, SCRIPTS, true)
+        this.lastBox = b.kind === 'say' || b.kind === 'narrate' || b.kind === 'choice' || this.holdBox
+      }
       this.beat = shown
       this.breakGone = false
       this.shown = 0
@@ -911,6 +919,8 @@ export class Game {
   /** Whether the last beat shown (not a fade) had a box up, and whether the camera keeps its lift through this fade. */
   private lastBox = false
   private fadeBox = false
+  /** (Chapter 8 round 9) A walking beat inside a scene, between two lines: the camera keeps the box's lift through it. */
+  private holdBox = false
 
   /** The rest of a long line, still to show in its own boxes. */
   private more: Extract<Beat, { kind: 'say' | 'narrate' }>[] = []
@@ -1056,6 +1066,11 @@ export class Game {
     if (r.ride.evenFlag) {
       if (well === undefined && !surgedEarly(r.samples)) this.flags.add(r.ride.evenFlag)
       else this.flags.delete(r.ride.evenFlag)
+    }
+    // (Chapter 8 round 9) stayed up to the end, not out hard and faded (a skip counts as ridden as written: neither)
+    if (r.ride.keptFlag) {
+      if (well === undefined && keptUp(r.samples, r.ride)) this.flags.add(r.ride.keptFlag)
+      else this.flags.delete(r.ride.keptFlag)
     }
     // how often it went off the band each way, so a line can count it
     for (const f of [...this.flags]) if (isTimesFlag(r.ride, f)) this.flags.delete(f)
@@ -2258,7 +2273,7 @@ export class Game {
     // with a box up, Loin sits in the middle of what the box leaves, and the map may slide up under the box
     // (a fade between lines keeps the lift: out, as the line before had it; in, as the line after will, so the fade is
     // all that moves)
-    const box = !!this.beat && (this.beat.kind === 'fade' ? this.fadeBox : this.beat.kind === 'say' || this.beat.kind === 'narrate' || this.beat.kind === 'choice')
+    const box = !!this.beat && (this.beat.kind === 'fade' ? this.fadeBox : this.beat.kind === 'say' || this.beat.kind === 'narrate' || this.beat.kind === 'choice' || ((this.beat.kind === 'walk' || this.beat.kind === 'wait') && this.holdBox))
     // (Chapter 7 round 2) under a choice, clear above the choice's own box, however tall its options make it
     const view = box ? (this.beat?.kind === 'choice' && this.choiceTop !== null ? Math.min(H - 90, this.choiceTop - 2) : H - 90) : H
     const tx = Math.max(0, Math.min(w * TP - W, p.x * TP + TP / 2 - W / 2))
@@ -2267,7 +2282,11 @@ export class Game {
     // cover feet instead
     const me0 = position(this.player)
     const inShot = (q: { x: number; y: number }) => Math.abs(q.x - p.x) * TP < W / 2 - TP / 2
-    const heads = [...held, ...(inShot(me0) && Math.abs(me0.y - p.y) < 5 ? [me0] : [])]
+    // (Chapter 8 round 9) and whoever's speaking, stood north of whoever the camera's on (Isolde over the line's debrief,
+    // Ivo at the final and the raid): their head kept in frame too, never their legs and the table alone
+    const sayer = this.beat?.kind === 'say' ? this.beat.who : this.beat?.kind === 'choice' && this.asked?.kind === 'say' ? this.asked.who : null
+    const speaking = sayer ? this.actors.filter((a) => !a.off && (a.as ?? a.npc.who) === sayer).map((a) => position(a.w)).filter((q) => inShot(q) && q.y < p.y && p.y - q.y < 6) : []
+    const heads = [...held, ...(inShot(me0) && Math.abs(me0.y - p.y) < 5 ? [me0] : []), ...speaking.slice(0, 1)]
     const top0 = heads.length ? Math.min(...heads.map((q) => q.y)) : p.y
     // (anyone else standing in the shot a row over them: the toll-rider at the bridge's end)
     const topY = Math.min(top0, ...this.actors.map((a) => position(a.w)).filter((q) => inShot(q) && q.y >= top0 - 1 && q.y < top0).map((q) => q.y))
@@ -2625,7 +2644,8 @@ export class Game {
         // (round 2) walking she keeps a few pixels off him, so the two never run together into one long animal; she
         // presses up against him only once they've stopped
         const gap = isWalking(pal.w) || isWalking(me) ? 1 : 0
-        const sdx = back ? back * grid(SQUALL_BACK + SQUALL_GAP * gap) : grid(SQUALL_SIDE + SQUALL_GAP * gap)
+        // (round 9) stopped facing right she sits a little further back, so her head clears his back legs as it does left
+        const sdx = back ? back * grid(SQUALL_BACK + SQUALL_GAP * gap + (back < 0 && !gap ? SQUALL_BACK_RIGHT : 0)) : grid(SQUALL_SIDE + SQUALL_GAP * gap)
         // (round 3) stopped side on she sits lower, beside him toward us and drawn in front, so her head shows clear of
         // his rump, never one piebald animal with him
         const sideStop = !!back && !gap
@@ -2985,6 +3005,17 @@ export class Game {
       if (d.who === 'lamp.pole') {
         g.fillStyle = 'rgba(255,206,130,.2)'
         g.beginPath(); g.ellipse(cx, oy + d.y * TP + TP * (d.y < 8 ? 1.2 : -0.2), TP * 1.9, TP * 1.05, 0, 0, Math.PI * 2); g.fill()
+        // (round 9) "Moths round it": three pale flecks circling the lamp's head, each on its own loop (still under
+        // Reduce Motion)
+        const u = (v: number) => Math.round(v * S)
+        const hx = ox + d.x * TP + u(8), hy = oy + d.y * TP + u(2)
+        // (each a pale wing over a dark one, so it reads on the lamp's own pale pool as on the night salt)
+        for (let k = 0; k < 3; k++) {
+          const a = (REDUCED ? 0 : this.time * (1.6 + k * 0.5)) * (k % 2 ? -1 : 1) + k * 2.1 + d.x
+          const mx = hx + u(Math.round(Math.cos(a) * (6 + k))), my = hy + u(Math.round(Math.sin(a) * (3 + k % 2) - 1))
+          g.fillStyle = '#5a5448'; g.fillRect(mx, my + u(1), u(1), u(1))
+          g.fillStyle = '#fff6d8'; g.fillRect(mx, my, u(1), u(1))
+        }
         continue
       }
       g.fillStyle = d.who === 'toadstools' ? 'rgba(200,236,210,.2)' : 'rgba(255,196,110,.22)'

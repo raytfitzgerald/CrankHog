@@ -8,7 +8,7 @@ import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
 import { MOVE_LINE, MoveList } from './MoveList'
-import { rideFitWidth, roomKept, roomShows } from './phone-room'
+import { phoneFitWidth, roomKept, roomShows, shortPhone as isShortPhone } from './phone-room'
 import { TouchPad, type Pad } from './TouchPad'
 import { useCoarsePointer } from './use-coarse-pointer'
 
@@ -27,9 +27,25 @@ const CHIP_STRIP = 48
 const SHORT_WINDOW = 740
 /** On a short phone the picture's top goes this close under the app's top bar (no chip over its corner there). */
 const SHORT_STRIP = 2
-/** Whether the game is up on a short phone: a short window, the picture narrower than the game's grid. */
+/**
+ * Whether the game is up on a short phone: a short window, the picture narrower than the game's grid, or (Chapter 8
+ * round 9) no chip floating over the page, as on a 667 x 375 phone held sideways (phone-room.ts shortPhone).
+ */
 function shortPhone(view: HTMLCanvasElement | null): boolean {
-  return !!view && window.innerHeight <= SHORT_WINDOW && view.getBoundingClientRect().width < W
+  return !!view && isShortPhone({ innerH: window.innerHeight, short: SHORT_WINDOW, chipFloats: chipFloats(), shownW: view.getBoundingClientRect().width, gridW: W })
+}
+/**
+ * (Chapter 8 round 9) How far the phone's tab bar reaches up over the scroller's foot: its round Ride button rises
+ * above the bar, over the picture's foot. 0 where there's no tab bar (md wide and up).
+ */
+function tabRise(): number {
+  const nav = document.querySelector('nav[aria-label="Tabs"]')
+  if (!nav) return 0
+  const bar = nav.getBoundingClientRect()
+  if (!bar.height) return 0
+  let top = bar.top
+  nav.querySelectorAll('*').forEach((el) => { const r = el.getBoundingClientRect(); if (r.height > 0 && r.top < top) top = r.top })
+  return Math.max(0, Math.ceil(bar.top - top))
 }
 /** How far under the scroller's top the picture's top is kept clear (of the devices chip, or on a short phone the bar). */
 function stripFor(view: HTMLCanvasElement | null): number {
@@ -167,10 +183,8 @@ export function CampaignPage() {
   const bringBack = useRef<() => void>(() => {})
   const [shown, setShown] = useState<{ w: number; smooth: boolean }>({ w: W * UI, smooth: false })
   const shownW = shown.w
-  /** A ride's picture's width on a phone held sideways, scaled to fit its height (rideFitWidth), else null. */
+  /** The picture's width on a phone held sideways, scaled to fit its height (phoneFitWidth), else null. */
   const [rideW, setRideW] = useState<number | null>(null)
-  const ridingNow = useRef(false)
-  const refit = useRef<() => void>(() => {})
   /** The film's subtitle, shown under the picture on a narrow screen (a phone held upright), where the bar's type is too small. */
   const [sub, setSub] = useState<Game['subtitle']>(null)
   /** A fight's small type, for the room under the picture on a narrow screen. */
@@ -211,9 +225,8 @@ export function CampaignPage() {
       const tall = scroller ? scroller.clientHeight - CHIP_STRIP - 8 : Infinity
       const next = shownWidth(Math.min(el.clientWidth, Math.max(W, (tall * W) / H)))
       setShown((was) => (was.w === next.w && was.smooth === next.smooth ? was : next))
-      setRideW(rideFitWidth({ riding: ridingNow.current, shownW: next.w, port: scroller?.clientHeight ?? Infinity, innerH: window.innerHeight, chipFloats: chipFloats(), short: SHORT_WINDOW, strip: SHORT_STRIP, gridW: W, gridH: H }))
+      setRideW(phoneFitWidth({ shownW: next.w, port: scroller?.clientHeight ?? Infinity, rise: tabRise(), innerH: window.innerHeight, chipFloats: chipFloats(), short: SHORT_WINDOW, strip: SHORT_STRIP, gridW: W, gridH: H }))
     }
-    refit.current = fit
     fit()
     const watch = new ResizeObserver(fit)
     watch.observe(el)
@@ -456,9 +469,11 @@ export function CampaignPage() {
     const strip = stripFor(canvas.current)
     // (only with most of the picture in view: scrolled on down to the panel under it, it's left where it is)
     // (a jump from the panel under it brings it all the way back up)
+    const foot = scroller.clientHeight - tabRise()
     let by = 0
     if (top < strip && (bring || top > -box.height / 3)) by = top - strip
-    else if (top >= strip && bottom > scroller.clientHeight) by = Math.min(bottom - scroller.clientHeight + 8, top - strip)
+    // (Chapter 8 round 9) the foot clear of the tab bar's Ride button too, where it rises over the scroller
+    else if (top >= strip && bottom > foot) by = Math.min(bottom - foot + 8, top - strip)
     if (Math.abs(by) < 1) return
     weScrolled.current = performance.now()
     scroller.scrollBy({ top: by })
@@ -479,11 +494,6 @@ export function CampaignPage() {
     return () => cancelAnimationFrame(id)
   }, [])
   const playing = view.riding || view.busy
-  // (Chapter 8 round 8) a ride's picture fits a sideways phone's height as the ride starts, and goes back as it ends
-  useLayoutEffect(() => {
-    ridingNow.current = view.riding
-    refit.current()
-  }, [view.riding])
   useEffect(() => {
     if (!playing) return
     clearChip()
@@ -495,6 +505,9 @@ export function CampaignPage() {
       // (the page's own scrolls aren't the player's)
       if (performance.now() - weScrolled.current > 400) scrolledAt.current = performance.now()
       clearTimeout(settle)
+      // (Chapter 8 round 9) on a short phone there's no chip to clear and the whole picture fits: a scroll is left where
+      // the player put it, never snapped back
+      if (shortPhone(canvas.current)) return
       settle = window.setTimeout(clearChip, 220)
     }
     scroller.addEventListener('scroll', onScroll, { passive: true })

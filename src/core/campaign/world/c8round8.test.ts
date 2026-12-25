@@ -140,7 +140,7 @@ describe('the raid\u2019s walk in', () => {
       const t = trail(who)
       for (const [x, y] of t) {
         expect(Math.max(Math.abs(x - crab.x), Math.abs(y - crab.y)), `${x},${y}`).toBeGreaterThanOrEqual(2)
-        expect('aS').toContain(pan.rows[y]![x]!)
+        expect('aSq').toContain(pan.rows[y]![x]!)
       }
       const n = pan.npcs.find((p) => p.id === who)!
       expect(t.at(-1)).toEqual([n.x, n.y])

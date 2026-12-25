@@ -93,6 +93,12 @@ export interface StoryRide {
    */
   readonly evenFlag?: string
   /**
+   * (Chapter 8 round 9) A flag left when the ride stayed up to its end (`keptUp`): its last half at the Fury line or
+   * over, never under its band. The chase "kept there, the whole heath of it", not out hard and faded or stopped.
+   * Missing on an older save: taken as faded.
+   */
+  readonly keptFlag?: string
+  /**
    * (Chapter 8 round 6) Sprints inside the ride, [share of its go, seconds]: the bracket's drags. Their seconds are left
    * out of the band and every judgement of it (`easyPart`), and judged on their own against DRAG_SPRINT (`dragFlags`).
    */
@@ -501,6 +507,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     fury: 1.0,
     // (round 4) ridden without going out over the line in the first minutes: Isolde can't show him the heath's surge
     evenFlag: 'c8.chase.even',
+    // (round 9) and stayed up to the end, rather than going out hard and fading
+    keptFlag: 'c8.chase.kept',
   },
   // the road company's line: six riders a wheel apart, a pull at the front and the rest sat in, all morning
   'c8.form': {
@@ -726,6 +734,16 @@ export function surgedEarly(samples: readonly number[], seconds = 30): boolean {
     if (part.reduce((a, b) => a + b, 0) / part.length >= EARLY_OVER) return true
   }
   return false
+}
+
+/**
+ * (Chapter 8 round 9) Whether a ride stayed up to its end: the last half of it averaging the Fury line (FTP when the
+ * ride has none) or more, and no stretch of it under the band. A sprint then a fade, or pedalling stopped, isn't.
+ */
+export function keptUp(samples: readonly number[], ride: Pick<StoryRide, 'low' | 'high' | 'fury'>): boolean {
+  if (samples.length < 2) return false
+  const last = samples.slice(Math.floor(samples.length / 2))
+  return last.reduce((a, b) => a + b, 0) / last.length >= (ride.fury ?? 1) && timesOff(samples, ride, 'easy') === null
 }
 
 /** The flag a ride leaves when it was ridden too easy: `<id>.under`. */

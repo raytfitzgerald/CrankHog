@@ -34,15 +34,27 @@ export function objectiveInCanvas(narrow: boolean): boolean {
 }
 
 /**
- * (Chapter 8 round 8) The width a ride's picture is shown at on a phone held sideways, so its cockpit along the foot
- * (power, a drag's ask, Fury) is never under the tab bar: scaled down to the scroller's height (less the strip kept over
- * it and a little room) where the grid at its own size is taller than that (a 667 x 375 phone's scroller is 267 high),
- * else null, shown as it is. Never on a short window held upright (the ride says to turn the phone there, `shownW` under
- * the grid), never where the app's chip floats over the page (a laptop, an 844 wide phone, both of which fit), and never
- * off a ride (the map's pad goes under the picture, and a scene is read there as before).
+ * (Chapter 8 round 9) Whether the game is up on a short phone: a short window where the app's chip doesn't float over the
+ * page (a phone's own top bar sits above it, so the picture's top can go right up under that), or one where the picture
+ * is narrower than the grid. Round 8 asked only the second, so a 667 x 375 phone held sideways, whose picture is exactly
+ * the grid's 480, kept 48 px clear of a chip that wasn't there and lost the picture's foot under the tab bar.
  */
-export function rideFitWidth(o: { riding: boolean; shownW: number; port: number; innerH: number; chipFloats: boolean; short: number; strip: number; gridW: number; gridH: number }): number | null {
-  if (!o.riding || o.chipFloats || o.innerH > o.short || o.shownW < o.gridW) return null
-  const w = Math.floor(((o.port - o.strip - 6) * o.gridW) / o.gridH)
+export function shortPhone(o: { innerH: number; short: number; chipFloats: boolean; shownW: number; gridW: number }): boolean {
+  return o.innerH <= o.short && (!o.chipFloats || o.shownW < o.gridW)
+}
+
+/**
+ * (Chapter 8 round 8, round 9) The width the picture is shown at on a phone held sideways, so everything along its foot
+ * (a scene's line, where to go next, a fight's menu, a ride's or a fight ride's cockpit) is never under the tab bar:
+ * scaled down to the scroller's height (less the strip kept over it, the tab bar's round Ride button rising over its
+ * top, `rise`, and a little room) where the grid at its own size is taller than that (a 667 x 375 phone's scroller is
+ * 267 high), else null, shown as it is. Round 8 did it only on a ride, so the debrief straight after it, a fight and a
+ * scene were cut off again; now it's the whole time. Never on a short window held upright (`shownW` under the grid: a
+ * ride says to turn the phone there), never where the app's chip floats over the page (a laptop, an 844 wide phone,
+ * both of which fit).
+ */
+export function phoneFitWidth(o: { shownW: number; port: number; rise?: number; innerH: number; chipFloats: boolean; short: number; strip: number; gridW: number; gridH: number }): number | null {
+  if (o.chipFloats || o.innerH > o.short || o.shownW < o.gridW) return null
+  const w = Math.floor(((o.port - (o.rise ?? 0) - o.strip - 6) * o.gridW) / o.gridH)
   return w < o.shownW ? Math.max(1, w) : null
 }
