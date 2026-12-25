@@ -7,7 +7,9 @@ import type { Habitat } from '@core/battles/habitats'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { Dir } from '@core/world/types'
-import { EMPTY_PEN, isOpen, replayWild, type Encounter } from '@core/battles/catching'
+import { EMPTY_PEN, isOpen, replayWild, type Caught, type Encounter } from '@core/battles/catching'
+import { xpForLevel } from '@core/battles/xp'
+import { PetCard } from './PetCard'
 import { gymById, gymOpen, replayGym } from '@core/battles/gyms'
 import { hallGuests } from '@core/battles/hub/hall'
 import { inTheBarn, PADDOCK_ID, PADDOCK_IN, paddockGuests } from '@core/battles/hub/paddock'
@@ -46,7 +48,7 @@ import {
   wildTurn,
   xpFromWin,
 } from '../../../battles/pen'
-import { pendingEvolutions } from '@core/battles/evolution'
+import { pendingEvolutions, seenKinds } from '@core/battles/evolution'
 import { EvolveScene } from './EvolveScene'
 import { ShopScreen } from './ShopScreen'
 import { sawNews, unseenNews } from '../../../battles/synced-rides'
@@ -118,6 +120,7 @@ type Over =
   | { k: 'name'; title: string; placeholder: string; done: (name: string) => void }
   | { k: 'evolve'; uid: string; name: string; from: string; into: string }
   | { k: 'shop'; town: string; keeper: string }
+  | { k: 'card'; uid: string }
 
 /** Where you were and the towns you've been to, kept between visits (this device and profile). */
 interface Kept {
@@ -206,7 +209,7 @@ export function TownPage() {
     guardsRef.current = guards
   }, [guards])
   const bank = useCharges()
-  const { team } = useTeam()
+  const { team, members } = useTeam()
   const ready = team.length === 3
   const balls = useHogbucks((s) => s.owned.find((o) => o.item === HOG_BALL)?.uses ?? 0)
   // subscribed, so the session's end (saved or thrown away) swaps the road for the summary at once
@@ -295,6 +298,10 @@ export function TownPage() {
   // its spots; you walk as yourself
   // and in the paddock behind the Pen, every Hoggeymon you've caught (paddock.ts)
   const penKey = pen.pets.map((p) => `${p.uid}:${p.kind}:${p.name}:${p.xp}:${pen.tired?.[p.uid] ? 1 : 0}`).join(',') + `/${team.map((m) => m.uid).join(',')}`
+  // a development build's stand-ins on the team stand out with the rest, so the field matches the team
+  const testsOut: Caught[] = team
+    .filter((m) => m.test)
+    .map((m) => ({ uid: m.uid, kind: m.id, name: m.name, look: 'plain', xp: xpForLevel(m.level), caughtAt: 0 }))
   const guests = [...roaming.map((f) => `${f.userId}@${f.map}:${f.x},${f.y},${f.dir}`), ...here.map((f) => f.userId)].join('|') + `#${everyone.length}#${penKey}`
   useEffect(() => {
     const byMap = new Map<string, HubPerson[]>()
@@ -303,7 +310,7 @@ export function TownPage() {
     const hall = hallGuests(here, nameOf).filter((p) => !out.has(p.id))
     if (hall.length) byMap.set('hub.hall', [...(byMap.get('hub.hall') ?? []), ...hall])
     const field = HUB[PADDOCK_ID]?.map
-    if (field) byMap.set(PADDOCK_ID, [...(byMap.get(PADDOCK_ID) ?? []), ...paddockGuests(pen, team.map((m) => m.uid), field.rows, paddockWalk, Date.now())])
+    if (field) byMap.set(PADDOCK_ID, [...(byMap.get(PADDOCK_ID) ?? []), ...paddockGuests(pen, team.map((m) => m.uid), field.rows, paddockWalk, Date.now(), testsOut)])
     game.current?.setGuests(byMap)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guests])
@@ -582,6 +589,15 @@ export function TownPage() {
 
   const onAction = (t: HubTalk, a: HubAction) => {
     const name = t.name || undefined
+    if (a.k === 'pet')
+      return say(
+        name,
+        [t.says],
+        [
+          { label: 'See its card', run: () => setOver({ k: 'card', uid: a.uid }) },
+          { label: 'Leave it be', run: close },
+        ],
+      )
     if (a.k === 'rider') {
       return say(
         a.name,
@@ -939,6 +955,11 @@ export function TownPage() {
         )
       case 'track':
         return <TrackScreen onBack={close} onRide={rideTrack} />
+      case 'card': {
+        const m = members.find((x) => x.uid === over.uid)
+        if (!m) return null
+        return <PetCard member={m} pet={pen.pets.find((p) => p.uid === m.uid)} seen={seenKinds(pen)} onBack={close} />
+      }
       case 'shop':
         return <ShopScreen town={over.town} keeper={over.keeper} onBack={close} />
       case 'training':

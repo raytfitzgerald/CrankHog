@@ -42,6 +42,7 @@ import { useCharges } from '../../../battles/bank'
 import { useNow } from '../../../ui/useNow'
 import { rowWords } from '../bout-rows'
 import { GBox, MenuList, Panel } from './game-ui'
+import { PetCard } from './PetCard'
 import { PetIcon } from './PetIcon'
 import { useGameKeys } from './game-keys'
 
@@ -86,6 +87,7 @@ export function PetsScreen({
   const now = useNow(30_000)
   const [picked, setPicked] = useState<string | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
+  const [carded, setCarded] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const shakes = useItemCount(SHAKE)
   const bags = useItemCount(FEED_BAG)
@@ -145,7 +147,7 @@ export function PetsScreen({
         go: () => setPicked(m.uid),
         icon: <PetIcon id={m.id} size="1.6em" />,
         label: `${on ? '● ' : ''}${m.name}`,
-        hint: `${m.name === m.kindName ? '' : `${m.kindName}, `}${TYPE[m.type]}${pet && LOOK_WORDS[pet.look] ? `, ${LOOK_WORDS[pet.look]}` : ''}${m.loan ? ', on loan from the Pen' : ''}${m.tired ? `. Tired: ride ${TIRED_RIDE_MIN} min, or a recovery shake` : ''}`,
+        hint: `${m.name === m.kindName ? '' : `${m.kindName}, `}${TYPE[m.type]}${pet && LOOK_WORDS[pet.look] ? `, ${LOOK_WORDS[pet.look]}` : ''}${m.loan ? ', on loan from the Pen' : ''}${m.test ? ', test, not caught' : ''}${m.tired ? `. Tired: ride ${TIRED_RIDE_MIN} min, or a recovery shake` : ''}`,
         right:
           !m.loan && readyOf(m.uid)
             ? `Can evolve · Lv ${m.level}`
@@ -174,6 +176,7 @@ export function PetsScreen({
   const ready = member && !member.loan ? readyOf(member.uid) : null
   const petMenu: { key: string; label: string; hint?: string; disabled?: boolean; go: () => void }[] = member
     ? [
+        { key: 'card', label: 'Card', hint: 'Stats, moves, size and more', go: () => setCarded(member.uid) },
         ...(ready
           ? [{ key: 'evolve', label: 'Evolve', hint: `Into a ${seen.has(ready) ? kindWords(ready) : '???'}`, go: () => onEvolve(member.uid) }]
           : []),
@@ -204,6 +207,8 @@ export function PetsScreen({
       ]
     : []
   if (mover) return <MovesScreen member={mover} onBack={() => setMoving(null)} />
+  const cardOf = members.find((m) => m.uid === carded)
+  if (cardOf) return <PetCard member={cardOf} pet={pen.pets.find((p) => p.uid === cardOf.uid)} seen={seen} onBack={() => setCarded(null)} />
   return (
     <Panel title="Your Hoggeymon" right={`${team.length} of 3 in your team · ${banked} charge${banked === 1 ? '' : 's'} banked`} onBack={onClose}>
       <div className="mb-[0.4em] flex gap-[0.4em]">
@@ -212,7 +217,9 @@ export function PetsScreen({
           return (
             <div
               key={i}
-              className={`flex-1 rounded-[0.35em] border-[0.12em] px-[0.5em] py-[0.25em] ${t ? 'border-accent bg-accent/10' : 'border-dashed border-line'}`}
+              className={`flex-1 rounded-[0.35em] border-[0.12em] px-[0.5em] py-[0.25em] ${t ? 'cursor-pointer border-accent bg-accent/10' : 'border-dashed border-line'}`}
+              onClick={t ? () => setCarded(t.uid) : undefined}
+              title={t ? `${t.name}'s card` : undefined}
             >
               {t ? (
                 <div className="flex items-center gap-[0.4em]">

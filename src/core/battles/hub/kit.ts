@@ -24,6 +24,8 @@ export type HubAction =
   | { readonly k: 'rider'; readonly userId: string; readonly name: string }
   /** A town's shop: Hoggeymon items and everything the Trough sells, for Hogbucks. */
   | { readonly k: 'shop' }
+  /** A Hoggeymon out in the paddock: its card. */
+  | { readonly k: 'pet'; readonly uid: string }
 
 export interface HubPerson {
   readonly id: string

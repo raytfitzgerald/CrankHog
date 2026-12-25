@@ -44,10 +44,21 @@ const LINES = [
   'It does a lap of you, then sits on your foot.',
 ]
 
-/** Everyone out in the paddock, as the town's guests (`pet:<uid>`). */
-export function paddockGuests(pen: Pen, team: readonly string[], rows: readonly string[], walk: (ch: string) => boolean, now: number): HubPerson[] {
+/**
+ * Everyone out in the paddock, as the town's guests (`pet:<uid>`). `tests` are a development build's stand-ins on the
+ * team, never caught, out with the rest so the field matches the team (said so when talked to).
+ */
+export function paddockGuests(
+  pen: Pen,
+  team: readonly string[],
+  rows: readonly string[],
+  walk: (ch: string) => boolean,
+  now: number,
+  tests: readonly Caught[] = [],
+): HubPerson[] {
   const spots = paddockSpots(rows, walk)
-  return paddockOrder(pen.pets, team)
+  const test = new Set(tests.map((p) => p.uid))
+  return paddockOrder([...pen.pets, ...tests.filter((p) => !pen.pets.some((q) => q.uid === p.uid))], team)
     .slice(0, spots.length)
     .map((p, i) => {
       const spot = spots[i]!
@@ -55,7 +66,9 @@ export function paddockGuests(pen: Pen, team: readonly string[], rows: readonly 
       const lv = levelForXp(p.xp)
       const tired = !!pen.tired?.[p.uid]
       const what = `${plainName(p.name)}, a level ${lv} ${kindWords(p.kind)}${k ? `, ${k.type}` : ''}.`
-      const line = tired ? 'Fast asleep in the hay. A ride of twenty minutes or more will wake it.' : team.includes(p.uid) ? 'On your team, and it knows it.' : LINES[(i + Math.floor(now / 86_400_000)) % LINES.length]!
+      const line = test.has(p.uid)
+        ? `A test one for this development build, on your team but never caught, so it isn’t in your Pen.${tired ? ' Asleep after a lost fight.' : ''}`
+        : tired ? 'Fast asleep in the hay. A ride of twenty minutes or more will wake it.' : team.includes(p.uid) ? 'On your team, and it knows it.' : LINES[(i + Math.floor(now / 86_400_000)) % LINES.length]!
       return {
         id: `pet:${p.uid}`,
         // a tired one lies asleep (the renderer draws `:asleep` lying down with its eyes shut)
@@ -66,6 +79,7 @@ export function paddockGuests(pen: Pen, team: readonly string[], rows: readonly 
         dir: (['down', 'left', 'right', 'up'] as const)[i % 4]!,
         ...(tired ? {} : { wander: 1 }),
         says: `${what} ${line}`,
+        action: { k: 'pet', uid: p.uid },
       }
     })
 }

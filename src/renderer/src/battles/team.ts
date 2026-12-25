@@ -36,6 +36,8 @@ export interface Member {
   readonly tired: boolean
   /** Lent by the Pen until the rider has three of their own. */
   readonly loan?: boolean
+  /** A development build's stand-in at level 50, never caught: not in the Pen, and it keeps no XP. */
+  readonly test?: boolean
   /** What it holds in its head (move-picks.ts): its five moves, and how far it's been asked to learn. */
   readonly memory?: MoveMemory
 }
@@ -56,6 +58,7 @@ export function membersOf(penValue: unknown, everything: boolean): Member[] {
         type: k.type,
         level: RANKED_LEVEL,
         tired: isTired(pen, DEV_PREFIX + k.id),
+        test: true,
       }))
     : []
   return [...mine, ...dev]
