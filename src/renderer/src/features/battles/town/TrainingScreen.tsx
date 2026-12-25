@@ -12,9 +12,12 @@ import { useLive } from '../../../stores/live'
 import { useRide } from '../../../stores/ride'
 import { formatDuration } from '../../../ui/format'
 import { RideButtons } from '../../ride/RideButtons'
+import { AvatarStage } from '../../avatar/AvatarStage'
+import { useWardrobe } from '../../../wardrobe/store'
 import { useGameKeys } from './game-keys'
 import { Panel } from './game-ui'
 import { PetIcon } from './PetIcon'
+import { TrainingPet } from './TrainingPet'
 
 const STEP_WORDS: Record<Exclude<TrackStep['kind'], 'move'>, string> = { warmup: 'Warm up', easy: 'Easy spin', cooldown: 'Cool down' }
 
@@ -132,21 +135,23 @@ function Stage({
   const working = step?.kind === 'move'
   const fill = working && v ? Math.min(1, v.share) : 0
   const name = focus ? (moveById(focus)?.name ?? '') : ''
+  const look = useWardrobe((w) => w.look)
   return (
     <div className="relative flex min-h-0 flex-col items-center justify-end overflow-hidden rounded-[0.4em] border-[0.15em] border-line bg-bg px-[0.6em] pb-[0.5em]">
       <span className="absolute top-[0.4em] left-[0.6em] eyebrow text-ink-dim">
         {done ? 'Session over' : working ? 'Training now' : focus ? 'Up next' : 'Last stretch'}
       </span>
-      {knower && (
-        <div className="relative flex flex-1 items-end justify-center" style={{ minHeight: 0 }}>
-          <div
-            aria-hidden="true"
-            className="absolute bottom-[8%] left-1/2 h-[18%] w-[70%] -translate-x-1/2 rounded-[50%] bg-accent/25 transition-[opacity,transform] duration-700"
-            style={{ opacity: working ? 0.35 + 0.65 * fill : 0.25, transform: `translateX(-50%) scale(${0.8 + 0.4 * fill})` }}
-          />
-          <PetIcon id={knower.id} size="7em" className="relative" />
-        </div>
-      )}
+      <div className="relative flex min-h-0 w-full flex-1 items-end justify-center gap-[0.4em]">
+        <div
+          aria-hidden="true"
+          className="absolute bottom-[6%] left-1/2 h-[16%] w-[80%] -translate-x-1/2 rounded-[50%] bg-accent/25 transition-[opacity,transform] duration-700"
+          style={{ opacity: working ? 0.35 + 0.65 * fill : 0.25, transform: `translateX(-50%) scale(${0.8 + 0.4 * fill})` }}
+        />
+        <AvatarStage look={look} riding={!done} switcher={false} view="2d" label="You" className="relative w-[46%] max-w-[9em] shrink-0" />
+        {knower && (
+          <TrainingPet id={knower.id} mood={!working ? 'waiting' : v?.banking ? 'banking' : 'short'} held={focus ? (t.held[focus] ?? 0) : 0} size="7em" />
+        )}
+      </div>
       {focus && (
         <div className="w-full text-center">
           <div className="font-display text-[1.1em] leading-tight">{name}</div>
