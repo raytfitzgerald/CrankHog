@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { AppSettings } from '@shared/settings'
 import { env } from '../env'
 import { emit } from '../ipc/register'
-import { firstLoad, LOAD_FAILED_PAGE } from './first-load'
+import { firstLoad, loadEvents, LOAD_FAILED_PAGE, type LoadEvents } from './first-load'
 import { APP_ORIGIN, isAllowedNavigation } from './navigation'
 import { followTheme, windowBackground } from './theme'
 import { windowShownReporter } from './window-shown'
@@ -90,13 +90,18 @@ export function createMainWindow(appearance: () => AppSettings['appearance']): B
   // a failed first load (the network process lost to an unanswered keychain prompt at launch) is tried again, and the
   // window shows whatever happens, never left hidden for want of ready-to-show (first-load.ts)
   const pageUrl = env.devServerUrl ?? `${APP_ORIGIN}/index.html`
+  // how each load goes, from the page's events (first-load.ts loadEvents: an error page finishes under the app's own
+  // address, and a load lost with the network process only stops)
+  let events: LoadEvents | null = null
   const load = () => {
+    events?.loading()
     if (!win.isDestroyed()) win.loadURL(pageUrl).catch(() => undefined)
   }
   const first = firstLoad({
     load,
     show: showWindow,
     showMessage: () => {
+      events?.messaging()
       if (!win.isDestroyed()) win.loadURL(LOAD_FAILED_PAGE).catch(() => undefined)
     },
     schedule: (f, ms) => {
@@ -105,12 +110,11 @@ export function createMainWindow(appearance: () => AppSettings['appearance']): B
     },
     log: (line) => console.error(line),
   })
-  win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
-    if (isMainFrame) first.failed(code, description)
-  })
-  win.webContents.on('did-finish-load', () => {
-    if (!win.webContents.getURL().startsWith('data:')) first.loaded()
-  })
+  events = loadEvents(first)
+  const ev = events
+  win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => ev.didFailLoad(code, description, isMainFrame))
+  win.webContents.on('did-finish-load', () => ev.didFinishLoad(win.webContents.getURL()))
+  win.webContents.on('did-stop-loading', () => ev.didStopLoading())
   win.on('closed', first.stop)
   load()
   return win

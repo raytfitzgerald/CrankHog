@@ -35,7 +35,6 @@ export interface FirstLoad {
 export function firstLoad(h: FirstLoadHooks): FirstLoad {
   let done = false
   let tries = 0
-  let messaged = false
   let cancelRetry: (() => void) | null = null
   const cancelShow = h.schedule(() => !done && h.show(), SHOW_BY_MS)
   const stop = () => {
@@ -55,16 +54,61 @@ export function firstLoad(h: FirstLoadHooks): FirstLoad {
       h.show()
       const wait = RETRY_MS[tries]
       tries += 1
-      if (wait === undefined && !messaged) {
-        messaged = true
-        h.showMessage()
-      }
+      // the message each time the slow tries fail too: a failed try leaves Chromium's blank error page over it
+      if (wait === undefined) h.showMessage()
       cancelRetry = h.schedule(() => {
         cancelRetry = null
         if (!done) h.load()
       }, wait ?? SLOW_RETRY_MS)
     },
     stop,
+  }
+}
+
+/** The window's page events, as main-window.ts hands them on. */
+export interface LoadEvents {
+  /** The app's page is being loaded (the first time, or a try again). */
+  loading: () => void
+  /** The message page is being loaded: its events are none of first-load's business. */
+  messaging: () => void
+  didFailLoad: (code: number, description: string, isMainFrame: boolean) => void
+  didFinishLoad: (url: string) => void
+  didStopLoading: () => void
+}
+
+/**
+ * How each load of the app's page went, from the window's events, told to `first` once a load. Seen in Electron
+ * (December 2026): a refused load fires did-fail-load and then did-finish-load under the app's own address (Chromium's
+ * error page), so a finish after a failure is no load; and a load lost with the network process (the main process held
+ * up by a keychain prompt) fires only did-stop-loading, with an empty address and no error, so stopping with nothing
+ * loaded is a failure.
+ */
+export function loadEvents(first: FirstLoad): LoadEvents {
+  let wanted = false
+  let outcome: 'none' | 'loaded' | 'failed' = 'none'
+  return {
+    loading: () => {
+      wanted = true
+      outcome = 'none'
+    },
+    messaging: () => {
+      wanted = false
+    },
+    didFailLoad: (code, description, isMainFrame) => {
+      if (!isMainFrame || !wanted) return
+      outcome = 'failed'
+      first.failed(code, description)
+    },
+    didFinishLoad: (url) => {
+      if (!wanted || outcome !== 'none' || !url) return
+      outcome = 'loaded'
+      first.loaded()
+    },
+    didStopLoading: () => {
+      if (!wanted || outcome !== 'none') return
+      outcome = 'failed'
+      first.failed(0, 'stopped without loading')
+    },
   }
 }
 
