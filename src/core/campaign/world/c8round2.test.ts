@@ -202,7 +202,7 @@ describe('the lines move on', () => {
   it('Wren after the Pan: the whole of it once, then short', () => {
     const fl = new Set([...RAID_STOP, 'c8.choice', 'c8.twins.fined', 'c8.done'])
     const first = said('c8.wren.done', fl).join(' ')
-    expect(first).toContain('bigger fans')
+    expect(first).toContain('Bigger fans')
     const again = said('c8.wren.done', fl).join(' ')
     expect(again).not.toContain('I wrote down')
   })

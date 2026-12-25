@@ -91,7 +91,7 @@ export interface Action {
 export type BoutEvent =
   | { readonly k: 'move'; readonly side: SideId; readonly pet: string; readonly move: string; readonly clean: number }
   | { readonly k: 'rest'; readonly side: SideId; readonly pet: string; readonly why: 'grit' | 'unknown' }
-  | { readonly k: 'hit'; readonly side: SideId; readonly target: string; readonly damage: number; readonly eff: number; readonly blocked: boolean }
+  | { readonly k: 'hit'; readonly side: SideId; readonly target: string; readonly damage: number; readonly eff: number; readonly blocked: boolean; /** Struck into a raised guard (`guardUp`); only there when true. */ readonly guarded?: true }
   | { readonly k: 'reflect'; readonly side: SideId; readonly target: string; readonly damage: number }
   | { readonly k: 'heal'; readonly side: SideId; readonly amount: number; /** One pet healed by this share of its Legs; without, the whole team by 40 %. */ readonly pet?: string; readonly share?: number }
   | { readonly k: 'effect'; readonly side: SideId; readonly effect: Effect }
@@ -270,7 +270,9 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
           dmg = Math.round(dmg / 2)
           blocked = true
         }
-        log.push({ k: 'hit', side, target: target.id, damage: dmg, eff, blocked })
+        // a raised guard (guardUp) already took its share in the sum; said so, never in the numbers
+        const raised = !pierce && foe.mods.guardUp > 0
+        log.push({ k: 'hit', side, target: target.id, damage: dmg, eff, blocked, ...(raised ? { guarded: true as const } : {}) })
         hurt(live, foeId, dmg, log)
         if (!pierce && guard[foeId].reflect && dmg > 0) {
           const back = Math.round(dmg / 4)

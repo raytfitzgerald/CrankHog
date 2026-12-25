@@ -263,7 +263,7 @@ describe('after the Pan', () => {
     expect(ids).toContain('fenn.cart')
     expect(npcsShown(camp, new Set([...C8_PAN, 'c8.done', 'c8.twins.fined'])).map((n) => n.id)).not.toContain('ivo.cart')
     expect(words('c8.fenn.cart', [...held])).toContain('Is she eating?')
-    expect(words('c8.warden.rack', [...held])).toContain('The twins are in the cart')
+    expect(words('c8.warden.rack', [...held])).toContain('The twins are by the cart')
     expect(words('c8.hask.done', [...held])).toContain('Half the night')
     expect(words('c8.fan.camp', [...held])).toContain('camp\u2019s edge')
     expect(words('c8.raid.ask', RAID_STOP, 0)).toContain('to the camp for the night and Halden after')

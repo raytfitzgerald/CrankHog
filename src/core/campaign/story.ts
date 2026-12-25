@@ -359,6 +359,13 @@ export function joinsOn(f: StoryFight, over: 'won' | 'lost' | 'ended'): readonly
 }
 
 /**
+ * (Chapter 8 round 5) The foe's hits in a round's log that landed on a guard of the rider's: halved or blocked, or struck
+ * into a raised one (Hedge Line, `guardUp`), so a loss line can say his guard was up.
+ */
+export const guardedHits = (log: readonly BoutEvent[], foe: SideId = 'b'): number =>
+  log.filter((e) => e.k === 'hit' && e.side === foe && e.damage > 0 && (e.blocked || e.guarded === true)).length
+
+/**
  * The hits in a round's telling (the log in the order it's told) that went through a guard: a move that ignores guards
  * (Long pull) against a side that guarded that round, so the telling can say why nothing came back. By index.
  */

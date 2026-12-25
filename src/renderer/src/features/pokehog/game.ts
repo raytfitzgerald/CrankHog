@@ -116,6 +116,11 @@ interface RideState {
   samples: number[]
   /** (Chapter 8 round 3) Where each drag's chalk line was left on the road (the camera at its go), by drag. */
   chalkCam?: number[]
+  /** (Chapter 8 round 5) ...and how far ahead of his front wheel it was on the go, grid px, by drag. */
+  chalkGap?: number[]
+  /** (Chapter 8 round 5) The camera where it was a frame ago, and how fast it goes by the ride's clock (px a second). */
+  camWas?: { cam: number; done: number }
+  camRate?: number
   line: RideLine | null
   lineFor: number
   /** Lines due while another was still up, shown one after another. */
@@ -164,9 +169,15 @@ function linePull(ride: StoryRide, at: number): number {
 const ghostAt = (ride: StoryRide, at: number): string => [...(ride.ghosts ?? [])].reverse().find(([from]) => at >= from)?.[1] ?? ride.ghost ?? ''
 /** (Chapter 8 round 1) The Pan's lamps along the strip, grid px apart. */
 const LAMP_GAP = 210
-/** (Chapter 8 round 4) A drag's chalk shows from this share of the ride before its go, and waits this far ahead of Loin's front wheel (clear of the place chip), grid px, coming to him at road speed. */
+/** (Chapter 8 round 4) A drag's chalk is on the road from this share of the ride before its go (it comes in from the right edge only when the road brings it there). */
 const DRAG_CALL = 0.05
-const DRAG_LEAD = 180
+/**
+ * (Chapter 8 round 5) ...a fixed mark on the road, so far ahead of Loin's front wheel on "Go." that the starter's lamp,
+ * dropping over DRAG_DROP_S of the ride, is down while the line is still this far in front of him (grid px): the road
+ * comes at him at a few hundred px a second, so the gap on the go is this and the road the drop takes.
+ */
+const DRAG_GO_GAP = 48
+const DRAG_DROP_S = 0.15
 /** (Chapter 8 round 4) The Pan's moon keeps the top right corner: the lines in the sky stop this far from the right edge. */
 const PAN_MOON_ROOM = 62
 
@@ -1644,7 +1655,10 @@ export class Game {
     // them, he'd be behind them, only his mane over their head (Ned at his stall); beside them, his tusk in their snout
     // (Bryn at her door): after a moment he moves a tile to where nobody stands over, under or beside him, a length or
     // so off Loin, wherever he came to rest
-    const near = (x: number, y: number) => this.crowded(x, y)
+    // (Chapter 8 round 5) and never at rest in the row over anyone standing, a corner over them included: a tall head
+    // comes up into that row, and he (and Squall at his side) would sit over it, or between two of them (the held cart)
+    const overHeads = (x: number, y: number) => this.actors.some((a) => !isWalking(a.w) && !isLow(a.as ?? a.npc.who) && Math.abs(a.w.x - x) <= 1 && a.w.y === y + 1)
+    const near = (x: number, y: number) => this.crowded(x, y) || overHeads(x, y)
     const okTo = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !this.taken(x, y) && !near(x, y) &&
       ![...this.map.warps, ...(this.map.triggers ?? [])].some((t) => t.x === x && t.y === y)
     const gap = (x: number, y: number) => Math.abs(x - me.x) + Math.abs(y - me.y)
@@ -1679,7 +1693,7 @@ export class Game {
     // (made way onto a tile against someone, the only one there was: on to a clear place at once, palPressed)
     // (Chapter 8 round 4) come to rest straight over someone standing, their head is drawn over his body and he wears
     // them as a hat (the carter on the heath): on at once, as if pressed, with none of the usual wait
-    const overHead = this.actors.some((a) => !isWalking(a.w) && !isLow(a.as ?? a.npc.who) && a.w.x === p.w.x && a.w.y === p.w.y + 1)
+    const overHead = overHeads(p.w.x, p.w.y)
     const pressed = (this.palPressed && near(p.w.x, p.w.y)) || overHead
     if ((off >= 2 || !talking) && (talking || pressed || this.stillFor >= SETTLE_LONG_WAIT) && near(p.w.x, p.w.y)) {
       // (two steps where that's enough; hemmed in, as by Corin under the Wardens' wall, a longer way round)
@@ -3434,6 +3448,7 @@ export class Game {
     // the lamps on their poles along the far side of the strip, at the road's own speed
     for (let n = Math.floor((cam - 20) / LAMP_GAP); n * LAMP_GAP - cam < W + 20; n++) {
       const x = Math.round(n * LAMP_GAP - cam), foot = v.roadTop(x) - 1
+      if (this.byStarter(x, cam)) continue
       g.fillStyle = '#2a2a34'; g.fillRect(x, foot - 34, 2, 34); g.fillRect(x - 3, foot - 36, 8, 2)
       g.fillStyle = '#3a3a46'; g.fillRect(x - 2, foot - 2, 6, 2)
     }
@@ -3441,31 +3456,17 @@ export class Game {
 
   /**
    * (Chapter 8 round 3) Each drag's start, as the fight's words have it: a chalk line across the strip and a starter's
-   * lamp up on a pole at its far edge. (Round 4) Called, the line waits a good way ahead of Loin's front wheel and comes
-   * to him on the road as the go nears, so it reaches his wheel on "Go."; the lamp drops as he crosses it; then the line
-   * and the lamp stay where they were on the road and go by behind him. Drawn over the night's tint, solid and bright,
-   * and under the riders (drawPanLight, before the rider layer), so the lamp is never over anybody.
+   * lamp up on a pole at its far edge. (Round 5) The line is a mark on the road, coming in from the right edge at the
+   * road's own speed a few seconds before the go (never kept pace with off the edge of the picture), DRAG_GO_GAP ahead
+   * of Loin's front wheel on "Go."; the lamp drops then, in full view in front of him, and the line goes under him
+   * after. The starter's lamp is red glass in a hood on an arm, nothing like the amber lamps along the strip: up it
+   * glows, dropped it hangs down dark. Drawn over the night's tint and under the riders (drawPanLight, before the
+   * rider layer), so neither is ever over anybody.
    */
   private drawDragStarts(g: CanvasRenderingContext2D, cam: number): void {
-    const r = this.ride!, v = r.view, ride = r.ride
-    const total = ride.minutes * 60, at = r.done / total
-    const goes = ride.lines.filter((l) => l.who === 'loin' && l.text === 'Go.').map((l) => l.at)
-    const cams = r.chalkCam ?? (r.chalkCam = [])
-    const front = LOIN_RIDER_X + 3 + this.bikeFor('loin').width
-    goes.forEach((s, i) => {
-      if (at < s - DRAG_CALL) return
-      let x: number
-      if (at < s) {
-        // ahead of him by the road he'll cover before the go, no more than DRAG_LEAD: it comes to him at his speed
-        const left = (s - at) * total
-        x = front + Math.min(DRAG_LEAD, Math.round(v.speedMps * PX_PER_M * ART_K * left))
-        cams[i] = cam
-      } else {
-        const left0 = cams[i]
-        if (left0 === undefined) return
-        x = Math.round(front - (cam - left0))
-      }
-      if (x < -20 || x > W + 20) return
+    const r = this.ride!, v = r.view
+    const total = r.ride.minutes * 60, at = r.done / total
+    for (const { x, s } of this.dragMarks(cam)) {
       const top = v.roadTop(x)
       // the chalk: three pixels of white, leaning back a little across the strip as the road goes away from us
       for (let y = top; y < PICTURE_H; y++) {
@@ -3473,15 +3474,70 @@ export class Game {
         g.fillStyle = '#ffffff'; g.fillRect(cx, y, 3, 1)
         g.fillStyle = '#c8d0e0'; g.fillRect(cx + 3, y, 1, 1)
       }
-      // the starter's lamp on its pole at the strip's far edge, on the line: up, then dropped as he crosses it
-      const drop = at < s ? 0 : Math.min(1, ((at - s) * total) / 0.6)
-      const lx = x, ly = top - 28 + Math.round(drop * 20)
-      g.fillStyle = '#2a2a34'; g.fillRect(lx, ly + 3, 2, top - ly - 3); g.fillRect(lx - 2, top - 1, 6, 2)
-      g.fillStyle = 'rgba(242,192,96,.22)'
-      g.beginPath(); g.arc(lx + 1, ly + 1, 6, 0, Math.PI * 2); g.fill()
-      g.fillStyle = '#f2c060'; g.fillRect(lx - 1, ly - 1, 4, 4)
-      g.fillStyle = '#ffe8a0'; g.fillRect(lx, ly, 2, 2)
+      // the starter's lamp: a pole at the strip's far edge on the line, an arm out over the strip, and the lamp on it
+      const drop = at < s ? 0 : Math.min(1, ((at - s) * total) / DRAG_DROP_S)
+      const px = x, poleTop = top - 30
+      g.fillStyle = '#2a2a34'; g.fillRect(px, poleTop, 2, top - poleTop); g.fillRect(px - 2, top - 1, 6, 2)
+      // the arm, out toward us from the pole's top, swung down as it drops (up: level; dropped: hanging)
+      const ax = px + 2, armLen = 7
+      const ang = drop * (Math.PI / 2)
+      const ex = Math.round(ax + Math.cos(ang) * armLen), ey = Math.round(poleTop + Math.sin(ang) * armLen)
+      g.fillStyle = '#2a2a34'
+      for (let k = 0; k <= armLen; k++) g.fillRect(Math.round(ax + Math.cos(ang) * k), Math.round(poleTop + Math.sin(ang) * k), 1, 2)
+      // the lamp: a hooded box of red glass hung from the arm's end, lit until it drops
+      const lx = ex - 2, ly = ey + 1
+      if (drop < 1) {
+        g.fillStyle = `rgba(232,72,48,${0.3 * (1 - drop)})`
+        g.beginPath(); g.arc(lx + 3, ly + 4, 9, 0, Math.PI * 2); g.fill()
+      }
+      g.fillStyle = '#1c1c24'; g.fillRect(lx - 1, ly, 8, 2)
+      g.fillStyle = drop < 1 ? '#d8402c' : '#5a2420'; g.fillRect(lx, ly + 2, 6, 5)
+      g.fillStyle = drop < 1 ? '#ff9a7a' : '#7a3028'; g.fillRect(lx + 1, ly + 3, 3, 2)
+    }
+  }
+
+  /**
+   * (Chapter 8 round 5) Where each drag's chalk line is on the road now (grid px), with its go: those in the picture.
+   * Before its go it's ahead of where it'll be then by the road he'll cover before it, at his speed now, so it comes
+   * in from the right edge only when the road brings it there; from the go it stays where it was on the road.
+   */
+  private dragMarks(cam: number): { x: number; s: number }[] {
+    const r = this.ride!, v = r.view, ride = r.ride
+    const total = ride.minutes * 60, at = r.done / total
+    const goes = ride.lines.filter((l) => l.who === 'loin' && l.text === 'Go.').map((l) => l.at)
+    const cams = r.chalkCam ?? (r.chalkCam = [])
+    const gaps = r.chalkGap ?? (r.chalkGap = [])
+    const front = LOIN_RIDER_X + 3 + this.bikeFor('loin').width
+    // the road's own speed past the picture, as the camera really moves (px a second of the ride), eased: what the
+    // line has to come in at so it never slides on the salt, before the go or after it
+    const last = r.camWas
+    if (last && r.done > last.done + 1e-3) {
+      const now = (cam - last.cam) / (r.done - last.done)
+      r.camRate = r.camRate === undefined ? now : r.camRate + (now - r.camRate) * 0.2
+    }
+    if (!last || r.done !== last.done) r.camWas = { cam, done: r.done }
+    const pxPerS = r.camRate ?? v.speedMps * PX_PER_M * ART_K
+    const out: { x: number; s: number }[] = []
+    goes.forEach((s, i) => {
+      if (at < s - DRAG_CALL) return
+      let x: number
+      if (at < s) {
+        gaps[i] = DRAG_GO_GAP + Math.round(pxPerS * DRAG_DROP_S)
+        x = front + gaps[i] + Math.round(pxPerS * (s - at) * total)
+        cams[i] = cam
+      } else {
+        const left0 = cams[i]
+        if (left0 === undefined) return
+        x = Math.round(front + (gaps[i] ?? DRAG_GO_GAP) - (cam - left0))
+      }
+      if (x >= -20 && x <= W + 20) out.push({ x, s })
     })
+    return out
+  }
+
+  /** (Chapter 8 round 5) A lamp along the strip that would stand where a drag's starter's lamp is: left out, so there's only the one. */
+  private byStarter(x: number, cam: number): boolean {
+    return this.dragMarks(cam).some((m) => Math.abs(m.x - x) < 18)
   }
 
   /**
@@ -3503,6 +3559,7 @@ export class Game {
     g.fillRect(mx - 5, my - 3, 3, 3); g.fillRect(mx + 2, my + 2, 4, 3); g.fillRect(mx - 1, my - 7, 2, 2)
     for (let n = Math.floor((cam - 20) / LAMP_GAP); n * LAMP_GAP - cam < W + 20; n++) {
       const x = Math.round(n * LAMP_GAP - cam), foot = v.roadTop(x) - 1
+      if (this.byStarter(x, cam)) continue
       g.fillStyle = 'rgba(242,192,96,.13)'
       g.beginPath(); g.ellipse(x + 1, foot + 10, 34, 9, 0, 0, Math.PI * 2); g.fill()
       g.fillStyle = 'rgba(242,192,96,.18)'

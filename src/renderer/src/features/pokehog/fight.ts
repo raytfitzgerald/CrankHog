@@ -5,7 +5,7 @@
 
 import { activePet, canUse, costOf, moveById, swapIn, type BoutEvent, type BoutPet } from '@core/battles'
 import {
-  CLOSE_AT, cleanAt, fansOn, guardFirst, INTO_THE_WIND, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
+  CLOSE_AT, cleanAt, fansOn, guardFirst, guardedHits, INTO_THE_WIND, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
 import { animalPortrait, ANIMALS, portrait, withGrid } from '../world-art/cast'
@@ -574,7 +574,7 @@ export class FightScreen {
     const before = this.f
     const out = playStoryRound(this.f, moveId ? { moveId, clean } : null, deflected)
     this.f = out.fight
-    if (this.f.phase === 2) this.guardedHits += out.log.filter((e) => e.k === 'hit' && e.side === 'b' && e.blocked && e.damage > 0).length
+    if (this.f.phase === 2) this.guardedHits += guardedHits(out.log)
     this.telling = before.bout.round
     this.tell(out.log, before, !!out.over)
     this.offBand = null

@@ -184,6 +184,35 @@ function heatherSpill(g: G, x: number, y: number, tx: number, ty: number, map: G
   })
 }
 
+/**
+ * (Chapter 8 round 5) A bracken frond on the heath, rust or green: a stem with its leaflets either side, lit on the
+ * right, and a line of shade under it. About 5 px wide and 6 tall.
+ */
+function brackenFrond(g: G, x: number, y: number, k: number): void {
+  const rust = k % 3 !== 1
+  const dark = rust ? '#6a3a1c' : '#3a5420', mid = rust ? '#9a5428' : '#5a7a2a', lit = rust ? '#c47a3a' : '#82a03a'
+  rect(g, x, y + 5, 5, 1, HEATH_GRASS.tuft)
+  rect(g, x + 2, y, 1, 5, dark)
+  px(g, x + 1, y + 1, mid); px(g, x + 3, y + 1, lit)
+  rect(g, x, y + 2, 2, 1, mid); rect(g, x + 3, y + 2, 2, 1, lit)
+  rect(g, x, y + 4, 2, 1, dark); rect(g, x + 3, y + 4, 2, 1, mid)
+}
+
+/** (Chapter 8 round 5) Grass beside bracken on the heath: a frond or two leaning over the shared edge, never a straight line. */
+function brackenSpill(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  if (!HEATH) return
+  const sides: readonly [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]]
+  sides.forEach(([dx, dy], si) => {
+    if (tileAt(map, tx + dx, ty + dy)?.art !== 'bracken') return
+    for (let k = 0; k < 2; k++) {
+      if (hash(tx, ty, si * 5 + k + 300) < 0.3) continue
+      const along = 1 + Math.floor(hash(tx, ty, si * 5 + k + 320) * 9), into = Math.floor(hash(tx, ty, si * 5 + k + 340) * 2)
+      const fx = dx ? (dx < 0 ? into : 11 - into) : along, fy = dy ? (dy < 0 ? into : 10 - into) : along
+      brackenFrond(g, x + fx, y + fy, k + si)
+    }
+  })
+}
+
 function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   rect(g, x, y, TILE, TILE, '#b89a6a')
   dith(g, x, y, TILE, TILE, '#a4865a', 0.3)
@@ -428,7 +457,7 @@ function rail(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
 function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   const at = (dx: number, dy: number) => tileAt(map, tx + dx, ty + dy)?.art
   switch (art) {
-    case 'grass': { grass(g, x, y, tx, ty); heatherSpill(g, x, y, tx, ty, map); return }
+    case 'grass': { grass(g, x, y, tx, ty); heatherSpill(g, x, y, tx, ty, map); brackenSpill(g, x, y, tx, ty, map); return }
     case 'flowers': {
       grass(g, x, y, tx, ty)
       heatherSpill(g, x, y, tx, ty, map)
@@ -918,6 +947,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       // so the patches never read as a quilt of squares
       if (HEATH) {
         heatherSpill(g, x, y, tx, ty, map)
+        brackenSpill(g, x, y, tx, ty, map)
         for (let k = 0; k < 6; k++) {
           const bx = x + 1 + Math.floor(hash(tx, ty, k + 30) * 12), by = y + 2 + Math.floor(hash(tx, ty, k + 36) * 9)
           for (let b = 0; b < 3; b++) { rect(g, bx + b * 1.5, by + 1 - (b % 2), 1, 5, HEATH_GRASS.tuft); rect(g, bx + b * 1.5, by + 1 - (b % 2), 1, 1, HEATH_GRASS.tip) }
@@ -1054,6 +1084,26 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'bracken': {
+      // (Chapter 8 round 5) on the heath, as the heather is: fronds in clumps on the grass's own olive, a little darker
+      // under the middle of a patch, thinning toward a side that isn't bracken, a frond or two spilling onto the grass
+      // past it (brackenSpill), so a patch has a ragged edge and never reads as a dark square
+      if (HEATH) {
+        grass(g, x, y, tx, ty)
+        const ferny = (dx: number, dy: number) => at(dx, dy) === 'bracken' || at(dx, dy) === undefined
+        const l = ferny(-1, 0) ? 0 : 4, r = ferny(1, 0) ? 0 : 4, t = ferny(0, -1) ? 0 : 4, b = ferny(0, 1) ? 0 : 4
+        // the shade under the middle: loose dark flecks, never an ordered dither
+        for (let k = 0; k < 14; k++) {
+          const sx = l + Math.floor(hash(tx, ty, k + 90) * (TILE - l - r)), sy = t + Math.floor(hash(tx, ty, k + 100) * (TILE - t - b))
+          rect(g, x + sx, y + sy, 2, 1, HEATH_GRASS.tuft)
+        }
+        for (let k = 0; k < 9; k++) {
+          const bx = Math.floor(hash(tx, ty, k + 110) * 11), by = Math.floor(hash(tx, ty, k + 118) * 10)
+          const rim = (!ferny(-1, 0) && bx < 3) || (!ferny(1, 0) && bx > 8) || (!ferny(0, -1) && by < 3) || (!ferny(0, 1) && by > 7)
+          if (rim && hash(tx, ty, k + 126) < 0.6) continue
+          brackenFrond(g, x + bx, y + by, k + tx + ty)
+        }
+        return
+      }
       // undergrowth under the trees: ferns over dark grass
       grass(g, x, y, tx, ty)
       dith(g, x, y, TILE, TILE, '#1e3a14', 0.3)
