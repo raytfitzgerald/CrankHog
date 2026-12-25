@@ -82,29 +82,27 @@ function MoveCard({ m, have }: { m: Move; have: number }) {
   const ride = rideWords(m)
   return (
     <div className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[0.35em] border-[0.15em] ${TYPE_BORDER[m.type]} bg-panel ${empty ? 'opacity-75' : ''}`}>
-      <div className={`flex items-center justify-between gap-[0.3em] px-[0.4em] py-[0.15em] text-[0.62em] ${TYPE_WASH[m.type]}`}>
-        <span className={`flex items-center gap-[0.25em] font-display tracking-wide uppercase ${TYPE_TEXT[m.type]}`}>
-          <PixelIcon name={m.type} size="1.1em" />
-          {TYPE[m.type]}
+      <div className={`flex items-center justify-between gap-[0.3em] px-[0.4em] py-[0.1em] ${TYPE_WASH[m.type]}`}>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-[0.5em] text-[0.62em]">
+          <span className={`flex items-center gap-[0.25em] font-display tracking-wide uppercase ${TYPE_TEXT[m.type]}`}>
+            <PixelIcon name={m.type} size="1.1em" />
+            {TYPE[m.type]}
+          </span>
+          <span className="flex items-center gap-[0.25em] text-ink-dim">
+            <PixelIcon name={kindIcon(m.kind)} size="1.1em" />
+            {KIND_WORD[m.kind] ?? m.kind}
+          </span>
         </span>
-        <span className="flex items-center gap-[0.25em] text-ink-dim">
-          <PixelIcon name={kindIcon(m.kind)} size="1.1em" />
-          {KIND_WORD[m.kind] ?? m.kind}
-        </span>
+        {m.power > 0 && (
+          <span className="flex shrink-0 items-baseline gap-[0.2em] leading-none" aria-label={`${m.power} power`}>
+            <span className="font-display text-[1.15em]">{m.power}</span>
+            <span className="eyebrow text-[0.45em]">power</span>
+          </span>
+        )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col px-[0.45em] pt-[0.15em] pb-[0.25em]">
-        <div className="flex items-start justify-between gap-[0.3em]">
-          <span className="min-w-0 font-display text-[0.85em] leading-tight break-words hyphens-auto">{m.name}</span>
-          {m.power > 0 ? (
-            <span className="shrink-0 text-right leading-none">
-              <span className="block font-display text-[1.2em]">{m.power}</span>
-              <span className="eyebrow block text-[0.5em]">power</span>
-            </span>
-          ) : (
-            <PixelIcon name={kindIcon(m.kind)} size="1.4em" className="text-ink-dim" />
-          )}
-        </div>
-        <p className="mt-[0.1em] min-h-0 flex-1 overflow-hidden text-[0.6em] leading-snug text-ink-dim">{moveWords(m)}</p>
+        <span className="font-display text-[0.82em] leading-tight [overflow-wrap:anywhere]">{m.name}</span>
+        <p className="mt-[0.1em] flex-1 text-[0.58em] leading-snug text-ink-dim">{moveWords(m)}</p>
         <div className="mt-[0.25em] flex items-center justify-between gap-[0.3em] text-[0.6em]">
           {free ? (
             <span className="text-ink-dim">Always ready</span>
@@ -119,8 +117,8 @@ function MoveCard({ m, have }: { m: Move; have: number }) {
           <span className="whitespace-nowrap text-ink-faint">{m.grit} grit</span>
         </div>
         {!free && (
-          <span className="mt-[0.1em] block truncate text-[0.56em] text-ink-faint">
-            {ride ? `Charge: ride ${ride}` : 'Charged on a real ride'}
+          <span className="mt-[0.1em] block text-[0.56em] leading-tight text-ink-faint">
+            {ride ? `Ride ${ride}` : 'Fills on a real ride'}
           </span>
         )}
       </div>
@@ -179,20 +177,21 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
     </button>
   )
   return (
-    <Panel title={title} right={`Lv ${level}${tag ? ` · ${tag}` : ''}`} onBack={onBack} hint="← → moves or about · B back">
+    <Panel title={`${title}, level ${level}`} bare onBack={onBack} hint="← → moves or about · B back">
       <div className="grid h-full min-h-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-[0.9em] text-[0.8em]">
         {/* the collectible */}
         <Frame type={member.type} rarity={rarity}>
           <div className="flex items-baseline justify-between gap-[0.4em] px-[0.2em]">
-            <span className="min-w-0 font-display text-[1.15em] leading-tight [overflow-wrap:anywhere]">{member.name}</span>
-            <span className="shrink-0 font-display text-[0.9em]">
+            <span className="min-w-0 truncate font-display text-[1.25em] leading-tight" title={member.name}>{member.name}</span>
+            <span className="shrink-0 font-display text-[1em]">
+              {tag && <span className="mr-[0.5em] text-[0.7em] text-ink-dim">{tag}</span>}
               <span className="eyebrow mr-[0.2em]">Lv</span>
               {level}
             </span>
           </div>
-          <div className="relative mt-[0.25em] shrink-0 overflow-hidden rounded-[0.3em] border-[0.12em] border-ink/40" style={{ aspectRatio: '3 / 1' }}>
+          <div className="relative mt-[0.25em] shrink-0 overflow-hidden rounded-[0.3em] border-[0.12em] border-ink/40" style={{ aspectRatio: '2.1 / 1' }}>
             {card && <img src={habitatScene(card.habitat)} alt="" className="absolute inset-0 h-full w-full" style={{ imageRendering: 'pixelated' }} />}
-            <span className="absolute inset-x-0 bottom-[3%] flex h-[78%] justify-center">
+            <span className="absolute inset-x-0 bottom-[2%] flex h-[90%] justify-center">
               <PetIcon id={member.id} size="100%" />
             </span>
             {card && (
@@ -251,7 +250,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                 ))}
               </div>
               <p className="mt-[0.35em] text-[0.62em] text-ink-faint">
-                Off the bike each move spends a charge. Riding a move’s effort fills its charges, up to {MAX_CHARGES}. Grit is what a move costs in a fight.
+                Each use spends a charge. Ride a move’s effort to fill it, up to {MAX_CHARGES}. Grit is its cost in a fight.
               </p>
             </div>
           ) : (

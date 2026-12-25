@@ -223,19 +223,24 @@ export function Panel({
   children,
   hint = 'A choose · B back',
   onBack,
+  bare = false,
 }: {
   title: string
   right?: ReactNode
+  /** Leave the title bar off, for a screen that shows its own name (the title still names the box for screen readers). */
+  bare?: boolean
   children: ReactNode
   hint?: string
   onBack: () => void
 }) {
   return (
     <GBox className="absolute inset-[3%] flex flex-col overflow-hidden px-[0.8em] py-[0.5em]" label={title}>
-      <div className="flex items-baseline justify-between gap-[1em] border-b-[0.12em] border-line pb-[0.25em]">
-        <span className="font-display text-[1.15em] tracking-wide uppercase">{title}</span>
-        {right && <span className="font-display text-[0.85em] text-ink-dim">{right}</span>}
-      </div>
+      {!bare && (
+        <div className="flex items-baseline justify-between gap-[1em] border-b-[0.12em] border-line pb-[0.25em]">
+          <span className="font-display text-[1.15em] tracking-wide uppercase">{title}</span>
+          {right && <span className="font-display text-[0.85em] text-ink-dim">{right}</span>}
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto py-[0.4em]">{children}</div>
       <div className="flex items-center justify-between border-t-[0.12em] border-line pt-[0.2em] font-display text-[0.72em] text-ink-dim">
         <span>{keyHint(hint)}</span>
