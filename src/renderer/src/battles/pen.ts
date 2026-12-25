@@ -299,7 +299,7 @@ export async function xpFromRide(ride: { rideId: string; simulated: boolean; mov
   }
 }
 
-/** A win's XP for the team, if it still counts today: `key` is trainer:<id>, gym:<id> or bout:<id>. */
+/** A win's XP for the team, if it still counts today: `key` is trainer:<id>, gym:<id>, wild:<rideId> or bout:<id>. */
 export async function xpFromWin(key: string, foeLevel: number): Promise<Gain[]> {
   try {
     const uids = await readTeamUids()

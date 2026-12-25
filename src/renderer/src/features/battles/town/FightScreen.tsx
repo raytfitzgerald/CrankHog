@@ -60,8 +60,13 @@ export function FightScreen(p: FightProps) {
     const last = logs[logs.length - 1] ?? []
     return last.map((e) => eventWords(e, side, p.them)).filter((w): w is string => !!w)
   }, [logs, side, p.them])
+  // what's said once it's over waits for the last round to play out in the arena, so the winning move is seen first
+  // (opened already over, the arena says so as it first draws)
+  const [played, setPlayed] = useState(p.over ? logs.length - 1 : logs.length)
+  const over = p.over && played >= logs.length ? p.over : undefined
+  const ending = !!p.over && !over
   const canAct = !!p.onTurn && !bout.winner && !p.busy && !p.over
-  const prompt = p.over ?? (canAct ? `What will ${pet.name} do?` : (p.status ?? ''))
+  const prompt = over ?? (ending ? '' : canAct ? `What will ${pet.name} do?` : (p.status ?? ''))
 
   const moves = pet.moves.map((id) => {
     const m = moveById(id)
@@ -97,6 +102,7 @@ export function FightScreen(p: FightProps) {
         theirs={p.them === 'The wild' ? 'The wild Hoggeymon’s' : `${p.them}’s`}
         theme={p.theme}
         ribbon={p.ribbon}
+        onPlayed={setPlayed}
       />
       <GBox className="absolute inset-x-[2%] bottom-[2%] flex h-[18%] gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
@@ -118,7 +124,7 @@ export function FightScreen(p: FightProps) {
             />
           </div>
         )}
-        {p.over && (
+        {over && (
           <div className="w-[38%] shrink-0">
             <MenuList
               label="After the fight"

@@ -12,7 +12,7 @@ import { hallGuests } from '@core/battles/hub/hall'
 import { roamGuests } from '@core/battles/hub/roam'
 import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
-import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
+import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type Turn, type TurnClock } from '@core/battles/match'
 import { petKind } from '@core/battles/pets'
 import { isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import { beatGuard, useGuards } from '../../../battles/guards'
@@ -27,19 +27,31 @@ import { useCharges } from '../../../battles/bank'
 import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
 import { sendWave } from '../../../community/waves'
 import type { Gain } from '@core/battles/earn-xp'
-import type { Bout, SideId } from '@core/battles/bout'
+import type { Bout, BoutEvent, SideId } from '@core/battles/bout'
 import { gymTurn, useGyms, walkIn, walkOut } from '../../../battles/gyms'
-import { chooseStarter, evolveInPen, foundInGrass, HOG_BALL, keepPet, letPetGo, notNowInPen, STAGES, startFight, usePen, wildTurn, xpFromWin } from '../../../battles/pen'
+import {
+  chooseStarter,
+  evolveInPen,
+  foundInGrass,
+  HOG_BALL,
+  keepPet,
+  letPetGo,
+  notNowInPen,
+  STAGES,
+  startFight,
+  usePen,
+  wildTurn,
+  xpFromWin,
+} from '../../../battles/pen'
 import { pendingEvolutions } from '@core/battles/evolution'
-import { shopItem } from '@core/hogbucks/shop'
 import { EvolveScene } from './EvolveScene'
 import { ShopScreen } from './ShopScreen'
 import { sawNews, unseenNews } from '../../../battles/synced-rides'
 import { syncedNewsLines } from './training-words'
 import { picksOf, useTeam } from '../../../battles/team'
-import { buyItem, tapKey, useItem as spendItem } from '../../../hogbucks/shop'
+import { useItem as spendItem } from '../../../hogbucks/shop'
 import { spendItem as spendBattleItem, useItemCount, usePriceOf } from '../../../battles/items'
-import { GEL, gelProblem } from '@core/battles/items'
+import { GEL, GEL_TURN, gelProblem } from '@core/battles/items'
 import { useNow } from '../../../ui/useNow'
 import { useHogbucks } from '../../../hogbucks/store'
 import { FightScreen } from './FightScreen'
@@ -55,6 +67,27 @@ import { startWorkout } from '../../workouts/start'
 import { LiveBout } from './LiveBout'
 import { BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
 
+/**
+ * How a fight that just ended stands, held on screen: the round that ended it plays out in the arena, then what it
+ * means is said with the way on (Ray, 25 December 2026: the town used to jump off the fight before the last move
+ * showed). The fight's own record has moved on by then (a lost wild fight starts again from nothing), so it's kept here.
+ */
+interface FightEnd {
+  bout: Bout
+  logs: BoutEvent[][]
+  them: string
+  theme: string
+  ribbon: string
+  said: string
+  /** What comes next (the ball, the badge, the leader's words), once the rider has seen the end and picked Next. */
+  then: () => void
+}
+
+/** A fight's record with one more turn on it, as the arena should show it ending (the gel round counted as the core does). */
+function withTurn<T extends { turns: readonly Turn[]; gels?: readonly number[] }>(x: T, t: Turn, gel: boolean): T {
+  return { ...x, turns: [...x.turns, gel ? GEL_TURN : t], ...(gel ? { gels: [...(x.gels ?? []), x.turns.length] } : {}) }
+}
+
 type Over =
   | { k: 'talk'; name?: string; lines: readonly string[]; choices?: readonly Choice[]; then?: () => void }
   | { k: 'menu' }
@@ -66,8 +99,8 @@ type Over =
   | { k: 'desk' }
   | { k: 'bout'; id: string }
   | { k: 'practice'; p: Practice }
-  | { k: 'gym' }
-  | { k: 'wild'; rideId: string }
+  | { k: 'gym'; end?: FightEnd }
+  | { k: 'wild'; rideId: string; end?: FightEnd }
   | { k: 'starter' }
   | { k: 'track' }
   | { k: 'training' }
@@ -338,40 +371,64 @@ export function TownPage() {
     if (e.state === 'won') return offerBall(rideId)
     if (!ready)
       return say(undefined, [`A wild ${k?.name ?? 'Hoggeymon'} is hiding here, but you need three Hoggeymon to fight it. Choose them in your Hoggeymon.`])
-    void (async () => {
-      if (!e.turns.length || !e.team.length) {
-        const ok = await act(() => startFight(rideId, picksOf(team)))
-        if (!ok) return
-      }
-      setOver({ k: 'wild', rideId })
-    })()
+    const fight = () =>
+      void (async () => {
+        if (!e.turns.length || !e.team.length) {
+          const ok = await act(() => startFight(rideId, picksOf(team)))
+          if (!ok) return
+        }
+        setOver({ k: 'wild', rideId })
+      })()
+    // a ball can't be bought at the end of the fight (Ray, 25 Dec 2026), so an empty bag is said before it starts
+    if (balls > 0 || e.turns.length) return fight()
+    say(
+      undefined,
+      [
+        `A wild ${k?.name ?? 'Hoggeymon'} jumps out.`,
+        'You have no Hog balls, so you can’t keep it even if you win. Buy them in a town shop or the Trough before you fight.',
+      ],
+      [
+        { label: 'Fight anyway', run: fight },
+        { label: 'Not now', run: close },
+      ],
+    )
   }
-  const offerBall = (rideId: string) => {
+  /** The wild fight's ribbon, with the Hog balls in the bag, since none can be bought once it's won. */
+  const wildRibbon = (kn: string) =>
+    `A WILD ${kn.toUpperCase()}  ·  ${balls > 0 ? 'BEAT IT TO KEEP IT' : 'NO HOG BALLS'}  ·  ${balls} HOG BALL${balls === 1 ? '' : 'S'} IN THE BAG  ·  `
+
+  /** `earned`: what the win just brought, said before the ball (a ball offered again at the find says nothing of it). */
+  const offerBall = (rideId: string, earned: readonly string[] = []) => {
     const e = pen.encounters.find((x) => x.rideId === rideId)
     const kn = petKind(e?.kind ?? '')?.name ?? 'Hoggeymon'
     say(
       undefined,
-      [`The wild ${kn} is worn out.`, balls > 0 ? `Throw a Hog ball? You have ${balls}.` : `You’re out of Hog balls. Buy one for ${shopItem(HOG_BALL)?.price ?? 50} Hogbucks and throw it?`],
       [
-        {
-          label: balls > 0 ? 'Throw a Hog ball' : 'Buy one and throw it',
-          run: () =>
-            setOver({
-              k: 'name',
-              title: `Name your ${kn}`,
-              placeholder: kn,
-              done: (name) =>
-                void (async () => {
-                  const ok = await act(() =>
-                    keepPet(rideId, name, async (key) => {
-                      if (balls <= 0) await buyItem(HOG_BALL, tapKey())
-                      return spendItem(HOG_BALL, key)
-                    }),
-                  )
-                  if (ok) say(undefined, [`Gotcha. ${name.trim() || kn} is yours, and gone to the Pen.`])
-                })(),
-            }),
-        },
+        `The wild ${kn} is worn out.`,
+        ...earned,
+        balls > 0
+          ? `Throw a Hog ball? You have ${balls}.`
+          : 'You have no Hog balls. Buy one in a town shop or the Trough, then come back: it stays worn out here until it wanders off.',
+      ],
+      [
+        ...(balls > 0
+          ? [
+              {
+                label: 'Throw a Hog ball',
+                run: () =>
+                  setOver({
+                    k: 'name',
+                    title: `Name your ${kn}`,
+                    placeholder: kn,
+                    done: (name) =>
+                      void (async () => {
+                        const ok = await act(() => keepPet(rideId, name, (key) => spendItem(HOG_BALL, key)))
+                        if (ok) say(undefined, [`Gotcha. ${name.trim() || kn} is yours, and gone to the Pen.`])
+                      })(),
+                  }),
+              },
+            ]
+          : []),
         {
           label: 'Let it go',
           run: () => void act(() => letPetGo(rideId)).then((ok) => ok && say(undefined, [`The ${kn} wanders back into the grass and is gone.`])),
@@ -402,6 +459,9 @@ export function TownPage() {
     gains.length
       ? gains.flatMap((g) => [`${g.name} gained ${g.gained} XP.`, ...(g.to > g.from ? [`${g.name} grew to level ${g.to}.`] : [])])
       : ['Your Hoggeymon have had all the XP wins give today. Riding with them still counts.']
+
+  /** A win's XP in a few words for the fight's last box: " Pip +12 XP, Bun +8 XP." */
+  const xpWords = (gains: readonly Gain[]): string => (gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : '')
 
   // a win ends on the town: the fight closes, whoever lost says their piece, then what the team earned
   const finishWin = (key: string, foeLevel: number, who: string | undefined, quip: string) => {
@@ -629,7 +689,8 @@ export function TownPage() {
           ],
         )
       }
-      if (hide === 'grass' && w.length && Math.random() < GRASS_CHANCE) return jump(w[0]!, 'A wild {pet} jumps out of the grass. It followed you home from your ride.')
+      if (hide === 'grass' && w.length && Math.random() < GRASS_CHANCE)
+        return jump(w[0]!, 'A wild {pet} jumps out of the grass. It followed you home from your ride.')
       finding.current = true
       void foundInGrass(area, hide)
         .then((e) => e && !overRef.current && jump(e, `A wild {pet} ${OUT_OF[hide]}. Level ${e.level}.`))
@@ -648,7 +709,13 @@ export function TownPage() {
   const [fitRef, fitStyle] = useFitBelow()
 
   return (
-    <div ref={fitRef} style={fitStyle} className="flex h-full min-h-[320px] flex-col bg-[#05070f]" data-testid="pet-town" data-own-space={over?.k === 'training' ? undefined : true}>
+    <div
+      ref={fitRef}
+      style={fitStyle}
+      className="flex h-full min-h-[320px] flex-col bg-[#05070f]"
+      data-testid="pet-town"
+      data-own-space={over?.k === 'training' ? undefined : true}
+    >
       <div ref={box} className="flex min-h-0 flex-1 items-center justify-center p-[min(1.5vw,12px)]">
         <div
           className="relative overflow-hidden rounded-[6px] bg-black select-none"
@@ -765,9 +832,9 @@ export function TownPage() {
       case 'practice':
         return practiceOver(over.p)
       case 'gym':
-        return gymOver()
+        return gymOver(over.end)
       case 'wild':
-        return wildOver(over.rideId)
+        return wildOver(over.rideId, over.end)
       case 'starter':
         return (
           <StarterScreen
@@ -873,11 +940,53 @@ export function TownPage() {
     )
   }
 
-  function gymOver() {
+  /** The fight that just ended, held still: the last round plays out in the arena, then its words and Next. */
+  function fightEnded(end: FightEnd) {
+    return (
+      <FightScreen
+        bout={end.bout}
+        logs={end.logs}
+        side="a"
+        them={end.them}
+        theme={end.theme}
+        ribbon={end.ribbon}
+        bank={bank}
+        over={end.said}
+        run={[{ label: 'Next', run: end.then }]}
+      />
+    )
+  }
+
+  function gymOver(end?: FightEnd) {
+    if (end) return fightEnded(end)
     const run = gyms.run
     const g = run ? gymById(run.gymId) : null
     const r = run ? replayGym(run) : null
-    if (!g || !r) return <TalkBox lines={['The fight is over.']} onDone={close} />
+    if (!run || !g || !r) return <TalkBox lines={['The fight is over.']} onDone={close} />
+    // a turn that ends the fight is held on screen: the round plays out, then what it means (Ray, 25 December 2026)
+    const gymGo = (t: Turn, gel: boolean) =>
+      void act(async () => {
+        const res = await gymTurn(t, gel ? () => spendBattleItem(GEL, gels, 'gym') : undefined)
+        if (!res) return
+        const ended = replayGym(withTurn(run, t, gel))
+        const gains = res === 'won' ? await xpFromWin(`gym:${g.id}`, g.level) : []
+        const then =
+          res === 'won'
+            ? async () => say(g.leader, [`That’s it. You beat me.`, `You get the ${g.place.replace(/^The /, '').toLowerCase()} badge.`, ...xpLines(gains)])
+            : async () => say(g.leader, ['Not today.', 'Your Hoggeymon are worn out. Ride 20 minutes, or give them a recovery shake, and come back.'])
+        if (!ended) return void (await then())
+        setOver({
+          k: 'gym',
+          end: {
+            ...ended,
+            them: g.leader,
+            theme: g.arena,
+            ribbon: `${g.leader.toUpperCase()}  ·  GYM LEADER  ·  `,
+            said: res === 'won' ? `You win.${xpWords(gains)}` : 'Your team is out.',
+            then: () => void act(then, g.leader),
+          },
+        })
+      }, g.leader)
     return (
       <FightScreen
         bout={r.bout}
@@ -890,22 +999,9 @@ export function TownPage() {
         busy={busy}
         gel={{
           ...gelOffer(r.bout, run?.gels),
-          use: () =>
-            void act(async () => {
-              const res = await gymTurn({ kind: 'rest' }, () => spendBattleItem(GEL, gels, 'gym'))
-              if (res === 'lost') say(g.leader, ['Not today.', 'Your Hoggeymon are worn out. Ride 20 minutes, or give them a recovery shake.'])
-            }, g.leader),
+          use: () => gymGo({ kind: 'rest' }, true),
         }}
-        onTurn={(t) =>
-          void act(async () => {
-            const res = await gymTurn(t)
-            if (res === 'won') {
-              const gains = await xpFromWin(`gym:${g.id}`, g.level)
-              say(g.leader, [`That’s it. You beat me.`, `You get the ${g.place.replace(/^The /, '').toLowerCase()} badge.`, ...xpLines(gains)])
-            }
-            if (res === 'lost') say(g.leader, ['Not today.', 'Your Hoggeymon are worn out. Ride 20 minutes, or give them a recovery shake, and come back.'])
-          }, g.leader)
-        }
+        onTurn={(t) => gymGo(t, false)}
         run={[
           {
             label: 'Walk out',
@@ -918,11 +1014,41 @@ export function TownPage() {
     )
   }
 
-  function wildOver(rideId: string) {
+  function wildOver(rideId: string, end?: FightEnd) {
+    if (end) return fightEnded(end)
     const e = pen.encounters.find((x) => x.rideId === rideId)
     const r = e ? replayWild(e) : null
     if (!e || !r || !e.team.length) return <TalkBox lines={['It’s gone.']} onDone={close} />
     const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
+    // the winning (or losing) move plays out before the ball is offered (Ray, 25 December 2026: it used to cut straight to it)
+    const wildGo = (t: Turn, gel: boolean) =>
+      void act(async () => {
+        const res = await wildTurn(rideId, t, gel ? () => spendBattleItem(GEL, gels, 'wild') : undefined)
+        if (!res.won && !res.lost) return
+        const ended = replayWild(withTurn(e, t, gel))
+        // a wild win earns as a trainer's does, by its level against each pet's, within the same five a day (Ray, 25 Dec 2026)
+        const gains = res.won ? await xpFromWin(`wild:${rideId}`, e.level) : []
+        const then = res.won
+          ? () => offerBall(rideId, xpLines(gains))
+          : () =>
+              say(undefined, [
+                `The ${kn} beat your team. They’re worn out until a 20-minute ride or a recovery shake.`,
+                'It’s still out there. Come back before it wanders off.',
+              ])
+        if (!ended) return then()
+        setOver({
+          k: 'wild',
+          rideId,
+          end: {
+            ...ended,
+            them: 'The wild',
+            theme: 'forest',
+            ribbon: wildRibbon(kn),
+            said: res.won ? `The wild ${kn} is worn out.${xpWords(gains)}` : 'Your team is out.',
+            then,
+          },
+        })
+      })
     return (
       <FightScreen
         bout={r.bout}
@@ -930,26 +1056,14 @@ export function TownPage() {
         side="a"
         them="The wild"
         theme="forest"
-        ribbon={`A WILD ${kn.toUpperCase()}  ·  BEAT IT TO KEEP IT  ·  `}
+        ribbon={wildRibbon(kn)}
         bank={bank}
         busy={busy}
         gel={{
           ...gelOffer(r.bout, e.gels),
-          use: () =>
-            void act(async () => {
-              const res = await wildTurn(rideId, { kind: 'rest' }, () => spendBattleItem(GEL, gels, 'wild'))
-              if (res.won) offerBall(rideId)
-              else if (res.lost) say(undefined, [`The ${kn} beat your team. They’re worn out until a 20-minute ride or a recovery shake.`])
-            }),
+          use: () => wildGo({ kind: 'rest' }, true),
         }}
-        onTurn={(t) =>
-          void act(async () => {
-            const res = await wildTurn(rideId, t)
-            if (res.won) offerBall(rideId)
-            else if (res.lost)
-              say(undefined, [`The ${kn} beat your team. They’re worn out until a 20-minute ride or a recovery shake.`, 'It’s still out there. Come back before it wanders off.'])
-          })
-        }
+        onTurn={(t) => wildGo(t, false)}
         run={[
           {
             label: 'Run away',

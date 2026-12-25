@@ -19,6 +19,7 @@ export function BattleArena({
   theme = 'pen',
   ribbon,
   fill = false,
+  onPlayed,
 }: {
   bout: Bout
   logs: readonly BoutEvent[][]
@@ -28,6 +29,8 @@ export function BattleArena({
   ribbon?: string
   /** Fills the box it's in (the town's window), with no rounded frame or Grit line under it: the window shows those. */
   fill?: boolean
+  /** Told how many rounds have played out in the arena, once each new one has: what's said after a fight waits for it. */
+  onPlayed?: (rounds: number) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<ArenaStage | null>(null)
@@ -56,13 +59,18 @@ export function BattleArena({
 
   useEffect(() => {
     const s = stage.current
-    if (!s) return
+    const told = logs.length
+    if (!s) {
+      onPlayed?.(told)
+      return
+    }
     const was = seen.current
     seen.current = { bout, rounds: logs.length }
     const grit = () => s.setGrit(bout[side].grit, bout[foe].grit, MAX_GRIT)
     if (!was) {
       s.setPets(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
       grit()
+      onPlayed?.(told)
       return
     }
     if (logs.length === was.rounds + 1) {
@@ -70,14 +78,16 @@ export function BattleArena({
       void s.play(beats, side).then(() => {
         s.sync(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
         grit()
+        onPlayed?.(told)
       })
     } else if (logs.length !== was.rounds) {
       void s.busy().then(() => {
         s.setPets(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
         grit()
+        onPlayed?.(told)
       })
-    }
-  }, [bout, logs, side, foe])
+    } else onPlayed?.(told)
+  }, [bout, logs, side, foe]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = arenaPet(bout, side)
   const them = arenaPet(bout, foe)

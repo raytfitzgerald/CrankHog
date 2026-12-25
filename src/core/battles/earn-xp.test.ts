@@ -33,6 +33,14 @@ describe('earning XP', () => {
     const b = earnFromWin(pen, ['a'], 'bout:x', 10, at).pen
     expect(earnFromWin(b, ['a'], 'bout:x', 10, at + 3 * 86_400_000).gains).toEqual([])
   })
+  it('pays a wild win by its level, once, within the same five a day as trainers', () => {
+    expect(earnFromWin(pen, ['a'], 'wild:ride-1', 15, at).gains[0]?.gained).toBe(15)
+    expect(earnFromWin(pen, ['a'], 'wild:ride-1', 5, at).gains[0]?.gained).toBe(5)
+    let q = earnFromWin(pen, ['a'], 'wild:ride-1', 10, at).pen
+    expect(earnFromWin(q, ['a'], 'wild:ride-1', 10, at).gains).toEqual([])
+    for (let i = 0; i < WINS_A_DAY - 1; i++) q = earnFromWin(q, ['a'], `trainer:${i}`, 10, at).pen
+    expect(earnFromWin(q, ['a'], 'wild:ride-2', 10, at).gains).toEqual([])
+  })
   it('keeps what earned through a read and a merge', () => {
     const p = earnFromRide(pen, ['a'], 'r1', 600).pen
     expect(readPen(JSON.parse(JSON.stringify(p))).earned).toEqual(p.earned)

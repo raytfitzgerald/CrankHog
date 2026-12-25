@@ -1,5 +1,5 @@
 // XP for the pets on the team (pet-battles). Riding with them is the main way: a point a minute of a real ride, as
-// xp.ts says. A win earns a little too (Ray, 24 Dec 2026, "Small XP for wins"): WIN_XP points, more against a pet
+// xp.ts says. A win earns a little too (Ray, 24 Dec 2026, "Small XP for wins"; wild wins too from 25 Dec, key wild:<rideId>): WIN_XP points, more against a pet
 // above your own and less below it, for at most WINS_A_DAY wins a UTC day, and a trainer or gym leader counts once a
 // day however often they're beaten again, and a bout with a friend once. Both are written down in the pen (`earned`) so a ride or a win earns once
 // whichever device sees it.
