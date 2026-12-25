@@ -3,6 +3,7 @@ import { moveById } from './moves'
 import { trackLayout, trackWorkout } from './track'
 import { chargesAfter, endTraining, repVerdict, startTraining, trainingMoves, trainingSecond, type Training } from './track-live'
 import { MOVES } from './moves'
+import { segmentDurationS } from '../workout/edit'
 
 const ids = MOVES.filter((m) => !m.free && m.ask.length === 1 && m.ask[0]!.hi !== null && m.ask[0]!.s <= 60)
   .slice(0, 2)
@@ -11,7 +12,7 @@ const ids = MOVES.filter((m) => !m.free && m.ask.length === 1 && m.ask[0]!.hi !=
 function ride(t: Training, watts: (stepIndex: number) => number | null): Training {
   const layout = trackLayout(ids, {})!
   layout.segments.forEach((seg, i) => {
-    for (let s = 0; s < seg.durationS; s++) t = trainingSecond(t, i, { watts: watts(i) })
+    for (let s = 0; s < segmentDurationS(seg); s++) t = trainingSecond(t, i, { watts: watts(i) })
   })
   return endTraining(t)
 }
