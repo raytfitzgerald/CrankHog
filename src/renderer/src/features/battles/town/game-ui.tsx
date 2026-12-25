@@ -27,6 +27,8 @@ export interface MenuItem {
   readonly hint?: ReactNode
   readonly right?: ReactNode
   readonly disabled?: boolean
+  /** Stays in sight at the top while the list scrolls under it. */
+  readonly pinned?: boolean
 }
 
 /**
@@ -63,8 +65,9 @@ export function MenuList({
     onMove?.(next)
   }
   useGameKeys(active, (k) => {
-    if (k === 'up') move(i - columns)
-    else if (k === 'down') move(i + columns)
+    // a single column wraps round, so the first row is a press away from the last
+    if (k === 'up') move(columns === 1 && i === 0 ? items.length - 1 : i - columns)
+    else if (k === 'down') move(columns === 1 && i === items.length - 1 ? 0 : i + columns)
     else if (k === 'left' && columns > 1) move(i - 1)
     else if (k === 'right' && columns > 1) move(i + 1)
     else if (k === 'a') {
@@ -95,7 +98,7 @@ export function MenuList({
             move(n)
             if (!it.disabled) onPick(n)
           }}
-          className={`flex ${it.icon ? 'items-center' : 'items-start'} gap-[0.4em] rounded-[0.3em] px-[0.4em] py-[0.1em] text-left ${n === i ? 'bg-accent/15' : ''} ${it.disabled ? 'opacity-45' : ''}`}
+          className={`flex ${it.icon ? 'items-center' : 'items-start'} gap-[0.4em] rounded-[0.3em] px-[0.4em] py-[0.1em] text-left ${n === i ? 'bg-accent/15' : ''} ${it.disabled ? (it.pinned ? 'text-ink-dim' : 'opacity-45') : ''} ${it.pinned ? 'sticky top-0 z-10 bg-panel shadow-[0_0.15em_0_var(--color-line)]' : ''}`}
         >
           <span className={`w-[0.8em] shrink-0 font-display ${n === i ? 'text-accent' : 'text-transparent'}`} aria-hidden="true">
             ▶

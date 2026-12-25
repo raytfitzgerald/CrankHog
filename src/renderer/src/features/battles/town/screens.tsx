@@ -351,9 +351,9 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
   for (const m of team) for (const id of movesOf(m)) if (onTrack(moveById(id))) known.set(id, [...(known.get(id) ?? []), m.name])
   const ids = [...known.keys()].sort((a, b) => charges(bank, a) - charges(bank, b))
   const full = picked.length >= TRACK_MAX_MOVES
-  // the ride goes first, so it's in sight however long the list of moves runs
+  // the ride goes first and stays pinned at the top, so it's in sight however long the list of moves runs
   const items = [
-    { key: 'ride', label: picked.length ? `Ride it · ${minutes(trackSeconds(picked, bank))}` : 'Pick moves to charge', disabled: !picked.length },
+    { key: 'ride', label: picked.length ? `Ride it · ${minutes(trackSeconds(picked, bank))}` : 'Pick moves to charge', disabled: !picked.length, pinned: true },
     ...ids.map((id) => {
       const m = moveById(id)!
       const on = picked.includes(id)
