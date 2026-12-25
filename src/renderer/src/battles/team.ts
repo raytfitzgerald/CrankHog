@@ -8,7 +8,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { isTired, pickOf, readPen } from '@core/battles/catching'
 import { freshMemory, type MoveMemory } from '@core/battles/learnset'
 import type { TeamPick } from '@core/battles/match'
-import { EVERY_KIND, petKind } from '@core/battles/pets'
+import { EVERY_KIND, petKind, plainName } from '@core/battles/pets'
 import { RANKED_LEVEL } from '@core/battles/stats'
 import type { BattleType } from '@core/battles/types'
 import { db } from '../db/db'
@@ -51,7 +51,7 @@ export function membersOf(penValue: unknown, everything: boolean): Member[] {
     ? EVERY_KIND.map((k) => ({
         uid: DEV_PREFIX + k.id,
         id: k.id,
-        name: k.name,
+        name: plainName(k.name),
         kindName: k.name,
         type: k.type,
         level: RANKED_LEVEL,
@@ -78,7 +78,7 @@ export function withLoaners(team: readonly Member[], members: readonly Member[])
   const own = [...team, ...mine.filter((m) => !team.some((t) => t.uid === m.uid))].slice(0, 3)
   const loans = LOANERS.filter((id) => !own.some((m) => m.id === id)).flatMap((id): Member[] => {
     const k = petKind(id)
-    return k ? [{ uid: LOAN_PREFIX + id, id, name: k.name, kindName: k.name, type: k.type, level: LOAN_LEVEL, tired: false, loan: true }] : []
+    return k ? [{ uid: LOAN_PREFIX + id, id, name: plainName(k.name), kindName: k.name, type: k.type, level: LOAN_LEVEL, tired: false, loan: true }] : []
   })
   return [...own, ...loans].slice(0, 3)
 }

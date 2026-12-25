@@ -30,7 +30,18 @@ describe('how hard a hit lands', () => {
   })
 
   it('shows the usual range of a hit', () => {
-    expect(hitRange(20)).toEqual([18, 21])
+    expect(hitRange(20)).toEqual([17, 22])
+    // no ordinary hit ever lands outside the range the menu shows
+    for (const d of [1, 7, 20, 63, 140, 333]) {
+      const [lo, hi] = hitRange(d)
+      for (let i = 0; i < 4000; i++) {
+        const l = hitLuck(`range|${d}|${i}`)
+        if (l.crit) continue
+        const got = Math.max(1, Math.round(d * l.times))
+        expect(got).toBeGreaterThanOrEqual(lo)
+        expect(got).toBeLessThanOrEqual(hi)
+      }
+    }
     expect(hitRange(1)[0]).toBe(1)
   })
 

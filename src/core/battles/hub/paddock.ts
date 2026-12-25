@@ -4,7 +4,7 @@
 // door at the back of the Pen does too. The team stand nearest the gate; then the rest, highest level first. A rider
 // with more than the field holds sees the most it can, and the sign at the gate says how many are in the barn.
 import type { Caught, Pen } from '../catching'
-import { petKind } from '../pets'
+import { kindWords, petKind, plainName } from '../pets'
 import { levelForXp } from '../xp'
 import type { HubPerson } from './kit'
 
@@ -54,11 +54,12 @@ export function paddockGuests(pen: Pen, team: readonly string[], rows: readonly 
       const k = petKind(p.kind)
       const lv = levelForXp(p.xp)
       const tired = !!pen.tired?.[p.uid]
-      const what = `${p.name}, a level ${lv} ${k?.name ?? 'Hoggeymon'}${k ? `, ${k.type}` : ''}.`
+      const what = `${plainName(p.name)}, a level ${lv} ${kindWords(p.kind)}${k ? `, ${k.type}` : ''}.`
       const line = tired ? 'Fast asleep in the hay. A ride of twenty minutes or more will wake it.' : team.includes(p.uid) ? 'On your team, and it knows it.' : LINES[(i + Math.floor(now / 86_400_000)) % LINES.length]!
       return {
         id: `pet:${p.uid}`,
-        who: `pet:${p.kind}`,
+        // a tired one lies asleep (the renderer draws `:asleep` lying down with its eyes shut)
+        who: `pet:${p.kind}${tired ? ':asleep' : ''}`,
         name: p.name,
         x: spot.x,
         y: spot.y,

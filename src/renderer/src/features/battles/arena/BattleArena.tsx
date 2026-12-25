@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { arenaBeats, arenaPet } from '@core/battles/arena-script'
 import { MAX_GRIT, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { moveById } from '@core/battles/moves'
+import { plainName } from '@core/battles/pets'
 import { createArena, type ArenaStage } from './stage'
 import { stagePet } from './pet-sprite'
 
@@ -126,7 +127,7 @@ export function BattleArena({
         <canvas ref={canvas} className="block h-full w-full" aria-hidden="true" />
         {speedButton}
         <span className="sr-only">
-          Your {mine.name}, Legs {mine.max ? `${Math.round((mine.pct * mine.max) / 100)} of ${mine.max}` : `${Math.round(mine.pct)} %`}. {theirs} {them.name},
+          Your {plainName(mine.name)}, Legs {mine.max ? `${Math.round((mine.pct * mine.max) / 100)} of ${mine.max}` : `${Math.round(mine.pct)} %`}. {theirs} {plainName(them.name)},
           Legs {them.max ? `${Math.round((them.pct * them.max) / 100)} of ${them.max}` : `${Math.round(them.pct)} %`}.
         </span>
       </div>
@@ -147,7 +148,7 @@ export function BattleArena({
       </div>
       <p className="font-display text-xs text-ink-dim">
         <span className="sr-only">
-          Your {mine.name}, Legs {mine.max ? `${Math.round((mine.pct * mine.max) / 100)} of ${mine.max}` : `${Math.round(mine.pct)} %`}. {theirs} {them.name},
+          Your {plainName(mine.name)}, Legs {mine.max ? `${Math.round((mine.pct * mine.max) / 100)} of ${mine.max}` : `${Math.round(mine.pct)} %`}. {theirs} {plainName(them.name)},
           Legs {them.max ? `${Math.round((them.pct * them.max) / 100)} of ${them.max}` : `${Math.round(them.pct)} %`}.{' '}
         </span>
         Your Grit {bout[side].grit} / {MAX_GRIT} · {theirs} Grit {bout[foe].grit} / {MAX_GRIT}

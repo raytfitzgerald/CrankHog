@@ -10,7 +10,7 @@ import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from 
 import { liveRow, type HallFriend } from '@core/battles/hub/hall'
 import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_MAX, waitingMoves, type LearnChoice } from '@core/battles/learnset'
 import { askSeconds, effectWords, moveById } from '@core/battles/moves'
-import { petKind } from '@core/battles/pets'
+import { kindWords, petKind } from '@core/battles/pets'
 import { homeOf } from '@core/battles/areas'
 import {
   onTrack,
@@ -158,7 +158,7 @@ export function PetsScreen({
       key: `wild:${e.rideId}`,
       go: () => onWild(e.rideId),
       icon: <PetIcon id={e.kind} size="1.6em" className="opacity-60 grayscale" />,
-      label: `A wild ${petKind(e.kind)?.name ?? 'Hoggeymon'}`,
+      label: `A wild ${kindWords(e.kind)}`,
       hint:
         e.state === 'won'
           ? 'Beaten. Keep it with a Hog ball.'
@@ -175,7 +175,7 @@ export function PetsScreen({
   const petMenu: { key: string; label: string; hint?: string; disabled?: boolean; go: () => void }[] = member
     ? [
         ...(ready
-          ? [{ key: 'evolve', label: 'Evolve', hint: `Into a ${seen.has(ready) ? petKind(ready)?.name : '???'}`, go: () => onEvolve(member.uid) }]
+          ? [{ key: 'evolve', label: 'Evolve', hint: `Into a ${seen.has(ready) ? kindWords(ready) : '???'}`, go: () => onEvolve(member.uid) }]
           : []),
         ...(member.tired && !member.loan
           ? [
@@ -913,7 +913,7 @@ export function BoardScreen({ me, nameOf, onClose }: { me: string | null; nameOf
             <li key={r.userId} className={`flex items-center justify-between gap-[0.6em] py-[0.15em] ${r.userId === me ? 'text-accent' : ''}`}>
               <span>
                 <span className="font-display text-ink-dim">{n + 1}.</span> {r.userId === me ? 'You' : nameOf(r.userId)}
-                {r.topPet && <span className="text-[0.8em] text-ink-dim"> · brings {petKind(r.topPet)?.name ?? 'a Hoggeymon'}</span>}
+                {r.topPet && <span className="text-[0.8em] text-ink-dim"> · brings {r.topPet && petKind(r.topPet) ? kindWords(r.topPet) : 'a Hoggeymon'}</span>}
               </span>
               <span className="font-display">{value(r)}</span>
             </li>

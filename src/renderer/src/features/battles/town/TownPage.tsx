@@ -15,7 +15,7 @@ import { roamGuests } from '@core/battles/hub/roam'
 import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
 import { boutView, isLiveBout, LUCK_FROM_RULES, TURN_CLOCKS, type BoutRow, type Turn, type TurnClock } from '@core/battles/match'
-import { petKind } from '@core/battles/pets'
+import { kindWords, petKind, plainName } from '@core/battles/pets'
 import { isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import { beatGuard, useGuards } from '../../../battles/guards'
 import { townCard, type TownCard } from '@core/battles/hub/feel'
@@ -385,7 +385,7 @@ export function TownPage() {
     const k = petKind(e.kind)
     if (e.state === 'won') return offerBall(rideId)
     if (!ready)
-      return say(undefined, [`A wild ${k?.name ?? 'Hoggeymon'} is hiding here, but you need three Hoggeymon to fight it. Choose them in your Hoggeymon.`])
+      return say(undefined, [`A wild ${k ? plainName(k.name) : 'Hoggeymon'} is hiding here, but you need three Hoggeymon to fight it. Choose them in your Hoggeymon.`])
     const fight = () =>
       void (async () => {
         if (!e.turns.length || !e.team.length) {
@@ -397,7 +397,7 @@ export function TownPage() {
     // a fight already under way picks up where it was (closing the app or going back to town isn't an ending)
     if (e.turns.length) return fight()
     // one fight is the one chance (Ray, 25 Dec 2026), and a ball can't be bought once it starts, so both are said first
-    const kn = k?.name ?? 'Hoggeymon'
+    const kn = k ? plainName(k.name) : 'Hoggeymon'
     say(
       undefined,
       [
@@ -441,7 +441,7 @@ export function TownPage() {
    * pen.ts throwAtWild). One caught while the app was closed is asked its name at the next open.
    */
   const afterCatch = (uid: string, kind: string, gains: readonly Gain[] = []) => {
-    const kn = petKind(kind)?.name ?? 'Hoggeymon'
+    const kn = kindWords(kind)
     setOver({
       k: 'name',
       title: `Name your ${kn}`,
@@ -471,7 +471,7 @@ export function TownPage() {
   /** One beaten before throws came in (its state kept as `won`): a ball keeps it for certain, as it did then. */
   const offerBall = (rideId: string) => {
     const e = pen.encounters.find((x) => x.rideId === rideId)
-    const kn = petKind(e?.kind ?? '')?.name ?? 'Hoggeymon'
+    const kn = kindWords(e?.kind ?? '')
     say(
       undefined,
       [
@@ -756,7 +756,7 @@ export function TownPage() {
       const area = outdoorOf(m)
       const w = waitingWild.filter((e) => !e.grass && homeOf(e.kind).map === area)
       const jump = (e: Encounter, line: string) => {
-        const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
+        const kn = kindWords(e.kind)
         game.current?.pause(true)
         say(
           undefined,
@@ -918,7 +918,7 @@ export function TownPage() {
           <StarterScreen
             onBack={close}
             onPick={(kind) => {
-              const kn = petKind(kind)?.name ?? 'Hoggeymon'
+              const kn = kindWords(kind)
               setOver({
                 k: 'name',
                 title: `Name your ${kn}`,
@@ -1100,7 +1100,7 @@ export function TownPage() {
     const e = pen.encounters.find((x) => x.rideId === rideId)
     const r = e ? replayWild(e) : null
     if (!e || !r || !e.team.length) return <TalkBox lines={['It’s gone.']} onDone={close} />
-    const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
+    const kn = kindWords(e.kind)
     // the last move plays out before the fight is over (Ray, 25 December 2026: it used to cut straight past it)
     const chance = catchChance(r.bout, e.kind)
     const thrown: { lost: boolean; gains: readonly Gain[] } = { lost: false, gains: [] }

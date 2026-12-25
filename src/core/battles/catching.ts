@@ -20,7 +20,7 @@ import { FEAT_PETS } from './dex/text-feats'
 import { featJoinLevel, HOURS_MILESTONES, hoursJoinLevel, mapJoinLevel } from './power'
 import { ROAMERS } from './roamers'
 import { sightingChance } from './feats'
-import { ALL_KINDS, petDef, petKind, type PetKind } from './pets'
+import { ALL_KINDS, kindWords, petDef, petKind, type PetKind } from './pets'
 import { clampLevel, MAX_LEVEL, type Stats } from './stats'
 import { effectiveness } from './types'
 import { levelForXp, xpForLevel } from './xp'
@@ -495,7 +495,7 @@ export function nextLook(pets: readonly Caught[], kind: string): Look {
 
 /** A name for a catch until the rider gives it one: the kind's, numbered from the second. */
 export function defaultName(pets: readonly Caught[], kind: string): string {
-  const name = petKind(kind)?.name ?? 'Pet'
+  const name = kindWords(kind, 'Pet')
   const n = pets.filter((p) => p.kind === kind).length
   return n ? `${name} ${n + 1}` : name
 }

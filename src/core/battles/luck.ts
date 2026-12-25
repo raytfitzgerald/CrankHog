@@ -47,9 +47,13 @@ export function hitLuck(seed: string): { readonly times: number; readonly crit: 
   return { times: HIT_MIDDLE * (1 + share), crit: false }
 }
 
-/** The usual range of a hit of `damage`, as the move menu shows it ("18 to 22"): its ordinary hits, criticals aside. */
+/**
+ * Every damage an ordinary hit of `damage` can land, as the move menu shows it ("17 to 22"): the curve's whole width,
+ * not just where most hits fall, so no ordinary hit ever lands outside it (criticals aside). The fight rounds the
+ * same way (bout.ts), so the ends are exact.
+ */
 export function hitRange(damage: number): readonly [number, number] {
-  const lo = Math.max(1, Math.round(damage * HIT_MIDDLE * (1 - 2 * HIT_SPREAD)))
-  const hi = Math.max(lo, Math.round(damage * HIT_MIDDLE * (1 + 2 * HIT_SPREAD)))
+  const lo = Math.max(1, Math.round(damage * HIT_MIDDLE * (1 - HIT_MOST)))
+  const hi = Math.max(lo, Math.round(damage * HIT_MIDDLE * (1 + HIT_MOST)))
   return [lo, hi]
 }

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import type { BoutEvent, SideId, Bout } from '@core/battles/bout'
 import { moveById } from '@core/battles/moves'
-import { petKind } from '@core/battles/pets'
+import { kindWords } from '@core/battles/pets'
 import { Button } from '../../ui/Button'
 import { BattleArena } from './arena/BattleArena'
 
@@ -53,7 +53,7 @@ export function Log({ logs, side, them }: { logs: BoutEvent[][]; side: SideId; t
 
 function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
   const who = (s: SideId) => (s === side ? 'Your' : them === 'The wild' ? 'The wild' : `${them}’s`)
-  const nm = (id: string) => petKind(id)?.name ?? id
+  const nm = (id: string) => kindWords(id, id)
   switch (e.k) {
     case 'move':
       return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.`

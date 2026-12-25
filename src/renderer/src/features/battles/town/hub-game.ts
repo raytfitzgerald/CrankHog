@@ -37,23 +37,56 @@ const PET_WHO = 'pet:'
 /** Guests come and go with setGuests: friends out in the town, and the Hoggeymon in the paddock. */
 const isGuest = (id: string): boolean => id.startsWith('friend:') || id.startsWith(PET_WHO)
 
-/** A Hoggeymon's sprite: its drawing a tile and a quarter across, facing the way it walks, hopping as it steps. */
-function petSprite(kind: string, dir: Dir, frame: number): HTMLCanvasElement {
+const ASLEEP = ':asleep'
+/**
+ * A Hoggeymon's sprite: its drawing a tile and a quarter across, facing the way it walks, hopping as it steps. One
+ * asleep (`<kind>:asleep`) lies down instead: eyes shut, flattened onto the ground, a little wider, never hopping.
+ */
+function petSprite(who: string, dir: Dir, frame: number): HTMLCanvasElement {
+  const asleep = who.endsWith(ASLEEP)
+  const kind = asleep ? who.slice(0, -ASLEEP.length) : who
   const px = Math.round(TP * 1.25)
   const c = document.createElement('canvas')
   c.width = px
   c.height = px + 4
-  const art = petCanvas(kind, 96)
+  const art = petCanvas(kind, 96, asleep)
   const g = c.getContext('2d')
   if (!art || !g) return c
-  const hop = frame === 1 || frame === 3 ? 0 : 4
   g.imageSmoothingEnabled = false
   if (dir === 'left') {
     g.translate(px, 0)
     g.scale(-1, 1)
   }
+  if (asleep) {
+    const w = Math.round(px * 1.0)
+    const h = Math.round(px * 0.62)
+    g.drawImage(art, (px - w) / 2, px + 4 - h - 1, w, h)
+    return c
+  }
+  const hop = frame === 1 || frame === 3 ? 0 : 4
   g.drawImage(art, 0, hop, px, px)
   return c
+}
+
+/** Z's drifting up from a sleeper's head, one after another; still, two of them, under Reduce Motion. */
+function drawSnore(g: CanvasRenderingContext2D, x: number, y: number, t: number, still: boolean): void {
+  g.save()
+  g.font = '700 11px Saira, sans-serif'
+  g.textAlign = 'center'
+  g.lineWidth = 3
+  g.strokeStyle = '#0b0d14'
+  g.fillStyle = '#f4f1e6'
+  const zs = still ? [0.35, 0.75] : [0, 1, 2].map((i) => (t / 2.4 + i / 3) % 1)
+  for (const u of zs) {
+    const size = 8 + u * 6
+    g.font = `700 ${Math.round(size)}px Saira, sans-serif`
+    g.globalAlpha = still ? 1 : Math.min(1, (1 - u) * 2.5, u * 6)
+    const zx = x + u * 12 + Math.sin(u * 6) * 2
+    const zy = y - u * 22
+    g.strokeText('z', zx, zy)
+    g.fillText('z', zx, zy)
+  }
+  g.restore()
 }
 /** The town's picture, art px: 16 by 9 tiles. */
 const W = 640
@@ -422,6 +455,7 @@ export class HubGame {
           g.ellipse(x + s.width / 2, y + s.height - 3, 14, 4, 0, 0, 7)
           g.fill()
           g.drawImage(s, x, y)
+          if (look.startsWith(PET_WHO) && look.endsWith(ASLEEP)) drawSnore(g, x + s.width * 0.72, y + s.height * 0.42, this.time + seed, !!this.opts.still)
           // in long grass, the blades come up over their feet
           const tx = Math.round(pos.x)
           const ty = Math.round(pos.y)

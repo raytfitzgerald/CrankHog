@@ -14,7 +14,7 @@ function drawn(id: string, px: number): string {
   return drawnCanvas(id, px)?.toDataURL() ?? ''
 }
 
-function drawnCanvas(id: string, px: number): HTMLCanvasElement | null {
+function drawnCanvas(id: string, px: number, asleep = false): HTMLCanvasElement | null {
   const d = PET_DRAWINGS[id]
   if (!d) return null
   const c = document.createElement('canvas')
@@ -22,7 +22,7 @@ function drawnCanvas(id: string, px: number): HTMLCanvasElement | null {
   const g = c.getContext('2d')
   if (!g) return null
   const ink = new Ink()
-  d.draw(ink, { t: 0, hurt: false, tired: false })
+  d.draw(ink, { t: 0, hurt: false, tired: asleep, asleep })
   if (px <= PX) ink.withoutHalo()
   // the whole of it in the picture, whatever sticks out
   const [x0, y0, x1, y1] = ink.bounds()
@@ -37,11 +37,11 @@ function drawnCanvas(id: string, px: number): HTMLCanvasElement | null {
 const canvases = new Map<string, HTMLCanvasElement | null>()
 
 /** The pet's picture as a canvas, for drawing straight into a scene (the paddock): made once per kind and size. */
-export function petCanvas(id: string, px: number): HTMLCanvasElement | null {
-  const key = `${id} ${px}`
+export function petCanvas(id: string, px: number, asleep = false): HTMLCanvasElement | null {
+  const key = `${id} ${px}${asleep ? ' asleep' : ''}`
   if (canvases.has(key)) return canvases.get(key)!
   if (typeof document === 'undefined') return null
-  let c = drawnCanvas(id, px)
+  let c = drawnCanvas(id, px, asleep)
   if (!c) {
     const url = pictureOf(id, px)
     if (url) {

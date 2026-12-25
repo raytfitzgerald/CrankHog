@@ -455,6 +455,8 @@ export interface Mood {
   readonly hurt: boolean
   /** Under a quarter of its Legs left. */
   readonly tired: boolean
+  /** Asleep (a tired one in the paddock): eyes shut. */
+  readonly asleep?: boolean
 }
 
 /** An eye looking forward, with a lid that says it means business. It blinks, and screws shut when hit. */
@@ -470,7 +472,7 @@ interface EyeOptions {
 }
 
 function eyeOn(k: Ink, x: number, y: number, r: number, m: Mood, o: EyeOptions): void {
-  const shut = m.hurt || (m.t > 0 && (m.t + x) % 3.7 < 0.12)
+  const shut = m.hurt || m.asleep || (m.t > 0 && (m.t + x) % 3.7 < 0.12)
   if (shut) {
     k.line(m.hurt ? `M${n(x - r)},${n(y - r * 0.8)}L${n(x + r * 0.7)},${n(y)}L${n(x - r)},${n(y + r * 0.8)}` : `M${n(x - r)},${n(y)}Q${n(x)},${n(y + r * 0.6)} ${n(x + r)},${n(y)}`, NIGHT, r * 0.42)
     return

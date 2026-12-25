@@ -5,7 +5,7 @@ import { activePet, costOf, moveDamage, type Bout, type BoutEvent, type SideId }
 import { charges, type Bank } from '@core/battles/bank'
 import { turnProblem, type Turn } from '@core/battles/match'
 import { effectWords, moveById } from '@core/battles/moves'
-import { petKind } from '@core/battles/pets'
+import { kindWords, petKind, plainName } from '@core/battles/pets'
 import { hitRange } from '@core/battles/luck'
 import type { BattleType } from '@core/battles/types'
 import { BattleArena } from '../arena/BattleArena'
@@ -111,9 +111,9 @@ export function FightScreen(p: FightProps) {
   const over = p.over && !playing ? p.over : undefined
   const ending = !!p.over && !over
   const canAct = !!p.onTurn && !bout.winner && !p.busy && !p.over && !throwing && !playing
-  const kn = petKind(activePet(bout[side === 'a' ? 'b' : 'a'])?.id ?? '')?.name ?? 'Hoggeymon'
+  const kn = kindWords(activePet(bout[side === 'a' ? 'b' : 'a'])?.id ?? '')
   const throwWords = throwing && throwSays(throwing, kn)
-  const prompt = throwWords || (over ?? (ending || playing ? '' : canAct ? `What will ${pet.name} do?` : (p.status ?? '')))
+  const prompt = throwWords || (over ?? (ending || playing ? '' : canAct ? `What will ${plainName(pet.name)} do?` : (p.status ?? '')))
   const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
   const throwBall = async () => {
@@ -476,7 +476,7 @@ function ThrownBall({ throwing: t, reduce }: { throwing: Throwing; reduce: boole
 
 function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
   const who = (s: SideId) => (s === side ? 'Your' : them === 'The wild' ? 'The wild' : `${them}’s`)
-  const nm = (id: string) => petKind(id)?.name ?? id
+  const nm = (id: string) => kindWords(id, id)
   switch (e.k) {
     case 'move':
       return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.`
