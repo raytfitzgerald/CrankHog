@@ -24,6 +24,7 @@ import { ALL_KINDS, petDef, petKind, type PetKind } from './pets'
 import { clampLevel, MAX_LEVEL, type Stats } from './stats'
 import { effectiveness } from './types'
 import { levelForXp, xpForLevel } from './xp'
+import { mergeNews, mergeSpans, readNews, readSpans, type RideNews, type Span } from './synced-rides'
 
 /** No pet turns up before this far into a ride (Ray: "past about 10 km"). */
 export const ENCOUNTER_FROM_KM = 10
@@ -106,6 +107,10 @@ export interface Pen {
   readonly woke?: Readonly<Record<string, number>>
   /** Scent baits going (items.ts): finds left on each, by the purchase. */
   readonly baits?: Baits
+  /** Rides that earned XP, as when each started and its moving seconds (synced-rides.ts), so a copy from elsewhere counts once. */
+  readonly spans?: readonly Span[]
+  /** What rides synced from elsewhere gave the team, newest last, for the town to say. */
+  readonly news?: readonly RideNews[]
 }
 
 export const EMPTY_PEN: Pen = { pets: [], encounters: [], rides: [] }
@@ -636,6 +641,8 @@ export function readPen(value: unknown): Pen {
   const seen = Array.isArray(v.seen) ? v.seen.filter((k): k is string => typeof k === 'string') : null
   const woke = typeof v.woke === 'object' && v.woke !== null ? Object.entries(v.woke).filter(([, at]) => num(at)) : []
   const baits = readBaits(v.baits)
+  const spans = readSpans(v.spans)
+  const news = readNews(v.news)
   return {
     pets,
     encounters,
@@ -646,6 +653,8 @@ export function readPen(value: unknown): Pen {
     ...(seen?.length ? { seen } : {}),
     ...(woke.length ? { woke: Object.fromEntries(woke) } : {}),
     ...(baits ? { baits } : {}),
+    ...(spans?.length ? { spans } : {}),
+    ...(news?.length ? { news } : {}),
   }
 }
 
@@ -690,6 +699,8 @@ export function mergePens(a: Pen, b: Pen): Pen {
   // a pet woken by a shake or a feed bag stays awake unless it tired again after
   for (const [u, at] of Object.entries(tired)) if ((woke[u] ?? -1) >= at) delete tired[u]
   const baits = mergeBaits(a.baits, b.baits)
+  const spans = mergeSpans(a.spans, b.spans)
+  const news = mergeNews(a.news, b.news)
   const out = { pets: [...pets.values()], encounters: [...encounters.values()], rides }
   const bouts = a.bouts || b.bouts ? [...new Set([...(a.bouts ?? []), ...(b.bouts ?? [])])].slice(-KEPT_BOUTS) : null
   const earned =
@@ -708,6 +719,8 @@ export function mergePens(a: Pen, b: Pen): Pen {
     ...(seen ? { seen } : {}),
     ...(Object.keys(woke).length ? { woke } : {}),
     ...(baits ? { baits } : {}),
+    ...(spans ? { spans } : {}),
+    ...(news ? { news } : {}),
   }
 }
 

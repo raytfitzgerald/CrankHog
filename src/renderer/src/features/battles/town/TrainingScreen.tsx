@@ -48,7 +48,7 @@ export function TrainingScreen({ onClose }: { onClose: () => void }) {
           <Stage training={t} step={step} focus={focus} team={team} knowers={knowers} before={run.before} done={run.done} />
           <div className="flex min-h-0 flex-col gap-[0.5em]">
             {!run.done && <PowerGauge training={t} step={step} />}
-            {run.done && <TeamGains team={team} training={t} before={run.before} gains={run.gains} />}
+            {run.done && <TeamGains team={team} training={t} before={run.before} gains={run.gains} thrown={!!run.thrown} />}
             <ul className="min-h-0 flex-1 space-y-[0.25em] overflow-y-auto" aria-label="Moves this session">
               {moves.map((id) => (
                 <MoveRow key={id} id={id} training={t} before={run.before} on={step?.kind === 'move' && step.moveId === id} knower={knowersOf(team, id)[0]} />
@@ -58,7 +58,7 @@ export function TrainingScreen({ onClose }: { onClose: () => void }) {
         </div>
         {run.done ? (
           <div className="flex items-center justify-between gap-[1em] border-t-[0.12em] border-line pt-[0.4em] text-[0.8em]">
-            <span>{doneWords(t)}</span>
+            <span>{run.thrown ? 'Ride thrown away. Nothing from it was kept.' : doneWords(t)}</span>
             <button
               type="button"
               onClick={() => (clearTraining(), onClose())}
@@ -135,12 +135,12 @@ function Stage({
       <span className="absolute top-[0.4em] left-[0.6em] eyebrow text-ink-dim">
         {done ? 'Session over' : working ? 'Training now' : focus ? 'Up next' : 'Last stretch'}
       </span>
-      <div className="relative flex min-h-0 w-full flex-1 items-end justify-center gap-[0.4em]">
-        <AvatarStage look={look} riding={!done} switcher={false} view="2d" label="You" className="relative w-[46%] max-w-[9em] shrink-0" />
+      <div className="relative flex min-h-0 w-full flex-1 items-end justify-center gap-[0.2em] overflow-hidden">
+        <AvatarStage look={look} riding={!done} switcher={false} view="2d" label="You" className="relative w-[34%] max-w-[7em] min-w-0 shrink" />
         {team.map((m) => {
           const lead = knowers.some((k) => k.uid === m.uid)
           return (
-            <div key={m.uid} className="relative flex items-end justify-center" data-lead={lead || undefined}>
+            <div key={m.uid} className="relative flex min-w-0 shrink items-end justify-center" data-lead={lead || undefined}>
               {lead && (
                 <div
                   aria-hidden="true"
@@ -152,7 +152,7 @@ function Stage({
                 id={m.id}
                 mood={!lead || !working ? 'waiting' : v?.banking ? 'banking' : 'short'}
                 held={lead && focus ? (t.held[focus] ?? 0) : 0}
-                size={lead ? '5.5em' : '3.6em'}
+                size={lead ? '4.5em' : '3em'}
               />
             </div>
           )
@@ -297,17 +297,19 @@ function TeamGains({
   training: t,
   before,
   gains,
+  thrown,
 }: {
   team: readonly Member[]
   training: Training
   before: Readonly<Record<string, number>>
   gains: readonly Gain[] | undefined
+  thrown: boolean
 }) {
   return (
     <ul className="space-y-[0.25em]" aria-label="What your team got">
       {team.map((m) => {
         const mine = movesOf(m).filter((id) => (t.held[id] ?? 0) > 0)
-        const banked = mine.reduce((a, id) => a + (chargesAfter(before, t, id) - Math.max(0, before[id] ?? 0)), 0)
+        const banked = thrown ? 0 : mine.reduce((a, id) => a + (chargesAfter(before, t, id) - Math.max(0, before[id] ?? 0)), 0)
         const g = gains?.find((x) => x.uid === m.uid)
         return (
           <li key={m.uid} className="flex items-center gap-[0.4em] rounded-[0.3em] bg-panel-2 px-[0.4em] py-[0.15em]">
@@ -315,11 +317,11 @@ function TeamGains({
             <span className="min-w-0 flex-1">
               <span className="block truncate font-display text-[0.85em] leading-tight">{m.name}</span>
               <span className="block text-[0.6em] text-ink-dim">
-                {banked ? `${banked} charge${banked === 1 ? '' : 's'}: ${mine.map((id) => moveById(id)?.name ?? id).join(', ')}` : 'No charges this time'}
+                {thrown ? 'Ride thrown away, nothing kept' : banked ? `${banked} charge${banked === 1 ? '' : 's'}: ${mine.map((id) => moveById(id)?.name ?? id).join(', ')}` : 'No charges this time'}
               </span>
             </span>
             <span className="text-right font-display text-[0.75em]">
-              {g ? `+${g.gained} XP` : gains ? '+0 XP' : 'XP once saved'}
+              {thrown ? 'No XP' : g ? `+${g.gained} XP` : gains ? '+0 XP' : 'XP once saved'}
               {g && g.to > g.from && <span className="block text-[0.8em] text-accent">Level {g.to}</span>}
             </span>
           </li>

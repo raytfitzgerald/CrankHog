@@ -63,7 +63,7 @@ export async function readPenNow(): Promise<Pen> {
 }
 
 /** Read, change and write the pen in one go, so two changes never cross. */
-async function changePen<T>(f: (pen: Pen) => { pen: Pen; out: T }): Promise<T> {
+export async function changePen<T>(f: (pen: Pen) => { pen: Pen; out: T }): Promise<T> {
   return db().transaction('rw', db().kv, async () => {
     const { pen, out } = f(readPen((await db().kv.get(PEN_KEY))?.value))
     await db().kv.put({ key: PEN_KEY, value: pen })
@@ -279,12 +279,14 @@ export async function tireAfterBouts(rows: readonly BoutRow[], me: string): Prom
 }
 
 /** A real ride's XP for the pets on the team (core/battles/earn-xp.ts). Never throws: the save goes on. */
-export async function xpFromRide(ride: { rideId: string; simulated: boolean; movingS: number }): Promise<Gain[]> {
+export async function xpFromRide(ride: { rideId: string; simulated: boolean; movingS: number; startedAt?: number }): Promise<Gain[]> {
   if (ride.simulated) return []
   try {
     const uids = await readTeamUids()
     return await changePen((pen) => {
-      const r = earnFromRide(pen, uids, ride.rideId, ride.movingS)
+      // when it started too, so its copies from Garmin or intervals.icu never earn again (synced-rides.ts)
+      const span = ride.startedAt !== undefined ? { at: ride.startedAt, s: Math.round(ride.movingS) } : undefined
+      const r = earnFromRide(pen, uids, ride.rideId, ride.movingS, span)
       return { pen: r.pen, out: r.gains }
     })
   } catch {

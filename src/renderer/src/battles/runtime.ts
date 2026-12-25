@@ -15,6 +15,7 @@ import { pollMs, refreshBouts } from './bouts'
 import { boutsStore } from './bouts-store'
 import { liveBoutStore } from './live-bout-store'
 import { readPenNow } from './pen'
+import { countSyncedRides } from './synced-rides'
 
 const TICK_MS = 500
 const LIVE_POLL_MS = 1_500
@@ -49,6 +50,8 @@ export function startPetBattles(): void {
   lookForPet()
   afterEachSync(async () => {
     lookForPet()
+    // rides synced from Garmin Connect and intervals.icu earn the team XP too
+    await countSyncedRides()
     await refreshBouts()
   })
   boutsStore.subscribe((s, prev) => {

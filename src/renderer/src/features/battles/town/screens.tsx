@@ -14,7 +14,6 @@ import { petKind } from '@core/battles/pets'
 import { homeOf } from '@core/battles/areas'
 import {
   onTrack,
-  repsFor,
   trackProblem,
   trackSeconds,
   trackWorkout,
@@ -549,16 +548,16 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
             {pets.map(({ m, ids }) => (
               <section
                 key={m.uid}
-                className="flex min-h-0 min-w-0 flex-col gap-[0.3em] rounded-[0.35em] border-[0.12em] border-line p-[0.4em]"
+                className="flex min-h-0 min-w-0 flex-col gap-[0.2em] rounded-[0.35em] border-[0.12em] border-line p-[0.3em]"
                 aria-label={m.name}
               >
                 <header className="flex items-center gap-[0.4em]">
-                  <PetIcon id={m.id} size="1.7em" />
+                  <PetIcon id={m.id} size="1.4em" />
                   <span className="min-w-0 truncate font-display text-[0.9em] leading-tight">
                     {m.name} <span className="font-sans text-[0.7em] text-ink-dim">Lv {m.level}</span>
                   </span>
                 </header>
-                <div className="-mx-[0.2em] grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(10em,1fr))] gap-[0.25em] overflow-x-hidden overflow-y-auto px-[0.2em] py-[0.1em]">
+                <div className="-mx-[0.2em] flex min-h-0 flex-1 flex-col gap-[0.15em] overflow-x-hidden overflow-y-auto px-[0.2em] py-[0.1em]">
                   {ids.length ? (
                     ids.map((id) => {
                       const f: TrackFocus = { kind: 'move', uid: m.uid, id }
@@ -585,9 +584,9 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
               </section>
             ))}
           </div>
-          <div className="flex shrink-0 items-center gap-[0.8em] border-t-[0.12em] border-line pt-[0.35em]">
-            <div className="flex min-w-0 items-center gap-[0.2em] text-[0.85em] whitespace-nowrap" role="group" aria-label="The session">
-              <span className="eyebrow text-ink-dim">The session</span>
+          <div className="flex shrink-0 flex-wrap items-center gap-x-[0.8em] gap-y-[0.3em] border-t-[0.12em] border-line pt-[0.3em] text-[0.85em]">
+            <div className="flex min-w-0 flex-wrap items-center gap-[0.2em] text-[0.85em] whitespace-nowrap" role="group" aria-label="The session">
+              <span className="sr-only">The session</span>
               <TrackSwitch
                 label="Warm up"
                 sub={minutes(TRACK_WARMUP_S)}
@@ -674,37 +673,37 @@ function TrackMoveRow({
     'grid size-[1.4em] place-items-center rounded-[0.2em] border-[0.1em] border-line font-display leading-none disabled:opacity-30 hover:enabled:border-ink'
   return (
     <div
-      className={`rounded-[0.25em] px-[0.3em] py-[0.2em] ${focused ? 'bg-accent/15 ring-[0.1em] ring-accent' : count ? 'bg-panel-2' : ''}`}
       ref={el}
+      className={`flex items-center gap-[0.4em] rounded-[0.25em] px-[0.3em] py-[0.05em] text-[0.8em] ${focused ? 'bg-accent/15 ring-[0.1em] ring-accent' : count ? 'bg-panel-2' : ''}`}
       onMouseDown={onFocus}
       data-testid="track-move"
       data-move={id}
     >
-      <span className="block font-display text-[0.85em] leading-tight">{m?.name ?? id}</span>
-      <span className="block text-[0.6em] leading-snug text-ink-dim">
-        {repWords(id)}
-        {also.length ? ` · also ${also.join(' and ')}` : ''}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-display text-[0.8em] leading-tight">{m?.name ?? id}</span>
+        <span className="block truncate text-[0.56em] leading-tight text-ink-dim">
+          {repWords(id)}
+          {also.length ? ` · also ${also.join(' and ')}` : ''}
+        </span>
       </span>
-      <div className="mt-[0.15em] flex items-center justify-between gap-[0.3em]">
-        <div className="[&>div]:mt-0 [&>div]:justify-start [&>div]:gap-[0.2em] [&_span]:h-[0.45em] [&_span]:w-[1.1em]">
-          <Pips have={have} held={count} filling={null} banking={false} />
-        </div>
-        {room === 0 ? (
-          <span className="font-display text-[0.7em] text-good">Full</span>
-        ) : (
-          <span className="flex items-center gap-[0.2em]">
-            <button type="button" className={btn} disabled={count === 0} onClick={() => onChange(-1)} aria-label={`One rep fewer of ${m?.name ?? id}`}>
-              −
-            </button>
-            <span className="w-[1.1em] text-center font-display text-[0.85em]" aria-label={`${count} reps`}>
-              {count}
-            </span>
-            <button type="button" className={btn} disabled={!canAdd} onClick={() => onChange(1)} aria-label={`One rep more of ${m?.name ?? id}`}>
-              +
-            </button>
+      <span className="shrink-0 [&>div]:mt-0 [&>div]:gap-[0.12em] [&_span]:h-[0.4em] [&_span]:w-[0.75em]">
+        <Pips have={have} held={count} filling={null} banking={false} />
+      </span>
+      {room === 0 ? (
+        <span className="w-[4.1em] shrink-0 text-center font-display text-[0.7em] text-good">Full</span>
+      ) : (
+        <span className="flex shrink-0 items-center gap-[0.15em]">
+          <button type="button" className={btn} disabled={count === 0} onClick={() => onChange(-1)} aria-label={`One rep fewer of ${m?.name ?? id}`}>
+            −
+          </button>
+          <span className="w-[1em] text-center font-display text-[0.8em]" aria-label={`${count} reps`}>
+            {count}
           </span>
-        )}
-      </div>
+          <button type="button" className={btn} disabled={!canAdd} onClick={() => onChange(1)} aria-label={`One rep more of ${m?.name ?? id}`}>
+            +
+          </button>
+        </span>
+      )}
     </div>
   )
 }
@@ -743,16 +742,7 @@ function TrackPreview({ picked, opts }: { picked: readonly string[]; opts: Track
     )
   return (
     <div className="shrink-0" data-testid="track-preview">
-      <WorkoutChart blocks={profileBlocks(shown, PREVIEW_FTP)} durationS={shown.durationS} ftpW={PREVIEW_FTP} height={64} compact title="The session" />
-      <div className="mt-[0.15em] flex flex-wrap gap-x-[0.8em] text-[0.62em] text-ink-dim">
-        {opts.warmup && <span>Warm up {minutes(TRACK_WARMUP_S)}</span>}
-        {picked.map((id) => (
-          <span key={id}>
-            {moveById(id)?.name} ×{repsFor(bank, id, opts.reps?.[id])}
-          </span>
-        ))}
-        {opts.cooldown && <span>Cool down {minutes(TRACK_COOLDOWN_S)}</span>}
-      </div>
+      <WorkoutChart blocks={profileBlocks(shown, PREVIEW_FTP)} durationS={shown.durationS} ftpW={PREVIEW_FTP} height={48} compact title="The session" />
     </div>
   )
 }

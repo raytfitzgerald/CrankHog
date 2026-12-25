@@ -33,6 +33,8 @@ import { chooseStarter, evolveInPen, foundInGrass, HOG_BALL, keepPet, letPetGo, 
 import { pendingEvolutions } from '@core/battles/evolution'
 import { shopItem } from '@core/hogbucks/shop'
 import { EvolveScene } from './EvolveScene'
+import { sawNews, unseenNews } from '../../../battles/synced-rides'
+import { syncedNewsLines } from './training-words'
 import { picksOf, useTeam } from '../../../battles/team'
 import { buyItem, tapKey, useItem as spendItem } from '../../../hogbucks/shop'
 import { spendItem as spendBattleItem, useItemCount, usePriceOf } from '../../../battles/items'
@@ -306,6 +308,18 @@ export function TownPage() {
     if (!next) return
     askedEvolve.current.add(next.pet.uid)
     setOver({ k: 'evolve', uid: next.pet.uid, name: next.pet.name, from: next.pet.kind, into: next.into })
+  }, [pen, over, busy])
+  // rides synced from Garmin Connect or intervals.icu count while nobody's watching: the town says what they gave,
+  // once on this device (battles/synced-rides.ts)
+  const toldNews = useRef(false)
+  useEffect(() => {
+    if (over || busy || toldNews.current) return
+    const fresh = unseenNews(pen.news)
+    if (!fresh.length) return
+    toldNews.current = true
+    sawNews(fresh)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- said once, when the town opens with news waiting
+    setOver({ k: 'talk', name: 'While you were out', lines: syncedNewsLines(fresh) })
   }, [pen, over, busy])
   const evolveNow = (uid: string) => {
     const e = pendingEvolutions(pen, STAGES).find((x) => x.pet.uid === uid)

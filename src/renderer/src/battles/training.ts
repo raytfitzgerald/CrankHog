@@ -21,6 +21,8 @@ export interface TrainingRun {
   readonly done: boolean
   /** What each of the team earned from the saved ride, once it's in (thrown away: never). */
   readonly gains?: readonly Gain[]
+  /** The ride was thrown away: nothing from it is kept. */
+  readonly thrown?: boolean
 }
 
 /** Exported for tests. */
@@ -84,4 +86,10 @@ export const trainingRun = (): TrainingRun | null => store.getState().run
 export function noteTrainingXp(gains: readonly Gain[]): void {
   const run = store.getState().run
   if (run) store.setState({ run: { ...run, gains } })
+}
+
+/** The session's ride was thrown away, so the summary says nothing was kept rather than waiting for XP. */
+export function noteTrainingThrown(): void {
+  const run = store.getState().run
+  if (run) store.setState({ run: { ...run, thrown: true } })
 }

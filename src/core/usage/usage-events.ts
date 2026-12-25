@@ -42,6 +42,8 @@ export const USAGE_EVENTS = {
   'battles.item': ['item', 'where', 'bought'],
   /** The rider opened a town's shop (Hoggeymon): the town's map id. */
   'battles.shop': ['town'],
+  /** A ride synced from Garmin Connect or intervals.icu counted for the Hoggeymon: where from, indoors or not, its moving minutes. */
+  'battles.synced': ['source', 'indoor', 'minutes'],
 } as const satisfies Record<string, readonly string[]>
 
 export type UsageName = keyof typeof USAGE_EVENTS

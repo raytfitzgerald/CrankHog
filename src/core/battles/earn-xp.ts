@@ -6,6 +6,7 @@
 import { KEPT_EARNED, type Pen } from './catching'
 import { rideXpFactor } from './power'
 import { levelForXp } from './xp'
+import { addSpan, type Span } from './synced-rides'
 
 /** Points for a win against a pet of your own level: ten minutes' riding. */
 export const WIN_XP = 10
@@ -44,13 +45,15 @@ function give(pen: Pen, uids: readonly string[], points: (level: number, xp: num
 const earnedOf = (pen: Pen) => pen.earned ?? { rides: [], wins: [] }
 
 /** A real ride's points for the team, once a ride. */
-export function earnFromRide(pen: Pen, uids: readonly string[], rideId: string, movingS: number): { pen: Pen; gains: Gain[] } {
+export function earnFromRide(pen: Pen, uids: readonly string[], rideId: string, movingS: number, span?: Span): { pen: Pen; gains: Gain[] } {
   const e = earnedOf(pen)
   if (e.rides.includes(rideId)) return { pen, gains: [] }
   const minutes = Math.floor(Math.max(0, movingS) / 60)
   // one below the team's average earns double until it catches up (power.ts)
   const { pen: out, gains } = give(pen, uids, (_l, xp) => minutes * rideXpFactor(xp, pen.pets))
-  return { pen: { ...out, earned: { ...e, rides: [...e.rides, rideId].slice(-KEPT_EARNED) } }, gains }
+  // when it started, so a copy of it synced from elsewhere never earns again (synced-rides.ts)
+  const spans = span ? { spans: addSpan(pen.spans, span) } : {}
+  return { pen: { ...out, ...spans, earned: { ...e, rides: [...e.rides, rideId].slice(-KEPT_EARNED) } }, gains }
 }
 
 /** Whether a win against `key` (trainer:<id>, gym:<id>, bout:<id>) still earns today. */

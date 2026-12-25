@@ -1,5 +1,6 @@
 // Small helpers the training screen and the full-screen ride share.
 import type { Training } from '@core/battles/track-live'
+import type { RideNews } from '@core/battles/synced-rides'
 import { movesOf, type Member } from '../../../battles/team'
 
 /** The first of the team who knows a move, for its picture. */
@@ -22,3 +23,26 @@ export function rpmWords(p: { rpmMin?: number; rpmMax?: number }): string {
 
 /** Everyone on the team who knows a move: a move two of them share trains both. */
 export const knowersOf = (team: readonly Member[], moveId: string): Member[] => team.filter((m) => movesOf(m).includes(moveId))
+
+/** What rides synced from elsewhere gave the team, in a few lines for the town to say. */
+export function syncedNewsLines(news: readonly RideNews[]): string[] {
+  const lines: string[] = []
+  for (const n of news.slice(-3)) {
+    const h = Math.floor(n.minutes / 60)
+    const len = h ? `${h} h ${n.minutes % 60} min` : `${n.minutes} min`
+    const what = `${n.indoor ? 'indoor ride' : 'outdoor ride'} from ${n.source === 'garmin' ? 'Garmin Connect' : 'intervals.icu'}`
+    const same = n.gains.length > 0 && n.gains.every((g) => g.gained === n.gains[0]!.gained)
+    const who = !n.gains.length
+      ? 'Your team was full of XP already.'
+      : same
+        ? `${names(n.gains.map((g) => g.name))} got ${n.gains[0]!.gained} XP${n.gains.length > 1 ? ' each' : ''}.`
+        : `${n.gains.map((g) => `${g.name} got ${g.gained} XP`).join(', ')}.`
+    const ups = n.gains.filter((g) => g.to > g.from).map((g) => `${g.name} reached level ${g.to}.`)
+    const banked = n.charges ? ` Its power banked ${n.charges} charge${n.charges === 1 ? '' : 's'}.` : ''
+    lines.push(`Your ${len} ${what} counted. ${who}${banked}${ups.length ? ` ${ups.join(' ')}` : ''}`)
+  }
+  if (news.length > 3) lines.unshift(`${news.length} rides from elsewhere counted while you were out. The latest:`)
+  return lines
+}
+
+const names = (xs: readonly string[]): string => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
