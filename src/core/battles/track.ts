@@ -72,12 +72,29 @@ export interface TrackOptions {
   readonly warmup: boolean
   readonly cooldown: boolean
   readonly restS: number
+  /** How long the warm-up and cool-down run, s (Ray, 25 December 2026: "make the timing editable"); TRACK_WARMUP_S and TRACK_COOLDOWN_S when left out. */
+  readonly warmupS?: number
+  readonly cooldownS?: number
   /** Reps of each move the rider picked (Ray, 25 December 2026: "choose how many"); a move left out gets repsFor's. */
   readonly reps?: Readonly<Record<string, number>>
 }
 export const TRACK_DEFAULTS: TrackOptions = { warmup: true, cooldown: true, restS: TRACK_REST_S }
 /** The easy spins between reps the rider can pick, s. */
 export const TRACK_REST_CHOICES = [60, 120, 180] as const
+/** What the picker's minus and plus go between, s: the warm-up and cool-down by the minute (0 is none), the easy spin by half minutes. */
+export const TRACK_WARMUP_RANGE = { min: 0, max: 20 * 60, step: 60 } as const
+export const TRACK_COOLDOWN_RANGE = { min: 0, max: 15 * 60, step: 60 } as const
+export const TRACK_REST_RANGE = { min: 30, max: 5 * 60, step: 30 } as const
+const clampTo = (v: number | undefined, r: { min: number; max: number; step: number }, d: number) =>
+  Math.min(r.max, Math.max(r.min, Number.isFinite(v) ? Math.round(v! / r.step) * r.step : d))
+/** The warm-up, cool-down and easy spin a session runs, s, kept inside the picker's ranges. */
+export function trackTimes(opts: TrackOptions): { warmupS: number; cooldownS: number; restS: number } {
+  return {
+    warmupS: opts.warmup ? clampTo(opts.warmupS, TRACK_WARMUP_RANGE, TRACK_WARMUP_S) : 0,
+    cooldownS: opts.cooldown ? clampTo(opts.cooldownS, TRACK_COOLDOWN_RANGE, TRACK_COOLDOWN_S) : 0,
+    restS: clampTo(opts.restS, TRACK_REST_RANGE, TRACK_REST_S),
+  }
+}
 
 /** What a step of the session is for: the warm-up, easy spinning, the cool-down, or one part of one rep of a move. */
 export type TrackStep =
@@ -93,8 +110,9 @@ export function trackLayout(
   if (trackProblem(moveIds)) return null
   const segments: Segment[] = []
   const steps: TrackStep[] = []
-  if (opts.warmup) {
-    segments.push({ kind: 'ramp', role: 'warmup', durationS: TRACK_WARMUP_S, label: 'Warm up', from: { unit: 'ftp', value: 0.45 }, to: { unit: 'ftp', value: 0.7 } })
+  const times = trackTimes(opts)
+  if (times.warmupS > 0) {
+    segments.push({ kind: 'ramp', role: 'warmup', durationS: times.warmupS, label: 'Warm up', from: { unit: 'ftp', value: 0.45 }, to: { unit: 'ftp', value: 0.7 } })
     steps.push({ kind: 'warmup' })
   }
   moveIds.forEach((id, i) => {
@@ -111,16 +129,16 @@ export function trackLayout(
       })
       const last = i === moveIds.length - 1 && r === reps
       if (!last) {
-        segments.push(easy(opts.restS, 'Easy'))
+        segments.push(easy(times.restS, 'Easy'))
         steps.push({ kind: 'easy' })
       }
     }
   })
-  if (opts.cooldown) {
+  if (times.cooldownS > 0) {
     segments.push({
       kind: 'ramp',
       role: 'cooldown',
-      durationS: TRACK_COOLDOWN_S,
+      durationS: times.cooldownS,
       label: 'Cool down',
       from: { unit: 'ftp', value: 0.6 },
       to: { unit: 'ftp', value: 0.4 },

@@ -29,7 +29,8 @@ export function syncedNewsLines(news: readonly RideNews[]): string[] {
   const lines: string[] = []
   for (const n of news.slice(-3)) {
     const h = Math.floor(n.minutes / 60)
-    const len = h ? `${h} h ${n.minutes % 60} min` : `${n.minutes} min`
+    const m = n.minutes % 60
+    const len = h ? (m ? `${h} h ${m} min` : `${h} h`) : `${n.minutes} min`
     const what = `${n.indoor ? 'indoor ride' : 'outdoor ride'} from ${n.source === 'garmin' ? 'Garmin Connect' : 'intervals.icu'}`
     const same = n.gains.length > 0 && n.gains.every((g) => g.gained === n.gains[0]!.gained)
     const who = !n.gains.length

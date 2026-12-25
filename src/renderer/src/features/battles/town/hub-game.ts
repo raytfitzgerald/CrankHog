@@ -17,6 +17,7 @@ import { avatarSprite } from './avatar-sprite'
 import { LOOKS } from './looks'
 import { drawAir } from './air'
 import { drawLandmark } from './landmarks'
+import { drawBuildings } from './buildings'
 import { landmarksOf } from '@core/battles/hub/landmarks'
 
 /**
@@ -347,6 +348,8 @@ export class HubGame {
     let art = this.maps.get(this.place.map.id)
     if (!art) {
       art = drawMap(this.place.map, S)
+      // what each building is, plain from outside
+      drawBuildings(art.getContext('2d')!, this.place.buildings ?? [], S)
       this.maps.set(this.place.map.id, art)
     }
     const { w, h } = mapSize(this.place.map)

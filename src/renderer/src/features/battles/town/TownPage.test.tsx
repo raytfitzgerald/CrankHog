@@ -161,13 +161,16 @@ describe('the town', () => {
     fireEvent.click(more[1]!)
     expect(screen.getByText(/2 of 6 moves/)).toBeTruthy()
     expect(screen.getByTestId('track-preview')).toBeTruthy()
-    // the cool-down off, and the easy spin at 3 minutes
-    fireEvent.click(screen.getByRole('switch', { name: /Cool down/ }))
-    fireEvent.click(screen.getByRole('radio', { name: '3 min' }))
+    // the cool-down off (5 min down to nothing), a minute more warm-up, and the easy spin at 3 minutes
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'Shorter cool down' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Longer warm up' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Longer easy spin between reps' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Longer easy spin between reps' }))
     fireEvent.click(go)
     const [ids, opts] = ride.mock.calls[0]!
     expect(ids).toHaveLength(2)
-    expect(opts).toMatchObject({ warmup: true, cooldown: false, restS: 180 })
+    expect(opts).toMatchObject({ warmup: true, cooldown: false, cooldownS: 0, restS: 180 })
+    expect(opts.warmupS).toBeGreaterThan(0)
     expect(opts.reps[ids[0]]).toBe(1)
     expect(opts.reps[ids[1]]).toBe(2)
   })

@@ -17,11 +17,12 @@ import {
   trackProblem,
   trackSeconds,
   trackWorkout,
-  TRACK_COOLDOWN_S,
+  TRACK_COOLDOWN_RANGE,
   TRACK_DEFAULTS,
   TRACK_MAX_MOVES,
-  TRACK_REST_CHOICES,
-  TRACK_WARMUP_S,
+  TRACK_REST_RANGE,
+  TRACK_WARMUP_RANGE,
+  trackTimes,
   type TrackOptions,
 } from '@core/battles/track'
 import { compileWorkout } from '@core/workout/compile'
@@ -497,10 +498,15 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
     if (next > 0 && !order.includes(id)) setOrder((o) => [...o, id])
     if (next === 0) setOrder((o) => o.filter((x) => x !== id))
   }
-  const nextRest = (by: number) =>
+  const times = trackTimes(opts)
+  const nudgeTime = (kind: 'warmup' | 'cooldown' | 'rest', by: number) =>
     setOpts((o) => {
-      const i = TRACK_REST_CHOICES.indexOf(o.restS as (typeof TRACK_REST_CHOICES)[number])
-      return { ...o, restS: TRACK_REST_CHOICES[Math.max(0, Math.min(TRACK_REST_CHOICES.length - 1, i + by))]! }
+      const t = SESSION_TIMES.find((x) => x.kind === kind)!
+      const now = trackTimes(o)
+      const key = kind === 'warmup' ? 'warmupS' : kind === 'cooldown' ? 'cooldownS' : 'restS'
+      const v = Math.min(t.range.max, Math.max(t.range.min, now[key] + by * t.range.step))
+      if (kind === 'rest') return { ...o, restS: v }
+      return kind === 'warmup' ? { ...o, warmup: v > 0, warmupS: v } : { ...o, cooldown: v > 0, cooldownS: v }
     })
   const ride = () => {
     if (!why) onRide(picked, sessionOpts)
@@ -508,9 +514,7 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
   const nudge = (f: TrackFocus | undefined, by: number) => {
     if (!f) return
     if (f.kind === 'move') change(f.id, by)
-    else if (f.kind === 'warmup') setOpts((o) => ({ ...o, warmup: by > 0 }))
-    else if (f.kind === 'cooldown') setOpts((o) => ({ ...o, cooldown: by > 0 }))
-    else if (f.kind === 'rest') nextRest(by)
+    else if (f.kind !== 'ride') nudgeTime(f.kind, by)
   }
   useGameKeys(true, (k) => {
     if (k === 'b') return onBack()
@@ -521,9 +525,7 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
     if (k === 'a' || k === 'start') {
       if (!focus) return
       if (focus.kind === 'ride') return ride()
-      if (focus.kind === 'warmup') return setOpts((o) => ({ ...o, warmup: !o.warmup }))
-      if (focus.kind === 'cooldown') return setOpts((o) => ({ ...o, cooldown: !o.cooldown }))
-      if (focus.kind === 'rest') return nextRest(opts.restS >= TRACK_REST_CHOICES[TRACK_REST_CHOICES.length - 1]! ? -9 : 1)
+      if (focus.kind !== 'move') return nudgeTime(focus.kind, 1)
       return change(focus.id, 1)
     }
   })
@@ -539,29 +541,29 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
       title="The training track"
       right={`${picked.length} of ${TRACK_MAX_MOVES} moves · ${repCount} rep${repCount === 1 ? '' : 's'}`}
       onBack={onBack}
-      hint="↑ ↓ choose · ← → fewer or more reps · A add a rep or ride · B back"
+      hint="↑ ↓ choose · ← → fewer or more, shorter or longer · A add or ride · B back"
     >
-      <div className="flex h-full min-h-0 flex-col gap-[0.5em]" data-testid="track-picker">
+      <div className="flex h-full min-h-0 flex-col gap-[0.35em]" data-testid="track-picker">
         <TrackPreview picked={picked} opts={sessionOpts} />
-        <div className="flex min-h-0 flex-1 flex-col gap-[0.5em]">
+        <div className="flex min-h-0 flex-1 flex-col gap-[0.35em]">
           <div className="grid min-h-0 flex-1 gap-[0.5em]" style={{ gridTemplateColumns: `repeat(${pets.length}, minmax(0, 1fr))` }}>
             {pets.map(({ m, ids }) => (
               <section
                 key={m.uid}
-                className="flex min-h-0 min-w-0 flex-col gap-[0.2em] rounded-[0.35em] border-[0.12em] border-line p-[0.3em]"
+                className="flex min-h-0 min-w-0 flex-col gap-[0.1em] rounded-[0.35em] border-[0.12em] border-line px-[0.3em] py-[0.2em]"
                 aria-label={m.name}
               >
                 <header className="flex items-center gap-[0.4em]">
-                  <PetIcon id={m.id} size="1.4em" />
-                  <span className="min-w-0 truncate font-display text-[0.9em] leading-tight">
+                  <PetIcon id={m.id} size="1.15em" />
+                  <span className="min-w-0 truncate font-display text-[0.8em] leading-tight">
                     {m.name} <span className="font-sans text-[0.7em] text-ink-dim">Lv {m.level}</span>
                   </span>
                 </header>
-                <div className="-mx-[0.2em] flex min-h-0 flex-1 flex-col gap-[0.15em] overflow-x-hidden overflow-y-auto px-[0.2em] py-[0.1em]">
+                <div className="-mx-[0.2em] flex min-h-0 flex-1 flex-col gap-[0.1em] overflow-x-hidden overflow-y-auto px-[0.2em] py-[0.05em]">
                   {ids.length ? (
                     ids.map((id) => {
                       const f: TrackFocus = { kind: 'move', uid: m.uid, id }
-                      const others = team.filter((o) => o.uid !== m.uid && movesOf(o).includes(id)).map((o) => o.name)
+                      const others = team.filter((o) => o.uid !== m.uid && movesOf(o).includes(id)).map((o) => ({ id: o.id, name: o.name }))
                       return (
                         <TrackMoveRow
                           key={id}
@@ -584,42 +586,19 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
               </section>
             ))}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-x-[0.8em] gap-y-[0.3em] border-t-[0.12em] border-line pt-[0.3em] text-[0.85em]">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-[0.8em] gap-y-[0.3em] border-t-[0.12em] border-line pt-[0.2em] text-[0.85em]">
             <div className="flex min-w-0 flex-wrap items-center gap-[0.2em] text-[0.85em] whitespace-nowrap" role="group" aria-label="The session">
               <span className="sr-only">The session</span>
-              <TrackSwitch
-                label="Warm up"
-                sub={minutes(TRACK_WARMUP_S)}
-                on={opts.warmup}
-                focused={isFocus({ kind: 'warmup' })}
-                onToggle={() => (focusOn({ kind: 'warmup' }), setOpts((o) => ({ ...o, warmup: !o.warmup })))}
-              />
-              <TrackSwitch
-                label="Cool down"
-                sub={minutes(TRACK_COOLDOWN_S)}
-                on={opts.cooldown}
-                focused={isFocus({ kind: 'cooldown' })}
-                onToggle={() => (focusOn({ kind: 'cooldown' }), setOpts((o) => ({ ...o, cooldown: !o.cooldown })))}
-              />
-              <div
-                className={`flex items-center gap-[0.4em] rounded-[0.25em] px-[0.25em] py-[0.15em] ${isFocus({ kind: 'rest' }) ? 'bg-accent/15 ring-[0.1em] ring-accent' : ''}`}
-              >
-                <div className="text-[0.72em]">Easy spin</div>
-                <div className="flex gap-[0.25em]" role="radiogroup" aria-label="Easy spin between reps">
-                  {TRACK_REST_CHOICES.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      role="radio"
-                      aria-checked={opts.restS === r}
-                      onClick={() => (focusOn({ kind: 'rest' }), setOpts((o) => ({ ...o, restS: r })))}
-                      className={`rounded-[0.2em] border-[0.1em] px-[0.45em] font-display text-[0.7em] ${opts.restS === r ? 'border-accent bg-accent text-on-accent' : 'border-line text-ink-dim hover:text-ink'}`}
-                    >
-                      {minutes(r)}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {SESSION_TIMES.map((t) => (
+                <TrackTime
+                  key={t.kind}
+                  label={t.label}
+                  value={times[t.kind === 'warmup' ? 'warmupS' : t.kind === 'cooldown' ? 'cooldownS' : 'restS']}
+                  range={t.range}
+                  focused={isFocus({ kind: t.kind })}
+                  onChange={(by) => (focusOn({ kind: t.kind }), nudgeTime(t.kind, by))}
+                />
+              ))}
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-[0.6em]">
               <button
@@ -627,14 +606,14 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
                 onClick={() => (focusOn({ kind: 'ride' }), ride())}
                 disabled={!!why}
                 data-testid="track-ride"
-                className={`order-2 shrink-0 rounded-[0.35em] px-[1em] py-[0.3em] font-display text-[1em] whitespace-nowrap ${why ? 'bg-panel-2 text-ink-faint' : 'bg-accent text-on-accent'} ${isFocus({ kind: 'ride' }) ? 'ring-[0.15em] ring-ink' : ''}`}
+                className={`order-2 shrink-0 rounded-[0.35em] px-[1em] py-[0.15em] font-display text-[1em] whitespace-nowrap ${why ? 'bg-panel-2 text-ink-faint' : 'bg-accent text-on-accent'} ${isFocus({ kind: 'ride' }) ? 'ring-[0.15em] ring-ink' : ''}`}
               >
                 <span aria-hidden="true" className="mr-[0.4em] text-[0.75em]">
                   ▶
                 </span>
                 Ride it{picked.length ? ` · ${minutes(total)}` : ''}
               </button>
-              {why && <p className="max-w-[12em] text-right text-[0.6em] text-ink-dim">{why}</p>}
+              {why && picked.length > 0 && <p className="max-w-[12em] text-right text-[0.6em] text-ink-dim">{why}</p>}
             </div>
           </div>
         </div>
@@ -659,7 +638,7 @@ function TrackMoveRow({
   have: number
   room: number
   canAdd: boolean
-  also: readonly string[]
+  also: readonly { id: string; name: string }[]
   focused: boolean
   onFocus: () => void
   onChange: (by: number) => void
@@ -670,7 +649,7 @@ function TrackMoveRow({
     if (focused) el.current?.scrollIntoView?.({ block: 'nearest' })
   }, [focused])
   const btn =
-    'grid size-[1.4em] place-items-center rounded-[0.2em] border-[0.1em] border-line font-display leading-none disabled:opacity-30 hover:enabled:border-ink'
+    'grid size-[1.25em] place-items-center rounded-[0.2em] border-[0.1em] border-line font-display leading-none disabled:opacity-30 hover:enabled:border-ink'
   return (
     <div
       ref={el}
@@ -681,11 +660,17 @@ function TrackMoveRow({
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate font-display text-[0.8em] leading-tight">{m?.name ?? id}</span>
-        <span className="block truncate text-[0.56em] leading-tight text-ink-dim">
-          {repWords(id)}
-          {also.length ? ` · also ${also.join(' and ')}` : ''}
-        </span>
+        <span className="block truncate text-[0.56em] leading-tight text-ink-dim">{repWords(id)}</span>
       </span>
+      {also.length ? (
+        <span className="flex shrink-0 items-center" aria-label={`Also known by ${also.map((a) => a.name).join(' and ')}`}>
+          {also.map((a) => (
+            <span key={a.id} title={`${a.name} knows it too`} className="-ml-[0.3em] first:ml-0">
+              <PetIcon id={a.id} size="1.3em" />
+            </span>
+          ))}
+        </span>
+      ) : null}
       <span className="shrink-0 [&>div]:mt-0 [&>div]:gap-[0.12em] [&_span]:h-[0.4em] [&_span]:w-[0.75em]">
         <Pips have={have} held={count} filling={null} banking={false} />
       </span>
@@ -708,22 +693,47 @@ function TrackMoveRow({
   )
 }
 
-function TrackSwitch({ label, sub, on, focused, onToggle }: { label: string; sub: string; on: boolean; focused: boolean; onToggle: () => void }) {
+const SESSION_TIMES = [
+  { kind: 'warmup', label: 'Warm up', range: TRACK_WARMUP_RANGE },
+  { kind: 'cooldown', label: 'Cool down', range: TRACK_COOLDOWN_RANGE },
+  { kind: 'rest', label: 'Easy spin between reps', range: TRACK_REST_RANGE },
+] as const
+
+/** "8 min", "1:30", "Off". */
+function timeWords(s: number): string {
+  if (s <= 0) return 'Off'
+  return s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`
+}
+
+/** One of the session's times, with a minus and a plus (Ray, 25 December 2026: "maybe a slider or a plus minus"). */
+function TrackTime({
+  label,
+  value,
+  range,
+  focused,
+  onChange,
+}: {
+  label: string
+  value: number
+  range: { min: number; max: number }
+  focused: boolean
+  onChange: (by: number) => void
+}) {
+  const btn =
+    'grid size-[1.3em] place-items-center rounded-[0.2em] border-[0.1em] border-line font-display leading-none disabled:opacity-30 hover:enabled:border-ink'
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className={`flex items-center gap-[0.4em] rounded-[0.25em] px-[0.25em] py-[0.15em] text-left ${focused ? 'bg-accent/15 ring-[0.1em] ring-accent' : ''}`}
-    >
-      <span className="text-[0.72em]">
-        {label} <span className="text-ink-dim">{sub}</span>
+    <div className={`flex items-center gap-[0.3em] rounded-[0.25em] px-[0.3em] py-[0.15em] ${focused ? 'bg-accent/15 ring-[0.1em] ring-accent' : ''}`}>
+      <span className="text-[0.75em]">{label}</span>
+      <button type="button" className={btn} disabled={value <= range.min} onClick={() => onChange(-1)} aria-label={`Shorter ${label.toLowerCase()}`}>
+        −
+      </button>
+      <span className="w-[3.2em] text-center font-display text-[0.8em]" aria-label={`${label}: ${timeWords(value)}`}>
+        {timeWords(value)}
       </span>
-      <span className={`relative h-[0.9em] w-[1.7em] rounded-full ${on ? 'bg-accent' : 'bg-line'}`} aria-hidden="true">
-        <span className={`absolute top-[0.12em] size-[0.66em] rounded-full bg-panel transition-[left] ${on ? 'left-[0.92em]' : 'left-[0.12em]'}`} />
-      </span>
-    </button>
+      <button type="button" className={btn} disabled={value >= range.max} onClick={() => onChange(1)} aria-label={`Longer ${label.toLowerCase()}`}>
+        +
+      </button>
+    </div>
   )
 }
 
@@ -736,13 +746,13 @@ function TrackPreview({ picked, opts }: { picked: readonly string[]; opts: Track
   }, [picked, bank, opts])
   if (!shown)
     return (
-      <div className="grid h-[5.5em] shrink-0 place-items-center rounded-[0.3em] border-[0.12em] border-dashed border-line px-[1em] text-center text-[0.75em] text-ink-dim">
-        Add reps to moves below and the session builds here, block by block. Each rep you hold in its band banks a charge, up to {MAX_CHARGES} a move.
+      <div className="grid h-[60px] shrink-0 place-items-center overflow-hidden rounded-[0.3em] border-[0.12em] border-dashed border-line px-[1em] text-center text-[0.75em] leading-tight text-ink-dim">
+        Add reps below to build the session. Each rep held in its band banks a charge.
       </div>
     )
   return (
-    <div className="shrink-0" data-testid="track-preview">
-      <WorkoutChart blocks={profileBlocks(shown, PREVIEW_FTP)} durationS={shown.durationS} ftpW={PREVIEW_FTP} height={48} compact title="The session" />
+    <div className="h-[60px] shrink-0 overflow-hidden" data-testid="track-preview">
+      <WorkoutChart blocks={profileBlocks(shown, PREVIEW_FTP)} durationS={shown.durationS} ftpW={PREVIEW_FTP} height={38} compact title="The session" />
     </div>
   )
 }

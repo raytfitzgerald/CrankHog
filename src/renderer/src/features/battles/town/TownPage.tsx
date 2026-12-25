@@ -33,6 +33,7 @@ import { chooseStarter, evolveInPen, foundInGrass, HOG_BALL, keepPet, letPetGo, 
 import { pendingEvolutions } from '@core/battles/evolution'
 import { shopItem } from '@core/hogbucks/shop'
 import { EvolveScene } from './EvolveScene'
+import { ShopScreen } from './ShopScreen'
 import { sawNews, unseenNews } from '../../../battles/synced-rides'
 import { syncedNewsLines } from './training-words'
 import { picksOf, useTeam } from '../../../battles/team'
@@ -72,6 +73,7 @@ type Over =
   | { k: 'training' }
   | { k: 'name'; title: string; placeholder: string; done: (name: string) => void }
   | { k: 'evolve'; uid: string; name: string; from: string; into: string }
+  | { k: 'shop'; town: string; keeper: string }
 
 /** Where you were and the towns you've been to, kept between visits (this device and profile). */
 interface Kept {
@@ -555,6 +557,21 @@ export function TownPage() {
           { label: 'Leave it', run: close },
         ],
       )
+    if (a.k === 'shop') {
+      const map = game.current?.where().map ?? 'hub.town'
+      const keeper = HUB[map]?.people.find((p) => p.action?.k === 'shop')?.name ?? 'The town'
+      const open = () => setOver({ k: 'shop', town: outdoorOf(map), keeper })
+      // the shelves and the counter open the shop as the keeper does
+      if (!t.name || t.name !== keeper) return open()
+      return say(
+        name,
+        [t.says],
+        [
+          { label: 'Show me', run: open },
+          { label: 'Not now', run: close },
+        ],
+      )
+    }
     if (a.k === 'post')
       return say(
         name,
@@ -776,6 +793,8 @@ export function TownPage() {
         )
       case 'track':
         return <TrackScreen onBack={close} onRide={rideTrack} />
+      case 'shop':
+        return <ShopScreen town={over.town} keeper={over.keeper} onBack={close} />
       case 'training':
         // ridden full screen on the Pixel Road; once it's over, the town's own screen says how it went
         return trainingDone ? <TrainingScreen onClose={close} /> : <TrainingRide onClose={close} />
