@@ -439,7 +439,132 @@ const geese: QuestDef = {
 /** The geese's find, the nth time it's put out. */
 export const geeseFindId = (n: number): string => `quest:${GEESE}:${n}`
 
-export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese]
+/* ---------- Saltpan: the lost land yacht ---------- */
+
+export const YACHT = 'quest.saltpan.yacht'
+/** The three things the land yacht lost in the big blow, and where they went. */
+export const YACHT_PARTS = ['sail', 'wheel', 'rope'] as const
+const YACHT_WORDS: Readonly<Record<(typeof YACHT_PARTS)[number], string>> = {
+  sail: 'her sail from the salt raker',
+  wheel: 'her wheel from the hermit',
+  rope: 'her mainsheet off the end of the boardwalk',
+}
+/** Moving minutes of riding that bring the wind back for her. */
+export const YACHT_RIDE_MIN = 25
+/** What stands up out of the dunes where she lay, and at what level. */
+export const YACHT_FIND = { kind: 'pet.saltflamingo', level: 42 } as const
+
+/** The steps: asked, collecting, rigging, waiting on the wind, home. */
+export const YACHT_STEP = { collect: 1, rig: 2, wind: 3, home: 4 } as const
+
+const yachtMissing = (s: QuestState) => YACHT_PARTS.filter((p) => !(s.got ?? []).includes(p))
+
+const yacht: QuestDef = {
+  id: YACHT,
+  name: 'Find the lost land yacht',
+  map: 'hub.saltpan',
+  habitat: 'sand',
+  hint: (s) => {
+    if (!s) return null
+    if (s.step === YACHT_STEP.collect) return `Find ${list(yachtMissing(s).map((p) => YACHT_WORDS[p]))}.`
+    if (s.step === YACHT_STEP.rig) return 'Take them to the Salt Hog, on her side in the dunes.'
+    if (s.step === YACHT_STEP.wind) return `Ride ${YACHT_RIDE_MIN} minutes, any real ride, to bring the wind. Then go back to the Salt Hog.`
+    return null
+  },
+  talk: (qs, part, w) => {
+    const s = qs[YACHT]
+    if (part === 'commodore') {
+      if (!s)
+        return {
+          lines: [
+            'The club’s only land yacht, the Salt Hog, went over in the big blow and slid off into the dunes. Bits of her went everywhere.',
+            'The salt raker picked up her sail, the hermit took a wheel, and her mainsheet washed up on the end of the boardwalk over the pans.',
+            'Get them back on her. Then she needs wind, and there’s never any wind on the flats unless something fast makes some. That’s you.',
+          ],
+          quests: set(qs, YACHT, { step: YACHT_STEP.collect, at: w.now, got: [] }),
+        }
+      if (s.step === YACHT_STEP.collect) return { lines: [`Still need ${list(yachtMissing(s).map((p) => YACHT_WORDS[p]))}.`], quests: qs }
+      if (s.step === YACHT_STEP.rig) return { lines: ['That’s all of her. She’s out in the dunes past the scrub, on her side, feeling sorry for herself.'], quests: qs }
+      if (s.step === YACHT_STEP.wind)
+        return { lines: [`No wind, no sailing. ${YACHT_RIDE_MIN} minutes of real riding, anywhere, and you’ll bring some back. Then go and let her go.`], quests: qs }
+      return null
+    }
+    if (part === 'yacht') {
+      if (!s || s.step < YACHT_STEP.rig)
+        return { lines: ['A land yacht on her side in the dunes, SALT HOG on the hull. No sail, three wheels, and nothing to sheet in with.'], quests: qs }
+      if (s.step === YACHT_STEP.rig)
+        return {
+          lines: [
+            'You bolt the wheel back on, run the sail up the mast and reeve the mainsheet. She sits up on three wheels again, sail hanging slack.',
+            `Not a breath of wind. Ride ${YACHT_RIDE_MIN} minutes, any real ride, and bring some back with you. Then come and let her go.`,
+          ],
+          quests: set(qs, YACHT, { ...s, step: YACHT_STEP.wind, at: w.now }),
+        }
+      if (s.step === YACHT_STEP.wind) {
+        if (!w.rodeSince(s.at, YACHT_RIDE_MIN))
+          return { lines: [`The sail flaps once and hangs. ${YACHT_RIDE_MIN} minutes of real riding, after you rigged her, and there’ll be wind enough.`], quests: qs }
+        return {
+          lines: [
+            'The wind comes in behind you off the flats. The sail fills with a crack, the Salt Hog leans, and away she goes across the salt and back, the commodore whooping all the way.',
+            'Where she lay, something pink and all legs steps out of the dunes, shakes the sand off one foot, and stands on the other.',
+          ],
+          quests: set(qs, YACHT, { ...s, step: YACHT_STEP.home, at: w.now, finds: (s.finds ?? 0) + 1 }),
+          find: { ...YACHT_FIND, id: yachtFindId((s.finds ?? 0) + 1) },
+        }
+      }
+      return { lines: ['The Salt Hog, up on her wheels, her pennant snapping. The commodore takes her out every evening, very fast, nowhere in particular.'], quests: qs }
+    }
+    if (s?.step !== YACHT_STEP.collect || !(YACHT_PARTS as readonly string[]).includes(part)) return null
+    if ((s.got ?? []).includes(part)) return null
+    const got = [...(s.got ?? []), part]
+    const words: Record<string, string> = {
+      sail: 'This? Best sunshade I ever had. Fine, take it, it’s the club’s. I’ll go back to squinting.',
+      wheel: 'That wheel’s my table. Was my table. Take it, then. I’ll eat off my knees, as nature intended.',
+      rope: 'A coil of rope, salt-white, tied in a knot nobody else uses. The tag on it says SALT HOG.',
+    }
+    const left = YACHT_PARTS.filter((p) => !got.includes(p))
+    return {
+      lines: [words[part]!, left.length ? `Still to find: ${list(left.map((p) => YACHT_WORDS[p]))}.` : 'That’s all three. Out to the Salt Hog in the dunes.'],
+      quests: set(qs, YACHT, { ...s, got, ...(left.length ? {} : { step: YACHT_STEP.rig, at: w.now }) }),
+    }
+  },
+  again: {
+    part: 'commodore',
+    kind: YACHT_FIND.kind,
+    talk: (qs, now, waiting, caught) => {
+      const s = qs[YACHT]
+      if (!s || s.step !== YACHT_STEP.home) return null
+      if (waiting) return { lines: ['She’s never sailed better. And that pink thing’s still standing in the dunes where she lay. Go and look before it wanders off.'], quests: qs }
+      if (caught) return { lines: ['She’s never sailed better. Come out on her one evening. Bring a helmet. Bring two.'], quests: qs }
+      const n = (s.finds ?? 0) + 1
+      return {
+        lines: ['Another pink one stood up out of the dunes this morning, on one leg, watching her go by. Go and have a look.'],
+        quests: set(qs, YACHT, { ...s, at: now, finds: n }),
+        find: { ...YACHT_FIND, id: yachtFindId(n) },
+      }
+    },
+  },
+}
+
+/** The land yacht's find, the nth time it's put out. */
+export const yachtFindId = (n: number): string => `quest:${YACHT}:${n}`
+
+/** Whether Saltpan's land yacht is back on her wheels. */
+export const yachtHome = (qs: Quests): boolean => (qs[YACHT]?.step ?? 0) >= YACHT_STEP.home
+
+/** What side quests have changed about the towns' landmarks, for drawing them. */
+export interface LandmarkState {
+  /** The Quay's lighthouse lit. */
+  readonly lit: boolean
+  /** Millbrook's waterwheel turning. */
+  readonly turning: boolean
+  /** Saltpan's land yacht back on her wheels. */
+  readonly yacht: boolean
+}
+export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false }
+export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs) })
+
+export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht]
 
 export const questById = (id: string): QuestDef | undefined => QUESTS.find((q) => q.id === id)
 

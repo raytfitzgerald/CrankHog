@@ -18,7 +18,7 @@ import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
 import { boutView, isLiveBout, LUCK_FROM_RULES, TURN_CLOCKS, type BoutRow, type Turn, type TurnClock } from '@core/battles/match'
 import { kindWords, petKind, plainName } from '@core/battles/pets'
-import { lampLit, questById, questHints, rodeSinceIn, wheelTurning } from '@core/battles/hub/quests'
+import { landmarkState, questById, questHints, rodeSinceIn } from '@core/battles/hub/quests'
 import { gymTrainerPassed, isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import { beatGuard, useGuards } from '../../../battles/guards'
 import { townCard, type TownCard } from '@core/battles/hub/feel'
@@ -220,8 +220,7 @@ export function TownPage() {
     guardsRef.current = guards
     gymsRef.current = gyms
   }, [guards, gyms])
-  const lit = lampLit(quests)
-  const turning = wheelTurning(quests)
+  const marks = useMemo(() => landmarkState(quests), [quests])
   const bank = useCharges()
   const { team, members } = useTeam()
   const ready = team.length === 3
@@ -322,8 +321,7 @@ export function TownPage() {
     }
   }, [first.at])
   useEffect(() => game.current?.pause(over !== null), [over])
-  useEffect(() => game.current?.setLit(lit), [lit, first.at])
-  useEffect(() => game.current?.setTurning(turning), [turning, first.at])
+  useEffect(() => game.current?.setLandmarks(marks), [marks, first.at])
 
   // friends out in the town walk where they are, in their own looks; friends in the hall on an older build stand on
   // its spots; you walk as yourself

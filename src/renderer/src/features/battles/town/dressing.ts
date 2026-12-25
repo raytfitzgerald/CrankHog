@@ -252,14 +252,26 @@ function boat(g: G, X: number, Y: number, k: number): void {
 
 /** Maps whose water is the sea (a harbour), not a pond or a river. */
 const SEA = new Set(['hub.quay'])
+/** Salt pans: brine, crusting white at the edges, with nothing growing in it. */
+const BRINE = new Set(['hub.saltpan'])
 
-function waterLife(g: G, a: Art, s: number, sea = false): void {
+function waterLife(g: G, a: Art, s: number, sea = false, brine = false): void {
   for (let ty = 0; ty < a.h; ty++)
     for (let tx = 0; tx < a.w; tx++) {
       if (!a.is(tx, ty, 'water')) continue
       const X = tx * TILE,
         Y = ty * TILE
       const r = hash(tx, ty, 31, s)
+      if (brine) {
+        // salt pans: crust forming in white rafts on pinkish brine, and the odd raked line; never lilies or reeds
+        if (r < 0.22) {
+          const i = 1 + Math.floor(hash(tx, ty, 35, s) * 8),
+            j = 2 + Math.floor(hash(tx, ty, 36, s) * 9)
+          box(g, X + i, Y + j, 6, 3, '#f4f2ea')
+          box(g, X + i + 1, Y + j + 3, 4, 1, '#d8d0c4')
+        } else if (r < 0.34) box(g, X + 2, Y + 4 + Math.floor(hash(tx, ty, 37, s) * 8), 12, 1, '#e8c8d0')
+        continue
+      }
       if (sea) {
         // the sea: boats tied up along the jetties, a buoy or a gull now and then, whitecaps, never lilies or reeds
         const jetty = a.is(tx - 1, ty, 'bridge') || a.is(tx + 1, ty, 'bridge')
@@ -413,7 +425,7 @@ export function drawDressing(g: G, place: HubPlace, s: number): void {
   grassLife(d, a, seed)
   pathLife(d, a, seed)
   if (!town) verges(d, a, seed)
-  waterLife(d, a, seed, SEA.has(place.map.id))
+  waterLife(d, a, seed, SEA.has(place.map.id), BRINE.has(place.map.id))
   fountains(d, a)
   shadows(d, a, place.buildings ?? [])
   homes(d, a, place.buildings ?? [], seed)

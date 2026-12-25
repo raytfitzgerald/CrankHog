@@ -18,6 +18,7 @@ import { avatarSprite } from './avatar-sprite'
 import { LOOKS } from './looks'
 import { drawAir } from './air'
 import { drawLandmark } from './landmarks'
+import { NO_LANDMARK_STATE, type LandmarkState } from '@core/battles/hub/quests'
 import { drawBuildings } from './buildings'
 import { drawDressing } from './dressing'
 import { drawInside } from './inside'
@@ -239,18 +240,13 @@ export class HubGame {
     if (HUB[to.map]) this.enter(to.map, to.x, to.y, to.dir)
   }
 
-  /** Holds the town still (a bout or a panel up), or lets it go. */
-  /** Whether the Quay's lighthouse is lit (its side quest, hub/quests.ts). */
-  private lit = false
-  /** Whether Millbrook's waterwheel turns again (its side quest). */
-  private turning = false
-  setTurning(on: boolean): void {
-    this.turning = on
-  }
-  setLit(on: boolean): void {
-    this.lit = on
+  /** What side quests have changed about the landmarks (hub/quests.ts): the Quay's lamp, Millbrook's wheel, Saltpan's yacht. */
+  private marks: LandmarkState = NO_LANDMARK_STATE
+  setLandmarks(marks: LandmarkState): void {
+    this.marks = marks
   }
 
+  /** Holds the town still (a bout or a panel up), or lets it go. */
   pause(on: boolean): void {
     this.paused = on
     this.held.clear()
@@ -503,7 +499,7 @@ export class HubGame {
     )
     put('you', this.me, 0)
     const lt = this.opts.still ? 0 : this.time
-    for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt, this.lit, this.turning) })
+    for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt, this.marks) })
     for (const pr of propsOf(this.place.map.id)) who.push({ y: propFoot(pr), draw: () => drawProp(g, pr, ox + pr.x * TP, oy + pr.y * TP, S, lt) })
     who.sort((a, b) => a.y - b.y).forEach((q) => q.draw())
     if (!this.place.map.indoors || feelOf(this.place.map.id).tint) drawAir(g, feelOf(this.place.map.id), W, H, camX, camY, this.time, !!this.opts.still)

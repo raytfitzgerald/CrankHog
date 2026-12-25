@@ -48,11 +48,11 @@ describe('the town', () => {
     expect(HUB[gymMapId('gym.quay')]!.doors.every((d) => d.to.map === slip.map.id && !d.gate)).toBe(true)
     expect(slip.doors.some((d) => d.to.map === loft.map.id && !d.gate)).toBe(true)
   })
-  it('works through Nell’s hay barn, Mags’s goose run and maze, and Otto’s three floors, to each leader', () => {
-    const chain = (rooms: string[], gyms: string, trainers: string[][]) => {
+  it('works through Nell’s hay barn, Mags’s goose run and maze, Otto’s three floors and Wren’s wind tunnel, to each leader', () => {
+    const chain = (rooms: string[], gyms: string, trainers: string[][], out = 'hub.millbrook') => {
       const leader = gymMapId(gyms)
-      expect(HUB['hub.millbrook']!.doors.some((d) => d.to.map === rooms[0])).toBe(true)
-      expect(HUB['hub.millbrook']!.doors.some((d) => d.to.map === leader)).toBe(false)
+      expect(HUB[out]!.doors.some((d) => d.to.map === rooms[0])).toBe(true)
+      expect(HUB[out]!.doors.some((d) => d.to.map === leader)).toBe(false)
       rooms.forEach((id, i) => {
         const next = rooms[i + 1] ?? leader
         expect(HUB[id]!.doors.find((d) => d.to.map === next)?.gates ?? [], id).toEqual(trainers[i])
@@ -61,6 +61,7 @@ describe('the town', () => {
     expect(HUB['hub.gym.yard.hay']!.doors.find((d) => d.to.map === gymMapId('gym.yard'))?.gates).toEqual(['tr.guard.gym.yard.1'])
     expect(HUB['hub.town']!.doors.some((d) => d.to.map === gymMapId('gym.yard'))).toBe(false)
     chain(['hub.gym.green.run', 'hub.gym.green.maze'], 'gym.green', [['tr.guard.gym.green.1'], ['tr.guard.gym.green.2', 'tr.guard.gym.green.3']])
+    chain(['hub.gym.flats.tunnel', 'hub.gym.flats.sails'], 'gym.flats', [['tr.guard.gym.flats.1'], ['tr.guard.gym.flats.2', 'tr.guard.gym.flats.3']], 'hub.saltpan')
     chain(['hub.gym.mill.sacks', 'hub.gym.mill.stones', 'hub.gym.mill.gears'], 'gym.mill', [['tr.guard.gym.mill.1'], ['tr.guard.gym.mill.2'], ['tr.guard.gym.mill.3']])
   })
   it('makes every gym trainer one to beat: each door on from their room waits on everyone in it, and no open way gets round them', () => {

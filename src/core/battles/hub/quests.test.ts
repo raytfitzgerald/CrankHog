@@ -18,6 +18,11 @@ import {
   GEESE_RIDE_MIN,
   GEESE_STEP,
   WHEEL,
+  YACHT,
+  YACHT_FIND,
+  YACHT_RIDE_MIN,
+  YACHT_STEP,
+  landmarkState,
   WHEEL_FIND,
   WHEEL_RIDE_MIN,
   WHEEL_STEP,
@@ -122,6 +127,32 @@ describe('Nell’s geese', () => {
       [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === GEESE ? [`${p.map.id}:${q.action.part}`] : [])),
     )
     expect(parts.sort()).toEqual(['hub.town:gate', 'hub.town:goose1', 'hub.town:goose2', 'hub.town:goose3', 'hub.town:nell'])
+  })
+})
+
+describe('Saltpan’s land yacht', () => {
+  const yacht = questById(YACHT)!
+  it('collects her sail, wheel and rope, rigs her, waits on a ride for wind, and a find stands up out of the dunes', () => {
+    let qs: Quests = NO_QUESTS
+    expect(yacht.talk(qs, 'sail', world(0))).toBeNull()
+    qs = yacht.talk(qs, 'commodore', world(1))!.quests
+    expect(yacht.talk(qs, 'yacht', world(2))!.quests).toBe(qs)
+    for (const part of ['sail', 'wheel', 'rope']) qs = yacht.talk(qs, part, world(3))!.quests
+    expect(qs[YACHT]!.step).toBe(YACHT_STEP.rig)
+    qs = yacht.talk(qs, 'yacht', world(5_000_000))!.quests
+    expect(qs[YACHT]!.step).toBe(YACHT_STEP.wind)
+    expect(landmarkState(qs).yacht).toBe(false)
+    expect(yacht.talk(qs, 'yacht', world(10_000_000, [{ at: 0, s: 3600 }]))!.quests).toBe(qs)
+    const done = yacht.talk(qs, 'yacht', world(20_000_000, [{ at: 6_000_000, s: YACHT_RIDE_MIN * 60 }]))!
+    expect(done.find).toEqual({ ...YACHT_FIND, id: `quest:${YACHT}:1` })
+    expect(yacht.habitat).toBe('sand')
+    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true })
+  })
+  it('has the commodore, the salt raker, the hermit, the rope and the yacht in Saltpan', () => {
+    const parts = Object.values(HUB).flatMap((p) =>
+      [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === YACHT ? [q.action.part] : [])),
+    )
+    expect(parts.sort()).toEqual(['commodore', 'rope', 'sail', 'wheel', 'yacht'])
   })
 })
 

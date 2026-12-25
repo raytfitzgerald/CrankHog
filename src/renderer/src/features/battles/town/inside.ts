@@ -958,6 +958,69 @@ const cog: Piece = (g, x, y, tx, ty, run) => {
   void ty
 }
 
+const fan: Piece = (g, x, y, tx, ty, run) => {
+  // a column of big fans in a steel frame, one to a tile, blades caught mid-turn
+  box(g, x + 1, y, 14, TILE, '#5a6270')
+  box(g, x + 2, y + (run.first ? 1 : 0), 12, TILE - (run.first ? 1 : 0) - (run.last ? 1 : 0), '#2a2e36')
+  disc(g, x + 8, y + 8, 6, '#3a404c')
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI * 2) / 3 + ty * 0.7
+    g.fillStyle = '#c8d0dc'
+    g.beginPath()
+    g.ellipse(x + 8 + Math.cos(a) * 3, y + 8 + Math.sin(a) * 3, 3, 1.5, a, 0, Math.PI * 2)
+    g.fill()
+  }
+  disc(g, x + 8, y + 8, 1.5, '#e8602e')
+  void tx
+}
+const streamerPost: Piece = (g, x, y, tx, ty, run) => {
+  // a post with streamers blowing away from the fans, so you can see the wind
+  box(g, x + 6, y, 3, TILE, OUT)
+  box(g, x + 7, y, 1, TILE, '#c8ccd2')
+  if (run.first) block(g, x + 4, y, 7, 3, '#5a6270')
+  const c = (tx + ty) % 2 ? '#e8602e' : '#f4f0e6'
+  for (let k = 0; k < 2; k++) {
+    const sy = y + 3 + k * 6
+    g.fillStyle = c
+    g.beginPath()
+    g.moveTo(x + 6, sy)
+    g.lineTo(x - 3, sy + 1)
+    g.lineTo(x - 1, sy + 2)
+    g.lineTo(x - 4, sy + 3)
+    g.lineTo(x + 6, sy + 3)
+    g.fill()
+  }
+  if (run.last) box(g, x + 3, y + 14, 9, 2, 'rgba(0,0,0,.25)')
+}
+const sailRack: Piece = (g, x, y, tx, ty, run) => {
+  // a rack of land yacht sails stood on end, a bar along the top, each sail its own colours
+  box(g, x, y + 2, TILE, 2, OUT)
+  box(g, x, y + 2, TILE, 1, '#8a8e96')
+  const cols = ['#f4f0e6', '#e86a8a', '#4f86d8', '#f2c23a']
+  const c = cols[(tx + ty * 2) % cols.length]!
+  g.fillStyle = OUT
+  g.beginPath()
+  g.moveTo(x + 2, y + 4)
+  g.lineTo(x + 14, y + 4)
+  g.lineTo(x + 8, y + 15)
+  g.fill()
+  g.fillStyle = c
+  g.beginPath()
+  g.moveTo(x + 3, y + 5)
+  g.lineTo(x + 13, y + 5)
+  g.lineTo(x + 8, y + 14)
+  g.fill()
+  box(g, x + 7, y + 4, 2, 11, '#5a4a3a')
+  if (run.first || run.last) box(g, x + (run.first ? 0 : 14), y + 2, 2, 14, '#5a6270')
+  void ty
+}
+const sailBags: Piece = (g, x, y) => {
+  block(g, x + 1, y + 6, 8, 9, '#4f86d8')
+  block(g, x + 7, y + 4, 8, 11, '#e8602e')
+  box(g, x + 9, y + 6, 4, 1, '#f4f0e6')
+  box(g, x + 3, y + 8, 4, 1, '#f4f0e6')
+}
+
 /** Rooms with a look of their own, by map id: a gym's rooms on the way to its leader, each what it is. */
 const ROOM_LOOKS: Readonly<Record<string, Look>> = {
   'hub.gym.quay.loft': {
@@ -975,6 +1038,16 @@ const ROOM_LOOKS: Readonly<Record<string, Look>> = {
       box(g, x + 11, y, 2, TILE, '#4a3a2a')
     },
     pieces: { k: slipBarrier, b: slipBoat, d: barrels },
+  },
+  'hub.gym.flats.tunnel': {
+    floor: squares('#dfe2e6', '#c8ccd2'),
+    wall: { base: '#e8eef4', kind: 'metal', mark: '#c8d4e0', skirt: '#e8602e' },
+    pieces: { k: fan, T: streamerPost },
+  },
+  'hub.gym.flats.sails': {
+    floor: planks('#d8ccb4', '#bcae94', '#e4d8c2'),
+    wall: { base: '#f0ece2', kind: 'boards', mark: '#d8d0c0', skirt: '#4f86d8' },
+    pieces: { d: sailRack, k: sailBags },
   },
   'hub.gym.yard.hay': {
     floor: straw,

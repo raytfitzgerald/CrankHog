@@ -2,7 +2,7 @@
 // walk in and nowhere else, standing on a footprint of tiles nobody walks through. Pen Town has its fountain already.
 // The renderer draws them (features/battles/town/landmarks.ts); they stand in the picture's depth by their bottom row.
 
-export type LandmarkKind = 'waterwheel' | 'lighthouse' | 'saltheaps' | 'hogstone' | 'cairn' | 'glowcaps' | 'aurora'
+export type LandmarkKind = 'waterwheel' | 'lighthouse' | 'saltheaps' | 'hogstone' | 'cairn' | 'glowcaps' | 'aurora' | 'landyacht'
 
 export interface Landmark {
   readonly map: string
@@ -39,11 +39,21 @@ export const LANDMARKS: readonly Landmark[] = [
   {
     map: 'hub.saltpan',
     kind: 'saltheaps',
-    x: 30,
-    y: 11,
+    x: 20,
+    y: 17,
     w: 3,
     h: 2,
     says: 'Salt, raked into heaps to dry. Riders come from all over to lick it after a long one. Please don’t lick it.',
+  },
+  {
+    map: 'hub.saltpan',
+    kind: 'landyacht',
+    x: 34,
+    y: 19,
+    w: 4,
+    h: 3,
+    // on her side in the dunes until a rider rigs her again (quests.ts YACHT): the quest says what she's like then
+    says: 'A land yacht on her side in the dunes, SALT HOG on the hull.',
   },
   {
     map: 'hub.crag',

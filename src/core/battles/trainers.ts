@@ -379,6 +379,9 @@ export const GYM_TRAINERS: readonly Trainer[] = [
   gymTrainer('gym.mill', 1, 'Sackman Bram', ['pet.balehop', 'pet.muckfoal', 'pet.ducks'], 'scrap', 'I carry sacks. All day. Up and down. You look like a sack.', 'Back on the pile with you.', 'Up the stairs. Mind the flour, it gets everywhere.'),
   gymTrainer('gym.mill', 2, 'Grinder Gil', ['pet.cowpatbeetle', 'pet.strawman', 'pet.balehop'], 'scrap', 'These stones ground flour for a hundred years. They can grind you for an afternoon.', 'Fine as flour, you are.', 'Coarse, but you got through. Up you go.'),
   gymTrainer('gym.mill', 3, 'Wheelwright Ivy', ['pet.hootenant', 'pet.tugling', 'pet.ghost'], 'scrap', 'Every cog in this loft I cut by hand. Every one of them turns slower than me.', 'Round and round you go. Out.', 'You kept turning. Otto’s through the gap, at the far end.'),
+  gymTrainer('gym.flats', 1, 'Windman Kit', ['pet.tumblewheel', 'pet.sunskink', 'pet.geese'], 'ice', 'Wren built this tunnel to ride into a headwind. I stand in it so she has something to pass.', 'Blown away. Mind the door.', 'You held your line. Up to the sail loft.'),
+  gymTrainer('gym.flats', 2, 'Sailmaker Ora', ['pet.mirage', 'pet.saltflamingo', 'pet.tumblewheel'], 'ice', 'I stitch every sail on the flats. I can stitch you up too.', 'Torn. I’ll patch you later.', 'Fair winds. One more of us before Wren.'),
+  gymTrainer('gym.flats', 3, 'Skipper Dex', ['pet.sunskink', 'pet.constablecactus', 'pet.goose'], 'ice', 'I race the land yachts. They’re faster than you, and they don’t even pedal.', 'Left in the dust. Literally, it’s everywhere.', 'All right. Wren’s up there. Don’t blink.'),
 ]
 
 function gymTrainer(

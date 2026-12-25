@@ -1002,6 +1002,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         for (const [dx, dy] of [[0, r], [-r, 0], [r, 0], [0, -r]] as const) {
           const a = at(dx, dy)
           if (a === 'sand' || a === 'scree' || a === 'grass' || a === 'cobble') return paintTile(g, a, x, y, tx, ty, map)
+          if (a === 'dunes') return paintTile(g, 'sand', x, y, tx, ty, map)
         }
       return grass(g, x, y, tx, ty)
     }

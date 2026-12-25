@@ -16,7 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
-import { GEESE, LAMP, WHEEL } from './quests'
+import { GEESE, LAMP, WHEEL, YACHT } from './quests'
 import { PROPS, PROP_SIZE } from './props'
 import { WALL_BITS } from './inside'
 import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
@@ -603,22 +603,52 @@ joinNS(quay, 20, flatsRoad, 10)
 
 /* ---------- Saltpan ---------- */
 
-const salt = outdoors('hub.saltpan', 'Saltpan', 40, 26, '_', 'k')
+// A small town on the edge of the flats (Ray, 25 December 2026: towns shouldn't share a layout): one boardwalk street,
+// the salt pans to the south with a boardwalk across them, the scrub and the dunes beyond, and Wren's wind tunnel.
+const salt = outdoors('hub.saltpan', 'Saltpan', 48, 32, '_', 'k')
 {
   const p = salt.p
-  p.rect(5, 15, 10, 6, 'w').rect(26, 16, 9, 6, ':').set(9, 11, 'k').set(33, 3, 'k').set(24, 12, 'Y').set(3, 22, 'k')
+  p.rect(19, 0, 2, 14, 'p').rect(2, 12, 44, 2, 'p').rect(45, 14, 1, 15, 'p').rect(42, 28, 4, 1, 'p')
+  // the pans: brine in a rim of shallows, a boardwalk down the middle and one across
+  p.rect(2, 16, 16, 13, 'q').rect(3, 17, 14, 11, 'w').rect(9, 14, 2, 15, '=').rect(3, 22, 14, 1, '=').set(2, 22, 'k')
+  // the scrub, and the dunes out past it where the land yacht went over
+  p.rect(24, 17, 8, 7, ':').rect(32, 16, 12, 8, 'u').rect(32, 24, 7, 5, 'u')
+  p.set(14, 4, 'k').set(35, 2, 'k').set(22, 27, 'k').set(28, 29, 'k').set(3, 3, 'k').set(21, 9, 'Y')
 }
-gym(salt, 'gym.flats', house(salt, 16, 6, 7, 3), [23, 10])
-home(
+const flatsGym = house(salt, 23, 4, 10, 4, true)
+salt.p.rect(27, 8, 1, 4, 'p')
+gymRooms(salt, 'gym.flats', flatsGym, [28, 9], (out, leader, door) => {
+  // the wind tunnel: a long room with the fans along the far end, streamer posts to weave between, and one of Wren's
+  // riders holding their line in the middle
+  const tunnel = room('hub.gym.flats.tunnel', 'Wren’s gym: the wind tunnel', 19, 7, 2)
+  tunnel.p.rect(17, 1, 1, 5, 'k').rect(5, 1, 1, 3, 'T').rect(9, 3, 1, 3, 'T').rect(13, 1, 1, 3, 'T')
+  trainer(tunnel, 'tr.guard.gym.flats.1', 11, 2, 'left')
+  tunnel.thing(17, 5, 'The fans, all of them, as tall as a rider. A sign on the switch: WREN ONLY. Somebody has added: AND HER GEESE.')
+  // the sail loft: land yacht sails in racks, two of Wren's riders between you and her
+  const sails = room('hub.gym.flats.sails', 'Wren’s gym: the sail loft', 15, 11, 7)
+  sails.p.rect(1, 7, 10, 1, 'd').rect(4, 4, 10, 1, 'd').set(1, 1, 'k').set(13, 9, 'k')
+  trainer(sails, 'tr.guard.gym.flats.2', 12, 8, 'left')
+  trainer(sails, 'tr.guard.gym.flats.3', 2, 2, 'right')
+  sails.thing(1, 1, 'Sail bags, and a note in Wren’s hand: THREE OF US BEFORE ME. NOBODY HAS EVER CAUGHT ALL THREE ON A GOOD DAY.')
+  enter(out, door[0], door[1], tunnel)
+  upTo(tunnel, 15, sails)
+  upTo(sails, 12, leader)
+  tunnel.gate(sails.id, 'tr.guard.gym.flats.1')
+  sails.gate(leader.id, 'tr.guard.gym.flats.2')
+  sails.gate(leader.id, 'tr.guard.gym.flats.3')
+})
+salt.p.rect(6, 10, 1, 2, 'p')
+const saltRaker = home(
   salt,
-  house(salt, 5, 4, 5, 2),
+  house(salt, 4, 6, 5, 2),
   'hub.house.salt',
   'Salt raker’s hut',
   'Salt raker',
   'Wren rides out here at dawn. You can see her coming for an hour. Then she’s gone in a second.',
 )
-home(salt, house(salt, 29, 5, 6, 2), 'hub.house.salt2', 'Lonely hut', 'Hermit', 'I came out here to get away from riders. Then they built a gym.')
-salt.thing(24, 12, 'A cairn. Every rider who beats Wren puts a stone on it. It is not very tall.')
+const hermitHut = home(salt, house(salt, 40, 24, 5, 2), 'hub.house.salt2', 'Lonely hut', 'Hermit', 'I came out here to get away from riders. Then they built a gym.')
+salt.thing(21, 9, 'A cairn. Every rider who beats Wren puts a stone on it. It is not very tall.')
+salt.thing(2, 22, 'A coil of rope on a post at the end of the boardwalk, salt-white.', { k: 'quest', questId: YACHT, part: 'rope' })
 mapSign(salt, 21, 2, 'SALTPAN. Wren’s gym on the flats. The Flats Road north to the Quay.')
 folk(salt, 'Dust-covered rider', 18, 18, 'left', 'Salt in my teeth, salt in my chain. Worth it for the badge.', 2)
 joinNS(flatsRoad, 10, salt, 19, 2, '_')
@@ -929,7 +959,7 @@ function shop(out: Draft, tail: string, x: number, y: number, w: number, doorDx:
 shop(town, 'town', 18, 2, 5, 2, 'Pip', 'Shakes, gels, bait and Hog balls. And everything the Trough sells. All for Hogbucks.')
 shop(mill, 'mill', 25, 15, 5, 2, 'Agnes', 'Ride far, spend well. What can I get you?')
 shop(quay, 'quay', 27, 2, 5, 2, 'Barnacle Bev', 'Fresh in off the boat: energy gels. Don’t ask which boat.')
-shop(salt, 'salt', 10, 10, 6, 2, 'Dusty', 'Last shop before nothing. Stock up.')
+shop(salt, 'salt', 11, 7, 6, 2, 'Dusty', 'Last shop before nothing. Stock up.')
 shop(crag, 'crag', 17, 18, 6, 3, 'Flint', 'Recovery shakes. The quarry riders go through crates of them.')
 shop(peak, 'peak', 3, 3, 6, 2, 'Hollis', 'Everything’s dearer up here. It isn’t, actually. Same prices as everywhere.')
 shop(fern, 'fern', 15, 4, 6, 2, 'Moss', 'Scent bait works wonders in the hollow. Things here like the smell.')
@@ -1067,6 +1097,26 @@ town.thing(34, 29, 'The goose green’s gate, tied shut with string. A sign: NEL
 folk(town, 'Nell’s farmhand', 36, 27, 'down', 'Nell’s geese are out again. All three. She’ll want them back on the green before dark.', 0, { k: 'quest', questId: GEESE, part: 'nell' })
 folk(town, 'Scarecrow fan', 9, 28, 'down', 'That field’s full of things that hide. The scarecrow doesn’t scare any of them. I’ve asked it to try harder.', 1)
 
+/* ---------- Saltpan's land yacht club (25 December 2026) ---------- */
+
+salt.p.rect(39, 9, 1, 3, 'p')
+home(
+  salt,
+  house(salt, 36, 5, 8, 3),
+  'hub.house.yacht',
+  'The land yacht club',
+  'Club steward',
+  'Members only. There are three members. Two of them are geese. Wren’s, I think.',
+)
+folk(salt, 'Commodore Pell', 41, 10, 'down', 'Lost a whole yacht in the big blow. Who loses a yacht in a desert? A commodore, that’s who.', 0, {
+  k: 'quest',
+  questId: YACHT,
+  part: 'commodore',
+})
+inQuest(saltRaker, 'Salt raker', YACHT, 'sail')
+inQuest(hermitHut, 'Hermit', YACHT, 'wheel')
+folk(salt, 'Salt-pan walker', 12, 30, 'left', 'The pans go pink in summer. Something in the brine. Something else in the brine eats it.', 1)
+
 /* ---------- all of it ---------- */
 
 const OUTDOORS = [town, lane, mill, gravel, quay, flatsRoad, salt, pines, crag, pass, peak, bramble, fern, frost, sky]
@@ -1079,7 +1129,13 @@ for (const l of LANDMARKS) {
     l.x + Math.floor(l.w / 2),
     l.y + l.h - 1,
     l.says,
-    l.kind === 'lighthouse' ? { k: 'quest', questId: LAMP, part: 'tower' } : l.kind === 'waterwheel' ? { k: 'quest', questId: WHEEL, part: 'wheel' } : undefined,
+    l.kind === 'lighthouse'
+      ? { k: 'quest', questId: LAMP, part: 'tower' }
+      : l.kind === 'waterwheel'
+        ? { k: 'quest', questId: WHEEL, part: 'wheel' }
+        : l.kind === 'landyacht'
+          ? { k: 'quest', questId: YACHT, part: 'yacht' }
+          : undefined,
   )
 }
 

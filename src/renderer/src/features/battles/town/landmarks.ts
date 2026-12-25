@@ -1,7 +1,8 @@
 // Each town's landmark (core/battles/hub/landmarks.ts), drawn in the art's own 16-pixel tiles at the town's scale:
 // Millbrook's waterwheel turning in the river, the Quay's lighthouse sweeping its beam, the Saltpan's heaps, Crag End's
-// Hog Stone and the Summit's cairn with its flags. Moving parts follow the clock and hold still under Reduce Motion.
+// Hog Stone, the Summit's cairn with its flags, and Saltpan's land yacht, on her side until a rider rigs her again. Moving parts follow the clock and hold still under Reduce Motion.
 import type { Landmark } from '@core/battles/hub/landmarks'
+import { NO_LANDMARK_STATE, type LandmarkState } from '@core/battles/hub/quests'
 
 type G = CanvasRenderingContext2D
 const TILE = 16
@@ -23,9 +24,10 @@ function shadow(g: G, x: number, y: number, rx: number, ry: number): void {
 const OUT = '#1a1420'
 
 function waterwheel(g: G, w: number, h: number, t: number, turning: boolean): void {
-  // the wheel hangs out over the river on the left; its axle post and housing stand on the bank
-  const cx = 2
-  const cy = h - 20
+  // the wheel hangs out over the river on the left, its lowest paddles in the water; its axle post and housing stand
+  // on the bank
+  const cx = -12
+  const cy = h - 15
   const R = 19
   box(g, 10, 6, 20, h - 6, '#5a3a20')
   box(g, 10, 6, 20, 3, '#7a5230')
@@ -62,7 +64,9 @@ function waterwheel(g: G, w: number, h: number, t: number, turning: boolean): vo
     g.restore()
   }
   disc(g, cx, cy, 3, 3, '#2a1a10')
-  box(g, cx, cy - 1, 10, 2, '#2a1a10')
+  box(g, cx, cy - 1, 10 - cx, 2, '#2a1a10')
+  // the river breaking round the wheel where it dips in
+  box(g, cx - 12, cy + R - 1, 24, 1, 'rgba(232,244,255,.7)')
   // spray where the paddles meet the river, only while it turns
   if (!turning) {
     // the split paddle, hanging off its spoke
@@ -210,6 +214,98 @@ function hogstone(g: G, w: number, h: number): void {
   disc(g, mid - 4, cy - 14, 7, 2.5, '#5a7a3a')
 }
 
+function landyacht(g: G, w: number, h: number, t: number, home: boolean): void {
+  // the Salt Hog: a red hull on three wheels, a mast and a striped sail; on her side in the dunes until she's rigged
+  const hull = () => {
+    g.fillStyle = OUT
+    g.beginPath()
+    g.moveTo(4, -5)
+    g.lineTo(40, -4)
+    g.lineTo(46, -1)
+    g.lineTo(40, 2)
+    g.lineTo(6, 2)
+    g.closePath()
+    g.fill()
+    g.fillStyle = '#c83a2a'
+    g.beginPath()
+    g.moveTo(5, -4)
+    g.lineTo(40, -3)
+    g.lineTo(44, -1)
+    g.lineTo(40, 1)
+    g.lineTo(7, 1)
+    g.closePath()
+    g.fill()
+    box(g, 6, -4, 33, 1, '#e8604a')
+    box(g, 14, -3, 6, 2, '#3a2a2a')
+  }
+  const wheel = (x: number, y: number) => {
+    disc(g, x, y, 3.5, 3.5, OUT)
+    disc(g, x, y, 2.5, 2.5, '#4a4a52')
+    disc(g, x, y, 1, 1, '#9a9aa2')
+  }
+  const base = h - 7
+  if (!home) {
+    shadow(g, w / 2, h - 3, 26, 3)
+    // the mast lies off to the right in the sand, the hull tipped over beside it, two wheels in the air
+    box(g, 30, h - 6, 28, 2, '#5a4a3a')
+    box(g, 30, h - 6, 28, 1, '#7a6a52')
+    g.save()
+    g.translate(8, base)
+    g.rotate(-0.28)
+    hull()
+    wheel(10, -8)
+    wheel(38, -7)
+    g.restore()
+    // sand drifted against her
+    disc(g, 10, h - 3, 9, 3, '#e0cc98')
+    disc(g, 26, h - 2, 7, 2, '#e0cc98')
+    return
+  }
+  shadow(g, w / 2, h - 3, 28, 3)
+  const sway = Math.sin(t * 1.3) * 1.5
+  // the sail, full, its boom out over the hull
+  g.fillStyle = OUT
+  g.beginPath()
+  g.moveTo(27, 3)
+  g.lineTo(27, base - 6)
+  g.lineTo(47 + sway, base - 6)
+  g.closePath()
+  g.fill()
+  g.fillStyle = '#f4f0e6'
+  g.beginPath()
+  g.moveTo(28, 5)
+  g.lineTo(28, base - 7)
+  g.lineTo(45 + sway, base - 7)
+  g.closePath()
+  g.fill()
+  g.fillStyle = '#e86a8a'
+  g.beginPath()
+  g.moveTo(28, base - 16)
+  g.lineTo(28, base - 12)
+  g.lineTo(39 + sway * 0.7, base - 12)
+  g.lineTo(36 + sway * 0.6, base - 16)
+  g.closePath()
+  g.fill()
+  box(g, 25, base - 6, 24, 1, '#5a4a3a')
+  // the mast and its pennant, snapping in the wind
+  box(g, 25, 1, 2, base - 6, '#5a4a3a')
+  const flap = Math.sin(t * 6) * 1.5
+  g.fillStyle = '#f2c23a'
+  g.beginPath()
+  g.moveTo(26, 1)
+  g.lineTo(33, 2.5 + flap)
+  g.lineTo(26, 4)
+  g.closePath()
+  g.fill()
+  g.save()
+  g.translate(8, base)
+  hull()
+  g.restore()
+  wheel(14, base + 3)
+  wheel(22, base + 4)
+  wheel(50, base + 3)
+}
+
 function cairn(g: G, w: number, h: number, t: number): void {
   const mid = w / 2
   shadow(g, mid, h - 2, 14, 3)
@@ -301,14 +397,15 @@ function aurora(g: G, w: number, h: number, t: number): void {
 }
 
 /** Draws `l` with its footprint's top left at `px`, `py` on the screen, `scale` screen pixels to an art pixel. */
-export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: number, t: number, lit = false, turning = false): void {
+export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: number, t: number, marks: LandmarkState = NO_LANDMARK_STATE): void {
   const w = l.w * TILE
   const h = l.h * TILE
   g.save()
   g.translate(px, py)
   g.scale(scale, scale)
-  if (l.kind === 'waterwheel') waterwheel(g, w, h, t, turning)
-  else if (l.kind === 'lighthouse') lighthouse(g, w, h, t, lit)
+  if (l.kind === 'waterwheel') waterwheel(g, w, h, t, marks.turning)
+  else if (l.kind === 'lighthouse') lighthouse(g, w, h, t, marks.lit)
+  else if (l.kind === 'landyacht') landyacht(g, w, h, t, marks.yacht)
   else if (l.kind === 'saltheaps') saltheaps(g, w, h)
   else if (l.kind === 'hogstone') hogstone(g, w, h)
   else if (l.kind === 'glowcaps') glowcaps(g, w, h, t)

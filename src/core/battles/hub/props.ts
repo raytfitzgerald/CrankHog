@@ -93,6 +93,14 @@ export const PROPS: readonly Prop[] = [
   P('hub.town', 'washing', 11, 25),
   P('hub.town', 'cart', 32, 9, 'A handcart full of firewood. The café burns through a load a week.', 0),
   P('hub.town', 'bench', 42, 25),
+  // Saltpan
+  P('hub.saltpan', 'cart', 17, 9, 'A cart of raked salt, waiting for a buyer. The buyer is a rider who just licked it.'),
+  P('hub.saltpan', 'table', 8, 10),
+  P('hub.saltpan', 'barrels', 36, 10, 'Barrels of fresh water for the club. Out here that’s worth more than the yachts.'),
+  P('hub.saltpan', 'crates', 37, 10),
+  P('hub.saltpan', 'bench', 24, 14, 'A bench facing the flats. From here you can watch Wren ride out at dawn, for about an hour.'),
+  P('hub.saltpan', 'deckchair', 45, 30),
+  P('hub.saltpan', 'milestone', 17, 3, 'QUAY 9. PEN TOWN 21. NOWHERE ELSE, FOR MILES.'),
   // the farm
   P('hub.town', 'windmill', 1, 33, 'The farm’s windmill. It pumps water to the trough, slowly, and only when it feels like it.'),
   P('hub.town', 'haybale', 22, 34),
