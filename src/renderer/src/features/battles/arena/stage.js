@@ -486,6 +486,10 @@ import { frameOf, Ink } from './pets'
       play, setPets, sync, setTheme, setGrit,
       setRibbon: (txt) => { ribText = txt; rib = ribbon(txt, Q) },
       setSpeed: (k) => { speed = k },
+      // the wild one drawn into a Hog ball where it stands, and back out on a miss (the ball itself is the page's)
+      inBall: (on) => { const f = foe; if (!f) return; const ms = reduce ? 0 : on ? 280 : 360
+        if (!ms) { f.sc = on ? 0.1 : 1; f.alpha = on ? 0 : 1; return }
+        void Promise.all([tween(f, 'sc', on ? 0.1 : 1, ms), tween(f, 'alpha', on ? 0 : 1, ms)]) },
       busy: () => busy,
       destroy: () => { stopped = true; visible = false; io?.disconnect(); document.removeEventListener('visibilitychange', onVis) },
     }

@@ -219,6 +219,7 @@ export function FightScreen(p: FightProps) {
         theme={p.theme}
         ribbon={p.ribbon}
         onPlayed={setPlayed}
+        inBall={!!throwing && throwing.step !== 'fly' && (throwing.step !== 'done' || throwing.caught)}
       />
       {throwing && <ThrownBall throwing={throwing} reduce={reduce} />}
       {p.ball && (
@@ -420,8 +421,9 @@ function ThrownBall({ throwing: t, reduce }: { throwing: Throwing; reduce: boole
       aria-hidden="true"
       className="pointer-events-none absolute"
       style={{
-        left: flying ? '30%' : '66%',
-        top: flying ? '62%' : '42%',
+        // it lands where the wild one stood, which goes into it (the arena's FOE spot, 234 by 112 of 320 by 180)
+        left: flying ? '30%' : '70%',
+        top: flying ? '62%' : '51.5%',
         width: '6%',
         aspectRatio: '1',
         transition: reduce ? 'none' : 'left 420ms ease-out, top 420ms cubic-bezier(.2,-0.8,.6,1)',

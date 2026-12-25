@@ -20,6 +20,7 @@ export function BattleArena({
   ribbon,
   fill = false,
   onPlayed,
+  inBall = false,
 }: {
   bout: Bout
   logs: readonly BoutEvent[][]
@@ -31,6 +32,8 @@ export function BattleArena({
   fill?: boolean
   /** Told how many rounds have played out in the arena, once each new one has: what's said after a fight waits for it. */
   onPlayed?: (rounds: number) => void
+  /** The wild one is in a Hog ball: drawn into it where it stands, and back out when this goes false. */
+  inBall?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<ArenaStage | null>(null)
@@ -56,6 +59,13 @@ export function BattleArena({
       stage.current = null
     }
   }, [theme]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const wasInBall = useRef(false)
+  useEffect(() => {
+    if (inBall === wasInBall.current) return
+    wasInBall.current = inBall
+    stage.current?.inBall(inBall)
+  }, [inBall])
 
   useEffect(() => {
     if (ribbon) stage.current?.setRibbon(ribbon)
