@@ -41,8 +41,9 @@ import { FightScreen } from './FightScreen'
 import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
 import { pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
-import { trackLayout, trackWorkout } from '@core/battles/track'
+import { trackLayout, trackWorkout, type TrackOptions } from '@core/battles/track'
 import { followTraining, trainingRun } from '../../../battles/training'
+import { TrainingRide } from './TrainingRide'
 import { TrainingScreen } from './TrainingScreen'
 import { homeOf } from '@core/battles/areas'
 import { startWorkout } from '../../workouts/start'
@@ -406,9 +407,9 @@ export function TownPage() {
     )
 
   // the session goes as a normal workout: the ride banks the moves itself once it's saved
-  const rideTrack = (ids: readonly string[]) => {
-    const w = trackWorkout(ids, bank)
-    const layout = trackLayout(ids, bank)
+  const rideTrack = (ids: readonly string[], opts: TrackOptions) => {
+    const w = trackWorkout(ids, bank, opts)
+    const layout = trackLayout(ids, bank, opts)
     if (!w || !layout) return
     void act(async () => {
       await followTraining(layout.steps, bank)
@@ -609,7 +610,7 @@ export function TownPage() {
   const [fitRef, fitStyle] = useFitBelow()
 
   return (
-    <div ref={fitRef} style={fitStyle} className="flex h-full min-h-[320px] flex-col bg-[#05070f]" data-testid="pet-town" data-own-space>
+    <div ref={fitRef} style={fitStyle} className="flex h-full min-h-[320px] flex-col bg-[#05070f]" data-testid="pet-town" data-own-space={over?.k === 'training' ? undefined : true}>
       <div ref={box} className="flex min-h-0 flex-1 items-center justify-center p-[min(1.5vw,12px)]">
         <div
           className="relative overflow-hidden rounded-[6px] bg-black select-none"
@@ -755,7 +756,8 @@ export function TownPage() {
       case 'track':
         return <TrackScreen onBack={close} onRide={rideTrack} />
       case 'training':
-        return <TrainingScreen onClose={close} />
+        // ridden full screen on the Pixel Road; once it's over, the town's own screen says how it went
+        return trainingRun()?.done ? <TrainingScreen onClose={close} /> : <TrainingRide onClose={close} />
       case 'name':
         return <NameBox title={over.title} placeholder={over.placeholder} onDone={over.done} onBack={close} />
     }

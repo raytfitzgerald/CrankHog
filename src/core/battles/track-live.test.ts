@@ -47,3 +47,17 @@ describe('the training track as it is ridden', () => {
     expect(repVerdict({ seen: 10, read: 10, inBand: 10 }).banking).toBe(true)
   })
 })
+
+describe('track options', () => {
+  it('leaves the warm-up and cool-down out when switched off, and spins easy for as long as asked', () => {
+    const ids = ['root', 'dig-in']
+    const all = trackLayout(ids, {})!
+    const bare = trackLayout(ids, {}, { warmup: false, cooldown: false, restS: 60 })!
+    expect(all.steps[0]!.kind).toBe('warmup')
+    expect(all.steps.at(-1)!.kind).toBe('cooldown')
+    expect(bare.steps.some((s) => s.kind === 'warmup' || s.kind === 'cooldown')).toBe(false)
+    expect(bare.segments.length).toBe(all.segments.length - 2)
+    const easy = bare.segments.filter((s, i) => bare.steps[i]!.kind === 'easy')
+    expect(easy.every((s) => s.kind === 'steady' && s.durationS === 60)).toBe(true)
+  })
+})

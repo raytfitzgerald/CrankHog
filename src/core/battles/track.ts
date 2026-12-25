@@ -58,18 +58,34 @@ export function trackProblem(moveIds: readonly string[]): string | null {
   return null
 }
 
+/** What the rider can change about a session: the warm-up and cool-down, and how long the easy spin between reps runs. */
+export interface TrackOptions {
+  readonly warmup: boolean
+  readonly cooldown: boolean
+  readonly restS: number
+}
+export const TRACK_DEFAULTS: TrackOptions = { warmup: true, cooldown: true, restS: TRACK_REST_S }
+/** The easy spins between reps the rider can pick, s. */
+export const TRACK_REST_CHOICES = [60, 120, 180] as const
+
 /** What a step of the session is for: the warm-up, easy spinning, the cool-down, or one part of one rep of a move. */
 export type TrackStep =
   | { readonly kind: 'warmup' | 'easy' | 'cooldown' }
   | { readonly kind: 'move'; readonly moveId: string; readonly rep: number; readonly reps: number; readonly part: number }
 
 /** The session's steps and what each is for, side by side (one TrackStep a segment). Null for a bad pick. */
-export function trackLayout(moveIds: readonly string[], bank: Bank): { segments: Segment[]; steps: TrackStep[] } | null {
+export function trackLayout(
+  moveIds: readonly string[],
+  bank: Bank,
+  opts: TrackOptions = TRACK_DEFAULTS,
+): { segments: Segment[]; steps: TrackStep[] } | null {
   if (trackProblem(moveIds)) return null
-  const segments: Segment[] = [
-    { kind: 'ramp', role: 'warmup', durationS: TRACK_WARMUP_S, label: 'Warm up', from: { unit: 'ftp', value: 0.45 }, to: { unit: 'ftp', value: 0.7 } },
-  ]
-  const steps: TrackStep[] = [{ kind: 'warmup' }]
+  const segments: Segment[] = []
+  const steps: TrackStep[] = []
+  if (opts.warmup) {
+    segments.push({ kind: 'ramp', role: 'warmup', durationS: TRACK_WARMUP_S, label: 'Warm up', from: { unit: 'ftp', value: 0.45 }, to: { unit: 'ftp', value: 0.7 } })
+    steps.push({ kind: 'warmup' })
+  }
   moveIds.forEach((id, i) => {
     const m = moveById(id)!
     const reps = repsFor(bank, id)
@@ -84,20 +100,22 @@ export function trackLayout(moveIds: readonly string[], bank: Bank): { segments:
       })
       const last = i === moveIds.length - 1 && r === reps
       if (!last) {
-        segments.push(easy(TRACK_REST_S, 'Easy'))
+        segments.push(easy(opts.restS, 'Easy'))
         steps.push({ kind: 'easy' })
       }
     }
   })
-  segments.push({
-    kind: 'ramp',
-    role: 'cooldown',
-    durationS: TRACK_COOLDOWN_S,
-    label: 'Cool down',
-    from: { unit: 'ftp', value: 0.6 },
-    to: { unit: 'ftp', value: 0.4 },
-  })
-  steps.push({ kind: 'cooldown' })
+  if (opts.cooldown) {
+    segments.push({
+      kind: 'ramp',
+      role: 'cooldown',
+      durationS: TRACK_COOLDOWN_S,
+      label: 'Cool down',
+      from: { unit: 'ftp', value: 0.6 },
+      to: { unit: 'ftp', value: 0.4 },
+    })
+    steps.push({ kind: 'cooldown' })
+  }
   return { segments, steps }
 }
 
@@ -105,8 +123,8 @@ export function trackLayout(moveIds: readonly string[], bank: Bank): { segments:
 export const TRACK_ID_PREFIX = 'track-'
 
 /** The session for these moves: warm up, each move's reps with easy spinning between, cool down. Null for a bad pick. */
-export function trackWorkout(moveIds: readonly string[], bank: Bank): Workout | null {
-  const layout = trackLayout(moveIds, bank)
+export function trackWorkout(moveIds: readonly string[], bank: Bank, opts: TrackOptions = TRACK_DEFAULTS): Workout | null {
+  const layout = trackLayout(moveIds, bank, opts)
   if (!layout) return null
   const names = moveIds.map((id) => moveById(id)!.name)
   return {
@@ -121,8 +139,8 @@ export function trackWorkout(moveIds: readonly string[], bank: Bank): Workout | 
 }
 
 /** How long the session runs, in seconds. */
-export function trackSeconds(moveIds: readonly string[], bank: Bank): number {
-  const w = trackWorkout(moveIds, bank)
+export function trackSeconds(moveIds: readonly string[], bank: Bank, opts: TrackOptions = TRACK_DEFAULTS): number {
+  const w = trackWorkout(moveIds, bank, opts)
   if (!w) return 0
   return w.segments.reduce((s, x) => s + (x.kind === 'intervals' ? x.repeat * (x.on.durationS + x.off.durationS) : x.durationS), 0)
 }

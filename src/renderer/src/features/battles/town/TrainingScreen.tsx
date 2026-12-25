@@ -7,7 +7,7 @@ import { moveById } from '@core/battles/moves'
 import { chargesAfter, repVerdict, trainingMoves, type Training } from '@core/battles/track-live'
 import type { TrackStep } from '@core/battles/track'
 import { clearTraining, useTraining } from '../../../battles/training'
-import { movesOf, useTeam, type Member } from '../../../battles/team'
+import { useTeam, type Member } from '../../../battles/team'
 import { useLive } from '../../../stores/live'
 import { useRide } from '../../../stores/ride'
 import { formatDuration } from '../../../ui/format'
@@ -17,12 +17,10 @@ import { useWardrobe } from '../../../wardrobe/store'
 import { useGameKeys } from './game-keys'
 import { Panel } from './game-ui'
 import { PetIcon } from './PetIcon'
+import { knowerOf, nextMove, rpmWords } from './training-words'
 import { TrainingPet } from './TrainingPet'
 
 const STEP_WORDS: Record<Exclude<TrackStep['kind'], 'move'>, string> = { warmup: 'Warm up', easy: 'Easy spin', cooldown: 'Cool down' }
-
-/** The first of the team who knows a move, for its picture. */
-const knowerOf = (team: readonly Member[], moveId: string): Member | undefined => team.find((m) => movesOf(m).includes(moveId))
 
 export function TrainingScreen({ onClose }: { onClose: () => void }) {
   const run = useTraining((r) => r)
@@ -107,15 +105,6 @@ function StepWords({ step }: { step: TrackStep | null }) {
   )
 }
 
-/** The move after the step ridden now, for the picture while warming up or spinning easy. */
-function nextMove(t: Training): string | null {
-  for (let i = (t.at ?? -1) + 1; i < t.steps.length; i++) {
-    const s = t.steps[i]!
-    if (s.kind === 'move') return s.moveId
-  }
-  return null
-}
-
 function Stage({
   training: t,
   step,
@@ -166,7 +155,7 @@ function Stage({
 }
 
 /** Three charges: banked before (solid), held this session (bright), and the one filling now. */
-function Pips({ have, held, filling, banking }: { have: number; held: number; filling: number | null; banking: boolean }) {
+export function Pips({ have, held, filling, banking }: { have: number; held: number; filling: number | null; banking: boolean }) {
   const solid = Math.min(MAX_CHARGES, have)
   const bright = Math.min(MAX_CHARGES - solid, held)
   return (
@@ -247,12 +236,6 @@ function PowerGauge({ training: t, step }: { training: Training; step: TrackStep
       )}
     </div>
   )
-}
-
-/** A move part's cadence rule in words: "75 rpm or less", "105 rpm or more", "95–100 rpm". */
-function rpmWords(p: { rpmMin?: number; rpmMax?: number }): string {
-  if (p.rpmMin !== undefined && p.rpmMax !== undefined) return `${p.rpmMin}–${p.rpmMax} rpm`
-  return p.rpmMax !== undefined ? `${p.rpmMax} rpm or less` : `${p.rpmMin} rpm or more`
 }
 
 function MoveRow({

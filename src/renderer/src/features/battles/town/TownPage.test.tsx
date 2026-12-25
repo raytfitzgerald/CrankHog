@@ -155,11 +155,16 @@ describe('the town', () => {
     const list = screen.getByRole('menu', { name: 'Moves to charge' })
     const rows = list.querySelectorAll('button')
     expect(screen.getByText('Pick moves to charge').closest('button')!.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.click(rows[1]!)
-    fireEvent.click(rows[2]!)
+    // the ride, then the warm-up, the cool-down and the easy spin, then the moves
+    fireEvent.click(rows[4]!)
+    fireEvent.click(rows[5]!)
     expect(screen.getByText(/2 of 6 picked/)).toBeTruthy()
-    fireEvent.click(screen.getByText(/^Ride it/))
-    expect(ride).toHaveBeenCalledWith([expect.any(String), expect.any(String)])
+    expect(screen.getByTestId('track-preview')).toBeTruthy()
+    // the cool-down off, and the easy spin from 2 minutes to 3
+    fireEvent.click(rows[2]!)
+    fireEvent.click(rows[3]!)
+    fireEvent.click(rows[0]!)
+    expect(ride).toHaveBeenCalledWith([expect.any(String), expect.any(String)], { warmup: true, cooldown: false, restS: 180 })
   })
 
   it('shows the badge case', () => {

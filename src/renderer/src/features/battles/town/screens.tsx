@@ -1,6 +1,6 @@
 // The town's panels, each a box inside its window: your pets, the badge case, the leaderboard, the world map, the post
 // office's bouts, the live hall's desk, and picking a starter. Opened from the start menu or by talking to someone.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BOARDS, cardOf, sortBoard, type BoardBy, type PetBoardRow } from '@core/battles/board'
 import { isOpen, STARTER_LEVEL, STARTERS, TIRED_RIDE_MIN } from '@core/battles/catching'
 import { GYMS, gymOpen } from '@core/battles/gyms'
@@ -11,7 +11,22 @@ import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_
 import { askSeconds, effectWords, moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
 import { homeOf } from '@core/battles/areas'
-import { onTrack, repsFor, trackProblem, trackSeconds, TRACK_MAX_MOVES } from '@core/battles/track'
+import {
+  onTrack,
+  repsFor,
+  trackProblem,
+  trackSeconds,
+  trackWorkout,
+  TRACK_COOLDOWN_S,
+  TRACK_DEFAULTS,
+  TRACK_MAX_MOVES,
+  TRACK_REST_CHOICES,
+  TRACK_WARMUP_S,
+  type TrackOptions,
+} from '@core/battles/track'
+import { compileWorkout } from '@core/workout/compile'
+import { WorkoutChart } from '../../../charts/WorkoutChart'
+import { profileBlocks } from '../../../workouts/profile'
 import { charges, MAX_CHARGES } from '@core/battles/bank'
 import type { BattleType } from '@core/battles/types'
 import { petBouts } from '../../../battles/bouts'
@@ -342,16 +357,20 @@ const minutes = (s: number): string => `${Math.round(s / 60)} min`
  * Pick up to six of the team's moves and ride a session of exactly those: each rep ridden in its band banks a charge
  * once the ride is saved. `onRide` starts the session as a workout.
  */
-export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly string[]) => void; onBack: () => void }) {
+export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly string[], opts: TrackOptions) => void; onBack: () => void }) {
   const { team } = useTeam()
   const bank = useCharges()
   const [picked, setPicked] = useState<readonly string[]>([])
+  const [opts, setOpts] = useState<TrackOptions>(TRACK_DEFAULTS)
   // every move the team holds, once each, with who knows it
   const known = new Map<string, string[]>()
   for (const m of team) for (const id of movesOf(m)) if (onTrack(moveById(id))) known.set(id, [...(known.get(id) ?? []), m.name])
   const ids = [...known.keys()].sort((a, b) => charges(bank, a) - charges(bank, b))
   const full = picked.length >= TRACK_MAX_MOVES
-  // the ride goes first and stays pinned at the top, so it's in sight however long the list of moves runs
+  const total = picked.length ? trackSeconds(picked, bank, opts) : 0
+  const onOff = (on: boolean, s: number) => (on ? `${minutes(s)} · On` : 'Off')
+  // the ride goes first and stays pinned at the top, so it's in sight however long the list of moves runs; then how the
+  // session goes (warm-up, cool-down, the easy spin between reps), then the moves
   const items = [
     {
       key: 'ride',
@@ -361,7 +380,7 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
           <span aria-hidden="true" className="text-[0.75em]">
             ▶
           </span>
-          Ride it · {minutes(trackSeconds(picked, bank))}
+          Ride it · {minutes(total)}
         </span>
       ) : (
         'Pick moves to charge'
@@ -369,6 +388,9 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
       disabled: !picked.length,
       pinned: true,
     },
+    { key: 'opt:warmup', label: 'Warm up', right: onOff(opts.warmup, TRACK_WARMUP_S) },
+    { key: 'opt:cooldown', label: 'Cool down', right: onOff(opts.cooldown, TRACK_COOLDOWN_S) },
+    { key: 'opt:rest', label: 'Easy spin between reps', right: minutes(opts.restS) },
     ...ids.map((id) => {
       const m = moveById(id)!
       const on = picked.includes(id)
@@ -391,30 +413,64 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
       }
     }),
   ]
+  const pick = (key: string) => {
+    if (key === 'ride') return trackProblem(picked) ? undefined : onRide(picked, opts)
+    if (key === 'opt:warmup') return setOpts((o) => ({ ...o, warmup: !o.warmup }))
+    if (key === 'opt:cooldown') return setOpts((o) => ({ ...o, cooldown: !o.cooldown }))
+    if (key === 'opt:rest')
+      return setOpts((o) => ({ ...o, restS: TRACK_REST_CHOICES[(TRACK_REST_CHOICES.indexOf(o.restS as (typeof TRACK_REST_CHOICES)[number]) + 1) % TRACK_REST_CHOICES.length]! }))
+    setPicked((p) => (p.includes(key) ? p.filter((x) => x !== key) : [...p, key]))
+  }
   return (
-    <Panel title="The training track" right={`${picked.length} of ${TRACK_MAX_MOVES} picked`} onBack={onBack} hint={picked.length ? 'A pick or drop · Ride it at the top starts the session · B back' : 'A pick or drop · B back'}>
-      <p className="mb-[0.4em] text-[0.8em] text-ink-dim">
-        Pick the moves you want charged and ride exactly those. Each rep you hold in its band banks a charge, up to {MAX_CHARGES} a move. It’s a normal workout,
-        so it counts like any ride.
-      </p>
+    <Panel
+      title="The training track"
+      right={`${picked.length} of ${TRACK_MAX_MOVES} picked`}
+      onBack={onBack}
+      hint={picked.length ? 'A pick, drop or switch · Ride it starts the session · B back' : 'A pick a move · B back'}
+    >
       {ids.length ? (
-        <MenuList
-          label="Moves to charge"
-          items={items}
-          onPick={(i) => {
-            const it = items[i]
-            if (!it) return
-            if (it.key === 'ride') return trackProblem(picked) ? undefined : onRide(picked)
-            setPicked((p) => (p.includes(it.key) ? p.filter((x) => x !== it.key) : [...p, it.key]))
-          }}
-          onBack={onBack}
-        />
+        <div className="flex h-full min-h-0 flex-col gap-[0.4em]">
+          <TrackPreview picked={picked} opts={opts} />
+          <MenuList label="Moves to charge" items={items} onPick={(i) => items[i] && pick(items[i]!.key)} onBack={onBack} className="min-h-0 flex-1 overflow-y-auto" />
+        </div>
       ) : (
         <p className="text-[0.85em]">Your team has no moves to ride yet. Put three Hoggeymon on your team at the Pen.</p>
       )}
     </Panel>
   )
 }
+
+/** The session as it builds, block by block as on every workout, with each move's blocks named under it. */
+function TrackPreview({ picked, opts }: { picked: readonly string[]; opts: TrackOptions }) {
+  const bank = useCharges()
+  const shown = useMemo(() => {
+    const w = picked.length ? trackWorkout(picked, bank, opts) : null
+    return w ? compileWorkout(w) : null
+  }, [picked, bank, opts])
+  if (!shown)
+    return (
+      <div className="grid h-[5.5em] shrink-0 place-items-center rounded-[0.3em] border-[0.12em] border-dashed border-line px-[1em] text-center text-[0.75em] text-ink-dim">
+        Pick moves below and the session builds here, block by block. Each rep you hold in its band banks a charge, up to {MAX_CHARGES} a move.
+      </div>
+    )
+  return (
+    <div className="shrink-0" data-testid="track-preview">
+      <WorkoutChart blocks={profileBlocks(shown, PREVIEW_FTP)} durationS={shown.durationS} ftpW={PREVIEW_FTP} height={84} compact title="The session" />
+      <div className="mt-[0.15em] flex flex-wrap gap-x-[0.8em] text-[0.62em] text-ink-dim">
+        {opts.warmup && <span>Warm up {minutes(TRACK_WARMUP_S)}</span>}
+        {picked.map((id) => (
+          <span key={id}>
+            {moveById(id)?.name} ×{repsFor(bank, id)}
+          </span>
+        ))}
+        {opts.cooldown && <span>Cool down {minutes(TRACK_COOLDOWN_S)}</span>}
+      </div>
+    </div>
+  )
+}
+
+/** The chart reads targets as shares of FTP: any FTP draws the same blocks. */
+const PREVIEW_FTP = 100
 
 /* ---------- picking a starter ---------- */
 
