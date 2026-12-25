@@ -77,6 +77,11 @@ export interface Encounter {
   readonly throws?: readonly number[]
   /** How many times it's been knocked out (December 2026: a knocked-out one can't be caught, but can be fought again). */
   readonly knocked?: number
+  /**
+   * How many fights with it have ended or been left (a loss, a knockout, running and starting again), so a throw in
+   * the next one is a throw of its own: its own ball key and its own roll, never one already spent.
+   */
+  readonly fights?: number
 }
 
 export interface Caught {
@@ -436,7 +441,7 @@ export function wildTurnProblem(e: Encounter, bout: Bout, turn: Turn, bank: Bank
 /** Start (or start again) the fight with a team: an earlier fight's turns are dropped. */
 export function fightWith(e: Encounter, team: readonly TeamPick[]): Encounter {
   const { gels: _g, ...rest } = e
-  return { ...rest, team: team.slice(0, 3), turns: [] }
+  return { ...rest, team: team.slice(0, 3), turns: [], ...(e.turns.length ? { fights: (e.fights ?? 0) + 1 } : {}) }
 }
 
 /**
@@ -463,9 +468,10 @@ export function takeWildTurn(
   const next: Encounter = { ...e, turns, ...(gels ? { gels } : {}) }
   const { gels: _g, throws: _t, ...fresh } = e
   // knocked out, it can't be caught (Ray, 25 December 2026, as the games have it), but it's still about to fight again
-  if (r.bout.winner === 'a') return { encounter: { ...fresh, turns: [], knocked: (e.knocked ?? 0) + 1 }, log: r.log, problem: null, lost: false, knocked: true }
+  const fights = (e.fights ?? 0) + 1
+  if (r.bout.winner === 'a') return { encounter: { ...fresh, turns: [], knocked: (e.knocked ?? 0) + 1, fights }, log: r.log, problem: null, lost: false, knocked: true }
   const lost = r.bout.winner === 'b' || r.bout.round > MAX_FIGHT_ROUNDS
-  return { encounter: lost ? { ...fresh, turns: [] } : next, log: r.log, problem: null, lost, knocked: false }
+  return { encounter: lost ? { ...fresh, turns: [], fights } : next, log: r.log, problem: null, lost, knocked: false }
 }
 
 /** The look a new catch of this kind wears: the first unused by the rider's others of it. */
@@ -636,6 +642,7 @@ function readEncounter(v: unknown): Encounter | null {
     ...(readGels(e.gels) ? { gels: readGels(e.gels) } : {}),
     ...(readRounds(e.throws) ? { throws: readRounds(e.throws) } : {}),
     ...(num(e.knocked) && e.knocked >= 1 ? { knocked: Math.floor(e.knocked) } : {}),
+    ...(num(e.fights) && e.fights >= 1 ? { fights: Math.floor(e.fights) } : {}),
   }
 }
 
@@ -710,7 +717,7 @@ export function mergePens(a: Pen, b: Pen): Pen {
   for (const e of [...a.encounters, ...b.encounters]) {
     const had = encounters.get(e.rideId)
     // a fight further on wins: the later state, then more knock-outs (each starts the fight again), then more rounds
-    const further = (x: Encounter, y: Encounter) => rank[x.state] - rank[y.state] || (x.knocked ?? 0) - (y.knocked ?? 0) || x.turns.length - y.turns.length
+    const further = (x: Encounter, y: Encounter) => rank[x.state] - rank[y.state] || (x.fights ?? 0) - (y.fights ?? 0) || (x.knocked ?? 0) - (y.knocked ?? 0) || x.turns.length - y.turns.length
     if (!had || further(e, had) > 0) encounters.set(e.rideId, e)
   }
   const rides = [...new Set([...a.rides, ...b.rides])].slice(-PEN_KEPT_RIDES)

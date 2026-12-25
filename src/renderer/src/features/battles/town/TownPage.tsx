@@ -746,7 +746,7 @@ export function TownPage() {
     >
       <div ref={box} className="flex min-h-0 flex-1 items-center justify-center p-[min(1.5vw,12px)]">
         <div
-          className="relative overflow-hidden rounded-[6px] bg-black select-none"
+          className="relative overflow-clip rounded-[6px] bg-black select-none"
           style={{ width: size.w, height: size.h, fontSize: Math.max(10, size.h / 22) }}
         >
           <canvas ref={canvas} className="block h-full w-full" style={{ imageRendering: 'pixelated' }} aria-label={`The town: ${place}`} />

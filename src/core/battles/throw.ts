@@ -53,7 +53,10 @@ export const throwKey = (e: Encounter): string =>
   `ball-${[...e.rideId]
     .filter((c) => /[A-Za-z0-9-]/.test(c))
     .join('')
-    .slice(-40)}-${e.knocked ?? 0}-${e.turns.length}`.padEnd(8, '0')
+    .slice(-40)}-${e.knocked ?? 0}-${e.turns.length}${fightTag(e)}`.padEnd(8, '0')
+
+/** Which fight with it this is, past the first: keys and rolls from before fights were counted stay as they were. */
+const fightTag = (e: Encounter): string => (e.fights ? `-f${e.fights}` : '')
 
 /** Why a ball can't be thrown now, or null. */
 export function throwProblem(e: Encounter | undefined, now: number): string | null {
@@ -89,7 +92,7 @@ export function throwBall(pen: Pen, rideId: string, now: number): Throw {
   }
   const replay = replayWild(e)!
   const chance = catchChance(replay.bout, e.kind)
-  const roll = streamOf(`${rideId}|ball|${e.knocked ?? 0}|${e.turns.length}`)()
+  const roll = streamOf(`${rideId}|ball|${e.knocked ?? 0}|${e.turns.length}${fightTag(e)}`)()
   if (roll < chance) {
     const k = penWithCaught(pen, e, now)
     return { pen: k.pen, caught: k.caught, chance, log: [], lost: false, problem: null }
