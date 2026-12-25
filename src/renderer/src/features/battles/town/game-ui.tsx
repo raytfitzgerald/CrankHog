@@ -3,7 +3,7 @@
 // sits inside the town's own window (Ray, 24 December 2026: "it should all be contained in the window where the user
 // walks around"), sized in ems from the window's height so it scales with it.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useGameKeys } from './game-keys'
+import { keyHint, useGameKeys } from './game-keys'
 
 /** A box with the games' heavy double edge. */
 export function GBox({ children, className = '', label }: { children: ReactNode; className?: string; label?: string }) {
@@ -238,7 +238,7 @@ export function Panel({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-[0.4em]">{children}</div>
       <div className="flex items-center justify-between border-t-[0.12em] border-line pt-[0.2em] font-display text-[0.72em] text-ink-dim">
-        <span>{hint}</span>
+        <span>{keyHint(hint)}</span>
         <button type="button" onClick={onBack} className="rounded px-[0.4em] hover:text-ink">
           Close
         </button>

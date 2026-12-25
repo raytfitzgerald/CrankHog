@@ -60,7 +60,7 @@ import { useNow } from '../../../ui/useNow'
 import { useHogbucks } from '../../../hogbucks/store'
 import { FightScreen } from './FightScreen'
 import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
-import { pressPad, useGameKeys, type GameKey } from './game-keys'
+import { hasPad, pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
 import { trackLayout, trackWorkout, type TrackOptions } from '@core/battles/track'
 import { track } from '../../../usage/track'
@@ -1328,7 +1328,7 @@ function StartMenu({
 
 /** Arrows, A, B and START on screens you touch, inside the window's corners. */
 function Pad({ game, paused }: { game: React.RefObject<HubGame | null>; paused: boolean }) {
-  const [touch] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+  const [touch] = useState(hasPad)
   if (!touch) return null
   const dir = (d: Dir) => ({
     onPointerDown: (e: React.PointerEvent) => {

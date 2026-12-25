@@ -1,5 +1,6 @@
-// The town's keys: arrows (or WASD) to move, A (Enter, Space, Z) and B (Esc, X), M for the menu, and the on-screen pad's
-// presses the same. Only the box on top hears them.
+// The town's keys: arrows (or WASD) to move, A (Enter, Space, Z) and B (Esc, X, B), M for the menu, and the on-screen
+// pad's presses the same. Only the box on top hears them. The A key itself walks left (WASD), so it isn't A; the hints
+// name the keys that work on a computer, and A and B only where the pad has those buttons (`keyHint`).
 import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 
 export type GameKey = 'up' | 'down' | 'left' | 'right' | 'a' | 'b' | 'start'
@@ -24,9 +25,26 @@ const KEY_OF: Record<string, GameKey> = {
   Escape: 'b',
   x: 'b',
   X: 'b',
+  b: 'b',
+  B: 'b',
   Backspace: 'b',
   m: 'start',
   M: 'start',
+}
+
+/** The on-screen pad, with its A and B buttons, shows on screens you touch (TownPage's Pad). */
+export const hasPad = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
+/**
+ * A line of key hints in the words of the device in use (Ray, 25 December 2026: "A and B dont work" on the Mac):
+ * where there's no pad, A is Enter and B is Esc, the keys a computer has for them.
+ */
+export function keyHint(hint: string, pad = hasPad()): string {
+  if (pad) return hint
+  return hint
+    .split(' · ')
+    .map((part) => part.replace(/^A(?= )/, 'Enter').replace(/^B(?= |$)/, 'Esc'))
+    .join(' · ')
 }
 
 /** Only the box on top hears the keys: a menu over the talk box takes them, the talk box under it waits. */
