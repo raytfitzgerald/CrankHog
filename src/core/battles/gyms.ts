@@ -142,6 +142,14 @@ export function takeGymTurn(
 }
 
 /** The kept gyms read back: anything it can't read is left out, never thrown. */
+/** Two devices' gyms together: every badge either won (at the earlier time), and the run further on (same gym: more rounds), else this device's. */
+export function mergeGyms(a: Gyms, b: Gyms): Gyms {
+  const badges: Record<string, number> = { ...a.badges }
+  for (const [id, at] of Object.entries(b.badges)) badges[id] = Math.min(at, badges[id] ?? at)
+  const run = a.run && b.run && a.run.gymId === b.run.gymId && b.run.turns.length > a.run.turns.length ? b.run : a.run
+  return { badges, run }
+}
+
 export function readGyms(value: unknown): Gyms {
   if (typeof value !== 'object' || value === null) return NO_GYMS
   const v = value as { badges?: unknown; run?: unknown }

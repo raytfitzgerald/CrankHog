@@ -181,3 +181,23 @@ export function payFor(record: BankRecord, moveId: string, key: string): BankRec
   if (moveById(moveId)?.free || record.paid?.includes(key)) return record
   return { ...record, charges: spend(record.charges, moveId) ?? record.charges, paid: [...(record.paid ?? []), key].slice(-KEPT_PAID) }
 }
+
+/**
+ * Two devices' banks together, so a ride banked on one is never lost to a write from the other. Starts from `a` (this
+ * device's charges, its spending included) and adds what each ride only `b` has banked, except, once `a` is full, rides
+ * `b` lists before `a`'s oldest (ones `a` let go past KEPT_RIDES); turns paid on either stay paid.
+ */
+export function mergeBankRecords(a: BankRecord, b: BankRecord): BankRecord {
+  const aIds = Object.keys(a.rides)
+  const bIds = Object.keys(b.rides)
+  const oldest = aIds.length >= KEPT_RIDES ? bIds.indexOf(aIds[0]!) : -1
+  const fresh = bIds.filter((id, i) => !(id in a.rides) && i > oldest)
+  if (!fresh.length && !b.paid?.length) return a
+  const bank: Record<string, number> = { ...a.charges }
+  for (const id of fresh) for (const x of b.rides[id] ?? []) bank[x.moveId] = Math.min(MAX_CHARGES, (bank[x.moveId] ?? 0) + 1)
+  const ids = [...Object.keys(a.rides), ...fresh].slice(-KEPT_RIDES)
+  const rides: Record<string, readonly Banked[]> = {}
+  for (const id of ids) rides[id] = a.rides[id] ?? b.rides[id] ?? []
+  const paid = [...new Set([...(a.paid ?? []), ...(b.paid ?? [])])].slice(-KEPT_PAID)
+  return { charges: bank, rides, ...(paid.length ? { paid } : {}) }
+}

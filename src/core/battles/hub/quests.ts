@@ -141,10 +141,12 @@ const lamp: QuestDef = {
 /** The lit lamp's find, the nth time it's put out. */
 export const lampFindId = (n: number): string => `quest:${LAMP}:${n}`
 
-/** The keeper puts the find out again, if it wandered off uncaught and none is waiting. */
+/** The keeper once the light's lit: the find still waiting, caught, or (neither) put out again for another look. */
 export function lampFindAgain(qs: Quests, now: number, waiting: boolean, caught: boolean): QuestTalk | null {
   const s = qs[LAMP]
-  if (!s || s.step !== LAMP_STEP.lit || waiting || caught) return null
+  if (!s || s.step !== LAMP_STEP.lit) return null
+  if (waiting) return { lines: ['The light’s on every night now, thanks to you. And the silver thing’s still down in the shallows by the spit. Go and have a look before it swims off.'], quests: qs }
+  if (caught) return { lines: ['The light’s on every night now, thanks to you. I go up and wind it myself. Best job on the Quay.'], quests: qs }
   const n = (s.finds ?? 0) + 1
   return {
     lines: ['It’s back, you know. The silver thing. Comes in to the light every night. Go and have another look down by the spit.'],

@@ -24,6 +24,7 @@ import { drawInside } from './inside'
 import { drawProp, propFoot } from './props'
 import { petCanvas } from './pet-picture'
 import { propsOf } from '@core/battles/hub/props'
+import { shutBy } from '@core/battles/hub/kit'
 import { landmarksOf } from '@core/battles/hub/landmarks'
 import { appDialogOpen } from './game-keys'
 
@@ -338,12 +339,13 @@ export class HubGame {
     this.me = advance(this.me, dt)
     if (wasWalking && !isWalking(this.me)) {
       const door = doorAt(this.place, this.me.x, this.me.y)
-      if (door?.gate && !(this.opts.gateOpen?.(door.gate) ?? true)) {
+      const shut = door ? shutBy(door, (id) => this.opts.gateOpen?.(id) ?? true) : undefined
+      if (door && shut) {
         // the guard steps in: back a step, and they say their piece
         const [bx, by] = STEP[opposite(this.me.dir)]
         this.me = standing(this.me.x + bx, this.me.y + by, this.me.dir)
         this.order = []
-        const a = this.actors.find((q) => q.p.action?.k === 'trainer' && q.p.action.trainerId === door.gate)
+        const a = this.actors.find((q) => q.p.action?.k === 'trainer' && q.p.action.trainerId === shut)
         if (a) {
           const dx = this.me.x - a.w.x
           const dy = this.me.y - a.w.y
@@ -363,7 +365,7 @@ export class HubGame {
     const dir = this.order[0]
     // standing on a door (a guard just beaten in front of it): pressing on through it goes through
     const on = !isWalking(this.me) && dir ? doorAt(this.place, this.me.x, this.me.y) : undefined
-    if (on && dir === on.to.dir && (!on.gate || (this.opts.gateOpen?.(on.gate) ?? true))) {
+    if (on && dir === on.to.dir && !shutBy(on, (id) => this.opts.gateOpen?.(id) ?? true)) {
       this.enter(on.to.map, on.to.x, on.to.y, on.to.dir)
       return
     }

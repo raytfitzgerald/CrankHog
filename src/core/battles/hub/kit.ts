@@ -63,6 +63,13 @@ export interface HubDoor {
   }
   /** A road guard's trainer id: the door stays shut to the rider until they've beaten them. */
   readonly gate?: string
+  /** Every trainer the door waits on, in the order they're met (gate is the first): a gym room with two on the way. */
+  readonly gates?: readonly string[]
+}
+
+/** The first trainer on a door still to be beaten, or undefined when the way is open. */
+export function shutBy(d: { readonly gate?: string; readonly gates?: readonly string[] }, open: (trainerId: string) => boolean): string | undefined {
+  return (d.gates ?? (d.gate ? [d.gate] : [])).find((id) => !open(id))
 }
 
 /**
@@ -195,10 +202,10 @@ export class Draft {
     this.doors.push({ x, y, to: { map, x: tx, y: ty, dir } })
     return this
   }
-  /** Shuts every door from here to `map` until the rider beats the guard `trainerId`. */
+  /** Shuts every door from here to `map` until the rider beats the guard `trainerId` (again for each more on the way). */
   gate(map: string, trainerId: string): this {
     this.doors.forEach((d, i) => {
-      if (d.to.map === map) this.doors[i] = { ...d, gate: trainerId }
+      if (d.to.map === map) this.doors[i] = { ...d, gate: d.gate ?? trainerId, gates: [...(d.gates ?? (d.gate ? [d.gate] : [])), trainerId] }
     })
     return this
   }

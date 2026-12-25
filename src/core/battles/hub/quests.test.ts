@@ -27,8 +27,13 @@ describe('the Quay light', () => {
     expect(lampLit(done.quests)).toBe(true)
     expect(questHints(done.quests)).toEqual([])
     // the keeper puts it out again only once it's gone uncaught
-    expect(lampFindAgain(done.quests, 1, true, false)).toBeNull()
-    expect(lampFindAgain(done.quests, 1, false, true)).toBeNull()
+    // still waiting, or caught: the keeper talks about the light, and nothing more is put out
+    for (const [waiting, caught] of [[true, false], [false, true]] as const) {
+      const t = lampFindAgain(done.quests, 1, waiting, caught)!
+      expect(t.find).toBeUndefined()
+      expect(t.quests).toBe(done.quests)
+      expect(t.lines.join(' ')).not.toMatch(/any more/)
+    }
     expect(lampFindAgain(done.quests, 1, false, false)!.find!.id).toBe(`quest:${LAMP}:2`)
   })
 

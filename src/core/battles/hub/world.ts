@@ -464,7 +464,7 @@ gymRooms(quay, 'gym.quay', house(quay, 44, 18, 7, 3), [49, 22], (out, leader, do
   upTo(loft, 6, slip)
   upTo(slip, 8, leader)
   loft.gate(slip.id, 'tr.guard.gym.quay.1')
-  slip.gate(leader.id, 'tr.guard.gym.quay.3')
+  slip.gate(leader.id, 'tr.guard.gym.quay.2').gate(leader.id, 'tr.guard.gym.quay.3')
   loft.thing(1, 1, 'A heap of net, and a note pinned to it: ROOK’S GYM. THREE TO BEAT ON THE WAY UP. THEN ROOK.')
 })
 gym(quay, 'gym.mast', house(quay, 63, 2, 5, 2), [68, 6])

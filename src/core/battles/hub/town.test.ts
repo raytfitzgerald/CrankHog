@@ -44,16 +44,39 @@ describe('the town', () => {
     expect(HUB['hub.quay']!.doors.some((d) => d.to.map === loft.map.id)).toBe(true)
     expect(HUB['hub.quay']!.doors.some((d) => d.to.map === gymMapId('gym.quay'))).toBe(false)
     expect(loft.doors.find((d) => d.to.map === slip.map.id)?.gate).toBe('tr.guard.gym.quay.1')
-    expect(slip.doors.find((d) => d.to.map === gymMapId('gym.quay'))?.gate).toBe('tr.guard.gym.quay.3')
+    expect(slip.doors.find((d) => d.to.map === gymMapId('gym.quay'))?.gates).toEqual(['tr.guard.gym.quay.2', 'tr.guard.gym.quay.3'])
     expect(HUB[gymMapId('gym.quay')]!.doors.every((d) => d.to.map === slip.map.id && !d.gate)).toBe(true)
     expect(slip.doors.some((d) => d.to.map === loft.map.id && !d.gate)).toBe(true)
+  })
+  it('makes every gym trainer one to beat: each door on from their room waits on everyone in it, and no open way gets round them', () => {
+    const all = Object.values(HUB)
+    for (const g of GYMS) {
+      const leader = gymMapId(g.id)
+      for (const room of all.filter((p) => p.map.id.startsWith(`${leader}.`))) {
+        const here = room.people.flatMap((q) => (q.action?.k === 'trainer' ? [q.action.trainerId] : []))
+        if (!here.length) continue
+        const gated = room.doors.filter((d) => d.gate)
+        expect(gated.length, room.map.id).toBeGreaterThan(0)
+        for (const d of gated) for (const id of here) expect(d.gates ?? [d.gate], `${room.map.id} to ${d.to.map}`).toContain(id)
+        // through open doors only, the leader is never reached
+        const seen = new Set<string>([room.map.id])
+        const queue = room.doors.filter((d) => !d.gate).map((d) => d.to.map)
+        while (queue.length) {
+          const m = queue.shift()!
+          if (seen.has(m)) continue
+          seen.add(m)
+          expect(m, `${room.map.id}: an open way round to the leader`).not.toBe(leader)
+          for (const d of HUB[m]?.doors ?? []) if (!d.gate) queue.push(d.to.map)
+        }
+      }
+    }
   })
   it('has a guard at each way on, shutting only the doors on past them, at a level that rises the further out', () => {
     const all = Object.values(HUB)
     for (const g of GUARDS) {
       const home = all.filter((p) => p.people.some((q) => q.action?.k === 'trainer' && q.action.trainerId === g.id))
       expect(home).toHaveLength(1)
-      const gated = home[0]!.doors.filter((d) => d.gate === g.id)
+      const gated = home[0]!.doors.filter((d) => (d.gates ?? [d.gate]).includes(g.id))
       expect(gated.length).toBeGreaterThan(0)
       expect(new Set(gated.map((d) => d.to.map)).size).toBe(1)
       // the way back is never shut
