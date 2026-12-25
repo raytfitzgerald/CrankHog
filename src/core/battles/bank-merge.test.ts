@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { bankSavedRide, charges, EMPTY_BANK_RECORD, foldBank, LOG_DAYS, mergeBankRecords, payFor, readBankRecord, rideBanked, spendFrom, type BankRecord } from './bank'
+import { bankSavedRide, charges, countBanked, EMPTY_BANK_RECORD, foldBank, LOG_DAYS, mergeBankRecords, payFor, readBankRecord, rideBanked, spendFrom, type BankRecord } from './bank'
 import type { Sample } from './clean'
 
+const DAY = 86_400_000
 const flat = (w: number, s: number): Sample[] => Array.from({ length: s }, () => ({ watts: w, rpm: 90 }))
 /** A ride that banks one Snap at FTP 250. */
 const snapRide = [...flat(150, 60), ...flat(400, 8), ...flat(150, 60)]
@@ -103,5 +104,48 @@ describe('the bank across two devices', () => {
     expect(payFor(r, 'snap', 'bout:9', 5)).toBe(r)
     // two devices carried over from the same copy, each spending once
     expect(charges(both(spent(r, 'a', 5), spent(r, 'b', 6)).charges, 'snap')).toBe(0)
+  })
+  it('keeps carried-over rides banked after the first change folds the log', () => {
+    const r = readBankRecord({ charges: { snap: 1 }, rides: { x: [] } })
+    const later = foldBank(spent(r, 's1', 5), 5 + (LOG_DAYS + 1) * DAY)
+    expect(later.log).toEqual([])
+    expect(bankSavedRide(later, 'x', snapRide, 250, 6, 5 + (LOG_DAYS + 2) * DAY).banked).toBeNull()
+    // and a copy kept by the build before, with them in the log at time 1
+    const before = readBankRecord({ charges: { snap: 1 }, base: { snap: 1 }, baseAt: 0, log: [{ id: 'ride:x', at: 1, got: {} }] })
+    expect(before.old).toEqual(['x'])
+    expect(bankSavedRide(foldBank(spent(before, 's1', 5), 5 + (LOG_DAYS + 1) * DAY), 'x', snapRide, 250, 6).banked).toBeNull()
+  })
+})
+
+describe('a ride saved after a spend', () => {
+  const H = 3_600_000
+  const efforts = (n: number): Sample[] => [...flat(150, 60), ...Array.from({ length: n }, () => [...flat(400, 8), ...flat(150, 60)]).flat()]
+  const three = ride(ride(ride(EMPTY_BANK_RECORD, 'r1', 1), 'r2', 2), 'r3', 3)
+  it('banks what there’s room for when it’s saved, though it started before the spending (the Mac’s app case)', () => {
+    // 3, then 2 spent; a ride of 2 efforts that started an hour before the spends, saved after them
+    const t = 10 * H
+    const after = spent(spent(three, 's1', t), 's2', t + 1)
+    const saved = bankSavedRide(after, 'r4', efforts(2), 250, t - H, t + H)
+    expect(countBanked(saved.banked ?? []).snap).toBe(2)
+    expect(charges(saved.record.charges, 'snap')).toBe(3)
+    expect(rideBanked(saved.record, 'r4')?.snap).toBe(2)
+  })
+  it('banks a Monday ride synced on Wednesday after Tuesday’s spending (the Mac’s bank case)', () => {
+    const mon = 100 * DAY
+    let r = ride(ride(ride(EMPTY_BANK_RECORD, 'm1', mon), 'm2', mon + 1), 'm3', mon + 2)
+    r = spent(spent(spent(r, 't1', mon + DAY), 't2', mon + DAY + 1), 't3', mon + DAY + 2)
+    expect(charges(r.charges, 'snap')).toBe(0)
+    const wed = bankSavedRide(r, 'outdoor', efforts(3), 250, mon + 9 * H, mon + 2 * DAY)
+    expect(countBanked(wed.banked ?? []).snap).toBe(3)
+    expect(charges(wed.record.charges, 'snap')).toBe(3)
+    // and through the cloud, to a device that only saw the spending, it comes out the same
+    expect(charges(both(wed.record, r).charges, 'snap')).toBe(3)
+  })
+  it('keeps one copy of a ride two devices banked at different times, the same on both', () => {
+    const a = bankSavedRide(three, 'r9', efforts(1), 250, 5, 20).record
+    const b = bankSavedRide(spent(three, 'x', 15), 'r9', efforts(1), 250, 5, 30).record
+    const m = both(a, b)
+    expect(m.log.filter((e) => e.id === 'ride:r9')).toHaveLength(1)
+    expect(m.log.find((e) => e.id === 'ride:r9')?.at).toBe(20)
   })
 })

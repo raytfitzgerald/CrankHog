@@ -146,8 +146,8 @@ describe('bank', () => {
   it('reads a kept bank back, leaving out what it cannot read', () => {
     expect(readBankRecord(null)).toEqual(EMPTY_BANK_RECORD)
     const r = readBankRecord({ charges: { snap: 9, nope: 2, root: 'x' }, rides: { a: [{ moveId: 'snap', atS: 1, clean: 0.9 }, { bad: 1 }], b: 'x' } })
-    // a bank from before the log: its charges carried over as the base, from time 0, its rides kept as banked
-    expect(r).toEqual({ charges: { snap: MAX_CHARGES }, base: { snap: MAX_CHARGES }, baseAt: 0, log: [{ id: 'ride:a', at: 1, got: {} }, { id: 'ride:b', at: 1, got: {} }] })
+    // a bank from before the log: its charges carried over as the base, from time 0, its rides remembered as banked
+    expect(r).toEqual({ charges: { snap: MAX_CHARGES }, base: { snap: MAX_CHARGES }, baseAt: 0, log: [], old: ['a', 'b'] })
   })
   it('spends one at a time', () => {
     expect(spend({ snap: 1 }, 'snap')).toEqual({ snap: 0 })

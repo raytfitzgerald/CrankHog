@@ -125,7 +125,10 @@ export const BANKABLE: readonly string[] = MOVES.filter((m) => !m.free && m.ask.
  */
 export interface BankEvent {
   readonly id: string
-  /** When it happened (ms; a ride's start): the bank plays them back in this order, so the cap of three falls where it fell. */
+  /**
+   * When it happened (ms): the bank plays them back in this order, so the cap of three falls where it fell. A ride's is
+   * when it was banked, not its start, because what it banked was counted against the charges there were then.
+   */
   readonly at: number
   readonly got?: Readonly<Record<string, number>>
   readonly take?: string
@@ -147,9 +150,13 @@ export interface BankRecord {
   readonly log: readonly BankEvent[]
   /** Turns against friends already paid for (`<bout>:<round>`), the last KEPT_PAID, so a turn costs one charge however often it's looked at. */
   readonly paid?: readonly string[]
+  /** Rides banked before the log began (carried over by id), so none of them banks again, whatever's folded. */
+  readonly old?: readonly string[]
 }
 
 export const KEPT_PAID = 200
+/** The most carried-over rides remembered. */
+export const KEPT_OLD = 500
 /** Changes are kept this long before they're folded into the base, so a device can be away this long and lose nothing. */
 export const LOG_DAYS = 90
 /** And no more than this many (a spend is about 50 bytes; a ride, a few for each move it banked). */
@@ -158,7 +165,19 @@ const DAY_MS = 86_400_000
 
 export const EMPTY_BANK_RECORD: BankRecord = { charges: {}, base: {}, baseAt: 0, log: [] }
 
-const byTime = (x: BankEvent, y: BankEvent) => x.at - y.at || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
+const gotKey = (e: BankEvent) =>
+  Object.entries(e.got ?? {})
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([id, n]) => `${id}=${n}`)
+    .join(',')
+// time, then id, then (one ride banked on two devices) what it banked, so every device keeps the same copy of it
+const byTime = (x: BankEvent, y: BankEvent) => {
+  const k = x.at - y.at || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
+  if (k) return k
+  const gx = gotKey(x)
+  const gy = gotKey(y)
+  return gx < gy ? -1 : gx > gy ? 1 : 0
+}
 
 /** A ride's banked efforts as counts by move. */
 export function countBanked(banked: readonly Banked[]): Record<string, number> {
@@ -201,11 +220,21 @@ const readEvent = (v: unknown): BankEvent | null => {
   return null
 }
 
-/** A record put together: the log trimmed to after the base, each change once, and the charges worked out. */
-function record(base: Bank, baseAt: number, log: readonly BankEvent[], paid: readonly string[]): BankRecord {
+/**
+ * A record put together: the log trimmed to after the base, each change once (the earliest, where two devices banked
+ * one ride at different times), and the charges worked out.
+ */
+function record(base: Bank, baseAt: number, log: readonly BankEvent[], paid: readonly string[], old: readonly string[] = []): BankRecord {
   const seen = new Set<string>()
-  const after = log.filter((e) => e.at > baseAt && !seen.has(e.id) && !!seen.add(e.id)).sort(byTime)
-  return { charges: playBack(base, after), base, baseAt, log: after, ...(paid.length ? { paid: paid.slice(-KEPT_PAID) } : {}) }
+  const after = [...log].sort(byTime).filter((e) => e.at > baseAt && !seen.has(e.id) && !!seen.add(e.id))
+  return {
+    charges: playBack(base, after),
+    base,
+    baseAt,
+    log: after,
+    ...(paid.length ? { paid: paid.slice(-KEPT_PAID) } : {}),
+    ...(old.length ? { old: [...old].sort().slice(-KEPT_OLD) } : {}),
+  }
 }
 
 /**
@@ -215,12 +244,21 @@ function record(base: Bank, baseAt: number, log: readonly BankEvent[], paid: rea
  */
 export function readBankRecord(value: unknown): BankRecord {
   if (typeof value !== 'object' || value === null) return EMPTY_BANK_RECORD
-  const v = value as { charges?: unknown; base?: unknown; baseAt?: unknown; log?: unknown; rides?: unknown; paid?: unknown }
+  const v = value as { charges?: unknown; base?: unknown; baseAt?: unknown; log?: unknown; rides?: unknown; paid?: unknown; old?: unknown }
   const logged = typeof v.baseAt === 'number' && Number.isFinite(v.baseAt) && Array.isArray(v.log)
   const paid = Array.isArray(v.paid) ? v.paid.filter((x): x is string => typeof x === 'string') : []
   const log = logged ? (v.log as unknown[]).flatMap((x) => readEvent(x) ?? []) : []
-  if (!logged && typeof v.rides === 'object' && v.rides !== null) for (const id of Object.keys(v.rides)) log.push({ id: `ride:${id}`, at: 1, got: {} })
-  return record(readCounts(logged ? v.base : v.charges), logged ? Math.max(0, v.baseAt as number) : 0, log, paid)
+  const old = Array.isArray(v.old) ? v.old.filter((x): x is string => typeof x === 'string' && x.length <= 120) : []
+  // the build before kept carried-over rides in the log at time 1, where the first fold took them; they move to `old`
+  for (const e of log) if (e.at <= 1 && e.id.startsWith('ride:')) old.push(e.id.slice('ride:'.length))
+  if (!logged && typeof v.rides === 'object' && v.rides !== null) old.push(...Object.keys(v.rides))
+  return record(
+    readCounts(logged ? v.base : v.charges),
+    logged ? Math.max(0, v.baseAt as number) : 0,
+    log.filter((e) => !(e.at <= 1 && e.id.startsWith('ride:'))),
+    paid,
+    [...new Set(old)],
+  )
 }
 
 /** Folds changes older than LOG_DAYS before `now`, or past LOG_MOST, into the base. */
@@ -230,13 +268,13 @@ export function foldBank(r: BankRecord, now: number): BankRecord {
   const folded = r.log.filter((e, i) => e.at <= cut || i < over)
   if (!folded.length) return r
   const baseAt = Math.max(r.baseAt, ...folded.map((e) => e.at))
-  return record(playBack(r.base, folded), baseAt, r.log.slice(folded.length), r.paid ?? [])
+  return record(playBack(r.base, folded), baseAt, r.log.slice(folded.length), r.paid ?? [], r.old ?? [])
 }
 
 /** A change added (once: one already held, or at or before the base, is left), folded as due. */
 function withEvent(r: BankRecord, e: BankEvent, now: number): BankRecord {
   if (r.log.some((x) => x.id === e.id) || e.at <= r.baseAt) return r
-  return foldBank(record(r.base, r.baseAt, [...r.log, e], r.paid ?? []), now)
+  return foldBank(record(r.base, r.baseAt, [...r.log, e], r.paid ?? [], r.old ?? []), now)
 }
 
 /** What a ride banked, by move, while its change is in the log: null for one not banked (or folded away). */
@@ -246,7 +284,9 @@ export function rideBanked(r: BankRecord, rideId: string): Readonly<Record<strin
 
 /**
  * Bank a ride just saved: what it banked, or null when it was banked already (here, or on another device whose bank
- * this one has, or before the base). `startedAt` is the ride's start, which places its charges among the spending.
+ * this one has, before the base, or before the log began). What it banks is counted against the charges now, so its
+ * change goes in at `now`: a ride started before a spend and saved after it still banks what there's room for now.
+ * `startedAt` is only for telling whether it's older than the base (a ride folded away started before it).
  */
 export function bankSavedRide(
   rec: BankRecord,
@@ -257,9 +297,9 @@ export function bankSavedRide(
   now: number = Date.now(),
 ): { record: BankRecord; banked: readonly Banked[] | null } {
   const id = `ride:${rideId}`
-  if (startedAt <= rec.baseAt || rec.log.some((e) => e.id === id)) return { record: rec, banked: null }
+  if (startedAt <= rec.baseAt || rec.log.some((e) => e.id === id) || rec.old?.includes(rideId)) return { record: rec, banked: null }
   const { banked } = bankRide(rec.charges, ride, ftp, BANKABLE)
-  return { record: withEvent(rec, { id, at: startedAt, got: countBanked(banked) }, now), banked }
+  return { record: withEvent(rec, { id, at: Math.max(now, rec.baseAt + 1), got: countBanked(banked) }, now), banked }
 }
 
 /** Spend one charge of a move in a fight against the app: the bank with it spent, or null when there's none. `id` makes it count once. */
@@ -295,5 +335,5 @@ export function mergeBankRecords(a: BankRecord, b: BankRecord): BankRecord {
     base = most
     baseAt = a.baseAt
   }
-  return record(base, baseAt, [...a.log, ...b.log], [...new Set([...(a.paid ?? []), ...(b.paid ?? [])])])
+  return record(base, baseAt, [...a.log, ...b.log], [...new Set([...(a.paid ?? []), ...(b.paid ?? [])])], [...new Set([...(a.old ?? []), ...(b.old ?? [])])])
 }

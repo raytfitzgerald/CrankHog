@@ -901,9 +901,10 @@ export function TownPage() {
                   type="button"
                   role="status"
                   onClick={() => setOver({ k: 'training' })}
-                  className="absolute top-[2.5%] left-1/2 -translate-x-1/2 rounded-[0.3em] bg-black/55 px-[0.6em] py-[0.15em] font-display text-[0.8em] text-good hover:bg-black/75"
+                  className="absolute top-[2.5%] left-1/2 flex -translate-x-1/2 items-center gap-[0.45em] rounded-[0.3em] border border-line bg-panel px-[0.7em] py-[0.25em] font-display text-[0.85em] text-ink shadow-lg hover:border-good"
                   data-testid="session-over"
                 >
+                  <span aria-hidden className="inline-block size-[0.6em] rounded-full bg-good" />
                   Session done. Press Finish to save it.
                 </button>
               )}
