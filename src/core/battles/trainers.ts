@@ -336,6 +336,8 @@ export interface Practice {
   readonly turns: readonly Turn[]
   /** The rounds a gel was taken in (items.ts): road guards only. */
   readonly gels?: readonly number[]
+  /** Its luck seed (luck.ts). */
+  readonly luck?: string
 }
 
 /** The trainer's level against a team: the team's average, give or take theirs. */
@@ -365,7 +367,7 @@ export function startPractice(p: Practice): Bout | null {
 
 export function replayPractice(p: Practice): { bout: Bout; logs: BoutEvent[][] } | null {
   const bout = startPractice(p)
-  return bout ? playFight(bout, p.turns, p.gels, wildTurn) : null
+  return bout ? playFight(bout, p.turns, p.gels, wildTurn, p.luck) : null
 }
 
 /** A turn in a practice fight: no bank, so every move a pet knows can be used while it has the Grit. */

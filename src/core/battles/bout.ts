@@ -11,6 +11,7 @@
 // with all three bonked has lost.
 
 import { MAX_CLEAN, MIN_CLEAN } from './clean'
+import { hitLuck } from './luck'
 import { moveById, PUSH_ON, type Effect, type Move } from './moves'
 import { statsAt, type Stats } from './stats'
 import { effectiveness, type BattleType } from './types'
@@ -91,7 +92,16 @@ export interface Action {
 export type BoutEvent =
   | { readonly k: 'move'; readonly side: SideId; readonly pet: string; readonly move: string; readonly clean: number }
   | { readonly k: 'rest'; readonly side: SideId; readonly pet: string; readonly why: 'grit' | 'unknown' }
-  | { readonly k: 'hit'; readonly side: SideId; readonly target: string; readonly damage: number; readonly eff: number; readonly blocked: boolean }
+  | {
+      readonly k: 'hit'
+      readonly side: SideId
+      readonly target: string
+      readonly damage: number
+      readonly eff: number
+      readonly blocked: boolean
+      /** A critical hit (luck.ts), in a fight played with luck. */
+      readonly crit?: true
+    }
   | { readonly k: 'reflect'; readonly side: SideId; readonly target: string; readonly damage: number }
   | { readonly k: 'heal'; readonly side: SideId; readonly amount: number; /** One pet healed by this share of its Legs; without, the whole team by 40 %. */ readonly pet?: string; readonly share?: number }
   | { readonly k: 'effect'; readonly side: SideId; readonly effect: Effect }
@@ -150,6 +160,19 @@ const effSnap = (s: Side): number => activePet(s).stats.snap * (s.mods.snapUp > 
 const punchMod = (s: Side): number => (s.mods.punchUp > 0 ? 4 / 3 : 1) * (s.mods.punchDown > 0 ? 0.75 : 1)
 const effGuard = (s: Side): number => activePet(s).stats.guard * (s.mods.guardUp > 0 ? 1.5 : 1) * 0.85 ** s.mods.guardDown
 
+/** What a move of `side`'s would land on the other side's pet in the ring now, before luck, guards and doubles (0 for one that doesn't strike). */
+export function moveDamage(bout: Bout, side: SideId, moveId: string): number {
+  const move = moveById(moveId)
+  if (!move || move.power <= 0) return 0
+  const me = bout[side]
+  const foe = bout[side === 'a' ? 'b' : 'a']
+  const atk = activePet(me)
+  const target = activePet(foe)
+  const pierce = move.effects.includes('ignoresGuard')
+  const eff = effectiveness(move.type, target.type) * (target.glances === move.type ? GLANCE : 1)
+  return Math.max(1, Math.round(strikeDamage(move.power, atk.stats.punch, pierce ? atk.stats.punch : effGuard(foe), eff, 1) * punchMod(me)))
+}
+
 /** A strike's damage before guard moves: power, the attacker's Punch against the defender's Guard, type, Clean. */
 export function strikeDamage(power: number, punch: number, guard: number, eff: number, clean: number): number {
   if (power <= 0) return 0
@@ -186,7 +209,13 @@ function nextIn(live: Live, side: SideId, log: BoutEvent[]): boolean {
 }
 
 /** Play one round. Each action is the move the side's pet used and how clean it was, or null for a rest. */
-export function playRound(bout: Bout, actA: Action | null, actB: Action | null, opts: { extra?: readonly ExtraAttack[] } = {}): { bout: Bout; log: BoutEvent[] } {
+export function playRound(
+  bout: Bout,
+  actA: Action | null,
+  actB: Action | null,
+  /** `luck`: this round's seed, for a fight played with luck (luck.ts); without it every hit lands as it always did. */
+  opts: { extra?: readonly ExtraAttack[]; luck?: string } = {},
+): { bout: Bout; log: BoutEvent[] } {
   if (bout.winner) return { bout, log: [] }
   const log: BoutEvent[] = []
   const live: Live = { a: thaw(bout.a), b: thaw(bout.b) }
@@ -262,6 +291,8 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
           dmg *= 2
           me.mods.doubleHits--
         }
+        const luck = opts.luck === undefined ? null : hitLuck(`${opts.luck}|${side}|${h}`)
+        if (luck) dmg = Math.max(1, Math.round(dmg * luck.times))
         let blocked = false
         if (foe.mods.blockAll > 0) {
           dmg = 0
@@ -270,7 +301,7 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
           dmg = Math.round(dmg / 2)
           blocked = true
         }
-        log.push({ k: 'hit', side, target: target.id, damage: dmg, eff, blocked })
+        log.push({ k: 'hit', side, target: target.id, damage: dmg, eff, blocked, ...(luck?.crit && dmg > 0 ? { crit: true as const } : {}) })
         hurt(live, foeId, dmg, log)
         if (!pierce && guard[foeId].reflect && dmg > 0) {
           const back = Math.round(dmg / 4)

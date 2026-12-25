@@ -202,7 +202,7 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'petBoutAsk':
       return api.petBouts.ask(op.friend, op.team, { ranked: op.ranked, clock: op.clock })
     case 'petBoutAnswer':
-      return api.petBouts.answer(op.id, op.team)
+      return api.petBouts.answer(op.id, op.team, op.rules)
     case 'petBoutTurn':
       return api.petBouts.turn(op.id, op.round, op.turn)
     case 'petBoutResult':

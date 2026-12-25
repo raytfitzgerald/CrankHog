@@ -23,6 +23,8 @@ export interface ArenaHit {
   readonly blocked: boolean
   /** The target's Legs after it, 0 to 100. */
   readonly pct: number
+  /** A critical hit (luck.ts). */
+  readonly crit?: boolean
 }
 
 export type ArenaBeat =
@@ -113,7 +115,7 @@ export function arenaBeats(before: Bout, log: readonly BoutEvent[], after: Bout)
         break
       case 'hit': {
         const pct = hurt(other(e.side), e.damage)
-        open?.hits.push({ damage: e.damage, eff: e.eff, blocked: e.blocked, pct })
+        open?.hits.push({ damage: e.damage, eff: e.eff, blocked: e.blocked, pct, ...(e.crit ? { crit: true } : {}) })
         break
       }
       case 'reflect': {

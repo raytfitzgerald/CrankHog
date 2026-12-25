@@ -43,9 +43,13 @@ export const OFF_BIKE_CLEAN = 1
 /**
  * The version of the battle rules a bout is replayed with: what a move does, a pet's stats, how a round plays. Both
  * apps must have the same, or they'd find different winners, so an ask carries it and an app with another can't take the
- * bout (*_pet_bouts_ready.sql). Bump it with any change that makes the same turns play out differently. 2: a team pick carries each pet's chosen moves. 3: heals, punch up and down, and Clean ride it or not.
+ * bout (*_pet_bouts_ready.sql). Bump it with any change that makes the same turns play out differently. 2: a team pick carries each pet's chosen moves. 3: heals, punch up and down, and Clean ride it or not. 4: hits land with luck (luck.ts).
  */
-export const BATTLE_RULES = 3
+export const BATTLE_RULES = 4
+/** The first rules with luck: a bout asked before plays out to its end without it. */
+export const LUCK_FROM_RULES = 4
+/** The rules this build can still replay to the end: a bout asked under the rules before luck finishes under them. */
+const PLAYABLE_RULES: readonly number[] = [3, 4]
 /**
  * A turn on the bike, in the live hall: 30 s easy after the round before, 15 s to pick, up to two minutes to ride the
  * move, and room to spare (live.ts). Every move in a live bout is ridden there and then, so nothing is spent.
@@ -102,7 +106,13 @@ export function turnProblem(bout: Bout, side: SideId, turn: Turn, bank?: Bank): 
 }
 
 /** Play one round from both sides' turns. A turn that can't be taken (or none) is a rest. */
-export function playTurns(bout: Bout, ta: Turn | null, tb: Turn | null): { bout: Bout; log: BoutEvent[] } {
+export function playTurns(
+  bout: Bout,
+  ta: Turn | null,
+  tb: Turn | null,
+  /** The fight's luck seed (luck.ts), for one played with luck; each round's comes from it, the round and both turns. */
+  luck?: string,
+): { bout: Bout; log: BoutEvent[] } {
   let b = bout
   const act = (side: SideId, t: Turn | null) => {
     if (!t || turnProblem(b, side, t)) return null
@@ -125,10 +135,13 @@ export function playTurns(bout: Bout, ta: Turn | null, tb: Turn | null): { bout:
   if (b.winner) return { bout: { ...b, round: b.round + 1 }, log: [{ k: 'win', side: b.winner }] }
   const aAct = act('a', ta)
   const bAct = act('b', tb)
-  const played = playRound(b, aAct, bAct)
+  const played = playRound(b, aAct, bAct, luck === undefined ? {} : { luck: `${luck}|${b.round}|${turnSeed(ta)}|${turnSeed(tb)}` })
   if (played.bout.winner || played.bout.round <= MAX_ROUNDS) return played
   return { bout: { ...played.bout, winner: onPoints(played.bout) }, log: played.log }
 }
+
+/** A turn in a luck seed: what was chosen, so a roll can't be known before both sides have picked. */
+const turnSeed = (t: Turn | null): string => (!t ? '-' : t.kind === 'move' ? `m:${t.moveId}` : t.kind === 'swap' ? `s:${t.to}` : 'r')
 
 /** Whoever has more of their team's Legs left, as a share; a dead heat goes to the side that was challenged. */
 export function onPoints(bout: Bout): SideId {
@@ -146,12 +159,17 @@ export function onPoints(bout: Bout): SideId {
 }
 
 /** The bout as it stands after these rounds, with each round's events. */
-export function replay(setup: MatchSetup, rounds: readonly (readonly [Turn | null, Turn | null])[]): { bout: Bout; logs: BoutEvent[][] } {
+export function replay(
+  setup: MatchSetup,
+  rounds: readonly (readonly [Turn | null, Turn | null])[],
+  /** The bout's luck seed, when it's fought by rules with luck (LUCK_FROM_RULES). */
+  luck?: string,
+): { bout: Bout; logs: BoutEvent[][] } {
   let bout = startMatch(setup)
   const logs: BoutEvent[][] = []
   for (const [ta, tb] of rounds) {
     if (bout.winner) break
-    const r = playTurns(bout, ta, tb)
+    const r = playTurns(bout, ta, tb, luck)
     bout = r.bout
     logs.push(r.log)
   }
@@ -276,7 +294,7 @@ export interface BoutView {
 export function boutView(row: BoutRow, me: string): BoutView | null {
   const side: SideId | null = row.a === me ? 'a' : row.b === me ? 'b' : null
   if (!side) return null
-  const newer = row.rules !== BATTLE_RULES || teamProblem(row.aTeam) !== null || (row.bTeam !== null && teamProblem(row.bTeam) !== null)
+  const newer = !PLAYABLE_RULES.includes(row.rules) || teamProblem(row.aTeam) !== null || (row.bTeam !== null && teamProblem(row.bTeam) !== null)
   if (newer)
     return {
       side,
@@ -286,7 +304,8 @@ export function boutView(row: BoutRow, me: string): BoutView | null {
     }
   if (row.status === 'asked') return { side, bout: null, logs: [], next: side === 'b' ? 'answer' : 'wait' }
   if (!row.bTeam) return { side, bout: null, logs: [], next: row.status === 'on' ? 'wait' : 'done' }
-  const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked, live: isLiveBout(row) }, row.rounds)
+  const luck = row.rules >= LUCK_FROM_RULES ? `bout:${row.id}` : undefined
+  const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked, live: isLiveBout(row) }, row.rounds, luck)
   if (row.status !== 'on') return { side, bout, logs, next: 'done' }
   if (bout.winner) return { side, bout, logs, next: row.claim === side ? 'settling' : 'report' }
   return { side, bout, logs, next: row.mine ? 'wait' : 'go' }

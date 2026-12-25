@@ -80,6 +80,8 @@ export interface Encounter {
    * of is finished with that same ball (spending a key twice spends one ball) rather than the ball being lost.
    */
   readonly ballHeld?: string
+  /** Its fight's luck seed (luck.ts), from the fight's start: one started before luck plays out without it. */
+  readonly luck?: string
   /** How many times it's been knocked out (December 2026: a knocked-out one can't be caught, but can be fought again). */
   readonly knocked?: number
   /**
@@ -434,7 +436,7 @@ export function wildTurn(bout: Bout): Turn {
 /** The fight as it stands from the rider's turns: each round's log, and the bout now. */
 export function replayWild(e: Encounter): { bout: Bout; logs: BoutEvent[][] } | null {
   const bout = startWildFight(e, e.team)
-  return bout ? playFight(bout, e.turns, e.gels, wildTurn) : null
+  return bout ? playFight(bout, e.turns, e.gels, wildTurn, e.luck) : null
 }
 
 /** Why the rider can't take this turn in the fight now, or null. */
@@ -446,9 +448,9 @@ export function wildTurnProblem(e: Encounter, bout: Bout, turn: Turn, bank: Bank
 }
 
 /** Start (or start again) the fight with a team: an earlier fight's turns are dropped. */
-export function fightWith(e: Encounter, team: readonly TeamPick[]): Encounter {
-  const { gels: _g, ...rest } = e
-  return { ...rest, team: team.slice(0, 3), turns: [], ...(e.turns.length ? { fights: (e.fights ?? 0) + 1 } : {}) }
+export function fightWith(e: Encounter, team: readonly TeamPick[], luck?: string): Encounter {
+  const { gels: _g, luck: _l, ...rest } = e
+  return { ...rest, team: team.slice(0, 3), turns: [], ...(e.turns.length ? { fights: (e.fights ?? 0) + 1 } : {}), ...(luck ? { luck } : {}) }
 }
 
 /**
@@ -470,7 +472,7 @@ export function takeWildTurn(
   const problem = wildTurnProblem(e, replay.bout, t, bank, now) ?? (gel ? gelProblem(replay.bout, e.gels) : null)
   if (problem) return { encounter: e, log: [], problem, lost: false, knocked: false }
   if (e.ballHeld) return { encounter: e, log: [], problem: 'Your Hog ball is still in the air.', lost: false, knocked: false }
-  const r = playRound(replay.bout, t, gel, wildTurn)
+  const r = playRound(replay.bout, t, gel, wildTurn, e.luck)
   const turns = [...e.turns, t]
   const gels = gel ? [...(e.gels ?? []), e.turns.length] : e.gels
   const next: Encounter = { ...e, turns, ...(gels ? { gels } : {}) }
@@ -663,6 +665,7 @@ function readEncounter(v: unknown): Encounter | null {
     ...(num(e.knocked) && e.knocked >= 1 ? { knocked: Math.floor(e.knocked) } : {}),
     ...(num(e.fights) && e.fights >= 1 ? { fights: Math.floor(e.fights) } : {}),
     ...(typeof e.ballHeld === 'string' && e.ballHeld.length <= 80 ? { ballHeld: e.ballHeld } : {}),
+    ...(typeof e.luck === 'string' && e.luck.length <= 80 ? { luck: e.luck } : {}),
   }
 }
 

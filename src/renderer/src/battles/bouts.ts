@@ -20,7 +20,7 @@ import { tireAfterBouts } from './pen'
 export const petBouts = {
   ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false) =>
     call<string>({ op: 'petBoutAsk', friend, team: [...team], ranked, clock }),
-  answer: (id: string, team: readonly TeamPick[] | null) => call<void>({ op: 'petBoutAnswer', id, team: team ? [...team] : null }),
+  answer: (id: string, team: readonly TeamPick[] | null, rules?: number) => call<void>({ op: 'petBoutAnswer', id, team: team ? [...team] : null, rules }),
   turn: (id: string, round: number, turn: Turn) => call<void>({ op: 'petBoutTurn', id, round, turn }),
   result: (id: string, winner: SideId) => call<string>({ op: 'petBoutResult', id, winner }),
   timeout: (id: string) => call<string>({ op: 'petBoutTimeout', id }),

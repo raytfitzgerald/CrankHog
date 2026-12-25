@@ -1,6 +1,7 @@
 // Gym leaders while the app runs (step 4b, pet-battles branch): the badges and
 // the fight going on, kept in kv `battles.gyms` (synced). The rules are
 // core/battles/gyms.ts; a move spends a banked charge, as in every fight.
+import { newLuck } from './luck'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { enterGym, NO_GYMS, readGyms, takeGymTurn, type Gyms } from '@core/battles/gyms'
 import type { TeamPick, Turn } from '@core/battles/match'
@@ -26,7 +27,7 @@ const write = (gyms: Gyms) => db().kv.put({ key: GYMS_KEY, value: gyms })
 
 /** Walk into a gym with this team. Throws why not. */
 export async function walkIn(gymId: string, team: readonly TeamPick[]): Promise<void> {
-  const r = enterGym(await readGymsNow(), gymId, team)
+  const r = enterGym(await readGymsNow(), gymId, team, newLuck())
   if (r.problem) throw new Error(r.problem)
   await write(r.gyms)
 }

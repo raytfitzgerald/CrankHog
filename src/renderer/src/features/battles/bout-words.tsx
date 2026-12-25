@@ -60,7 +60,7 @@ function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
     case 'rest':
       return `${who(e.side)} ${nm(e.pet)} rested.`
     case 'hit':
-      return `  ${e.damage} damage${e.eff > 1 ? ', very effective' : e.eff < 1 ? ', not very effective' : ''}.`
+      return `  ${e.damage} damage${e.crit ? ', a critical hit' : ''}${e.eff > 1 ? ', very effective' : e.eff < 1 ? ', not very effective' : ''}.`
     case 'reflect':
       return `  A quarter came back: ${e.damage}.`
     case 'bonk':

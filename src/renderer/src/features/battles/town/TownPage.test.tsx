@@ -146,7 +146,7 @@ describe('the town', () => {
     await act(async () => {
       fireEvent.click(screen.getByText('Take it'))
     })
-    expect(answer).toHaveBeenCalledWith('asked', expect.any(Array))
+    expect(answer).toHaveBeenCalledWith('asked', expect.any(Array), BATTLE_RULES)
   })
 
   it('sets a training track session of the reps picked', () => {

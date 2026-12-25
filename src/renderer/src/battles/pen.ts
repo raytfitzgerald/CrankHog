@@ -4,6 +4,7 @@
 // rider's has the same pen). After each real ride past 10 km a possible pet
 // may turn up (core/battles/catching.ts); the rider has a day to beat it off
 // the bike and a Hog ball from the Trough keeps it.
+import { newLuck } from './luck'
 import type { Habitat } from '@core/battles/habitats'
 import { HOURS_IDS } from '@core/battles/power'
 import { isSyncedRide } from '@core/community/activity'
@@ -167,7 +168,7 @@ export async function catchFromRide(ride: {
 
 /** Start (or start over) the fight with a wild pet with this team. */
 export const startFight = (rideId: string, team: readonly TeamPick[]) =>
-  changePen((pen) => ({ pen: { ...pen, encounters: pen.encounters.map((e) => (e.rideId === rideId ? fightWith(e, team) : e)) }, out: null }))
+  changePen((pen) => ({ pen: { ...pen, encounters: pen.encounters.map((e) => (e.rideId === rideId ? fightWith(e, team, newLuck()) : e)) }, out: null }))
 
 /** One of the rider's turns against a wild pet: a move spends a banked charge first. Throws the reason it can't go. */
 export async function wildTurn(

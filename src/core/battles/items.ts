@@ -61,12 +61,14 @@ export function playFight(
   turns: readonly Turn[],
   gels: readonly number[] | undefined,
   foe: (b: Bout) => Turn,
+  /** The fight's luck seed (luck.ts), for one started with luck. */
+  luck?: string,
 ): { bout: Bout; logs: BoutEvent[][] } {
   let bout = start
   const logs: BoutEvent[][] = []
   for (let i = 0; i < turns.length; i++) {
     if (bout.winner) break
-    const r = playRound(bout, turns[i]!, !!gels?.includes(i), foe)
+    const r = playRound(bout, turns[i]!, !!gels?.includes(i), foe, luck)
     bout = r.bout
     logs.push(r.log)
   }
@@ -74,10 +76,10 @@ export function playFight(
 }
 
 /** One round of such a fight: the gel (when taken), the rider's turn and the computer's. */
-export function playRound(bout: Bout, turn: Turn, gel: boolean, foe: (b: Bout) => Turn): { bout: Bout; log: BoutEvent[] } {
+export function playRound(bout: Bout, turn: Turn, gel: boolean, foe: (b: Bout) => Turn, luck?: string): { bout: Bout; log: BoutEvent[] } {
   const g = gel ? gelBout(bout, 'a') : null
   const before = g?.bout ?? bout
-  const r = playTurns(before, turn, foe(before))
+  const r = playTurns(before, turn, foe(before), luck)
   return { bout: r.bout, log: [...(g?.log ?? []), ...r.log] }
 }
 

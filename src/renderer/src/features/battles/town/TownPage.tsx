@@ -2,6 +2,7 @@
 // walks around... with like maybe a menu the user can bring up", "very much like pokemon please"). You walk the world;
 // people, signs and doors open what they're for; the start menu (Esc or M) has your pets, your bouts, the badge case,
 // the board and the map; and every fight opens over the world in the same window and closes back onto it.
+import { newLuck } from '../../../battles/luck'
 import type { Habitat } from '@core/battles/habitats'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
@@ -12,7 +13,7 @@ import { hallGuests } from '@core/battles/hub/hall'
 import { roamGuests } from '@core/battles/hub/roam'
 import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
-import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type Turn, type TurnClock } from '@core/battles/match'
+import { boutView, isLiveBout, LUCK_FROM_RULES, TURN_CLOCKS, type BoutRow, type Turn, type TurnClock } from '@core/battles/match'
 import { petKind } from '@core/battles/pets'
 import { isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import { beatGuard, useGuards } from '../../../battles/guards'
@@ -578,7 +579,7 @@ export function TownPage() {
             label: 'Fight',
             run: () =>
               ready
-                ? setOver({ k: 'practice', p: { trainerId: a.trainerId, team: picksOf(team), turns: [] } })
+                ? setOver({ k: 'practice', p: { trainerId: a.trainerId, team: picksOf(team), turns: [], luck: newLuck() } })
                 : say(name, [`${tr?.name ?? 'They'}: You’ve no team of three. Sort that out at the Pen and come back.`]),
           },
           { label: 'Not now', run: close },
@@ -940,6 +941,7 @@ export function TownPage() {
         side="a"
         them={tr.name}
         theme={tr.arena}
+        lucky={!!p.luck}
         ribbon={
           isGuard(tr)
             ? `ROAD GUARD  ·  ${tr.name.toUpperCase()}  ·  LEVEL ${tr.level}  ·  WIN TO PASS  ·  `
@@ -977,7 +979,7 @@ export function TownPage() {
             : won
               ? [
                   { label: 'Back to town', run: close },
-                  { label: 'Again', run: () => setP({ trainerId: p.trainerId, team: p.team, turns: [] }) },
+                  { label: 'Again', run: () => setP({ trainerId: p.trainerId, team: p.team, turns: [], luck: newLuck() }) },
                 ]
               : [
                   {
@@ -1048,6 +1050,7 @@ export function TownPage() {
         side="a"
         them={g.leader}
         theme={g.arena}
+        lucky={!!run.luck}
         ribbon={`${g.leader.toUpperCase()}  ·  GYM LEADER  ·  `}
         bank={bank}
         busy={busy}
@@ -1145,6 +1148,7 @@ export function TownPage() {
         them="The wild"
         theme="forest"
         ribbon={wildRibbon(kn)}
+        lucky={!!e.luck}
         bank={bank}
         busy={busy}
         ball={ball}
@@ -1187,8 +1191,8 @@ export function TownPage() {
             `${them} wants a bout${isLiveBout(row) ? ' on the bike, both of you riding' : row.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''}${row.ranked ? ', ranked' : ''}. You’d bring your three.`,
           ]}
           choices={[
-            { label: 'Take it', disabled: !ready, run: () => doit(() => petBouts.answer(row.id, picksOf(team))) },
-            { label: 'Turn it down', run: () => doit(() => petBouts.answer(row.id, null)) },
+            { label: 'Take it', disabled: !ready, run: () => doit(() => petBouts.answer(row.id, picksOf(team), row.rules)) },
+            { label: 'Turn it down', run: () => doit(() => petBouts.answer(row.id, null, row.rules)) },
             { label: 'Not now', run: close },
           ]}
           onDone={close}
@@ -1218,6 +1222,7 @@ export function TownPage() {
         bout={view.bout}
         logs={view.logs}
         side={view.side}
+        lucky={row.rules >= LUCK_FROM_RULES}
         them={them}
         ribbon={`CRANKHOG PEN  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${view.logs.length + 1}  ·  `}
         bank={bank}

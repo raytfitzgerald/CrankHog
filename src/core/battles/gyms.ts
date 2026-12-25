@@ -60,6 +60,8 @@ export interface GymRun {
   readonly turns: readonly Turn[]
   /** The rounds a gel was taken in (items.ts). */
   readonly gels?: readonly number[]
+  /** Its luck seed (luck.ts): a run started before luck has none and plays out without. */
+  readonly luck?: string
 }
 
 /** What's kept in the rider's synced kv `battles.gyms`: the badges, and the fight going on. */
@@ -92,18 +94,18 @@ export function startGym(run: GymRun): Bout | null {
 
 export function replayGym(run: GymRun): { bout: Bout; logs: BoutEvent[][] } | null {
   const bout = startGym(run)
-  return bout ? playFight(bout, run.turns, run.gels, wildTurn) : null
+  return bout ? playFight(bout, run.turns, run.gels, wildTurn, run.luck) : null
 }
 
 /** Past this many rounds the leader wins: no stalling a gym. */
 export const GYM_MAX_ROUNDS = 60
 
 /** Start a fight at a gym that's open. */
-export function enterGym(gyms: Gyms, gymId: string, team: readonly TeamPick[]): { gyms: Gyms; problem: string | null } {
+export function enterGym(gyms: Gyms, gymId: string, team: readonly TeamPick[], luck?: string): { gyms: Gyms; problem: string | null } {
   if (!gymById(gymId)) return { gyms, problem: 'No such gym.' }
   if (!gymOpen(gyms, gymId)) return { gyms, problem: 'Beat the gym before it first.' }
   if (team.length !== 3) return { gyms, problem: 'Pick your three first.' }
-  return { gyms: { ...gyms, run: { gymId, team: team.slice(0, 3), turns: [] } }, problem: null }
+  return { gyms: { ...gyms, run: { gymId, team: team.slice(0, 3), turns: [], ...(luck ? { luck } : {}) } }, problem: null }
 }
 
 /**
@@ -124,7 +126,7 @@ export function takeGymTurn(
   const t = gel ? GEL_TURN : turn
   const problem = turnProblem(replay.bout, 'a', t, bank) ?? (gel ? gelProblem(replay.bout, run.gels) : null)
   if (problem) return { gyms, log: [], problem, result: null }
-  const r = playRound(replay.bout, t, gel, wildTurn)
+  const r = playRound(replay.bout, t, gel, wildTurn, run.luck)
   if (r.bout.winner === 'a') {
     return { gyms: { badges: { ...gyms.badges, [run.gymId]: gyms.badges[run.gymId] ?? now }, run: null }, log: r.log, problem: null, result: 'won' }
   }
@@ -142,7 +144,7 @@ export function readGyms(value: unknown): Gyms {
     for (const [id, at] of Object.entries(v.badges)) if (gymById(id) && typeof at === 'number' && Number.isFinite(at)) badges[id] = at
   }
   let run: GymRun | null = null
-  const r = v.run as { gymId?: unknown; team?: unknown; turns?: unknown; gels?: unknown } | null | undefined
+  const r = v.run as { gymId?: unknown; team?: unknown; turns?: unknown; gels?: unknown; luck?: unknown } | null | undefined
   if (r && typeof r.gymId === 'string' && gymById(r.gymId) && Array.isArray(r.team) && Array.isArray(r.turns)) {
     const team = r.team.flatMap((p: unknown) => {
       const q = readPick(p)
@@ -150,7 +152,8 @@ export function readGyms(value: unknown): Gyms {
     })
     const turns = r.turns.map(readTurn)
     const gels = readGels(r.gels)
-    if (team.length === 3 && turns.every((t) => t)) run = { gymId: r.gymId, team, turns: turns as Turn[], ...(gels ? { gels } : {}) }
+    const luck = typeof r.luck === 'string' && r.luck.length <= 80 ? r.luck : undefined
+    if (team.length === 3 && turns.every((t) => t)) run = { gymId: r.gymId, team, turns: turns as Turn[], ...(gels ? { gels } : {}), ...(luck ? { luck } : {}) }
   }
   return { badges, run }
 }

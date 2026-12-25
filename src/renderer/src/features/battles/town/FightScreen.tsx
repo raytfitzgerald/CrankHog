@@ -1,11 +1,12 @@
 // A fight, the whole window: the arena, and under it the games' box, what happened on the left and FIGHT, SWAP, REST
 // and RUN on the right. Every fight in the town comes through here: trainers, gyms, wild pets and friends.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { activePet, costOf, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
+import { activePet, costOf, moveDamage, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { charges, type Bank } from '@core/battles/bank'
 import { turnProblem, type Turn } from '@core/battles/match'
 import { effectWords, moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
+import { hitRange } from '@core/battles/luck'
 import type { BattleType } from '@core/battles/types'
 import { BattleArena } from '../arena/BattleArena'
 import { GBox, MenuList, type Choice } from './game-ui'
@@ -53,6 +54,8 @@ export interface FightProps {
     throw: () => Promise<boolean | null>
     after: (caught: boolean) => void
   }
+  /** The fight is played with luck (core/battles/luck.ts): the move menu shows each move's usual range of damage. */
+  lucky?: boolean
   /** Rounds the rider threw a ball in and missed, so the box says so rather than that the pet rested. */
   throws?: readonly number[]
   busy?: boolean
@@ -154,6 +157,12 @@ export function FightScreen(p: FightProps) {
     return { id, m, why }
   })
   const shownMove = moves[tip]?.m
+  // with luck, what a move would land on the one in the ring now, as its usual range; without, its power as before
+  const hitWords = (id: string, power: number): string => {
+    if (!p.lucky) return `${power} power`
+    const [lo, hi] = hitRange(moveDamage(bout, side, id))
+    return lo === hi ? `${lo} damage` : `${lo} to ${hi} damage`
+  }
   const mainMenu: {
     key: string
     label: string
@@ -274,7 +283,7 @@ export function FightScreen(p: FightProps) {
               label: m?.name ?? id,
               right: m ? TYPE[m.type] : undefined,
               hint: m
-                ? `${costOf(mine, m)} Grit${m.power ? ` · ${m.power} power` : ''} · ${m.free || p.practice ? 'free' : `${charges(p.bank, id)} banked`}${why ? ` · ${why}` : ''}`
+                ? `${costOf(mine, m)} Grit${m.power ? ` · ${hitWords(id, m.power)}` : ''} · ${m.free || p.practice ? 'free' : `${charges(p.bank, id)} banked`}${why ? ` · ${why}` : ''}`
                 : undefined,
               disabled: !!why,
             }))}
@@ -476,7 +485,7 @@ function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
     case 'heal':
       return e.pet ? `${who(e.side)} ${nm(e.pet)} got ${Math.round(e.amount)} Legs back.` : `${who(e.side)} team got ${Math.round(e.amount)} Legs back.`
     case 'hit':
-      return `${e.damage} damage${e.eff > 1 ? '. It’s very effective.' : e.eff < 1 ? '. Not very effective.' : '.'}`
+      return `${e.crit ? 'A critical hit: ' : ''}${e.damage} damage${e.eff > 1 ? '. It’s very effective.' : e.eff < 1 ? '. Not very effective.' : '.'}`
     case 'reflect':
       return `A quarter came back: ${e.damage}.`
     case 'bonk':
