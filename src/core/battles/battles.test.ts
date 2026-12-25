@@ -4,7 +4,9 @@ import { canUse, drainFloor, newBout, petForBout, playRound, strikeDamage, swapI
 import { battleFtp, cleanFromInBand, judgeAsk, type Sample } from './clean'
 import { askSeconds, CORE_MOVES, moveById, MOVES } from './moves'
 import { ratingSwing } from './rating'
-import { levelOneShare, statAt, statsAt } from './stats'
+import { EVERY_KIND, petKind } from './pets'
+import { powerAt } from './power'
+import { LEVEL_ONE_MOST, levelOneShare, statAt, statsAt, statTotal, straightStatsAt } from './stats'
 import { effectiveness } from './types'
 import { levelForXp, xpForLevel } from './xp'
 
@@ -41,6 +43,27 @@ describe('stats', () => {
     expect(statsAt({ legs: 100, punch: 100, guard: 100, snap: 100 }, 400, 0).legs).toBe(200)
     expect(statAt(100, -3, 0)).toBe(statAt(100, 1, 0))
   })
+  it('makes level count: a strong kind starts about level with the rest and grows into its higher top (25 Dec 2026)', () => {
+    const at = (id: string, L: number) => powerAt(id, L)
+    // the Pigeon grows as it always did
+    expect(at('pet.pigeon', 1)).toBe(76)
+    // nothing starts past LEVEL_ONE_MOST, and every kind ends at twice its base
+    for (const k of EVERY_KIND) {
+      expect(at(k.id, 1)).toBeLessThanOrEqual(LEVEL_ONE_MOST + 2)
+      expect(Math.abs(at(k.id, 100) - 2 * statTotal(k.base))).toBeLessThanOrEqual(2)
+    }
+    // the rarer is stronger at the same level, but not twenty levels up (until the top levels, where it pulls away)
+    const legend = EVERY_KIND.filter((k) => statTotal(k.base) >= 520)
+    const common = petKind('pet.crab')!
+    for (const k of legend)
+      for (const L of [10, 30, 50]) {
+        expect(at(k.id, L)).toBeGreaterThanOrEqual(at(common.id, L))
+        expect(at(k.id, L)).toBeLessThan(at(common.id, L + 20))
+      }
+    // the campaign's own creatures grow as before
+    expect(straightStatsAt({ legs: 120, punch: 120, guard: 120, snap: 120 }, 12, 0).legs).toBe(statAt(120, 12, 0))
+  })
+
 })
 
 describe('xp', () => {

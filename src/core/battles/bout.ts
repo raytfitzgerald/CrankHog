@@ -13,7 +13,8 @@
 import { MAX_CLEAN, MIN_CLEAN } from './clean'
 import { hitLuck } from './luck'
 import { moveById, PUSH_ON, type Effect, type Move } from './moves'
-import { statsAt, type Stats } from './stats'
+import { petKind } from './pets'
+import { statsAt, straightStatsAt, type Stats } from './stats'
 import { effectiveness, type BattleType } from './types'
 
 export const TEAM_SIZE = 3
@@ -133,7 +134,8 @@ const NO_MODS: Mods = { guardUp: 0, snapUp: 0, snapDown: 0, guardDown: 0, gritTa
 /** A pet ready for a bout. `levelCap` plays it at no higher than that (the ranked Level 50 rule, a campaign act's cap). */
 export function petForBout(def: PetDef, opts: { levelCap?: number; level?: number } = {}): BoutPet {
   const level = opts.level ?? (opts.levelCap !== undefined ? Math.min(def.level, opts.levelCap) : def.level)
-  const stats = statsAt(def.base, level, def.unlockMin)
+  // a Hoggeymon grows by level; the campaign's own creatures (not kinds of this list) as they always did
+  const stats = (petKind(def.id) ? statsAt : straightStatsAt)(def.base, level, def.unlockMin)
   return { id: def.id, name: def.name, type: def.type, level, stats, legs: stats.legs, moves: [...def.moves.filter((id) => id !== PUSH_ON).slice(0, 5), PUSH_ON] }
 }
 

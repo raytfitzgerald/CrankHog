@@ -43,13 +43,13 @@ export const OFF_BIKE_CLEAN = 1
 /**
  * The version of the battle rules a bout is replayed with: what a move does, a pet's stats, how a round plays. Both
  * apps must have the same, or they'd find different winners, so an ask carries it and an app with another can't take the
- * bout (*_pet_bouts_ready.sql). Bump it with any change that makes the same turns play out differently. 2: a team pick carries each pet's chosen moves. 3: heals, punch up and down, and Clean ride it or not. 4: hits land with luck (luck.ts).
+ * bout (*_pet_bouts_ready.sql). Bump it with any change that makes the same turns play out differently. 2: a team pick carries each pet's chosen moves. 3: heals, punch up and down, and Clean ride it or not. 4: hits land with luck (luck.ts). 5: stats grow by level (stats.ts, 25 Dec 2026).
  */
-export const BATTLE_RULES = 4
+export const BATTLE_RULES = 5
 /** The first rules with luck: a bout asked before plays out to its end without it. */
 export const LUCK_FROM_RULES = 4
-/** The rules this build can still replay to the end: a bout asked under the rules before luck finishes under them. */
-const PLAYABLE_RULES: readonly number[] = [3, 4]
+/** The rules this build can still replay to the end: since stats grew by level (5) a bout asked before can't be replayed as it was played. */
+const PLAYABLE_RULES: readonly number[] = [5]
 /**
  * A turn on the bike, in the live hall: 30 s easy after the round before, 15 s to pick, up to two minutes to ride the
  * move, and room to spare (live.ts). Every move in a live bout is ridden there and then, so nothing is spent.

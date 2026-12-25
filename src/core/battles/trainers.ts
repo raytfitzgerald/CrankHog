@@ -7,6 +7,7 @@ import { newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './
 import { wildTurn } from './catching'
 import { turnProblem, type TeamPick, type Turn } from './match'
 import { GEL_TURN, gelProblem, playFight } from './items'
+import { grownAs } from './evolve'
 import { petDef } from './pets'
 import { clampLevel } from './stats'
 
@@ -361,7 +362,7 @@ export function startPractice(p: Practice): Bout | null {
   }
   const lvl = practiceLevel(tr, p.team)
   const mine = pets(p.team)
-  const theirs = pets(tr.team.map((id) => ({ id, level: lvl })))
+  const theirs = pets(tr.team.map((id) => ({ id: grownAs(id, lvl), level: lvl })))
   return mine && theirs ? newBout(mine, theirs) : null
 }
 

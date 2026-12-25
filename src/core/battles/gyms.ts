@@ -10,6 +10,7 @@ import type { Bank } from './bank'
 import { wildTurn } from './catching'
 import { readPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { GEL_TURN, gelProblem, playFight, playRound, readGels } from './items'
+import { grownAs } from './evolve'
 import { petDef } from './pets'
 import { clampLevel } from './stats'
 import type { BattleType } from './types'
@@ -42,11 +43,11 @@ export const GYMS: readonly Gym[] = [
 
 export const gymById = (id: string): Gym | undefined => GYMS.find((g) => g.id === id)
 
-/** The leader's three, ready for the ring. */
+/** The leader's three, ready for the ring, each grown as far as the gym's level takes it. */
 export function leaderPets(gym: Gym): BoutPet[] | null {
   const pets: BoutPet[] = []
   for (const id of gym.team) {
-    const def = petDef(id, gym.level)
+    const def = petDef(grownAs(id, gym.level), gym.level)
     if (!def) return null
     pets.push(petForBout(def))
   }
