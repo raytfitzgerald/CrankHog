@@ -36,7 +36,7 @@ import { baitInPen, STAGES, usePen, wakeInPen } from '../../../battles/pen'
 import { spendItem, useItemCount, usePriceOf } from '../../../battles/items'
 import { BAIT, BAIT_FINDS, baitLeft, FEED_BAG, SHAKE } from '@core/battles/items'
 import { lineFrom, readyToEvolve, seenKinds } from '@core/battles/evolution'
-import { movesOf, setTeam, useTeam, type Member } from '../../../battles/team'
+import { movesOf, setTeam, useTeam, withLoanerPlaces, type Member } from '../../../battles/team'
 import { setMoveMemory } from '../../../battles/move-picks'
 import { useCharges } from '../../../battles/bank'
 import { useNow } from '../../../ui/useNow'
@@ -166,7 +166,9 @@ export function PetsScreen({
       hint:
         e.state === 'won'
           ? 'Beaten. Keep it with a Hog ball.'
-          : e.grass
+          : e.rideId.startsWith('quest:')
+            ? `Level ${e.level}, drawn in to the light. ${hoursLeft(e.endsAt - now)} left.`
+            : e.grass
             ? `Level ${e.level}, found in the long grass. ${hoursLeft(e.endsAt - now)} left.`
             : `Followed you home from ${e.atKm} km. Hiding in the long grass at ${homeOf(e.kind).name}. ${hoursLeft(e.endsAt - now)} left.`,
       right: 'wild',
@@ -199,7 +201,7 @@ export function PetsScreen({
           hint: !on && !member.tired && ownIds.length >= 3 ? 'Your three are full. Take one out first.' : undefined,
           disabled: !on && (member.tired || ownIds.length >= 3),
           // a loaner's place goes to the one added when the three are full; the rest stay, so a new catch can take them later
-          go: () => void (on ? setTeam(ids.filter((u) => u !== member.uid), member.uid) : setTeam([...ownIds, member.uid, ...ids.filter((u) => !ownIds.includes(u))].slice(0, 3))),
+          go: () => void (on ? setTeam(ids.filter((u) => u !== member.uid), member.uid) : setTeam(withLoanerPlaces([...ownIds, member.uid, ...ids.filter((u) => !ownIds.includes(u))], members.filter((m) => !m.loan && !m.test).length))),
         },
         {
           key: 'moves',

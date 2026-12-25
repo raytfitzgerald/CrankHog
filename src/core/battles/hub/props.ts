@@ -86,6 +86,26 @@ export const PROPS: readonly Prop[] = [
   P('hub.route2', 'beehive', 35, 2),
   P('hub.route2', 'cart', 39, 13, 'A cart of turnips with a wheel off. The farmer says he’ll fix it after one more ride.', 1),
   P('hub.route2', 'milestone', 2, 8, 'A milestone. PEN TOWN 1, SALTMARSH QUAY 4. The 4 has been rubbed nearly smooth by riders hoping.'),
+  // Saltmarsh Quay, the harbour city: the fish market in the square, the boatyard's clutter, and the quays and beach
+  P('hub.quay', 'stall', 12, 17, 'Fish on ice, and a sign: CAUGHT THIS MORNING. The sign has a date on it from last spring.', 0),
+  P('hub.quay', 'stall', 26, 16, 'Crab sticks, cockles in vinegar and a basket of sea glass. The sea glass is the only thing not for eating.', 1),
+  P('hub.quay', 'barrels', 28, 12, 'Barrels of salted herring. The smell has its own postcode.'),
+  P('hub.quay', 'crates', 29, 13),
+  P('hub.quay', 'bench', 14, 19, 'A bench facing the market. Somebody has carved WAIT FOR ME, SPRINT FINISH IN 5 into the back.'),
+  P('hub.quay', 'milestone', 3, 11, 'A milestone. SALTMARSH QUAY 0. Someone has added: YOU MADE IT.'),
+  P('hub.quay', 'cart', 40, 6, 'A cart loaded with oars. Nobody remembers which boat they belong to.', 1),
+  P('hub.quay', 'crates', 52, 6, 'Crates stencilled BOAT BITS. That’s the whole label.'),
+  P('hub.quay', 'barrels', 53, 6),
+  P('hub.quay', 'barrels', 55, 8, 'Tar barrels. The boatyard cat sleeps on the warm one.'),
+  P('hub.quay', 'crates', 56, 10, 'Lobster pots, stacked. One has a crab in it that looks very, very calm about it.'),
+  P('hub.quay', 'barrels', 51, 24, 'Rook’s barrels. One is labelled CRAB FOOD and one is labelled NOT CRAB FOOD. They smell the same.'),
+  P('hub.quay', 'well', 3, 27, 'An old well. Coins at the bottom, and what looks like a bike bell.'),
+  P('hub.quay', 'washing', 7, 28, 'Washing on a line: jerseys, bibs and one enormous pair of waders.'),
+  P('hub.quay', 'washing', 27, 38),
+  P('hub.quay', 'bench', 44, 39, 'A bench on the sand. A plaque: FOR SID, WHO SAID HE COULD RIDE ON SAND. HE COULDN’T.'),
+  P('hub.quay', 'table', 37, 40, 'A table outside the beach hut. The menu says CHIPS. Just that.'),
+  P('hub.quay', 'table', 39, 40),
+  P('hub.quay', 'barrels', 61, 35, 'Lamp oil, from before the keeper’s dynamo. Empty, every one.'),
 ]
 
 export const propsOf = (map: string): readonly Prop[] => PROPS.filter((p) => p.map === map)

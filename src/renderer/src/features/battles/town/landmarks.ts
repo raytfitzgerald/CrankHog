@@ -73,7 +73,7 @@ function waterwheel(g: G, w: number, h: number, t: number): void {
   g.globalAlpha = 1
 }
 
-function lighthouse(g: G, w: number, h: number, t: number): void {
+function lighthouse(g: G, w: number, h: number, t: number, lit: boolean): void {
   const mid = w / 2
   const top = -30
   shadow(g, mid, h - 1, 16, 3)
@@ -104,10 +104,18 @@ function lighthouse(g: G, w: number, h: number, t: number): void {
   // the gallery, the lantern and its cap
   box(g, mid - 9, top + 9, 18, 3, '#2a2a34')
   box(g, mid - 6, top + 1, 12, 8, '#2a2a34')
-  box(g, mid - 5, top + 2, 10, 6, '#fff2a8')
+  if (lit) {
+    box(g, mid - 5, top + 2, 10, 6, '#fff2a8')
+  } else {
+    // dark, the glass caked in salt
+    box(g, mid - 5, top + 2, 10, 6, '#4a5058')
+    box(g, mid - 4, top + 3, 3, 2, '#8a9098')
+    box(g, mid + 1, top + 5, 3, 2, '#7a8088')
+  }
   box(g, mid - 7, top - 2, 14, 3, '#c23a32')
   box(g, mid - 1, top - 5, 2, 3, '#2a2a34')
-  // the beam swings round: wide to one side, gone behind, wide to the other
+  // lit, the beam swings round: wide to one side, gone behind, wide to the other
+  if (!lit) return
   const s = Math.sin(t * 1.2)
   const len = 60
   g.globalAlpha = 0.22 * Math.abs(s)
@@ -287,14 +295,14 @@ function aurora(g: G, w: number, h: number, t: number): void {
 }
 
 /** Draws `l` with its footprint's top left at `px`, `py` on the screen, `scale` screen pixels to an art pixel. */
-export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: number, t: number): void {
+export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: number, t: number, lit = false): void {
   const w = l.w * TILE
   const h = l.h * TILE
   g.save()
   g.translate(px, py)
   g.scale(scale, scale)
   if (l.kind === 'waterwheel') waterwheel(g, w, h, t)
-  else if (l.kind === 'lighthouse') lighthouse(g, w, h, t)
+  else if (l.kind === 'lighthouse') lighthouse(g, w, h, t, lit)
   else if (l.kind === 'saltheaps') saltheaps(g, w, h)
   else if (l.kind === 'hogstone') hogstone(g, w, h)
   else if (l.kind === 'glowcaps') glowcaps(g, w, h, t)

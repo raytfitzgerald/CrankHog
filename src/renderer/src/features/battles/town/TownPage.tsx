@@ -18,7 +18,8 @@ import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
 import { boutView, isLiveBout, LUCK_FROM_RULES, TURN_CLOCKS, type BoutRow, type Turn, type TurnClock } from '@core/battles/match'
 import { kindWords, petKind, plainName } from '@core/battles/pets'
-import { isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
+import { lampFindAgain, lampLit, LAMP, LAMP_FIND, questById, questHints, rodeSinceIn } from '@core/battles/hub/quests'
+import { gymTrainerPassed, isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import { beatGuard, useGuards } from '../../../battles/guards'
 import { townCard, type TownCard } from '@core/battles/hub/feel'
 import { profileKey } from '../../../platform/web-profiles'
@@ -33,6 +34,7 @@ import { sendWave } from '../../../community/waves'
 import type { Gain } from '@core/battles/earn-xp'
 import type { Bout, BoutEvent, SideId } from '@core/battles/bout'
 import { gymTurn, useGyms, walkIn, walkOut } from '../../../battles/gyms'
+import { changeQuests, useQuests } from '../../../battles/quests'
 import {
   chooseStarter,
   evolveInPen,
@@ -46,6 +48,7 @@ import {
   startFight,
   usePen,
   wildTurn,
+  putOutQuestFind,
   xpFromWin,
 } from '../../../battles/pen'
 import { pendingEvolutions, seenKinds } from '@core/battles/evolution'
@@ -207,9 +210,14 @@ export function TownPage() {
   const gyms = useGyms()
   const guards = useGuards()
   const guardsRef = useRef(guards)
+  const quests = useQuests()
+  // a gym trainer's way on is open once they're beaten, and for anyone who already holds the gym's badge
+  const gymsRef = useRef(gyms)
   useEffect(() => {
     guardsRef.current = guards
-  }, [guards])
+    gymsRef.current = gyms
+  }, [guards, gyms])
+  const lit = lampLit(quests)
   const bank = useCharges()
   const { team, members } = useTeam()
   const ready = team.length === 3
@@ -278,7 +286,7 @@ export function TownPage() {
       {
         start: first.at ?? undefined,
         onStep: (m, x, y, hide) => stepRef.current(m, x, y, hide),
-        gateOpen: (id) => guardsRef.current.includes(id),
+        gateOpen: (id) => guardsRef.current.includes(id) || gymTrainerPassed(id, gymsRef.current.badges),
         still: matchMedia('(prefers-reduced-motion: reduce)').matches,
       },
     )
@@ -295,6 +303,7 @@ export function TownPage() {
     }
   }, [first.at])
   useEffect(() => game.current?.pause(over !== null), [over])
+  useEffect(() => game.current?.setLit(lit), [lit, first.at])
 
   // friends out in the town walk where they are, in their own looks; friends in the hall on an older build stand on
   // its spots; you walk as yourself
@@ -593,6 +602,32 @@ export function TownPage() {
     })
   }
 
+  /** Someone or something in a side quest: what they say moves it on, and the end of one may put a find out. */
+  const onQuest = (t: HubTalk, questId: string, part: string) => {
+    const q = questById(questId)
+    const name = t.name || undefined
+    if (!q) return say(name, [t.says])
+    const now = Date.now()
+    let talk = q.talk(quests, part, { now, rodeSince: rodeSinceIn(pen.spans) })
+    if (!talk && questId === LAMP && part === 'keeper') {
+      const waiting = pen.encounters.some((e) => e.rideId.startsWith(`quest:${LAMP}:`) && isOpen(e, now))
+      const caught = pen.pets.some((p) => p.kind === LAMP_FIND.kind)
+      talk = lampFindAgain(quests, now, waiting, caught)
+    }
+    if (!talk) return say(name, [t.says])
+    const { lines, find } = talk
+    const next = talk.quests
+    void act(async () => {
+      await changeQuests(() => next)
+      const e = find ? await putOutQuestFind(find, q.map, 'water') : null
+      if (!e) return say(name, lines)
+      say(name, lines, [
+        { label: 'Go and look', run: () => openWild(e.rideId, e) },
+        { label: 'Later', run: close },
+      ])
+    }, name)
+  }
+
   const onAction = (t: HubTalk, a: HubAction) => {
     const name = t.name || undefined
     if (a.k === 'pet')
@@ -614,9 +649,10 @@ export function TownPage() {
         ],
       )
     }
+    if (a.k === 'quest') return onQuest(t, a.questId, a.part)
     if (a.k === 'trainer') {
       const tr = trainerById(a.trainerId)
-      if (tr && isGuard(tr) && guards.includes(tr.id)) return say(name, [`“${tr.lost}”`])
+      if (tr && isGuard(tr) && (guards.includes(tr.id) || gymTrainerPassed(tr.id, gyms.badges))) return say(name, [`“${tr.lost}”`])
       return say(
         name,
         [t.says],
@@ -867,7 +903,16 @@ export function TownPage() {
             waiting={waitingOnMe}
             badges={Object.keys(gyms.badges).length}
             training={trainingRun() !== null}
-            onPick={(k) => (k === 'exit' ? leave() : k === 'close' ? close() : setOver({ k }))}
+            quests={questHints(quests).length}
+            onPick={(k) =>
+              k === 'exit'
+                ? leave()
+                : k === 'close'
+                  ? close()
+                  : k === 'quests'
+                    ? say('Side quests', questHints(quests).map((h) => `${h.name}: ${h.hint}`))
+                    : setOver({ k })
+            }
             onClose={close}
           />
         )
@@ -995,7 +1040,9 @@ export function TownPage() {
         theme={tr.arena}
         lucky={!!p.luck}
         ribbon={
-          isGuard(tr)
+          tr.gym
+            ? `GYM TRAINER  ·  ${tr.name.toUpperCase()}  ·  LEVEL ${tr.level}  ·  WIN TO GO ON  ·  `
+            : isGuard(tr)
             ? `ROAD GUARD  ·  ${tr.name.toUpperCase()}  ·  LEVEL ${tr.level}  ·  WIN TO PASS  ·  `
             : `PRACTICE  ·  ${tr.name.toUpperCase()}  ·  A WIN EARNS XP  ·  `
         }
@@ -1024,7 +1071,7 @@ export function TownPage() {
                   label: 'Continue',
                   run: () => {
                     if (isGuard(tr)) void beatGuard(tr.id)
-                    finishWin(`trainer:${tr.id}`, topLevel(r.bout, 'b'), tr.name, isGuard(tr) ? `“${tr.lost}” The road on is open.` : `“${tr.lost}”`)
+                    finishWin(`trainer:${tr.id}`, topLevel(r.bout, 'b'), tr.name, tr.gym ? `“${tr.lost}” The way on is open.` : isGuard(tr) ? `“${tr.lost}” The road on is open.` : `“${tr.lost}”`)
                   },
                 },
               ]
@@ -1327,14 +1374,17 @@ function StartMenu({
   waiting,
   badges,
   training,
+  quests,
   onPick,
   onClose,
 }: {
   waiting: number
   badges: number
+  /** Side quests under way: a list of what to do next. */
+  quests: number
   /** A training track session is running: a way back to its screen. */
   training: boolean
-  onPick: (k: 'training' | 'pets' | 'post' | 'badges' | 'board' | 'map' | 'close' | 'exit') => void
+  onPick: (k: 'training' | 'pets' | 'post' | 'badges' | 'quests' | 'board' | 'map' | 'close' | 'exit') => void
   onClose: () => void
 }) {
   const items = [
@@ -1342,6 +1392,7 @@ function StartMenu({
     { key: 'pets' as const, label: 'HOGGEYMON' },
     { key: 'post' as const, label: 'BOUTS', right: waiting ? `${waiting}` : undefined },
     { key: 'badges' as const, label: 'BADGES', right: `${badges}` },
+    ...(quests ? [{ key: 'quests' as const, label: 'QUESTS', right: `${quests}` }] : []),
     { key: 'board' as const, label: 'BOARD' },
     { key: 'map' as const, label: 'MAP' },
     { key: 'close' as const, label: 'CLOSE' },

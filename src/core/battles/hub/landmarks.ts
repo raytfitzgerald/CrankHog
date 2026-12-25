@@ -29,11 +29,12 @@ export const LANDMARKS: readonly Landmark[] = [
   {
     map: 'hub.quay',
     kind: 'lighthouse',
-    x: 31,
-    y: 5,
+    x: 59,
+    y: 30,
     w: 2,
     h: 2,
-    says: 'The Quay light. The keeper retired, so it runs itself now. It still swings round to look at every rider who comes in.',
+    // it's dark until a rider lights it again (quests.ts LAMP): the quest says what it's like then
+    says: 'The old Quay light, dark for years.',
   },
   {
     map: 'hub.saltpan',

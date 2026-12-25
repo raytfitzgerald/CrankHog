@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GYMS } from '../gyms'
-import { GUARDS, TRAINERS, practiceLevel, replayPractice, takePracticeTurn } from '../trainers'
+import { GUARDS, GYM_TRAINERS, TRAINERS, practiceLevel, replayPractice, takePracticeTurn } from '../trainers'
 import { tileAt } from '../../world/map'
 import { PROPS, PROP_SIZE } from './props'
 import { facing, gymMapId, HUB, HUB_START, hideAt, hubPlace, hubProblems, outdoorOf, TOWNS } from './town'
@@ -23,9 +23,30 @@ describe('the town', () => {
     for (const g of GYMS) {
       const place = hubPlace(gymMapId(g.id))
       expect(place?.people[0]?.action).toEqual({ k: 'gym', gymId: g.id })
-      expect(all.some((p) => !p.map.indoors && p.doors.some((d) => d.to.map === gymMapId(g.id)))).toBe(true)
+      // in from a town straight to the leader, or into the gym's first room on the way to them
+      const id = gymMapId(g.id)
+      expect(all.some((p) => !p.map.indoors && p.doors.some((d) => d.to.map === id || d.to.map.startsWith(`${id}.`)))).toBe(true)
     }
     for (const t of TRAINERS) expect(all.filter((p) => p.people.some((q) => q.action?.k === 'trainer' && q.action.trainerId === t.id))).toHaveLength(1)
+  })
+  it('puts each gym trainer in its own gym, shutting the way on to its leader, at six, four and two levels under them', () => {
+    const all = Object.values(HUB)
+    for (const t of GYM_TRAINERS) {
+      const home = all.filter((p) => p.people.some((q) => q.action?.k === 'trainer' && q.action.trainerId === t.id))
+      expect(home).toHaveLength(1)
+      expect(home[0]!.map.id.startsWith(gymMapId(t.gym!))).toBe(true)
+      expect(t.level).toBeLessThan(GYMS.find((g) => g.id === t.gym)!.level)
+      expect(t.id.startsWith('tr.guard.')).toBe(true)
+    }
+    // Rook's: in through the loft and the slipway, each door up shut by its trainer, the way back down never shut
+    const loft = HUB['hub.gym.quay.loft']!
+    const slip = HUB['hub.gym.quay.slip']!
+    expect(HUB['hub.quay']!.doors.some((d) => d.to.map === loft.map.id)).toBe(true)
+    expect(HUB['hub.quay']!.doors.some((d) => d.to.map === gymMapId('gym.quay'))).toBe(false)
+    expect(loft.doors.find((d) => d.to.map === slip.map.id)?.gate).toBe('tr.guard.gym.quay.1')
+    expect(slip.doors.find((d) => d.to.map === gymMapId('gym.quay'))?.gate).toBe('tr.guard.gym.quay.3')
+    expect(HUB[gymMapId('gym.quay')]!.doors.every((d) => d.to.map === slip.map.id && !d.gate)).toBe(true)
+    expect(slip.doors.some((d) => d.to.map === loft.map.id && !d.gate)).toBe(true)
   })
   it('has a guard at each way on, shutting only the doors on past them, at a level that rises the further out', () => {
     const all = Object.values(HUB)

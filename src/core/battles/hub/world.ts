@@ -16,6 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
+import { LAMP } from './quests'
 import { PROPS, PROP_SIZE } from './props'
 import { WALL_BITS } from './inside'
 import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
@@ -78,6 +79,40 @@ function gym(out: Draft, gymId: string, door: [number, number], sign: [number, n
     `Gym ${i + 1}: ${g.leader}, ${g.place.replace(/^T/, 't')}. Level ${g.level}. ${i === 0 ? 'Everyone starts here.' : `Open once you’ve beaten gym ${i}.`}`,
   )
   return d
+}
+
+/**
+ * A gym you work through (Ray, 25 December 2026: "to get to the gym you have to go through some certain battles as
+ * well in order to make it to the head guy"): `build` draws the rooms between the door outside and the leader's room,
+ * each with its trainers (trainers.ts GYM_TRAINERS), joins them up and shuts each way on behind a trainer. The leader's
+ * room keeps its id, so a rider who stood in it still does.
+ */
+function gymRooms(
+  out: Draft,
+  gymId: string,
+  door: [number, number],
+  sign: [number, number],
+  build: (out: Draft, leader: Draft, door: [number, number]) => void,
+): Draft {
+  const leader = gym(out, gymId, door, sign)
+  out.doors.splice(
+    out.doors.findIndex((d) => d.to.map === leader.id),
+    1,
+  )
+  leader.doors.splice(
+    leader.doors.findIndex((d) => d.to.map === out.id),
+    1,
+  )
+  build(out, leader, door)
+  return leader
+}
+
+/** A door in the top wall of `lower` at `x`, up into `upper` at its door in the bottom wall. */
+function upTo(lower: Draft, x: number, upper: Draft): void {
+  lower.p.set(x, 0, 'D')
+  const dx = upper.p.rows()[upper.h - 1]!.indexOf('D')
+  lower.door(x, 0, upper.id, dx, upper.h - 2, 'up')
+  upper.door(dx, upper.h - 1, lower.id, x, 1, 'down')
 }
 
 /** A home: a bed, a dresser, a table and the stove, and whoever lives there. */
@@ -381,31 +416,68 @@ joinWE(town, 16, gravel, 9)
 
 /* ---------- Saltmarsh Quay ---------- */
 
-const quay = outdoors('hub.quay', 'Saltmarsh Quay', 46, 34)
+// A harbour city (Ray, 25 December 2026: "some of the cities and towns should be much bigger"): the old town and its
+// market by the Gravel Run road, the harbour basin in the middle with Rook's gym out on its pier, the boatyard and the
+// headland with Iris's mast to the north, lanes of houses down to the saltmarsh in the south-west, and the beach with
+// the old lighthouse on its spit to the south-east.
+const quay = outdoors('hub.quay', 'Saltmarsh Quay', 72, 50)
 {
   const p = quay.p
-  p.rect(28, 1, 8, 32, '_').rect(36, 0, 10, 34, 'w')
-  // the headland with the radio mast, out on its own, and the docks
-  p.rect(38, 1, 7, 5, '_').rect(41, 6, 1, 2, '=').rect(36, 8, 7, 1, '=').rect(36, 20, 6, 1, '=').set(43, 1, 'k').set(38, 1, 'k')
-  p.rect(0, 9, 36, 2, 'p').rect(20, 9, 2, 25, 'p').rect(2, 22, 34, 1, 'p').rect(2, 30, 34, 1, 'p').rect(2, 22, 1, 9, 'p')
-  p.rect(24, 18, 4, 1, 'S').rect(3, 13, 14, 6, ':').rect(23, 24, 8, 5, ':')
-  p.set(19, 8, 'L').set(22, 8, 'L').set(33, 27, 'k').set(34, 4, 'k').set(12, 32, 'O').set(13, 32, 'O')
+  // the harbour: paved quaysides round the basin, which is open to the sea in the east
+  p.rect(32, 9, 39, 29, 'c').rect(34, 13, 37, 24, 'w')
+  // the boatyard's sand yard, and the channel between it and the headland, bridged where the quay goes over
+  p.rect(34, 5, 23, 4, '_').rect(57, 1, 3, 12, 'w').rect(60, 1, 11, 10, '_').rect(57, 11, 3, 2, '=')
+  p.set(61, 2, 'k').set(70, 3, 'k').set(70, 9, 'k').set(61, 9, 'k').set(35, 1, 'O').set(44, 1, 'O').set(56, 1, 'O')
+  // the old town: its main street from the Gravel Run road, lamps along it, and the market square
+  p.rect(0, 9, 32, 2, 'p').rect(10, 9, 22, 2, 'c').rect(10, 11, 22, 9, 'c')
+  p.set(10, 8, 'L').set(18, 8, 'L').set(26, 8, 'L').set(10, 20, 'L').set(29, 20, 'L')
+  p.rect(13, 13, 3, 1, 'S').rect(24, 13, 3, 1, 'S').rect(1, 1, 2, 8, 'O').set(9, 3, 'O').set(17, 3, 'O').set(26, 3, 'O')
+  p.rect(5, 6, 1, 3, 'p').rect(14, 6, 1, 3, 'p').rect(22, 6, 1, 3, 'p').rect(29, 7, 1, 2, 'p')
+  // the lanes of houses south of the square, and the avenue down to the Flats Road
+  p.rect(1, 21, 31, 1, 'p').rect(1, 31, 31, 1, 'p').rect(1, 41, 31, 1, 'p').rect(20, 20, 2, 29, 'p').rect(2, 21, 1, 21, 'p')
+  p.rect(6, 27, 1, 4, 'p').rect(14, 27, 1, 4, 'p').rect(26, 27, 1, 4, 'p').rect(6, 37, 1, 4, 'p').rect(26, 37, 1, 4, 'p')
+  p.rect(4, 29, 3, 1, 'F').rect(15, 29, 3, 1, 'F').rect(10, 23, 1, 4, 'h').rect(17, 23, 2, 1, 'O').rect(12, 33, 6, 6, 'V').rect(12, 32, 6, 1, 'f')
+  p.set(30, 24, 'O').set(30, 34, 'O').set(9, 38, 'O').set(17, 38, 'O')
+  // the saltmarsh, its pools and long grass, and the rough ground by the beach road
+  p.rect(3, 43, 15, 5, ':').rect(6, 44, 3, 2, 'w').rect(12, 45, 2, 1, 'w').rect(24, 43, 6, 4, ':').set(23, 47, 'O').set(30, 42, 'O')
+  // the beach under the basin, the spit the lighthouse stands on, and the shallows either side of it
+  p.rect(32, 37, 39, 12, '_').rect(57, 29, 6, 8, '_').rect(55, 33, 2, 4, 'q').rect(63, 33, 2, 4, 'q')
+  p.set(33, 47, 'k').set(48, 46, 'k').set(69, 39, 'k').set(70, 47, 'k')
+  // Rook's pier: a walkway out from the west quay to the platform the gym stands on, and two jetties for the boats
+  p.rect(34, 24, 8, 2, '=').rect(42, 18, 10, 11, 'c').set(42, 28, 'k').set(51, 28, 'k').set(42, 18, 'k')
+  p.rect(54, 13, 1, 6, '=').rect(65, 13, 1, 5, '=')
 }
-gym(quay, 'gym.quay', house(quay, 28, 12, 6, 2), [34, 16])
-gym(quay, 'gym.mast', house(quay, 39, 1, 5, 2), [44, 5])
+gymRooms(quay, 'gym.quay', house(quay, 44, 18, 7, 3), [49, 22], (out, leader, door) => {
+  const loft = room('hub.gym.quay.loft', 'Rook’s gym: the net loft', 13, 9, 6)
+  loft.p.set(1, 1, 'k').set(11, 1, 'k').set(1, 6, 'k').set(11, 6, 'k').rect(1, 3, 1, 2, 's').rect(11, 3, 1, 2, 's')
+  trainer(loft, 'tr.guard.gym.quay.1', 7, 1, 'left')
+  // the slipway: Rook's crabs' rope coils laid across it in rows, so the way up winds back and forth
+  const slip = room('hub.gym.quay.slip', 'Rook’s gym: the slipway', 17, 13, 8)
+  slip.p.rect(1, 9, 12, 1, 'k').rect(4, 6, 12, 1, 'k').rect(1, 3, 12, 1, 'k')
+  trainer(slip, 'tr.guard.gym.quay.2', 7, 7, 'down')
+  trainer(slip, 'tr.guard.gym.quay.3', 9, 1, 'left')
+  enter(out, door[0], door[1], loft)
+  upTo(loft, 6, slip)
+  upTo(slip, 8, leader)
+  loft.gate(slip.id, 'tr.guard.gym.quay.1')
+  slip.gate(leader.id, 'tr.guard.gym.quay.3')
+  loft.thing(1, 1, 'Coils of rope, and a note: ROOK’S GYM. THREE TO BEAT ON THE WAY UP. THEN ROOK.')
+})
+gym(quay, 'gym.mast', house(quay, 63, 2, 5, 2), [68, 6])
 {
-  const door = house(quay, 4, 3, 6, 2)
-  quay.p.rect(6, 7, 1, 2, 'p')
+  const door = house(quay, 3, 2, 6, 2)
   home(quay, door, 'hub.house.fish', 'The fishmonger’s', 'Fishmonger', 'Crabs that are Hoggeymon are off the menu. Rook was very clear about that.')
 }
+const netMender = home(
+  quay,
+  house(quay, 11, 2, 6, 3),
+  'hub.house.q1',
+  'Net mender’s house',
+  'Net mender',
+  'Iris on the headland films everyone who comes in by boat. And by bike. And on foot.',
+)
 {
-  const door = house(quay, 12, 3, 6, 3)
-  quay.p.rect(15, 7, 1, 2, 'p')
-  home(quay, door, 'hub.house.q1', 'Net mender’s house', 'Net mender', 'Iris on the headland films everyone who comes in by boat. And by bike. And on foot.')
-}
-{
-  const door = house(quay, 22, 3, 7, 3)
-  quay.p.rect(25, 7, 1, 2, 'p')
+  const door = house(quay, 19, 2, 7, 3)
   cafe(
     quay,
     door,
@@ -419,21 +491,20 @@ gym(quay, 'gym.mast', house(quay, 39, 1, 5, 2), [44, 5])
     ],
   )
 }
-{
-  const door = house(quay, 4, 24, 6, 2)
-  quay.p.rect(6, 28, 1, 2, 'p')
-  home(quay, door, 'hub.house.q2', 'A blue house', 'Lighthouse keeper', 'We don’t have a lighthouse any more. I keep the job. Nobody’s asked.')
-}
-{
-  const door = house(quay, 11, 24, 6, 3)
-  quay.p.rect(14, 28, 1, 2, 'p')
-  home(quay, door, 'hub.house.q3', 'Shell house', 'Shell collector', 'This one looks like a helmet. This one looks like a smaller helmet.')
-}
-mapSign(quay, 23, 11, 'SALTMARSH QUAY. The harbour gym by the sea, the radio mast out on the headland. Gravel Run west, the Flats Road south.')
-trainer(quay, 'tr.marlo', 39, 20, 'left')
-folk(quay, 'Sailor', 34, 8, 'down', 'The dock goes out to the headland. Iris is up there with her drones.', 1)
-folk(quay, 'Fish seller', 26, 19, 'up', 'Fresh today. Or yesterday. Today-ish.')
-folk(quay, 'Beach kid', 26, 29, 'left', 'I buried my dad’s bike. He thinks it was stolen.', 2)
+const lampKeeper = home(
+  quay,
+  house(quay, 4, 23, 6, 2),
+  'hub.house.q2',
+  'A blue house',
+  'Lighthouse keeper',
+  'We don’t have a lighthouse any more. I keep the job. Nobody’s asked.',
+)
+home(quay, house(quay, 11, 23, 6, 3), 'hub.house.q3', 'Shell house', 'Shell collector', 'This one looks like a helmet. This one looks like a smaller helmet.')
+mapSign(quay, 11, 12, 'SALTMARSH QUAY. Rook’s gym out on the pier, Iris’s mast on the headland, the old lighthouse on the spit. Gravel Run west, the Flats Road south.')
+trainer(quay, 'tr.marlo', 40, 11, 'down')
+folk(quay, 'Sailor', 36, 10, 'down', 'The bridge over the channel goes out to the headland. Iris is up there with her drones.', 1)
+folk(quay, 'Fish seller', 14, 14, 'up', 'Fresh today. Or yesterday. Today-ish.')
+folk(quay, 'Beach kid', 45, 42, 'left', 'I buried my dad’s bike. He thinks it was stolen.', 2)
 joinWE(gravel, 9, quay, 9)
 
 /* ---------- Flats Road, south to Saltpan ---------- */
@@ -633,7 +704,7 @@ joinNS(peak, 14, pass, 10)
 // one at each way on, on the near side (trainers.ts GUARDS): Spoke Lane is open from the start
 guard(lane, 'tr.guard.millbrook', 14, 1, 'left', mill)
 guard(town, 'tr.guard.gravel', 46, 15, 'down', gravel)
-guard(quay, 'tr.guard.flats', 19, 32, 'right', flatsRoad)
+guard(quay, 'tr.guard.flats', 19, 48, 'right', flatsRoad)
 guard(flatsRoad, 'tr.guard.saltpan', 9, 38, 'right', salt)
 guard(town, 'tr.guard.pines', 1, 15, 'down', pines)
 guard(pines, 'tr.guard.crag', 1, 11, 'down', crag)
@@ -784,12 +855,61 @@ function shop(out: Draft, tail: string, x: number, y: number, w: number, doorDx:
 }
 shop(town, 'town', 18, 2, 5, 2, 'Pip', 'Shakes, gels, bait and Hog balls. And everything the Trough sells. All for Hogbucks.')
 shop(mill, 'mill', 38, 15, 5, 2, 'Agnes', 'Ride far, spend well. What can I get you?')
-shop(quay, 'quay', 30, 23, 5, 2, 'Barnacle Bev', 'Fresh in off the boat: energy gels. Don’t ask which boat.')
+shop(quay, 'quay', 27, 2, 5, 2, 'Barnacle Bev', 'Fresh in off the boat: energy gels. Don’t ask which boat.')
 shop(salt, 'salt', 10, 10, 6, 2, 'Dusty', 'Last shop before nothing. Stock up.')
 shop(crag, 'crag', 17, 18, 6, 3, 'Flint', 'Recovery shakes. The quarry riders go through crates of them.')
 shop(peak, 'peak', 3, 3, 6, 2, 'Hollis', 'Everything’s dearer up here. It isn’t, actually. Same prices as everywhere.')
 shop(fern, 'fern', 15, 4, 6, 2, 'Moss', 'Scent bait works wonders in the hollow. Things here like the smell.')
 shop(sky, 'sky', 14, 18, 6, 2, 'Rime', 'You made it up here. You’ve earned a feed bag.')
+
+/* ---------- Saltmarsh Quay's new streets (25 December 2026) ----------
+   Everyone added to a town goes down here, after everyone already in the world, so nobody's id moves. */
+
+/** Gives someone already standing on `d` their part in a side quest (quests.ts). */
+function inQuest(d: Draft, name: string, questId: string, part: string): void {
+  const i = d.people.findIndex((p) => p.name === name)
+  if (i >= 0) d.people[i] = { ...d.people[i]!, action: { k: 'quest', questId, part } }
+}
+inQuest(lampKeeper, 'Lighthouse keeper', LAMP, 'keeper')
+inQuest(netMender, 'Net mender', LAMP, 'cloth')
+{
+  const chandlery = home(
+    quay,
+    house(quay, 23, 23, 7, 3),
+    'hub.house.q4',
+    'The chandlery',
+    'Chandler',
+    'Rope, tar, lamp oil, bulbs, brass. If it goes on a boat, it’s in here somewhere. Probably under the other things.',
+  )
+  inQuest(chandlery, 'Chandler', LAMP, 'bulb')
+}
+home(
+  quay,
+  house(quay, 4, 33, 6, 2),
+  'hub.house.q5',
+  'The harbourmaster’s',
+  'Harbourmaster',
+  'Every boat in, every boat out, every rider who rides off the end of the dock. It’s all in the book. That last column is long.',
+)
+home(
+  quay,
+  house(quay, 23, 33, 6, 3),
+  'hub.house.q6',
+  'Gull rescue',
+  'Gull nurse',
+  'They come in with chips stuck in their throats. Every one of them. Every single day. They never learn, and I love them.',
+)
+folk(quay, 'Shipwright', 44, 7, 'down', 'Hulls, keels, oars and the odd bike frame. Wood’s wood.', 0, { k: 'quest', questId: LAMP, part: 'belt' })
+folk(quay, 'Gull feeder', 47, 11, 'up', 'They know me. Look at them. Every one of them would sell me for a chip.', 1)
+folk(quay, 'Market crier', 19, 16, 'down', 'Crab sticks! Not real crab! Rook checked! Crab sticks!')
+folk(quay, 'Angler', 54, 18, 'down', 'Caught nothing all week. The eel down by the spit laughs at me. You can tell.')
+folk(quay, 'Busker', 25, 11, 'down', 'This one’s about a rider who lost his chain on the cobbles. It’s mostly the chorus.', 1)
+folk(quay, 'Holidaymaker', 40, 41, 'up', 'Sand in my shoes, sand in my bike, sand in my sandwich. Ten out of ten.', 2)
+folk(quay, 'Gym fan', 48, 26, 'up', 'Rook’s rooms go up and up. Three of his crew in the way before you even see him.')
+folk(quay, 'Marsh warden', 8, 42, 'down', 'The saltmarsh is full of things that hide. Walk the long grass and the reeds.', 1)
+trainer(quay, 'tr.brin', 38, 7, 'down')
+trainer(quay, 'tr.oona', 52, 40, 'left', 1)
+trainer(quay, 'tr.pell', 3, 35, 'down')
 
 /* ---------- all of it ---------- */
 
@@ -799,7 +919,7 @@ for (const l of LANDMARKS) {
   const d = OUTDOORS.find((o) => o.id === l.map)
   if (!d) continue
   d.p.rect(l.x, l.y, l.w, l.h, 'X')
-  d.thing(l.x + Math.floor(l.w / 2), l.y + l.h - 1, l.says)
+  d.thing(l.x + Math.floor(l.w / 2), l.y + l.h - 1, l.says, l.kind === 'lighthouse' ? { k: 'quest', questId: LAMP, part: 'tower' } : undefined)
 }
 
 // where Hoggeymon hide besides the long grass: a patch of each habitat the map has
@@ -857,7 +977,7 @@ export const PLACES: readonly HubPlace[] = [...OUTDOORS, ...ROOMS].map((d) => d.
 export const TOWNS: readonly { readonly map: string; readonly x: number; readonly y: number }[] = [
   { map: 'hub.town', x: 23, y: 22 },
   { map: 'hub.millbrook', x: 22, y: 21 },
-  { map: 'hub.quay', x: 20, y: 11 },
+  { map: 'hub.quay', x: 16, y: 10 },
   { map: 'hub.saltpan', x: 19, y: 13 },
   { map: 'hub.crag', x: 21, y: 16 },
   { map: 'hub.peak', x: 14, y: 9 },

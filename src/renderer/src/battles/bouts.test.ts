@@ -8,7 +8,7 @@ vi.mock('../community/runtime', () => ({ communityStore: {} }))
 const { pollMs, settleDue } = await import('./bouts')
 const { waitingOnMe } = await import('./bouts-store')
 const { askWords, newAsks, readEvery } = await import('./runtime')
-const { readTeam, membersOf, teamOf, withLoaners } = await import('./team')
+const { readTeam, membersOf, teamOf, withLoaners, withLoanerPlaces } = await import('./team')
 
 const base = {
   id: 'x', a: 'me', b: 'sam', ranked: false, turn_s: 86400, rules: BATTLE_RULES, status: 'on', round: 1, due_at: '2026-12-18T12:00:00Z', winner: null, ended: null, rounds: [], mine: null, theirs_in: false,
@@ -105,6 +105,11 @@ describe('pet bouts at runtime', () => {
     expect(teamOf(['p0', 'loan:pet.pigeon', 'out:p1'], pets(3)).map((m) => m.uid)).toEqual(['p0', 'p2', 'loan:pet.pigeon'])
     // put back in by hand, the mark goes with it
     expect(teamOf(['p0', 'p1', 'loan:pet.pigeon'], pets(2)).map((m) => m.uid)).toEqual(['p0', 'p1', 'loan:pet.pigeon'])
+    // all taken out and one put back: the loaners' places come back with it, so the next catch takes one
+    const back = [...withLoanerPlaces(['p0'], 2), 'out:p1']
+    expect(teamOf(back, pets(2)).map((m) => m.uid)).toEqual(['p0', 'loan:pet.pigeon', 'loan:pet.crab'])
+    expect(teamOf(back, pets(3)).map((m) => m.uid)).toEqual(['p0', 'p2', 'loan:pet.pigeon'])
+    expect(withLoanerPlaces(['p0'], 3)).toEqual(['p0'])
   })
   it('lets a ride that rests a tired team pay them too', () => {
     const pen = {

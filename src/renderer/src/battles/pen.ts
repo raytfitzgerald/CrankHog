@@ -268,6 +268,35 @@ export async function foundInGrass(map: string, habitat: Habitat = 'grass'): Pro
   }
 }
 
+/** Hours a side quest's find waits by where the quest put it out, before it wanders off (the giver puts it out again). */
+export const QUEST_FIND_HOURS = 24
+
+/** A side quest's find put out on `map` (hub/quests.ts), as a find in the grass is; the one already out, if it is. */
+export async function putOutQuestFind(
+  find: { readonly kind: string; readonly level: number; readonly id: string },
+  map: string,
+  habitat: Habitat,
+): Promise<Encounter> {
+  const now = Date.now()
+  return changePen((pen) => {
+    const had = pen.encounters.find((x) => x.rideId === find.id)
+    if (had) return { pen, out: had }
+    const e: Encounter = {
+      rideId: find.id,
+      kind: find.kind,
+      level: find.level,
+      atKm: 0,
+      endsAt: now + QUEST_FIND_HOURS * 3600_000,
+      turns: [],
+      team: [],
+      state: 'open',
+      grass: map,
+      habitat,
+    }
+    return { pen: penWithFound(pen, e, now), out: e }
+  })
+}
+
 export const letPetGo = (rideId: string) => changePen((pen) => ({ pen: letGo(pen, rideId), out: null }))
 
 export async function chooseStarter(kind: string, name: string): Promise<void> {

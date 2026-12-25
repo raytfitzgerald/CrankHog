@@ -10,6 +10,7 @@ import { GEL_TURN, gelProblem, playFight } from './items'
 import { grownAs } from './evolve'
 import { petDef } from './pets'
 import { clampLevel } from './stats'
+import { GYMS } from './gyms'
 
 export interface Trainer {
   readonly id: string
@@ -27,6 +28,8 @@ export interface Trainer {
   /** What they say after, won or lost. */
   readonly won: string
   readonly lost: string
+  /** A gym trainer's gym (GYM_TRAINERS): they stand between its door and its leader. */
+  readonly gym?: string
 }
 
 export const TRAINERS: readonly Trainer[] = [
@@ -292,6 +295,37 @@ export const TRAINERS: readonly Trainer[] = [
     won: 'It isn’t, yet.',
     lost: 'It’s yours. Keep it polished.',
   },
+  // Saltmarsh Quay's new streets (25 December 2026)
+  {
+    id: 'tr.brin',
+    name: 'Stevedore Brin',
+    team: ['pet.bollardcrab', 'pet.tugling', 'pet.crab'],
+    over: 0,
+    arena: 'reef',
+    says: 'I lift crates all day. Your Hoggeymon are lighter than crates.',
+    won: 'Stacked.',
+    lost: 'Heavier than they look, yours.',
+  },
+  {
+    id: 'tr.oona',
+    name: 'Oona',
+    team: ['pet.skimray', 'pet.puddlepenguin', 'pet.kelpony'],
+    over: 1,
+    arena: 'reef',
+    says: 'The shipwright says I can have the next boat if I win ten in a row. This is number one.',
+    won: 'Number one.',
+    lost: 'Back to zero. Again.',
+  },
+  {
+    id: 'tr.pell',
+    name: 'Old Pell',
+    team: ['pet.peatfrog', 'pet.bogmidge', 'pet.marshlight'],
+    over: -1,
+    arena: 'forest',
+    says: 'I’ve walked that marsh every morning for sixty years. The things in it know me.',
+    won: 'The marsh knows.',
+    lost: 'Hm. The marsh knows you now too.',
+  },
 ]
 
 /**
@@ -326,9 +360,37 @@ function guardOf(
   return { id, name, team, over: 0, level, arena, says: `Nobody goes on to ${past} until they’ve beaten me. My Hoggeymon are level ${level}.`, won, lost }
 }
 
+/**
+ * A gym's trainers (Ray, 25 December 2026: "to get to the gym you have to go through some certain battles as well in
+ * order to make it to the head guy"): they stand in its rooms between the door and the leader, at six, four and two
+ * levels under the leader's, and each shuts the way on until they're beaten, as a road guard does. Beaten once, they
+ * stay beaten (kept with the guards in kv `battles.guards`, so their ids start `tr.guard.`, which every version keeps).
+ * A rider with the gym's badge already, or in the middle of its fight, walks past them.
+ */
+export const GYM_TRAINERS: readonly Trainer[] = [
+  gymTrainer('gym.quay', 1, 'Deckhand Tam', ['pet.sogsprat', 'pet.clampet', 'pet.crab'], 'reef', 'Rook says I mind the loft. I mind it with crabs.', 'Back to coiling rope, you.', 'Fine. Up the ladder. Mind the slipway.'),
+  gymTrainer('gym.quay', 2, 'Bosun Cleat', ['pet.bollardcrab', 'pet.tubelessturtle', 'pet.puddlepenguin'], 'reef', 'Nobody gets past the slipway without getting wet.', 'Dripping. As promised.', 'You’re still dry. Rook won’t like that.'),
+  gymTrainer('gym.quay', 3, 'Pilot Neve', ['pet.clampet', 'pet.potholefrog', 'pet.bollardcrab'], 'reef', 'I bring every boat in past the wall. You’re a small boat.', 'Back out to sea with you.', 'All right. Rook’s through there. Brace.'),
+]
+
+function gymTrainer(
+  gymId: string,
+  n: number,
+  name: string,
+  team: readonly [string, string, string],
+  arena: string,
+  says: string,
+  won: string,
+  lost: string,
+): Trainer {
+  const leader = GYMS.find((g) => g.id === gymId)!
+  return { id: `tr.guard.${gymId}.${n}`, name, team, over: 0, level: leader.level - 8 + n * 2, arena, says, won, lost, gym: gymId }
+}
+
 export const isGuard = (t: Trainer): boolean => t.level !== undefined
 
-export const trainerById = (id: string): Trainer | undefined => TRAINERS.find((t) => t.id === id) ?? GUARDS.find((t) => t.id === id)
+export const trainerById = (id: string): Trainer | undefined =>
+  TRAINERS.find((t) => t.id === id) ?? GUARDS.find((t) => t.id === id) ?? GYM_TRAINERS.find((t) => t.id === id)
 
 /** A practice fight under way. Not kept: walk away and it's gone. */
 export interface Practice {
@@ -382,4 +444,13 @@ export function takePracticeTurn(p: Practice, turn: Turn, gel = false): { practi
   if (problem) return { practice: p, problem }
   const gels = gel ? [...(p.gels ?? []), p.turns.length] : p.gels
   return { practice: { ...p, turns: [...p.turns, t], ...(gels ? { gels } : {}) }, problem: null }
+}
+
+/**
+ * A gym trainer the rider no longer has to beat: they hold the gym's badge already (a save from before gyms had
+ * trainers, or a rider back for a look round). Beaten ones are kept with the road guards.
+ */
+export function gymTrainerPassed(id: string, badges: Readonly<Record<string, unknown>>): boolean {
+  const g = GYM_TRAINERS.find((t) => t.id === id)?.gym
+  return !!g && g in badges
 }

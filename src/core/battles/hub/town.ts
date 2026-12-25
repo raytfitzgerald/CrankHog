@@ -148,3 +148,16 @@ export function keepClearOf(place: HubPlace): Set<string> {
   }
   return c
 }
+
+/**
+ * Where a saved place puts the rider: the place itself while it's somewhere to stand, else the way into that map
+ * nearest it (a town redrawn round them since), else the start. A save is never left in a wall or the sea.
+ */
+export function safeStart(at: { map: string; x: number; y: number; dir: Dir } | null | undefined): { map: string; x: number; y: number; dir: Dir } {
+  const place = at ? HUB[at.map] : undefined
+  if (!at || !place) return HUB_START
+  if (tileAt(place.map, at.x, at.y)?.walk && !place.people.some((p) => p.x === at.x && p.y === at.y)) return at
+  const ways = PLACES.flatMap((p) => p.doors.filter((d) => d.to.map === at.map).map((d) => d.to))
+  const best = ways.sort((a, b) => Math.abs(a.x - at.x) + Math.abs(a.y - at.y) - (Math.abs(b.x - at.x) + Math.abs(b.y - at.y)))[0]
+  return best ? { map: best.map, x: best.x, y: best.y, dir: best.dir } : HUB_START
+}

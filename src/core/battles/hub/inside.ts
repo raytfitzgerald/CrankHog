@@ -48,6 +48,7 @@ const BY_ID: Readonly<Record<string, InsideKind>> = {
   'hub.house.mb3': 'boat',
   'hub.house.q1': 'boat',
   'hub.house.q3': 'shells',
+  'hub.house.q4': 'boat',
   'hub.house.sky': 'hut',
   'hub.house.salt': 'hut',
   'hub.house.salt2': 'hut',
@@ -58,7 +59,8 @@ export function insideOf(mapId: string): InsideKind | null {
   const k = BY_ID[mapId]
   if (k) return k
   if (mapId.startsWith('hub.gym.')) {
-    const tail = mapId.slice('hub.gym.'.length)
+    // a gym's rooms on the way to its leader (`hub.gym.quay.loft`) look like the gym
+    const tail = mapId.slice('hub.gym.'.length).split('.')[0]!
     return (GYM_KINDS as readonly string[]).includes(`gym.${tail}`) ? (`gym.${tail}` as InsideKind) : 'home'
   }
   if (mapId.startsWith('hub.shop.')) return 'shop'
@@ -112,6 +114,10 @@ export const WALL_BITS: readonly WallBit[] = [
   W('hub.gym.yard', 'tools', 9, 'Pitchforks, a rake and a pump. The pump is the only one Nell lets riders touch.'),
   W('hub.gym.quay', 'banner', 5, 'ROOK’S WALL. Nobody has ever moved one of Rook’s crabs on the first try.', 1),
   W('hub.gym.quay', 'lifering', 9, 'A life ring. Rook says it’s for the crabs, who can’t swim either.'),
+  W('hub.gym.quay.loft', 'nets', 3, 'Nets hung up to dry. Something in the corner one is still moving.'),
+  W('hub.gym.quay.loft', 'lifering', 9, 'A life ring with ROOK painted on it, and under that, NOT A TOY.'),
+  W('hub.gym.quay.slip', 'banner', 4, 'THE SLIPWAY. UP THE ROPES, NOT OVER THEM.', 1),
+  W('hub.gym.quay.slip', 'nets', 12, 'More nets. Rook buys them faster than anyone can mend them.'),
   W('hub.gym.green', 'banner', 5, 'MAGS. FASTEST ON THE GREEN, 9 YEARS RUNNING. The 9 has been painted over a 3, then a 6.', 2),
   W('hub.gym.green', 'medals', 9, 'Medals on ribbons, all gold. Mags says the silver ones are in a drawer, face down.'),
   W('hub.gym.mill', 'banner', 5, 'OTTO’S MILL. SLOW AND STEADY. The banner has been up so long it sags in the middle.', 3),

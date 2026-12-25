@@ -10,7 +10,7 @@ import { ROAM_JUMP_TILES, stepToward } from '@core/battles/hub/roam'
 import { feelOf } from '@core/battles/hub/feel'
 import type { Habitat } from '@core/battles/habitats'
 import { mayWander } from '@core/battles/hub/keep-clear'
-import { doorAt, facing, HUB, HUB_START, hideAt, inGrass, keepClearOf, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
+import { doorAt, facing, HUB, hideAt, safeStart, inGrass, keepClearOf, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
 import { drawMap } from '../../world-art/tiles'
 import { sprite, withGrid, type SpriteDir } from '../../world-art/cast'
 import type { Look } from '@core/wardrobe/look'
@@ -176,7 +176,7 @@ export class HubGame {
     canvas.height = H
     this.ctx = canvas.getContext('2d')!
     this.ctx.imageSmoothingEnabled = false
-    const from = opts.start && HUB[opts.start.map] ? opts.start : HUB_START
+    const from = safeStart(opts.start)
     this.place = HUB[from.map]!
     this.me = standing(from.x, from.y, from.dir)
     this.enter(from.map, from.x, from.y, from.dir)
@@ -238,6 +238,12 @@ export class HubGame {
   }
 
   /** Holds the town still (a bout or a panel up), or lets it go. */
+  /** Whether the Quay's lighthouse is lit (its side quest, hub/quests.ts). */
+  private lit = false
+  setLit(on: boolean): void {
+    this.lit = on
+  }
+
   pause(on: boolean): void {
     this.paused = on
     this.held.clear()
@@ -489,7 +495,7 @@ export class HubGame {
     )
     put('you', this.me, 0)
     const lt = this.opts.still ? 0 : this.time
-    for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt) })
+    for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt, this.lit) })
     for (const pr of propsOf(this.place.map.id)) who.push({ y: propFoot(pr), draw: () => drawProp(g, pr, ox + pr.x * TP, oy + pr.y * TP, S, lt) })
     who.sort((a, b) => a.y - b.y).forEach((q) => q.draw())
     if (!this.place.map.indoors || feelOf(this.place.map.id).tint) drawAir(g, feelOf(this.place.map.id), W, H, camX, camY, this.time, !!this.opts.still)

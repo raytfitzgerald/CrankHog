@@ -26,6 +26,8 @@ export type HubAction =
   | { readonly k: 'shop' }
   /** A Hoggeymon out in the paddock: its card. */
   | { readonly k: 'pet'; readonly uid: string }
+  /** Someone or something in a side quest (quests.ts): what they say depends on how far along it is. */
+  | { readonly k: 'quest'; readonly questId: string; readonly part: string }
 
 export interface HubPerson {
   readonly id: string

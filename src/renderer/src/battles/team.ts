@@ -32,6 +32,16 @@ const LOAN_LEVEL = 5
 const OUT_PREFIX = 'out:'
 const KEPT_OUT = 30
 
+/**
+ * The places as the rider put them, with the loaners' ids in any left over while they have fewer than three of their
+ * own, so a new catch still takes a loaner's place (Mac test: all three taken out and one put back lost them).
+ */
+export function withLoanerPlaces(uids: readonly string[], ownPets: number): string[] {
+  if (ownPets >= 3 || uids.length >= 3) return uids.slice(0, 3)
+  const loans = LOANERS.map((id) => LOAN_PREFIX + id).filter((u) => !uids.includes(u))
+  return [...uids, ...loans].slice(0, 3)
+}
+
 /** The team's places as kept, in order, at most three: the members' uids and the loaners'. */
 export function placesOf(value: unknown): string[] {
   if (!Array.isArray(value)) return []
