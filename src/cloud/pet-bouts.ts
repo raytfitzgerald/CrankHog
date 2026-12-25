@@ -44,6 +44,11 @@ export class PetBoutsApi {
     await this.rpc('pet_bout_cancel', { p_id: boutId })
   }
 
+  /** Close a bout asked under rules too old to play out: no result for either side. */
+  async retire(boutId: string): Promise<void> {
+    await this.rpc('pet_bout_retire', { p_id: boutId })
+  }
+
   /** Give up a bout under way: they win it. */
   async resign(boutId: string): Promise<void> {
     await this.rpc('pet_bout_resign', { p_id: boutId })

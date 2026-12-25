@@ -198,8 +198,8 @@ export function PetsScreen({
           // full: one comes out first, so the rider chooses which (adding used to drop the first without asking)
           hint: !on && !member.tired && ownIds.length >= 3 ? 'Your three are full. Take one out first.' : undefined,
           disabled: !on && (member.tired || ownIds.length >= 3),
-          // a loaner's place goes to the one added; the rest stay, so a new catch can take them later
-          go: () => void setTeam(on ? ids.filter((u) => u !== member.uid) : [...ownIds, member.uid, ...ids.filter((u) => !ownIds.includes(u)).slice(1)]),
+          // a loaner's place goes to the one added when the three are full; the rest stay, so a new catch can take them later
+          go: () => void (on ? setTeam(ids.filter((u) => u !== member.uid), member.uid) : setTeam([...ownIds, member.uid, ...ids.filter((u) => !ownIds.includes(u))].slice(0, 3))),
         },
         {
           key: 'moves',

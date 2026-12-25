@@ -40,14 +40,19 @@ async function pass(): Promise<void> {
     db().activities.where('startedAt').aboveOrEqual(from).toArray(),
     db().rides.where('startedAt').aboveOrEqual(from).toArray(),
   ])
-  if (!all.length) return
+  // with nobody on the team a ride still counts as ridden (the two days wins pay in), so the pass goes on
   const spans = rides.map((r) => ({ startedAt: r.startedAt, movingS: r.movingS }))
   const counted = await changePen((pen) => {
     let out = pen
     const picked = syncedToCount(activities, spans, pen, now)
+    const paid: typeof picked = []
     // one long enough to rest a tired team pays them too, as a CrankHog ride does (pen.ts xpFromRide)
-    for (const r of picked) out = earnFromSynced(out, r.movingS >= TIRED_RIDE_MIN * 60 ? all : uids, r, now).pen
-    return { pen: out, out: picked }
+    for (const r of picked) {
+      const e = earnFromSynced(out, r.movingS >= TIRED_RIDE_MIN * 60 ? all : uids, r, now)
+      out = e.pen
+      if (e.gains.length) paid.push(r)
+    }
+    return { pen: out, out: paid }
   })
   for (const r of counted) track('battles.synced', { source: r.source ?? 'intervals', indoor: !!r.indoor, minutes: Math.floor(r.movingS / 60) })
   await bankGarminRides(activities, now)

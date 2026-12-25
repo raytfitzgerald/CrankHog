@@ -213,6 +213,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.petBouts.cancel(op.id)
     case 'petBoutResign':
       return api.petBouts.resign(op.id)
+    case 'petBoutRetire':
+      return api.petBouts.retire(op.id)
     case 'petBoutsMine':
       return api.petBouts.mine()
     case 'petBoard':

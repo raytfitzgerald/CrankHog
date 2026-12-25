@@ -43,4 +43,15 @@ describe('gym leaders', () => {
     expect(readGyms({ badges: { 'gym.nope': 1, [GYMS[0]!.id]: 'x' }, run })).toEqual({ badges: {}, run })
     expect(readGyms(null)).toBe(NO_GYMS)
   })
+
+  it('ends a run half fought under older rules cleanly when read, badges kept (Mac test, 25 Dec 2026)', () => {
+    const run = enterGym(NO_GYMS, GYMS[0]!.id, team).gyms.run!
+    const { rules: _r, ...old } = { ...run, turns: [{ kind: 'rest' }] }
+    expect(readGyms({ badges: { [GYMS[0]!.id]: 5 }, run: old })).toEqual({ badges: { [GYMS[0]!.id]: 5 }, run: null })
+    expect(readGyms({ badges: {}, run: { ...old, rules: 4 } }).run).toBeNull()
+    // one just walked into, with no turns yet, plays on
+    const { rules: _q, ...fresh } = run
+    expect(readGyms({ badges: {}, run: fresh }).run?.gymId).toBe(GYMS[0]!.id)
+    expect(readGyms({ badges: {}, run: { ...run, turns: [{ kind: 'rest' }] } }).run?.turns).toHaveLength(1)
+  })
 })

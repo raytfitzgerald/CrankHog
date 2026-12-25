@@ -11,7 +11,7 @@
 
 import { activePet, canUse, costOf, newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import { charges, type Bank } from './bank'
-import { readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
+import { BATTLE_RULES, readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { moveById } from './moves'
 import { AREAS, reachable } from './areas'
 import { BAITED_WEIGHT, findIn, HABITATS, type Habitat } from './habitats'
@@ -89,6 +89,12 @@ export interface Encounter {
    * the next one is a throw of its own: its own ball key and its own roll, never one already spent.
    */
   readonly fights?: number
+  /**
+   * The battle rules its fight was started under (match.ts BATTLE_RULES). A fight half done under other rules can't be
+   * replayed as it was fought, so it's ended cleanly when read: no loss, nobody tired, nothing spent, and the find
+   * waits to be fought again (Mac test, 25 December 2026).
+   */
+  readonly rules?: number
 }
 
 export interface Caught {
@@ -450,7 +456,14 @@ export function wildTurnProblem(e: Encounter, bout: Bout, turn: Turn, bank: Bank
 /** Start (or start again) the fight with a team: an earlier fight's turns are dropped. */
 export function fightWith(e: Encounter, team: readonly TeamPick[], luck?: string): Encounter {
   const { gels: _g, luck: _l, ...rest } = e
-  return { ...rest, team: team.slice(0, 3), turns: [], ...(e.turns.length ? { fights: (e.fights ?? 0) + 1 } : {}), ...(luck ? { luck } : {}) }
+  return {
+    ...rest,
+    team: team.slice(0, 3),
+    turns: [],
+    rules: BATTLE_RULES,
+    ...(e.turns.length ? { fights: (e.fights ?? 0) + 1 } : {}),
+    ...(luck ? { luck } : {}),
+  }
 }
 
 /**
@@ -636,7 +649,9 @@ function readEncounter(v: unknown): Encounter | null {
     return null
   const turns = Array.isArray(e.turns) ? e.turns.map(readTurn) : []
   const team = Array.isArray(e.team) ? e.team.map(readPick) : []
-  if (turns.some((t) => !t) || team.some((t) => !t))
+  // a fight started under other rules (or before rules were kept) with turns in it can't be replayed: start it afresh
+  const stale = (turns.length > 0 || e.state === 'won') && e.rules !== BATTLE_RULES
+  if (turns.some((t) => !t) || team.some((t) => !t) || stale)
     return {
       rideId: e.rideId,
       kind: e.kind,
@@ -648,6 +663,8 @@ function readEncounter(v: unknown): Encounter | null {
       state: e.state === 'won' ? 'open' : (e.state as Encounter['state']),
       ...(typeof e.grass === 'string' ? { grass: e.grass } : {}),
       ...(HABITATS.includes(e.habitat as Habitat) ? { habitat: e.habitat as Habitat } : {}),
+      ...(num(e.knocked) && e.knocked >= 1 ? { knocked: Math.floor(e.knocked) } : {}),
+      ...(num(e.fights) && e.fights >= 1 ? { fights: Math.floor(e.fights) } : {}),
     }
   return {
     rideId: e.rideId,
@@ -666,6 +683,7 @@ function readEncounter(v: unknown): Encounter | null {
     ...(num(e.fights) && e.fights >= 1 ? { fights: Math.floor(e.fights) } : {}),
     ...(typeof e.ballHeld === 'string' && e.ballHeld.length <= 80 ? { ballHeld: e.ballHeld } : {}),
     ...(typeof e.luck === 'string' && e.luck.length <= 80 ? { luck: e.luck } : {}),
+    ...(num(e.rules) ? { rules: e.rules } : {}),
   }
 }
 

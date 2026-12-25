@@ -1279,6 +1279,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('petBoutTimeout'), id: Uuid }),
   z.object({ op: z.literal('petBoutCancel'), id: Uuid }),
   z.object({ op: z.literal('petBoutResign'), id: Uuid }),
+  z.object({ op: z.literal('petBoutRetire'), id: Uuid }),
   z.object({ op: z.literal('petBoutsMine') }),
   z.object({ op: z.literal('petBoard') }),
   z.object({ op: z.literal('petHallHere'), on: z.boolean() }),

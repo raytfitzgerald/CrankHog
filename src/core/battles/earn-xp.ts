@@ -59,7 +59,12 @@ const anyEarner = (pen: Pen, uids: readonly string[]): boolean => pen.pets.some(
 /** A real ride's points for the team, once a ride. */
 export function earnFromRide(pen: Pen, uids: readonly string[], rideId: string, movingS: number, span?: Span): { pen: Pen; gains: Gain[] } {
   const e = earnedOf(pen)
-  if (e.rides.includes(rideId) || !anyEarner(pen, uids)) return { pen, gains: [] }
+  if (e.rides.includes(rideId) || !anyEarner(pen, uids)) {
+    // a real ride starts the two days its wins pay in even when it pays nobody (a tired team, a development build's
+    // test ones): it's kept as a span either way (Mac test, 25 December 2026)
+    if (!span || (pen.spans ?? []).some((x) => x.at === span.at && x.s === span.s)) return { pen, gains: [] }
+    return { pen: { ...pen, spans: addSpan(pen.spans, span) }, gains: [] }
+  }
   const minutes = Math.floor(Math.max(0, movingS) / 60)
   // one below the team's average earns double until it catches up (power.ts)
   const { pen: out, gains } = give(pen, uids, (_l, xp) => minutes * rideXpFactor(xp, pen.pets))
@@ -73,9 +78,18 @@ export function rodeLately(pen: Pen, at: number): boolean {
   return (pen.spans ?? []).some((s) => s.at <= at && s.at + s.s * 1000 >= at - WINS_AFTER_RIDE_MS)
 }
 
-/** Whether a win against `key` (trainer:<id>, gym:<id>, bout:<id>) still earns today. */
+/**
+ * Whether a win against a wild one found walking (wild:grass:…, wild:water:…, a quest's) needs a ride in the two days
+ * before, as every win but one against a pet a ride brought does (Mac test, 25 December 2026: someone who never rode
+ * still earned from the long grass). One switch, so it's easy to take back.
+ */
+export const WALKING_FINDS_NEED_A_RIDE = true
+const WALKING_FIND = /^wild:(grass|water|mud|cave|sand|rock|snow|wood|town|quest):/
+
+/** Whether a win against `key` (trainer:<id>, gym:<id>, bout:<id>, wild:<rideId>) still earns today. */
 export function winCounts(pen: Pen, key: string, at: number): boolean {
-  if (!key.startsWith('wild:') && !rodeLately(pen, at)) return false
+  const fromRide = key.startsWith('wild:') && !(WALKING_FINDS_NEED_A_RIDE && WALKING_FIND.test(key))
+  if (!fromRide && !rodeLately(pen, at)) return false
   const day = utcDay(at)
   const wins = earnedOf(pen).wins
   const today = wins.filter((w) => w.startsWith(`${day}|`))

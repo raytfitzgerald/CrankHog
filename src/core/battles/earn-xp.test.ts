@@ -20,12 +20,23 @@ describe('earning XP', () => {
     expect(earnFromWin(idle, ['a'], 'trainer:x', 10, at).gains).toEqual([])
     expect(earnFromWin(idle, ['a'], 'trainer:x', 10, at).pen).toBe(idle)
     expect(earnFromWin(idle, ['a'], 'wild:r9', 10, at).gains).toHaveLength(1)
+    // one found walking has no ride of its own, so it needs one in the two days before (Mac test of 89cd1ebd)
+    expect(earnFromWin(idle, ['a'], 'wild:grass:hub.town:5', 10, at).gains).toEqual([])
+    expect(earnFromWin(idle, ['a'], 'wild:water:hub.quay:5', 10, at).gains).toEqual([])
+    expect(earnFromWin(pen, ['a'], 'wild:grass:hub.town:5', 10, at).gains).toHaveLength(1)
     expect(earnFromWin(pen, ['a'], 'trainer:x', 10, at + 44 * 3_600_000).gains).toHaveLength(1)
     expect(earnFromWin(pen, ['a'], 'trainer:x', 10, at + 46 * 3_600_000).gains).toEqual([])
   })
   it('writes nothing down as paid when nobody on the team can earn (a test team)', () => {
     const ride = earnFromRide(pen, ['dev:pet.dragon'], 'r1', 3600)
     expect(ride.pen).toBe(pen)
+    // but a ride that pays nobody still starts the two days its wins pay in
+    const idle: Pen = { ...pen, spans: [] }
+    const nobody = earnFromRide(idle, ['dev:pet.dragon'], 'r2', 900, { at: at - 3_600_000, s: 900 })
+    expect(nobody.gains).toEqual([])
+    expect(nobody.pen.earned).toEqual(idle.earned)
+    expect(earnFromWin(nobody.pen, ['a'], 'trainer:x', 10, at).gains).toHaveLength(1)
+    expect(earnFromRide(nobody.pen, [], 'r2', 900, { at: at - 3_600_000, s: 900 }).pen).toBe(nobody.pen)
     expect(earnFromRide(ride.pen, ['a'], 'r1', 3600).gains).toHaveLength(1)
     const win = earnFromWin(pen, ['dev:pet.dragon'], 'trainer:x', 10, at)
     expect(win.pen).toBe(pen)

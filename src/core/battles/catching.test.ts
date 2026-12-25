@@ -281,4 +281,20 @@ describe('losing a bout to a friend', () => {
     expect(tireForLostBouts(lost, [row('b1', 'b')], 'me', team, 9)).toBe(lost)
     expect(readPen(JSON.parse(JSON.stringify(lost)))).toEqual(lost)
   })
+  it('starts afresh a fight half fought under older rules: no loss, nothing spent, the find waiting (Mac test, 25 Dec 2026)', () => {
+    const e0: Encounter = { rideId: 'r', kind: 'pet.dog', level: 5, atKm: 1, endsAt: 9e15, turns: [], team: [], state: 'open' }
+    const started = fightWith(e0, [
+      { id: 'pet.crab', level: 20 },
+      { id: 'pet.ufo', level: 20 },
+      { id: 'pet.dog', level: 20 },
+    ])
+    const { rules: _r, ...old } = { ...started, turns: [{ kind: 'rest' as const }], gels: [0], throws: [0], ballHeld: 'k', knocked: 1 }
+    const back = readPen({ pets: [], encounters: [old], rides: [] }).encounters[0]!
+    expect(back).toMatchObject({ rideId: 'r', state: 'open', turns: [], team: [], knocked: 1 })
+    expect(back.ballHeld).toBeUndefined()
+    expect(back.gels).toBeUndefined()
+    expect(readPen({ pets: [], encounters: [{ ...old, state: 'won' }], rides: [] }).encounters[0]!.state).toBe('open')
+    // one fought under these rules keeps its turns
+    expect(readPen({ pets: [], encounters: [{ ...started, turns: [{ kind: 'rest' }] }], rides: [] }).encounters[0]!.turns).toHaveLength(1)
+  })
 })

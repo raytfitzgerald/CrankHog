@@ -8,7 +8,7 @@
 import { newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import type { Bank } from './bank'
 import { wildTurn } from './catching'
-import { readPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
+import { BATTLE_RULES, readPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { GEL_TURN, gelProblem, playFight, playRound, readGels } from './items'
 import { grownAs } from './evolve'
 import { petDef } from './pets'
@@ -63,6 +63,11 @@ export interface GymRun {
   readonly gels?: readonly number[]
   /** Its luck seed (luck.ts): a run started before luck has none and plays out without. */
   readonly luck?: string
+  /**
+   * The battle rules it was started under (match.ts BATTLE_RULES): a run half fought under others can't be replayed as
+   * it was, so it's ended when read, with no loss, and the rider walks in again (Mac test, 25 December 2026).
+   */
+  readonly rules?: number
 }
 
 /** What's kept in the rider's synced kv `battles.gyms`: the badges, and the fight going on. */
@@ -106,7 +111,7 @@ export function enterGym(gyms: Gyms, gymId: string, team: readonly TeamPick[], l
   if (!gymById(gymId)) return { gyms, problem: 'No such gym.' }
   if (!gymOpen(gyms, gymId)) return { gyms, problem: 'Beat the gym before it first.' }
   if (team.length !== 3) return { gyms, problem: 'Pick your three first.' }
-  return { gyms: { ...gyms, run: { gymId, team: team.slice(0, 3), turns: [], ...(luck ? { luck } : {}) } }, problem: null }
+  return { gyms: { ...gyms, run: { gymId, team: team.slice(0, 3), turns: [], rules: BATTLE_RULES, ...(luck ? { luck } : {}) } }, problem: null }
 }
 
 /**
@@ -145,7 +150,7 @@ export function readGyms(value: unknown): Gyms {
     for (const [id, at] of Object.entries(v.badges)) if (gymById(id) && typeof at === 'number' && Number.isFinite(at)) badges[id] = at
   }
   let run: GymRun | null = null
-  const r = v.run as { gymId?: unknown; team?: unknown; turns?: unknown; gels?: unknown; luck?: unknown } | null | undefined
+  const r = v.run as { gymId?: unknown; team?: unknown; turns?: unknown; gels?: unknown; luck?: unknown; rules?: unknown } | null | undefined
   if (r && typeof r.gymId === 'string' && gymById(r.gymId) && Array.isArray(r.team) && Array.isArray(r.turns)) {
     const team = r.team.flatMap((p: unknown) => {
       const q = readPick(p)
@@ -154,7 +159,10 @@ export function readGyms(value: unknown): Gyms {
     const turns = r.turns.map(readTurn)
     const gels = readGels(r.gels)
     const luck = typeof r.luck === 'string' && r.luck.length <= 80 ? r.luck : undefined
-    if (team.length === 3 && turns.every((t) => t)) run = { gymId: r.gymId, team, turns: turns as Turn[], ...(gels ? { gels } : {}), ...(luck ? { luck } : {}) }
+    // fought under other rules with turns in it: ended, as if walked out of before it began
+    const stale = turns.length > 0 && r.rules !== BATTLE_RULES
+    if (team.length === 3 && turns.every((t) => t) && !stale)
+      run = { gymId: r.gymId, team, turns: turns as Turn[], rules: BATTLE_RULES, ...(gels ? { gels } : {}), ...(luck ? { luck } : {}) }
   }
   return { badges, run }
 }

@@ -100,6 +100,11 @@ describe('pet bouts at runtime', () => {
     expect(teamOf(['p0', 'p1', 'loan:pet.crab'], pets(3)).map((m) => m.uid)).toEqual(['p0', 'p1', 'p2'])
     // but one they emptied stays empty
     expect(teamOf(['p0', 'p1'], pets(3)).map((m) => m.uid)).toEqual(['p0', 'p1'])
+    // taken out by hand beside a loaner, it stays out, and a new catch still takes the loaner's place (Mac test of 89cd1ebd)
+    expect(teamOf(['p0', 'loan:pet.pigeon', 'out:p1'], pets(2)).map((m) => m.uid)).toEqual(['p0', 'loan:pet.pigeon', 'loan:pet.crab'])
+    expect(teamOf(['p0', 'loan:pet.pigeon', 'out:p1'], pets(3)).map((m) => m.uid)).toEqual(['p0', 'p2', 'loan:pet.pigeon'])
+    // put back in by hand, the mark goes with it
+    expect(teamOf(['p0', 'p1', 'loan:pet.pigeon'], pets(2)).map((m) => m.uid)).toEqual(['p0', 'p1', 'loan:pet.pigeon'])
   })
   it('lets a ride that rests a tired team pay them too', () => {
     const pen = {

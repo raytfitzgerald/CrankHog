@@ -89,7 +89,8 @@ export function syncedToCount(rows: readonly SyncedRow[], rides: readonly RideSp
 export function earnFromSynced(pen: Pen, uids: readonly string[], r: SyncedRow, now: number): { pen: Pen; gains: Gain[] } {
   const span = { at: r.startedAt, s: Math.round(r.movingS) }
   const earned = earnFromRide(pen, uids, r.id, r.movingS, span)
-  if (earned.pen === pen) return earned
+  // one that paid nobody keeps only its span (the two days wins pay in), with no news of it
+  if (earned.pen === pen || !earned.gains.length) return earned
   const rested = restAfterRide(earned.pen, r.startedAt + r.movingS * 1000, r.movingS / 60)
   const news: RideNews = {
     id: r.id,

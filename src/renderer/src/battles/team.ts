@@ -24,6 +24,25 @@ const DEV_PREFIX = 'dev:'
 const LOAN_PREFIX = 'loan:'
 const LOANERS = ['pet.pigeon', 'pet.dog', 'pet.crab'] as const
 const LOAN_LEVEL = 5
+/**
+ * A pet the rider took out of their three by hand is kept after the team's places as `out:<uid>`, so it stays out: it
+ * never fills an empty place by itself (Mac test, 25 December 2026: taken out, it came straight back). Putting it back
+ * in by hand clears the mark.
+ */
+const OUT_PREFIX = 'out:'
+const KEPT_OUT = 30
+
+/** The team's places as kept, in order, at most three: the members' uids and the loaners'. */
+export function placesOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.filter((id): id is string => typeof id === 'string' && !id.startsWith(OUT_PREFIX)))].slice(0, 3)
+}
+
+/** The pets taken out by hand. */
+export function takenOut(value: unknown): Set<string> {
+  if (!Array.isArray(value)) return new Set()
+  return new Set(value.flatMap((id) => (typeof id === 'string' && id.startsWith(OUT_PREFIX) ? [id.slice(OUT_PREFIX.length)] : [])))
+}
 
 export interface Member {
   readonly uid: string
@@ -66,9 +85,7 @@ export function membersOf(penValue: unknown, everything: boolean): Member[] {
 
 /** The kept team's members, in order, at most three: an id no longer in the pen, or a tired pet, is left out (it comes back once rested). */
 export function readTeam(value: unknown, members: readonly Member[]): Member[] {
-  if (!Array.isArray(value)) return []
-  const ids = [...new Set(value.filter((id): id is string => typeof id === 'string'))]
-  return ids.flatMap((uid) => members.filter((m) => m.uid === uid && !m.tired)).slice(0, 3)
+  return placesOf(value).flatMap((uid) => members.filter((m) => m.uid === uid && !m.tired))
 }
 
 /**
@@ -78,7 +95,12 @@ export function readTeam(value: unknown, members: readonly Member[]): Member[] {
 export function teamOf(value: unknown, members: readonly Member[], tiredToo = false): Member[] {
   const ms = tiredToo ? members.map((m) => (m.tired ? { ...m, tired: false } : m)) : members
   const team = readTeam(value, ms)
-  return withLoaners(team, ms, emptyToFill(value, team))
+  const out = takenOut(value)
+  return withLoaners(
+    team,
+    ms.filter((m) => !out.has(m.uid)),
+    emptyToFill(value, team),
+  )
 }
 
 /**
@@ -88,8 +110,7 @@ export function teamOf(value: unknown, members: readonly Member[], tiredToo = fa
  */
 export function emptyToFill(value: unknown, team: readonly Member[]): number {
   if (!Array.isArray(value)) return 3
-  const saved = [...new Set(value.filter((id): id is string => typeof id === 'string'))].slice(0, 3)
-  return Math.max(0, saved.length - team.length)
+  return Math.max(0, placesOf(value).length - team.length)
 }
 
 /**
@@ -114,8 +135,13 @@ export function withLoaners(team: readonly Member[], members: readonly Member[],
  * Keeps the team. A loaner's place is kept as its id: it's never a member, so it counts as a place to fill
  * (emptyToFill), and the rider's next catch takes it rather than the team staying at two.
  */
-export async function setTeam(uids: readonly string[]): Promise<void> {
-  await db().kv.put({ key: TEAM_KEY, value: [...new Set(uids)].slice(0, 3) })
+export async function setTeam(uids: readonly string[], takeOut?: string): Promise<void> {
+  const d = db()
+  await d.transaction('rw', d.kv, async () => {
+    const places = [...new Set(uids)].slice(0, 3)
+    const out = [...takenOut((await d.kv.get(TEAM_KEY))?.value), ...(takeOut ? [takeOut] : [])].filter((u) => !places.includes(u))
+    await d.kv.put({ key: TEAM_KEY, value: [...places, ...[...new Set(out)].slice(-KEPT_OUT).map((u) => OUT_PREFIX + u)] })
+  })
 }
 
 async function readBoth(tiredToo = false): Promise<{ members: Member[]; team: Member[] }> {

@@ -211,7 +211,7 @@ export interface BoutRow {
   readonly round: number
   readonly dueAt: number
   readonly winner: SideId | null
-  readonly ended: 'won' | 'timeout' | 'resigned' | null
+  readonly ended: 'won' | 'timeout' | 'resigned' | 'old_rules' | null
   readonly rounds: readonly (readonly [Turn | null, Turn | null])[]
   /** My turn for the round under way, once I've gone. */
   readonly mine: Turn | null
@@ -267,7 +267,7 @@ export function readBoutRows(value: unknown, now = Date.now()): BoutRow[] {
         round: typeof r.round === 'number' ? r.round : 1,
         dueAt: typeof r.due_at === 'string' ? Date.parse(r.due_at) + (typeof r.now_at === 'string' ? now - Date.parse(r.now_at) : 0) : 0,
         winner: r.winner === 'a' || r.winner === 'b' ? r.winner : null,
-        ended: r.ended === 'won' || r.ended === 'timeout' || r.ended === 'resigned' ? r.ended : null,
+        ended: r.ended === 'won' || r.ended === 'timeout' || r.ended === 'resigned' || r.ended === 'old_rules' ? r.ended : null,
         rounds,
         mine: readTurn(r.mine),
         theirsIn: r.theirs_in === true,
@@ -294,6 +294,8 @@ export interface BoutView {
 export function boutView(row: BoutRow, me: string): BoutView | null {
   const side: SideId | null = row.a === me ? 'a' : row.b === me ? 'b' : null
   if (!side) return null
+  // asked under rules older than this build's playable ones: closed for both with no result (*_pet_bouts_old_rules.sql)
+  if (row.rules < BATTLE_RULES && !PLAYABLE_RULES.includes(row.rules)) return { side, bout: null, logs: [], next: 'done' }
   const newer = !PLAYABLE_RULES.includes(row.rules) || teamProblem(row.aTeam) !== null || (row.bTeam !== null && teamProblem(row.bTeam) !== null)
   if (newer)
     return {
@@ -312,6 +314,9 @@ export function boutView(row: BoutRow, me: string): BoutView | null {
 }
 
 const clampClean = (c: number): number => Math.min(MAX_CLEAN, Math.max(MIN_CLEAN, c))
+
+/** A bout still open under rules too old to play out: it's closed for both riders with no result. */
+export const oldRulesBout = (row: BoutRow): boolean => (row.status === 'asked' || row.status === 'on') && row.rules < BATTLE_RULES && !PLAYABLE_RULES.includes(row.rules)
 
 /** Whether a bout is fought on the bike, in the live hall. */
 export const isLiveBout = (row: { readonly turnS: number }): boolean => row.turnS === LIVE_TURN_S

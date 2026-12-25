@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { activePet } from './bout'
-import { BATTLE_RULES, boutView, MAX_ROUNDS, onPoints, readBoutRows, playTurns, readTurn, replay, startMatch, teamProblem, turnProblem, type MatchSetup, type Turn } from './match'
+import { BATTLE_RULES, boutView, oldRulesBout, MAX_ROUNDS, onPoints, readBoutRows, playTurns, readTurn, replay, startMatch, teamProblem, turnProblem, type MatchSetup, type Turn } from './match'
 import { movesForType, PET_KINDS, petDef } from './pets'
 
 const setup: MatchSetup = {
@@ -88,6 +88,14 @@ describe('bouts as the database lists them', () => {
     const [r] = readBoutRows([row])
     expect(boutView({ ...r!, rules: 99 }, 'me')?.next).toBe('update')
     expect(boutView({ ...r!, aTeam: [{ id: 'pet.unknown', level: 1 }, ...r!.aTeam.slice(1)] }, 'me')?.next).toBe('update')
+  })
+  it('closes a bout asked under rules too old to play out, for both, with no result', () => {
+    const [r] = readBoutRows([{ ...row, rules: 4 }])
+    expect(oldRulesBout(r!)).toBe(true)
+    expect(boutView(r!, 'me')?.next).toBe('done')
+    expect(boutView(r!, 'sam')?.next).toBe('done')
+    expect(oldRulesBout({ ...r!, status: 'over' })).toBe(false)
+    expect(oldRulesBout({ ...r!, rules: BATTLE_RULES })).toBe(false)
   })
   it('reads the clock against the database’s, so a phone with the wrong time still has the right time left', () => {
     const [r] = readBoutRows([{ ...row, now_at: '2026-12-18T21:59:30Z' }], 1_000_000)
