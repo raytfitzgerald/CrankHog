@@ -90,15 +90,35 @@ function cobble(g: G, x: number, y: number, tx: number, ty: number): void {
 }
 
 /** What a stall or a trough stands on: the square's setts if it's on the square, else the grass (the bridge's stalls). */
-/** The Pan's salt (Chapter 8): white, cracked into plates, with a crust that catches the moon. */
+/**
+ * The Pan's salt (Chapter 8): white, cracked into plates, with a crust that catches the moon. (Round 1: paler, the
+ * lightest thing on the screen under the night's tint, and the cracks thin lines that wander from tile to tile in
+ * irregular plates, never a brick grid: each crack runs from a point on one edge to a point on another, and where a
+ * tile's edge is shared its point is set by the edge, so they join up.)
+ */
 function salt(g: G, x: number, y: number, tx: number, ty: number): void {
-  rect(g, x, y, TILE, TILE, '#aeaca2')
-  dith(g, x, y, TILE, TILE, '#a09e94', 0.18)
-  // the cracks between the plates: a line along one edge and one across, set by the tile so the plates join up
-  const cx = 3 + Math.floor(hash(tx, ty, 61) * 10), cy = 3 + Math.floor(hash(tx, ty, 62) * 10)
-  rect(g, x + cx, y, 1, cy, '#86837a'); rect(g, x, y + cy, TILE, 1, '#86837a')
-  if (hash(tx, ty, 63) > 0.5) rect(g, x + cx, y + cy, 1, TILE - cy, '#94918a')
-  for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 64) * 15), y + Math.floor(hash(tx, ty, k + 68) * 15), '#cac8be')
+  rect(g, x, y, TILE, TILE, '#dcdfe4')
+  dith(g, x, y, TILE, TILE, '#cdd1d8', 0.12)
+  // a point on each edge, shared with the tile across it
+  const top = 2 + Math.floor(hash(tx, ty, 61) * 12), bottom = 2 + Math.floor(hash(tx, ty + 1, 61) * 12)
+  const left = 2 + Math.floor(hash(tx, ty, 62) * 12), right = 2 + Math.floor(hash(tx + 1, ty, 62) * 12)
+  const mx = x + 4 + Math.floor(hash(tx, ty, 63) * 8), my = y + 4 + Math.floor(hash(tx, ty, 64) * 8)
+  const crack = '#aeb3bc'
+  // some edges have no crack meeting them, so plates are bigger than a tile and never a grid
+  if (hash(tx, ty, 65) < 0.7) line(g, x + top, y, mx, my, crack)
+  if (hash(tx, ty + 1, 65) < 0.7) line(g, mx, my, x + bottom, y + TILE - 1, crack)
+  if (hash(tx, ty, 66) < 0.55) line(g, x, y + left, mx, my, crack)
+  if (hash(tx + 1, ty, 66) < 0.55) line(g, mx, my, x + TILE - 1, y + right, crack)
+  // the crust's brighter flecks, where the moon catches it
+  for (let k = 0; k < 4; k++) px(g, x + Math.floor(hash(tx, ty, k + 64) * 15), y + Math.floor(hash(tx, ty, k + 68) * 15), '#f4f6f8')
+}
+
+/** (Chapter 8 round 1) The track in off the heath, worn into the salt: the same salt, a little greyer where feet have
+ * trodden it, with prints in it, and no grass at its edges. */
+function trodden(g: G, x: number, y: number, tx: number, ty: number): void {
+  salt(g, x, y, tx, ty)
+  dith(g, x, y + 2, TILE, 12, '#b8bcc4', 0.35)
+  for (let k = 0; k < 4; k++) rect(g, x + Math.floor(hash(tx, ty, k + 80) * 13), y + 3 + Math.floor(hash(tx, ty, k + 84) * 10), 2, 1, '#a4a8b2')
 }
 
 /** Whether a tile beside this one is the Pan's salt: then what stands on it (a lamp, the start line) stands on salt. */
@@ -662,6 +682,29 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'salt': return salt(g, x, y, tx, ty)
+    case 'salt.path': return trodden(g, x, y, tx, ty)
+    case 'salt.rock': {
+      // (Chapter 8 round 1) a dark rock out on the salt: on the salt itself, never a square of grass
+      salt(g, x, y, tx, ty)
+      const h = Math.floor(hash(tx, ty) * 1000)
+      const rx = 6 + (h % 2), ry = 4 + ((h >> 2) % 2), cx = x + 8 + ((h >> 4) % 2), cy = y + 10
+      dith(g, x + 1, y + 12, 14, 4, '#6a6e78', 0.6)
+      oval(g, cx, cy, rx, ry, '#3a3a44')
+      oval(g, cx - 1, cy - 1, rx - 1, ry - 1, '#54545e')
+      oval(g, cx - 2, cy - 2, rx - 3, ry - 3, '#6e6e78')
+      px(g, cx + 2, cy + 1, '#2a2a32'); px(g, cx - 3, cy + 2, '#2a2a32')
+      // salt crusted on its top
+      dith(g, cx - 4, cy - 4, 6, 2, '#dcdfe4', 0.5)
+      return
+    }
+    case 'bikerack': {
+      // (Chapter 8 round 1) the company's bike rack: a rail on two posts along the grass, the bikes drawn over it below
+      grass(g, x, y, tx, ty)
+      rect(g, x, y + 7, TILE, 1, '#8a6a42'); rect(g, x, y + 6, TILE, 1, '#a8885a')
+      if (tileAt(map, tx - 1, ty)?.art !== 'bikerack') rect(g, x + 1, y + 6, 2, 9, '#5a3a20')
+      if (tileAt(map, tx + 1, ty)?.art !== 'bikerack') rect(g, x + TILE - 3, y + 6, 2, 9, '#5a3a20')
+      return
+    }
     case 'startline': {
       if (onSalt(map, tx, ty)) salt(g, x, y, tx, ty)
       else path(g, x, y, tx, ty, map)
@@ -1161,6 +1204,13 @@ function rowPainter(map: GameMap): { canvas: HTMLCanvasElement; step: (rows: num
         px(g, x + 12, y + 3 + (ty % 2) * 6, '#5a9a44'); px(g, x + 18, y + 6 + (ty % 2) * 3, '#5a9a44')
       }
     }
+    // (Chapter 8 round 1) the rack's bikes, all the same Warden blue, one standing in it per tile, side on, left to right
+    for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++)
+      if (tileAt(map, tx, ty)?.art === 'bikerack') {
+        const x0 = tx * TILE - 10
+        dith(g, x0 + 10, ty * TILE + 13, 18, 3, '#0a140a', 0.4)
+        g.drawImage(bike({ frame: '#2a5080', dark: '#1e3a60', light: '#d8b84a', crate: false }), at(x0), at(ty * TILE - 8))
+      }
     for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++)
       // the bike leans on two tiles, both in the way; it's drawn once, from the left one
       if (tileAt(map, tx, ty)?.art === 'bike' && tileAt(map, tx - 1, ty)?.art !== 'bike') {

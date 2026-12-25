@@ -66,14 +66,19 @@ export interface StoryRide {
   readonly grade?: 'descents' | 'climb' | 'rows' | 'rolling' | 'switchbacks' | 'switchbacks.steeper' | 'switchbacks.top'
   /** Where it's ridden, when not the valley's farmland: up the Sawtooth, the Pixel Road's mountains, with nobody's
    * cabin in the pines; `mountains.top`, the last set, above the tree line, rock only; `gloamwood`, the wood east of it,
-   * all pines and no cabins, ridden at night. */
-  readonly world?: 'mountains' | 'mountains.top' | 'gloamwood'
+   * all pines and no cabins, ridden at night; (Chapter 8 round 1) `heath`, the open heath past it, bracken and heather
+   * and a dirt track, and `pan`, the salt flat under the full moon, both pokeHog's own over a plain meadow frame. */
+  readonly world?: 'mountains' | 'mountains.top' | 'gloamwood' | 'heath' | 'pan'
   /** A cadence the ride asks to stay under, rpm: shown with the cadence, and the stand-in's legs turn under it. */
   readonly cadenceUnder?: number
   /** A second rider, further back on your wheel. */
   readonly also?: string
   /** For a ghost ahead: how far up the road it rides while you're in the band, in grid pixels (330 when left out). */
   readonly ghostGap?: number
+  /** (Chapter 8 round 1) For a ride with no end (`open`): minutes it has to be ridden for its good flag. */
+  readonly goodAfter?: number
+  /** (Chapter 8 round 1) Riders further up a line ahead of the ghost, a wheel apart, nearest first. */
+  readonly line?: readonly string[]
 }
 
 export const RIDES: Readonly<Record<string, StoryRide>> = {
@@ -453,6 +458,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   // Chapter 8: after the hold-up, Loin goes after the riders across the heath till he falls off
   'c8.chase': {
     id: 'c8.chase',
+    world: 'heath',
     title: 'The heath: after them',
     brief: 'As hard and as long as you can, after the Family riders. Nobody tells you to stop. Stop when you have to.',
     minutes: 20,
@@ -472,11 +478,14 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     goodLine: { at: 1, who: 'loin', text: '...' },
     flag: 'c8.chase.ridden',
     goodFlag: 'c8.chase.all',
+    // (round 1) the whole heath means the whole heath: half the clock at least
+    goodAfter: 10,
     fury: 1.0,
   },
   // the road company's line: six riders a wheel apart, a pull at the front and the rest sat in, all morning
   'c8.form': {
     id: 'c8.form',
+    world: 'heath',
     title: 'The road company: in the line',
     brief: '20 minutes in the line, at 70 to 95 %: your pulls at the front, then sat in on Wren\u2019s wheel. Don\u2019t go through your pulls like you\u2019re chasing somebody. The red bar fills when you ride angry.',
     minutes: 20,
@@ -484,7 +493,9 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     high: 0.95,
     ghost: 'wren',
     ghostAt: 'ahead',
-    ghostGap: 150,
+    // (Chapter 8 round 1) a clear wheel ahead of him: Loin's sprite is at 180 and a bike is under 60 wide
+    ghostGap: 252,
+    line: ['company', 'company.2'],
     also: 'isolde',
     fury: 1.0,
     lines: [
@@ -505,6 +516,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   // Isolde's drills, ending in the Warden pull: ten minutes at the front and nobody past
   'c8.drills': {
     id: 'c8.drills',
+    world: 'heath',
     title: 'The road company: the Warden pull',
     brief: '12 minutes at 90 to 100 %, Isolde on your wheel. Nobody comes past. If you go over, you\u2019ll pay for it later.',
     minutes: 12,
@@ -530,6 +542,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   // the Pan's bracket under the full moon: three drags on the salt, short and nasty, the easy riding between
   'c8.bracket': {
     id: 'c8.bracket',
+    world: 'pan',
     title: 'The Pan: the bracket',
     brief: '15 minutes on the salt: three drag races, 12, 15 and 20 seconds, with the easy riding between at 55 to 80 %. Go when the lamp drops.',
     minutes: 15,

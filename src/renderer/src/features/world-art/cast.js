@@ -98,10 +98,15 @@ const NPCS=[
  ['squire','Hask','The heath','A squire in the road company a year longer than Loin. Does the banners. Wants Gristle on a chain.','"I do the banners."',{hide:'#e0b8a4',sh:'#bc9480',dk:'#967060',snout:'#ecc8b4',shirt:'#2a5080',shirt2:'#1e3a60',pants:'#2e3448',tusk:1,hair:'flop',hairC:'#c8a05a',stripe:'#d8b84a'}],
  ['carter','Warden carter','The heath','Drives a supply cart for the Wardens. Oats, rope, Halden stores. Has been held up before.','"It\'s oats."',{hide:'#bc9884',sh:'#987460',dk:'#72544a',snout:'#ccaa94',shirt:'#3e5a7a',shirt2:'#2a3e58',pants:'#4a4030',tusk:2,hat:'brim',hatC:'#5a4a30',band:'#2a5080',heavy:true}],
  ['ivo','Ivo Dacre','The Pan','Runs the drag races on the Pan every full moon, takes the bets, writes everything in his book and never stops talking. Fenn\'s twin.','"Nobody remembers the names."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#7a2a4a',shirt2:'#5a1a34',pants:'#24242c',tusk:2,whisk:true,hat:'flat',hatC:'#2a2a30',band:'#d8b84a',stripe:'#d8b84a',item:'book',heavy:true}],
- ['fenn','Fenn Dacre','The Pan','Ivo\'s twin, and nothing like him. Nine years unbeaten in the Pan\'s final. Doesn\'t talk.','"I don\'t do the talking."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#24242c',shirt2:'#14141a',pants:'#2a2a30',tusk:2,band:'#d8b84a',hair:'short',hairC:'#2a2220',thin:true,tall:true,scar:true,scarC:'#5a3a36'}],
+ ['fenn','Fenn Dacre','The Pan','Ivo\'s twin, and nothing like him. Nine years unbeaten in the Pan\'s final. Doesn\'t talk.','"I don\'t do the talking."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#24242c',shirt2:'#14141a',pants:'#2a2a30',tusk:2,band:'#d8b84a',hair:'short',hairC:'#2a2220',thin:true,tall:true,oil:true}],
 ];
 C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
+/* (Chapter 8 round 1) the road company's other Wardens, so the camp and the raid have people in them; and Wren on the
+   Pan in a black-and-gold cap she got from somewhere (the toll-riders' black cap with its gold band) */
+C.company=Object.assign({},C.squire,{name:'A Warden',role:'The heath. One of Isolde\'s road company: blue and gold, a clean chain, and opinions about Lowfield.',hide:'#c49c88',sh:'#a07a68',dk:'#7a5a4c',snout:'#d4ac98',hair:'short',hairC:'#4a3020',stripe:null,tabard:'#d8b84a',tusk:2});MOODS.company=['"Lowfield."']
+C['company.2']=Object.assign({},C.company,{hide:'#d8b4a0',sh:'#b4907c',dk:'#8e6c5a',snout:'#e4c2ae',hair:'bun',hairC:'#2a2220',tusk:0,tabard:null,stripe:'#d8b84a'});MOODS['company.2']=MOODS.company
+C['wren.cap']=Object.assign({},C.wren,{hat:'cap',hatC:'#1a1a20',band:'#d8b84a'});MOODS['wren.cap']=MOODS.wren
 // Tibb, Tam's twin: the same piglet in the other shirt, so the two of them can be drawn together
 C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
 // the collector after the gate, bareheaded: he left with his hat in his hand
@@ -451,7 +456,18 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   M.r(dir===1?15:12,26,dir===1?4:1,1,'#d8a0a0');if(dir===2)M.r(12,27,1,3,'#d8a0a0');outline(c2);return c2}
  if(id==='gristle'||id==='bracken'||id==='yarddog'||DOGC[id]){const dog=id!=='gristle',yd=id==='yarddog',ag=DOGC[id],WH=yd?'#a8865a':ag?ag[1]:'#efe9dc';
   const body=yd?'#7a5a34':ag?ag[0]:dog?'#2a2a32':'#5a4436',belly=yd?'#a8865a':dog?WH:'#4a3628',sh2=yd?'#5a3e22':ag?ag[2]:dog?'#1a1a22':'#3e2e24';
-  if(dir===1){ // side
+  if(dir===1&&id==='lurcher'){ /* (Chapter 8 round 1) Ivo's lurcher side on: long legs, a deep chest and a tucked waist, a
+   long narrow head on a long neck, a small folded ear, a low tail, and a rough coat in flecks: never a calf or a goat */
+   const b=bob*.5;
+   r(5+st,22,1.4,6,sh2);r(16-st,22,1.4,6,sh2);r(7-st,22,1.4,6,body);r(18+st,22,1.4,6,body);
+   e(8.5,19.5+b,3.6,3.2,body);e(13.5,19.2+b,5.5,2.2,body);e(18,19.6+b,2.8,2.4,body);r(10,21+b,6,.8,sh2);
+   for(const [x,y] of [[7,17.4],[10,17.6],[13,17.4],[16,17.6],[19,18],[9,21],[18,21.4]])p(x,y+b,sh2);
+   t([[6,18.5+b],[4.2,14.6+b],[7.6,16.6+b]],body);
+   r(0,14.2+b,5.2,2,body);r(.4,15.8+b,4,1,sh2);p(0,14.6+b,NIGHT);
+   if(!blink)p(3.4,14.2+b,NIGHT);t([[4.4,13.6+b],[6.8,12.8+b],[6,14.6+b]],sh2);
+   t([[20.4,19+b],[23.6,23+b],[22,23.4+b]],body);
+  }
+  else if(dir===1){ // side
    /* Gristle and the yard dogs trot: each diagonal pair of legs lifts in turn as it swings, so they never glide */
    const tr=!dog||yd,la=tr&&st>0?1:0,lb=tr&&st<0?1:0;
    /* (theirs four legs apart, the far pair a step off the near, so stood still they never read as two) */
@@ -592,6 +608,8 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  if(o.freckles)for(const [x,y] of [[10,23],[12,24.5],[9,25.5],[28,23],[30,24.5],[31,22.5]])r(x,y,1,1,DK);
  if(o.blood){r(24,8,5,2,'#b5161f');r(26,10,1.2,5,'#8a0f16');r(10,28,3,1.4,'#b5161f');r(15,36,4,2,'#8a0f16')}
  if(o.scar){const SC2=o.scarC||'#d8a0a0';r(27,9,1.2,14,SC2);r(26,12,3,1,SC2);r(26,17,3,1,SC2)}
+ // (Chapter 8 round 1) Fenn's, not Isolde's scar: a smear of chain oil across one cheek, and the cheeks hollow under the eyes
+ if(o.oil){r(27,21,5,1.4,'#1e1a1a');r(28,22.4,3,1,'#2e2626');r(9,19,2,4,DK);r(29,17,2,3,DK)}
  // snout and mouth
  e(20,26,8,5,S);K.s(20,25.4,7,4,o.snout,S,null,.5);r(16,25,2,2,'#3a1a26');r(22,25,2,2,'#3a1a26');r(17,23.4,4,.8,'rgba(255,255,255,.35)');
  const happy=(id==='loin'&&m<2&&!o.after)||(id==='tusker'&&m<2)||(id==='marjoram'&&m===1)||(id==='hester'&&m===1)||(id==='coyle'&&m<2)||(id==='brannock'&&m===2)||(id==='barnaby'&&m===1);
