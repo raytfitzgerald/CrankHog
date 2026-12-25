@@ -17,6 +17,7 @@ import {
   tireForLostBouts,
   tireTeam,
   letGo,
+  settleName,
   penAfterRide,
   pickStarter,
   readPen,
@@ -31,7 +32,7 @@ import {
 import type { BoutRow, TeamPick, Turn } from '@core/battles/match'
 import { BAIT_FINDS, baitAfterFind, baitLeft } from '@core/battles/items'
 import { earnFromRide, earnFromWin, type Gain } from '@core/battles/earn-xp'
-import { throwBall, throwKey, throwProblem } from '@core/battles/throw'
+import { throwBall, throwKey } from '@core/battles/throw'
 import { hasBlockedWords } from '@core/community/filter'
 import { db } from '../db/db'
 import { readBank, spendCharge } from './bank'
@@ -204,6 +205,8 @@ export interface ThrowResult {
   readonly caught: Caught | null
   readonly chance: number
   readonly lost: boolean
+  /** The XP a catch earned the team. */
+  readonly gains: readonly Gain[]
 }
 
 /**
@@ -212,18 +215,35 @@ export interface ThrowResult {
  * wild one win tires the team, as any lost fight does.
  */
 export async function throwAtWild(rideId: string, spendBall: (key: string) => Promise<boolean>): Promise<ThrowResult> {
-  const e = (await readPenNow()).encounters.find((x) => x.rideId === rideId)
-  const problem = throwProblem(e, Date.now())
-  if (problem || !e) throw new Error(problem ?? 'Nothing to throw at.')
-  if (!(await spendBall(e.state === 'won' ? ballKey(rideId) : throwKey(e)))) throw new Error('You have no Hog balls. Buy them in a town shop or the Trough.')
+  // checked before any ball is spent (an old win that no longer replays as a win says so and keeps the ball), then
+  // the throw's key goes on the find first, so a throw cut short by the app closing finishes with that same ball
+  const key = await changePen((pen) => {
+    const e = pen.encounters.find((x) => x.rideId === rideId)
+    const dry = throwBall(pen, rideId, Date.now())
+    if (dry.problem || !e) throw new Error(dry.problem ?? 'Nothing to throw at.')
+    if (e.ballHeld) return { pen, out: e.ballHeld }
+    const k = e.state === 'won' ? ballKey(rideId) : throwKey(e)
+    return { pen: { ...pen, encounters: pen.encounters.map((x) => (x.rideId === rideId ? { ...x, ballHeld: k } : x)) }, out: k }
+  })
+  if (!(await spendBall(key))) {
+    await changePen((pen) => ({
+      pen: { ...pen, encounters: pen.encounters.map((x) => (x.rideId === rideId && x.ballHeld ? (({ ballHeld: _b, ...rest }) => rest)(x) : x)) },
+      out: null,
+    }))
+    throw new Error('You have no Hog balls. Buy them in a town shop or the Trough.')
+  }
   const uids = await readTeamUids()
   return changePen((pen) => {
-    const now = pen.encounters.find((x) => x.rideId === rideId)
-    if (!now || now.turns.length !== e.turns.length || now.state !== e.state || (now.knocked ?? 0) !== (e.knocked ?? 0))
-      throw new Error('Something changed. Try again.')
-    const t = throwBall(pen, rideId, Date.now())
+    const e = pen.encounters.find((x) => x.rideId === rideId)
+    if (!e || e.ballHeld !== key) throw new Error('Something changed. Try again.')
+    const now = Date.now()
+    const t = throwBall(pen, rideId, now)
     if (t.problem) throw new Error(t.problem)
-    return { pen: t.lost ? tireTeam(t.pen, uids, Date.now()) : t.pen, out: { caught: t.caught, chance: t.chance, lost: t.lost } }
+    let out = t.lost ? tireTeam(t.pen, uids, now) : t.pen
+    let gains: Gain[] = []
+    // a catch pays as a win does (Ray, 25 Dec 2026), in the same save as the catch, so closing the app can't lose it
+    if (t.caught) ({ pen: out, gains } = earnFromWin(out, uids, `wild:${rideId}`, e.level, now))
+    return { pen: out, out: { caught: t.caught, chance: t.chance, lost: t.lost, gains } }
   })
 }
 
@@ -257,6 +277,9 @@ export async function chooseStarter(kind: string, name: string): Promise<void> {
 }
 
 export const renameInPen = (uid: string, name: string) => changePen((pen) => ({ pen: renamePet(pen, uid, named(name)), out: null }))
+
+/** The name box answered for one just caught: the rider's name, or empty to keep the one it came with. */
+export const nameCaught = (uid: string, name: string) => changePen((pen) => ({ pen: settleName(pen, uid, name.trim() ? named(name) : ''), out: null }))
 
 /**
  * These tired pets ready again (a recovery shake for one, a feed bag for the team): `spend` spends the item once it's

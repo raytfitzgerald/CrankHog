@@ -34,7 +34,7 @@ import {
   evolveInPen,
   foundInGrass,
   HOG_BALL,
-  renameInPen,
+  nameCaught,
   throwAtWild,
   letPetGo,
   notNowInPen,
@@ -412,23 +412,23 @@ export function TownPage() {
   const wildRibbon = (kn: string) =>
     `A WILD ${kn.toUpperCase()}  ·  ${balls > 0 ? 'WEAR IT DOWN, THEN THROW' : 'NO HOG BALLS'}  ·  ${balls} HOG BALL${balls === 1 ? '' : 'S'} IN THE BAG  ·  `
 
-  /** Caught: what it earned, then a name for it (core/battles/throw.ts puts it in the pen under its kind's name first). */
-  const afterCatch = (rideId: string, uid: string, kind: string, level: number) =>
-    void (async () => {
-      const kn = petKind(kind)?.name ?? 'Hoggeymon'
-      // a catch pays as a win would, once for this find, within the same five a day (Ray, 25 Dec 2026)
-      const gains = await xpFromWin(`wild:${rideId}`, level)
-      setOver({
-        k: 'name',
-        title: `Name your ${kn}`,
-        placeholder: kn,
-        done: (name) =>
-          void (async () => {
-            if (name.trim()) await act(() => renameInPen(uid, name))
-            say(undefined, [`Gotcha. ${name.trim() || kn} is yours, and gone to the Pen.`, ...xpLines(gains)])
-          })(),
-      })
-    })()
+  /**
+   * Caught: a name for it, then what it earned (the catch saved both the pet, under its kind's name, and its XP:
+   * pen.ts throwAtWild). One caught while the app was closed is asked its name at the next open.
+   */
+  const afterCatch = (uid: string, kind: string, gains: readonly Gain[] = []) => {
+    const kn = petKind(kind)?.name ?? 'Hoggeymon'
+    setOver({
+      k: 'name',
+      title: `Name your ${kn}`,
+      placeholder: kn,
+      done: (name) =>
+        void (async () => {
+          await act(() => nameCaught(uid, name))
+          say(undefined, [`Gotcha. ${name.trim() || kn} is yours, and gone to the Pen.`, ...xpLines(gains)])
+        })(),
+    })
+  }
 
   /** Letting one go is for good, so it's asked again, with keeping it first. */
   const confirmLetGo = (rideId: string, kn: string) =>
@@ -466,7 +466,7 @@ export function TownPage() {
                 run: () =>
                   void act(async () => {
                     const t = await throwAtWild(rideId, (key) => spendItem(HOG_BALL, key))
-                    if (t.caught) afterCatch(rideId, t.caught.uid, t.caught.kind, e?.level ?? 1)
+                    if (t.caught) afterCatch(t.caught.uid, t.caught.kind, t.gains)
                   }),
               },
             ]
@@ -503,6 +503,18 @@ export function TownPage() {
     gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : ' No XP: today’s five paid wins are used.'
   /** Only the levels gone up, for after a box that already said the XP. */
   const levelLines = (gains: readonly Gain[]): string[] => gains.filter((g) => g.to > g.from).map((g) => `${g.name} grew to level ${g.to}.`)
+  // caught while the app closed before it was named: asked when the town is next free
+  // (once a visit: backing out of the box keeps the name it came with until the next)
+  const askedName = useRef(new Set<string>())
+  const unnamed = pen.pets.filter((x) => x.unnamed).map((x) => `${x.uid}|${x.kind}`).join(',')
+  useEffect(() => {
+    const owed = unnamed.split(',').find((u) => u && !askedName.current.has(u))
+    if (over || !owed) return
+    askedName.current.add(owed)
+    const [uid, kind] = owed.split('|') as [string, string]
+    afterCatch(uid, kind)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over, unnamed])
 
   // a win ends on the town: the fight closes, whoever lost says their piece, then what the team earned
   const finishWin = (key: string, foeLevel: number, who: string | undefined, quip: string) => {
@@ -1064,8 +1076,10 @@ export function TownPage() {
     const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
     // the last move plays out before the fight is over (Ray, 25 December 2026: it used to cut straight past it)
     const chance = catchChance(r.bout, e.kind)
-    const thrown = { lost: false }
+    const thrown: { lost: boolean; gains: readonly Gain[] } = { lost: false, gains: [] }
     const ball = {
+      // a throw the app was closed in the middle of lands as the fight opens, with the ball already spent
+      held: !!e.ballHeld,
       have: balls,
       chance,
       words: chanceWords(chance),
@@ -1073,6 +1087,7 @@ export function TownPage() {
         try {
           const t = await throwAtWild(rideId, (key) => spendItem(HOG_BALL, key))
           thrown.lost = t.lost
+          thrown.gains = t.gains
           return !!t.caught
         } catch (err) {
           say(undefined, [err instanceof Error ? err.message : String(err)])
@@ -1080,7 +1095,7 @@ export function TownPage() {
         }
       },
       after: (caught: boolean) => {
-        if (caught) return afterCatch(rideId, rideId, e.kind, e.level)
+        if (caught) return afterCatch(rideId, e.kind, thrown.gains)
         if (thrown.lost)
           say(undefined, [
             `The ${kn} beat your team and got away. They’re worn out until a 20-minute ride or a recovery shake.`,

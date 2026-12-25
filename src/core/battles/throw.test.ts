@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_PEN, fightWith, replayWild, type Encounter, type Pen } from './catching'
+import { EMPTY_PEN, fightWith, mergePens, replayWild, settleName, takeWildTurn, type Encounter, type Pen } from './catching'
 import { CATCH_TOP, catchChance, rarityOf, throwBall, throwKey } from './throw'
 import { ROAMERS } from './roamers'
 
@@ -51,5 +51,39 @@ describe('throwing a Hog ball', () => {
     const e = met(common)
     expect(throwBall({ ...EMPTY_PEN, encounters: [{ ...e, state: 'won' }] }, e.rideId, 0).problem).toMatch(/Beat it/)
     expect(throwBall({ ...EMPTY_PEN, encounters: [{ ...e, endsAt: 1 }] }, e.rideId, 5).problem).toMatch(/wandered/)
+  })
+
+  it('owes a name for one caught, settled by naming it or keeping its own, and kept where either device answered', () => {
+    const e = met(common)
+    const caught = Array.from({ length: 30 }, (_, i) => throwBall({ ...EMPTY_PEN, encounters: [met(common, `r${i}`)] }, `r${i}`, 0)).find((t) => t.caught)!
+    expect(caught.caught!.unnamed).toBe(true)
+    const uid = caught.caught!.uid
+    const kept = settleName(caught.pen, uid, '  ')
+    expect(kept.pets[0]).not.toHaveProperty('unnamed')
+    expect(kept.pets[0]!.name).toBe(caught.caught!.name)
+    const named = settleName(caught.pen, uid, 'Biscuit')
+    expect(named.pets[0]).toMatchObject({ name: 'Biscuit' })
+    expect(named.pets[0]).not.toHaveProperty('unnamed')
+    expect(mergePens(caught.pen, named).pets[0]).toMatchObject({ name: 'Biscuit' })
+    expect(mergePens(named, caught.pen).pets[0]).not.toHaveProperty('unnamed')
+    expect(mergePens(caught.pen, caught.pen).pets[0]!.unnamed).toBe(true)
+    expect(e.state).toBe('open')
+  })
+
+  it('holds the fight while a ball is in the air, and lands it with the same throw', () => {
+    const e = met(common)
+    const held: Encounter = { ...e, ballHeld: throwKey(e) }
+    expect(takeWildTurn(held, { kind: 'rest' }, {}, 0).problem).toMatch(/in the air/)
+    const t = throwBall({ ...EMPTY_PEN, encounters: [held] }, e.rideId, 0)
+    const plain = throwBall({ ...EMPTY_PEN, encounters: [e] }, e.rideId, 0)
+    expect(t.caught === null).toBe(plain.caught === null)
+    expect(t.pen.encounters[0]).not.toHaveProperty('ballHeld')
+  })
+
+  it('throws its own ball in each fight with a find', () => {
+    const e = met(common)
+    const next: Encounter = { ...e, fights: 1 }
+    expect(throwKey(next)).not.toBe(throwKey(e))
+    expect(throwKey(e)).not.toMatch(/-f/)
   })
 })

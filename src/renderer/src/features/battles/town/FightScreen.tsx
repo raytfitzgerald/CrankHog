@@ -1,6 +1,6 @@
 // A fight, the whole window: the arena, and under it the games' box, what happened on the left and FIGHT, SWAP, REST
 // and RUN on the right. Every fight in the town comes through here: trainers, gyms, wild pets and friends.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { activePet, costOf, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { charges, type Bank } from '@core/battles/bank'
 import { turnProblem, type Turn } from '@core/battles/match'
@@ -48,6 +48,8 @@ export interface FightProps {
     have: number
     chance: number
     words: string
+    /** A throw cut short (the app closed with the ball in the air): it lands as the fight opens. */
+    held?: boolean
     throw: () => Promise<boolean | null>
     after: (caught: boolean) => void
   }
@@ -137,6 +139,14 @@ export function FightScreen(p: FightProps) {
     setHeld(null)
     b.after(caught)
   }
+  // a ball left in the air by a closed app lands once the arena has drawn
+  const resumed = useRef(false)
+  useEffect(() => {
+    if (!p.ball?.held || resumed.current || throwing || playing) return
+    resumed.current = true
+    void throwBall()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.ball?.held, playing])
 
   const moves = pet.moves.map((id) => {
     const m = moveById(id)

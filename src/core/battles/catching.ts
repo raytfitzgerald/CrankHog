@@ -75,6 +75,11 @@ export interface Encounter {
   readonly gels?: readonly number[]
   /** The rounds of this fight a Hog ball was thrown in and missed (throw.ts): the rider's turn went on it. */
   readonly throws?: readonly number[]
+  /**
+   * A throw under way: its ball key, put here before the ball is spent, so a throw the app was closed in the middle
+   * of is finished with that same ball (spending a key twice spends one ball) rather than the ball being lost.
+   */
+  readonly ballHeld?: string
   /** How many times it's been knocked out (December 2026: a knocked-out one can't be caught, but can be fought again). */
   readonly knocked?: number
   /**
@@ -96,6 +101,8 @@ export interface Caught {
   readonly evolvedAt?: number
   /** The level the rider said not now at: it asks to evolve again once past it. */
   readonly notNowAt?: number
+  /** Caught and not yet named (the app was closed before the rider was asked): the name is asked at the next open. */
+  readonly unnamed?: true
 }
 
 /** What's kept in the rider's synced kv `battles.pen`. */
@@ -462,6 +469,7 @@ export function takeWildTurn(
   const t = gel ? GEL_TURN : turn
   const problem = wildTurnProblem(e, replay.bout, t, bank, now) ?? (gel ? gelProblem(replay.bout, e.gels) : null)
   if (problem) return { encounter: e, log: [], problem, lost: false, knocked: false }
+  if (e.ballHeld) return { encounter: e, log: [], problem: 'Your Hog ball is still in the air.', lost: false, knocked: false }
   const r = playRound(replay.bout, t, gel, wildTurn)
   const turns = [...e.turns, t]
   const gels = gel ? [...(e.gels ?? []), e.turns.length] : e.gels
@@ -527,6 +535,7 @@ export function penWithCaught(pen: Pen, e: Encounter, now: number, name?: string
     look: nextLook(pen.pets, e.kind),
     xp: xpForLevel(level),
     caughtAt: now,
+    ...(given ? {} : { unnamed: true as const }),
   }
   return {
     pen: { ...pen, pets: [...pen.pets, caught], encounters: pen.encounters.map((x) => (x.rideId === rideId ? { ...x, state: 'caught' as const } : x)) },
@@ -578,7 +587,13 @@ export function pickStarter(pen: Pen, kind: string, now: number, name?: string):
 export function renamePet(pen: Pen, uid: string, name: string): Pen {
   const n = name.trim().slice(0, 24)
   if (!n) return pen
-  return { ...pen, pets: pen.pets.map((p) => (p.uid === uid ? { ...p, name: n } : p)) }
+  return { ...pen, pets: pen.pets.map((p) => (p.uid === uid ? { ...(({ unnamed: _u, ...rest }) => rest)(p), name: n } : p)) }
+}
+
+/** The rider has answered the name box: their name, or none to keep the one it came with. */
+export function settleName(pen: Pen, uid: string, name: string): Pen {
+  if (name.trim()) return renamePet(pen, uid, name)
+  return { ...pen, pets: pen.pets.map((p) => (p.uid === uid && p.unnamed ? (({ unnamed: _u, ...rest }) => rest)(p) : p)) }
 }
 
 /** A pet in the pen as a team pick. */
@@ -602,6 +617,7 @@ function readCaught(v: unknown): Caught | null {
     caughtAt: c.caughtAt,
     ...(num(c.evolvedAt) ? { evolvedAt: c.evolvedAt } : {}),
     ...(num(c.notNowAt) ? { notNowAt: c.notNowAt } : {}),
+    ...(c.unnamed === true ? { unnamed: true as const } : {}),
   }
 }
 
@@ -646,6 +662,7 @@ function readEncounter(v: unknown): Encounter | null {
     ...(readRounds(e.throws) ? { throws: readRounds(e.throws) } : {}),
     ...(num(e.knocked) && e.knocked >= 1 ? { knocked: Math.floor(e.knocked) } : {}),
     ...(num(e.fights) && e.fights >= 1 ? { fights: Math.floor(e.fights) } : {}),
+    ...(typeof e.ballHeld === 'string' && e.ballHeld.length <= 80 ? { ballHeld: e.ballHeld } : {}),
   }
 }
 
@@ -707,9 +724,12 @@ export function mergePens(a: Pen, b: Pen): Pen {
     const later = (p.evolvedAt ?? 0) > (had.evolvedAt ?? 0) ? p : had
     // a not now said to the stage it is now, the latest either said
     const said = [p, had].flatMap((x) => (x.kind === later.kind && x.notNowAt !== undefined ? [x.notNowAt] : []))
-    const { notNowAt: _n, evolvedAt: _e, ...base } = more
+    const { notNowAt: _n, evolvedAt: _e, unnamed: _u, ...base } = more
+    // a name given on either device stands; it's still to ask only where neither has answered
+    const namedOne = p.unnamed && had.unnamed ? null : p.unnamed ? had : had.unnamed ? p : more
     pets.set(p.uid, {
       ...base,
+      ...(namedOne ? { name: namedOne.name } : { unnamed: true as const }),
       kind: later.kind,
       ...(later.evolvedAt ? { evolvedAt: later.evolvedAt } : {}),
       ...(said.length ? { notNowAt: Math.max(...said) } : {}),

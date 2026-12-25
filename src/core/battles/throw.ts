@@ -81,7 +81,9 @@ export interface Throw {
 }
 
 /** A Hog ball thrown at the wild one in `rideId`'s encounter (the caller spends the ball, by throwKey, first). */
-export function throwBall(pen: Pen, rideId: string, now: number): Throw {
+export function throwBall(held: Pen, rideId: string, now: number): Throw {
+  // the ball in the air (catching.ts ballHeld) lands now, whichever way it goes
+  const pen: Pen = { ...held, encounters: held.encounters.map((x) => (x.rideId === rideId && x.ballHeld ? (({ ballHeld: _b, ...rest }) => rest)(x) : x)) }
   const e = pen.encounters.find((x) => x.rideId === rideId)
   const problem = throwProblem(e, now)
   if (problem || !e) return { pen, caught: null, chance: 0, log: [], lost: false, problem: problem ?? 'Nothing to throw at.' }
