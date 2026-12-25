@@ -50,6 +50,15 @@ export const MAP_HABITATS: Readonly<Record<string, readonly Habitat[]>> = {
   'hub.sky': ['snow', 'rock', 'cave', 'grass', 'town'],
 }
 
+/**
+ * Who lives in a map's long grass: its own grass dwellers, or on a map with none (salt flats, mountain passes) the
+ * first habitat it has, so long grass there is never empty (players' test: 480 steps in Saltpan's grass found nothing).
+ */
+export function grassStandsIn(map: string): Habitat {
+  const hs = MAP_HABITATS[map] ?? []
+  return hs.includes('grass') || !hs.length ? 'grass' : hs[0]!
+}
+
 /** A find at its spot: which Hoggeymon and at what level. */
 export interface Find {
   readonly id: string

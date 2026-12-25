@@ -92,6 +92,23 @@ const firstMet = (from = 0): Encounter => {
 }
 
 describe('who turns up', () => {
+  it('gives every unlocked feat pet a fair go, and each one owned halves its chance again', () => {
+    const two = ['pet.drizzlenewt', 'pet.gustgull']
+    const seen = new Map<string, number>()
+    for (let i = 0; i < 600; i++) {
+      const e = encounterFor({ ...ride(`fair-${i}`), movingMin: 60 }, ALL, new Set(), team, undefined, two)
+      if (e) seen.set(e.kind, (seen.get(e.kind) ?? 0) + 1)
+    }
+    const a = seen.get('pet.drizzlenewt') ?? 0
+    const b = seen.get('pet.gustgull') ?? 0
+    expect(Math.abs(a - b)).toBeLessThan((a + b) * 0.2)
+    let owned3 = 0
+    for (let i = 0; i < 600; i++) {
+      const e = encounterFor({ ...ride(`fair-${i}`), movingMin: 60 }, ALL, new Set(['pet.drizzlenewt']), team, undefined, two, new Map([['pet.drizzlenewt', 3]]))
+      if (e?.kind === 'pet.drizzlenewt') owned3++
+    }
+    expect(owned3).toBeLessThan(a / 4)
+  })
   it('needs a real ride past 10 km and a possible pet', () => {
     expect(encounterFor(ride('a', ENCOUNTER_FROM_KM - 0.1), ALL, new Set(), team)).toBeNull()
     expect(encounterFor(ride('a', 50, false), ALL, new Set(), team)).toBeNull()
@@ -124,6 +141,13 @@ describe('who turns up', () => {
     expect(Math.min(...levels)).toBe(6)
     expect(Math.max(...levels)).toBe(14)
     expect(grassEncounter('hub.millbrook', [], new Set(), 0, 1)).toBeNull()
+    // long grass on a map with no grass dwellers of its own still holds the map's own
+    for (const map of ['hub.saltpan', 'hub.route4', 'hub.peak']) {
+      const area = AREAS.find((x) => x.map === map)!
+      let found = 0
+      for (let i = 0; i < 40; i++) if (grassEncounter(map, area.guards, new Set(), 0, i)) found++
+      expect(found, map).toBeGreaterThan(30)
+    }
     expect(grassEncounter('hub.town', [], new Set(), 0, 1)?.level).toBeGreaterThanOrEqual(2)
   })
 

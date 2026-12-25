@@ -89,6 +89,9 @@ export function PetsScreen({
   const [moving, setMoving] = useState<string | null>(null)
   const [carded, setCarded] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
+  // a spend of Hogbucks always asks first (players' test: one press on the bait, the top row, spent 120)
+  const [buying, setBuying] = useState<{ words: string; price: number; run: () => void } | null>(null)
+  const orAsk = (n: number, price: number, words: string, run: () => void) => (n > 0 ? run() : setBuying({ words, price, run }))
   const shakes = useItemCount(SHAKE)
   const bags = useItemCount(FEED_BAG)
   const shakePrice = usePriceOf(SHAKE)
@@ -111,36 +114,6 @@ export function PetsScreen({
   type Row = { key: string; go: () => void; label: ReactNode; icon?: ReactNode; hint?: string; right?: string; disabled?: boolean }
   const rows: Row[] = [
     ...(hasStarter ? [] : [{ key: 'starter', go: onStarter, label: 'Pick your starter', hint: `It joins at level ${STARTER_LEVEL}.` }]),
-    ...(hasStarter && baitLeft(pen.baits) === 0
-      ? [
-          {
-            key: 'bait',
-            go: () =>
-              void baitInPen(baitKey(), () => spendItem(BAIT, baitsHad, 'grass')).then(
-                () => setSaid(`Scent bait down. Rarer Hoggeymon come out more for your next ${BAIT_FINDS} finds.`),
-                (e: unknown) => setSaid(e instanceof Error ? e.message : 'That didn’t work. Nothing was spent.'),
-              ),
-            label: 'Put down a scent bait',
-            hint: `Rarer ones come out more for ${BAIT_FINDS} finds. Legendaries stay rare. ${have(baitsHad, baitPrice)}.`,
-          },
-        ]
-      : []),
-    ...(tiredOnes.length >= 2
-      ? [
-          {
-            key: 'feed',
-            go: () =>
-              wake(
-                tiredOnes.map((m) => m.uid),
-                FEED_BAG,
-                bags,
-                `${tiredOnes.length} Hoggeymon ate the lot and are ready to fight.`,
-              ),
-            label: 'Team feed bag',
-            hint: `Gets all ${tiredOnes.length} tired ones ready to fight. ${have(bags, bagPrice)}.`,
-          },
-        ]
-      : []),
     ...members.map((m) => {
       const on = ids.includes(m.uid)
       const pet = pen.pets.find((p) => p.uid === m.uid)
@@ -173,6 +146,41 @@ export function PetsScreen({
             : `Followed you home from ${e.atKm} km. Hiding in the long grass at ${homeOf(e.kind).name}. ${hoursLeft(e.endsAt - now)} left.`,
       right: 'wild',
     })),
+    // things to buy go after the Hoggeymon, never first in the list
+    ...(hasStarter && baitLeft(pen.baits) === 0
+      ? [
+          {
+            key: 'bait',
+            go: () =>
+              orAsk(baitsHad, baitPrice, 'Buy a scent bait and put it down?', () =>
+                void baitInPen(baitKey(), () => spendItem(BAIT, baitsHad, 'grass')).then(
+                  () => setSaid(`Scent bait down. Rarer Hoggeymon come out more for your next ${BAIT_FINDS} finds.`),
+                  (e: unknown) => setSaid(e instanceof Error ? e.message : 'That didn’t work. Nothing was spent.'),
+                ),
+              ),
+            label: 'Put down a scent bait',
+            hint: `Rarer ones come out more for ${BAIT_FINDS} finds. Legendaries stay rare. ${have(baitsHad, baitPrice)}.`,
+          },
+        ]
+      : []),
+    ...(tiredOnes.length >= 2
+      ? [
+          {
+            key: 'feed',
+            go: () =>
+              orAsk(bags, bagPrice, 'Buy a team feed bag for your tired ones?', () =>
+                wake(
+                  tiredOnes.map((m) => m.uid),
+                  FEED_BAG,
+                  bags,
+                  `${tiredOnes.length} Hoggeymon ate the lot and are ready to fight.`,
+                ),
+              ),
+            label: 'Team feed bag',
+            hint: `Gets all ${tiredOnes.length} tired ones ready to fight. ${have(bags, bagPrice)}.`,
+          },
+        ]
+      : []),
   ]
   const member = members.find((m) => m.uid === picked)
   const on = !!member && ids.includes(member.uid)
@@ -190,7 +198,10 @@ export function PetsScreen({
                 key: 'shake',
                 label: 'Recovery shake',
                 hint: `Ready to fight again, no ride needed. ${have(shakes, shakePrice)}.`,
-                go: () => wake([member.uid], SHAKE, shakes, `${member.name} drank it down and is ready to fight.`),
+                go: () =>
+                  orAsk(shakes, shakePrice, `Buy a recovery shake for ${member.name}?`, () =>
+                    wake([member.uid], SHAKE, shakes, `${member.name} drank it down and is ready to fight.`),
+                  ),
               },
             ]
           : []),
@@ -256,7 +267,7 @@ export function PetsScreen({
       ) : (
         <MenuList
           label="Hoggeymon"
-          active={!member}
+          active={!member && !buying}
           items={rows.map((r) => ({
             key: r.key,
             icon: r.icon,
@@ -285,6 +296,23 @@ export function PetsScreen({
       {baitLeft(pen.baits) > 0 && <p className="mt-[0.2em] text-[0.7em] text-ink-dim">Scent bait out: {baitLeft(pen.baits)} finds left.</p>}
       {pen.pets.length > 0 && (
         <p className="mt-[0.4em] text-[0.7em] text-ink-faint">Hoggeymon level up by riding with them on. Their moves are banked by riding them.</p>
+      )}
+      {buying && (
+        <GBox className="absolute right-[4%] bottom-[12%] w-[46%] px-[0.6em] py-[0.4em]" label="Buy one?">
+          <span className="block text-[0.85em]">{buying.words}</span>
+          <MenuList
+            items={[
+              { key: 'yes', label: `Buy for ${buying.price} Hogbucks` },
+              { key: 'no', label: 'Not now' },
+            ]}
+            start={1}
+            onPick={(i) => {
+              if (i === 0) buying.run()
+              setBuying(null)
+            }}
+            onBack={() => setBuying(null)}
+          />
+        </GBox>
       )}
       {member && (
         <GBox className="absolute right-[4%] bottom-[12%] w-[40%] px-[0.6em] py-[0.4em]" label={member.name}>

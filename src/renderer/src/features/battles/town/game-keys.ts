@@ -58,6 +58,10 @@ export const pressPad = (k: GameKey): void => {
   for (const f of padListeners) f(k)
 }
 
+/** Whether one of the app's own dialogs (Radix, open) is up over the game. */
+export const appDialogOpen = (): boolean =>
+  typeof document !== 'undefined' && !!document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')
+
 export function useGameKeys(active: boolean, onKey: (k: GameKey) => void): void {
   const id = useId()
   const handler = useRef(onKey)
@@ -77,12 +81,14 @@ export function useGameKeys(active: boolean, onKey: (k: GameKey) => void): void 
       if (typeof t?.closest === 'function' && t.closest('[data-own-keys]') && (e.key === 'Enter' || e.key === ' ')) return
       const k = KEY_OF[e.key]
       if (!k || !top()) return
+      // an app dialog over the game (the Community terms, say) has the keys: Enter there never picks a starter behind it
+      if (appDialogOpen()) return
       e.preventDefault()
       if (e.repeat && (k === 'a' || k === 'b' || k === 'start')) return
       handler.current(k)
     }
     const pad = (k: GameKey) => {
-      if (top()) handler.current(k)
+      if (top() && !appDialogOpen()) handler.current(k)
     }
     window.addEventListener('keydown', down)
     padListeners.add(pad)

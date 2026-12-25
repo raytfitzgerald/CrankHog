@@ -8,6 +8,7 @@ import { repVerdict } from '@core/battles/track-live'
 import { useTraining } from '../../../battles/training'
 import { useTeam, type Member } from '../../../battles/team'
 import { useLive } from '../../../stores/live'
+import { useRide } from '../../../stores/ride'
 import { ExpandedRide } from '../../ride/ExpandedRide'
 import { Pips } from './TrainingScreen'
 import { knowersOf, nextMove, rpmWords } from './training-words'
@@ -54,6 +55,8 @@ function TrainingCard() {
   const { team } = useTeam()
   const power = useLive((f) => f.power3s ?? f.power)
   const cadence = useLive((f) => f.cadence)
+  // every step ridden: the ride keeps going until Finish, so say so (players' test: nothing said to press it)
+  const planDone = useRide((s) => s.planFinished)
   if (!run) return null
   const t = run.training
   const step = t.at === null ? null : (t.steps[t.at] ?? null)
@@ -101,7 +104,7 @@ function TrainingCard() {
         held={focus ? (t.held[focus] ?? 0) : 0}
       />
       <div className="min-w-0 flex-1">
-        <div className="eyebrow text-ink-dim">{run.done ? 'Session over' : working ? 'Training now' : focus ? 'Up next' : 'Last stretch'}</div>
+        <div className="eyebrow text-ink-dim">{run.done || planDone ? 'Session over' : working ? 'Training now' : focus ? 'Up next' : 'Last stretch'}</div>
         <div className="font-display text-xl leading-tight">
           {name || 'Cool down'}
           {working && (
@@ -130,6 +133,11 @@ function TrainingCard() {
           </div>
         )}
         {part && <div className={`mt-1 font-display text-base ${holding ? 'text-warn' : 'text-good'}`}>{holding ?? 'Charging'}</div>}
+        {planDone && !run.done && (
+          <div className="mt-1.5 text-sm text-good" role="status">
+            Session done. Spin easy as long as you like, then press Finish to save it.
+          </div>
+        )}
       </div>
     </div>
   )

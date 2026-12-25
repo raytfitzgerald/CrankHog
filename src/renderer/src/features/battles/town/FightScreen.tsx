@@ -59,6 +59,15 @@ export interface FightProps {
   /** Rounds the rider threw a ball in and missed, so the box says so rather than that the pet rested. */
   throws?: readonly number[]
   busy?: boolean
+  /** The rider's own names for their Hoggeymon, by kind, so a nicknamed one fights under its name (players' test). */
+  names?: Readonly<Record<string, string>>
+}
+
+/** The bout with the rider's side under the rider's own names. */
+function named(bout: Bout, side: SideId, names: Readonly<Record<string, string>> | undefined): Bout {
+  if (!names || !Object.keys(names).length) return bout
+  const own = bout[side]
+  return { ...bout, [side]: { ...own, pets: own.pets.map((q) => (names[q.id] ? { ...q, name: names[q.id]! } : q)) } }
 }
 
 /** A throw on screen: flying, wobbling (n of 3), then how it came out. */
@@ -77,7 +86,7 @@ export function FightScreen(p: FightProps) {
     bout: Bout
     logs: readonly BoutEvent[][]
   } | null>(null)
-  const bout = held?.bout ?? p.bout
+  const bout = useMemo(() => named(held?.bout ?? p.bout, p.side, p.names), [held, p.bout, p.side, p.names])
   const logs = held?.logs ?? p.logs
   const { side } = p
   const [sure, setSure] = useState<Choice | null>(null)
@@ -100,8 +109,8 @@ export function FightScreen(p: FightProps) {
   const shownLines = useMemo(() => {
     const last = logs[logs.length - 1] ?? []
     const threw = !!p.throws?.includes(logs.length - 1)
-    return last.map((e) => (threw && e.k === 'rest' && e.side === side ? 'The Hog ball missed.' : eventWords(e, side, p.them))).filter((w): w is string => !!w)
-  }, [logs, side, p.them, p.throws])
+    return last.map((e) => (threw && e.k === 'rest' && e.side === side ? 'The Hog ball missed.' : eventWords(e, side, p.them, p.names))).filter((w): w is string => !!w)
+  }, [logs, side, p.them, p.throws, p.names])
   // what's said once it's over waits for the last round to play out in the arena, so the winning move is seen first
   // (opened already over, the arena says so as it first draws)
   const [played, setPlayed] = useState(p.over ? logs.length - 1 : logs.length)
@@ -194,7 +203,8 @@ export function FightScreen(p: FightProps) {
             key: 'ball',
             label: 'BALL',
             disabled: !canAct || p.ball.have <= 0,
-            hint: p.ball.have > 0 ? `${p.ball.words}, ${Math.round(p.ball.chance * 100)} %` : 'None in your bag',
+            // the number first, so a narrow window still shows it (players' test: "Not great, 40 …" at 1280 by 800)
+            hint: p.ball.have > 0 ? `${Math.round(p.ball.chance * 100)} % · ${p.ball.words}` : 'None in your bag',
             go: () => setMenu('ball'),
           },
         ]
@@ -474,9 +484,10 @@ function ThrownBall({ throwing: t, reduce }: { throwing: Throwing; reduce: boole
   )
 }
 
-function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
+function eventWords(e: BoutEvent, side: SideId, them: string, names?: Readonly<Record<string, string>>): string | null {
   const who = (s: SideId) => (s === side ? 'Your' : them === 'The wild' ? 'The wild' : `${them}’s`)
-  const nm = (id: string) => kindWords(id, id)
+  // the rider's own go by their names: "Your Zippy used Spin-up."
+  const nm = (id: string, s: SideId = 'side' in e ? e.side : side) => (s === side && names?.[id]) || kindWords(id, id)
   switch (e.k) {
     case 'move':
       return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.`

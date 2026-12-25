@@ -14,7 +14,7 @@ import { charges, type Bank } from './bank'
 import { BATTLE_RULES, readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { moveById } from './moves'
 import { AREAS, reachable } from './areas'
-import { BAITED_WEIGHT, findIn, HABITATS, type Habitat } from './habitats'
+import { BAITED_WEIGHT, findIn, grassStandsIn, HABITATS, type Habitat } from './habitats'
 import { GEL_TURN, gelProblem, mergeBaits, playFight, playRound, readBaits, readGels, type Baits } from './items'
 import { FEAT_PETS } from './dex/text-feats'
 import { featJoinLevel, HOURS_MILESTONES, hoursJoinLevel, mapJoinLevel } from './power'
@@ -198,13 +198,28 @@ export function encounterFor(
   team: readonly TeamPick[],
   beaten?: readonly string[],
   feats: readonly string[] = [],
+  /** How many of each kind are in the pen, when known: each one halves that kind's chance again. */
+  copies?: ReadonlyMap<string, number>,
 ): Encounter | null {
   if (!ride.real || !(ride.km >= ENCOUNTER_FROM_KM)) return null
-  // an unlocked feat pet shows itself first, about once in its rarity's minutes (feats.ts), owned ones at half that
+  // an unlocked feat pet shows itself about once in its rarity's minutes (feats.ts), owned ones at half that for each
+  // one in the pen. Every unlocked one gets a fair go: whether any shows comes from them all together, and which one
+  // from their chances, never the order they were unlocked in (players' test: the first unlocked turned up on 117 of
+  // 145 rides, because it was always asked first).
   const f = streamOf(`feat:${ride.id}`)
-  for (const id of feats) {
-    const chance = sightingChance(id, ride.movingMin ?? 0) * (owned.has(id) ? OWNED_WEIGHT : 1)
-    if (petKind(id) && f() < chance) return metOn(ride, id, team, f)
+  const odds = feats
+    .filter((id) => petKind(id))
+    .map((id) => ({ id, c: sightingChance(id, ride.movingMin ?? 0) * OWNED_WEIGHT ** (copies?.get(id) ?? (owned.has(id) ? 1 : 0)) }))
+    .filter((o) => o.c > 0)
+  const any = 1 - odds.reduce((a, o) => a * (1 - o.c), 1)
+  if (odds.length && f() < any) {
+    const total = odds.reduce((a, o) => a + o.c, 0)
+    let at = f() * total
+    for (const o of odds) {
+      at -= o.c
+      if (at < 0) return metOn(ride, o.id, team, f)
+    }
+    return metOn(ride, odds[odds.length - 1]!.id, team, f)
   }
   // the ladder's pets are found in the long grass now (grassEncounter); a ride brings only the feat pets
   void minutes
@@ -250,7 +265,8 @@ export function grassEncounter(
   const area = AREAS.find((a) => a.map === map)
   if (!area || !reachable(area, beaten)) return null
   const id = habitat === 'grass' ? `grass:${map}:${seed}` : `${habitat}:${map}:${seed}`
-  const found = findIn(ROAMERS, area, habitat, owned, OWNED_WEIGHT, streamOf(id), baited ? BAITED_WEIGHT : undefined)
+  const lives = habitat === 'grass' ? grassStandsIn(map) : habitat
+  const found = findIn(ROAMERS, area, lives, owned, OWNED_WEIGHT, streamOf(id), baited ? BAITED_WEIGHT : undefined)
   if (!found) return null
   return {
     rideId: id,
@@ -289,7 +305,9 @@ export function penAfterRide(
   const rides = [...pen.rides, ride.id].slice(-PEN_KEPT_RIDES)
   const waiting = pen.encounters.filter((e) => isOpen(e, now)).length
   const owned = new Set(pen.pets.map((p) => p.kind))
-  const met = waiting < MAX_OPEN ? encounterFor(ride, minutes, owned, team, beaten, feats) : null
+  const copies = new Map<string, number>()
+  for (const p of pen.pets) copies.set(p.kind, (copies.get(p.kind) ?? 0) + 1)
+  const met = waiting < MAX_OPEN ? encounterFor(ride, minutes, owned, team, beaten, feats, copies) : null
   const rested = ride.real ? restAfterRide(pen, ride.endedAt, ride.movingMin ?? 0) : pen
   return { pen: { ...rested, rides, encounters: met ? [...pen.encounters, met] : pen.encounters }, met }
 }

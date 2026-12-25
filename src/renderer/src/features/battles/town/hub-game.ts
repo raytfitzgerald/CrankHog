@@ -25,6 +25,7 @@ import { drawProp, propFoot } from './props'
 import { petCanvas } from './pet-picture'
 import { propsOf } from '@core/battles/hub/props'
 import { landmarksOf } from '@core/battles/hub/landmarks'
+import { appDialogOpen } from './game-keys'
 
 /**
  * Art pixels to the world's unit in the town: finer than the story's 1.5, so the riders get the avatar's own pixels
@@ -268,7 +269,7 @@ export class HubGame {
 
   private readonly down = (e: KeyboardEvent) => {
     const k = KEYS[e.key]
-    if (!k || this.paused || isTyping(e)) return
+    if (!k || this.paused || isTyping(e) || appDialogOpen()) return
     e.preventDefault()
     if (e.repeat && k === 'act') return
     this.press(k, true)

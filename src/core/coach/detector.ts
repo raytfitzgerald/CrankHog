@@ -923,7 +923,21 @@ export class TriggerDetector {
 
   private segData(): CoachData {
     const s = this.seg?.seg
-    return s ? { segmentKind: s.kind, hard: s.hard, rep: s.rep, reps: s.reps } : {}
+    const off = this.cadenceOff()
+    return s ? { segmentKind: s.kind, hard: s.hard, rep: s.rep, reps: s.reps, ...(off ? { cadenceOff: off } : {}) } : {}
+  }
+
+  /**
+   * Whether the rider is outside the step's cadence range just now, so a line about the watts never calls a rep on
+   * target while the step says to spin slower or faster (players' test, Hoggeymon training).
+   */
+  private cadenceOff(): 'high' | 'low' | undefined {
+    const c = this.last?.plan.cadence
+    const rpm = this.last?.cadence3s
+    if (!c || rpm === null || rpm === undefined) return undefined
+    if (c.high !== undefined && rpm > c.high) return 'high'
+    if (c.low !== undefined && rpm < c.low) return 'low'
+    return undefined
   }
 
   /** A journey passed a town, border, summit, halfway or its finish. */

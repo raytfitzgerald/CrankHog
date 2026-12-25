@@ -7,7 +7,7 @@ import type { Habitat } from '@core/battles/habitats'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { Dir } from '@core/world/types'
-import { EMPTY_PEN, isOpen, replayWild, type Caught, type Encounter } from '@core/battles/catching'
+import { EMPTY_PEN, isOpen, replayWild, TIRED_RIDE_MIN, type Caught, type Encounter } from '@core/battles/catching'
 import { xpForLevel } from '@core/battles/xp'
 import { PetCard } from './PetCard'
 import { gymById, gymOpen, replayGym } from '@core/battles/gyms'
@@ -192,6 +192,8 @@ export function TownPage() {
   }, [arrived])
   const [visited, setVisited] = useState<readonly string[]>(first.visited)
   const [size, setSize] = useState({ w: 640, h: 360 })
+  // a phone held upright: the 16 by 9 window is a strip, so it goes to the top with a word to turn the phone
+  const [upright, setUpright] = useState(false)
   const navigate = useNavigate()
   const linked = (useSearch({ strict: false }) as { bout?: string }).bout ?? null
 
@@ -221,6 +223,18 @@ export function TownPage() {
   const bank = useCharges()
   const { team, members } = useTeam()
   const ready = team.length === 3
+  // the rider's own names by kind for the fight screen: the team's first, then anyone else's in the pen
+  const fightNames = useMemo(() => {
+    const out: Record<string, string> = {}
+    for (const m of [...team, ...members]) if (!m.loan && !out[m.id] && m.name !== m.kindName) out[m.id] = m.name
+    return out
+  }, [team, members])
+  // why a fight can't start yet: tired Hoggeymon are their own reason, not a missing pick (players' test)
+  const rested = members.filter((m) => !m.tired).length
+  const notReady =
+    rested < 3 && members.some((m) => m.tired)
+      ? `Your Hoggeymon are tired. A ride of ${TIRED_RIDE_MIN} minutes or more rests them, or a recovery shake from a shop does.`
+      : 'You need three Hoggeymon with you. Choose them in your Hoggeymon.'
   const balls = useHogbucks((s) => s.owned.find((o) => o.item === HOG_BALL)?.uses ?? 0)
   // subscribed, so the session's end (saved or thrown away) swaps the road for the summary at once
   const trainingDone = useTraining((r) => !!r?.done)
@@ -254,6 +268,7 @@ export function TownPage() {
       const r = el.getBoundingClientRect()
       const w = Math.min(r.width, (r.height * 16) / 9)
       setSize({ w: Math.max(320, Math.floor(w)), h: Math.max(180, Math.floor((w * 9) / 16)) })
+      setUpright(r.height > r.width * 1.2 && r.width < 700)
     }
     fit()
     const o = new ResizeObserver(fit)
@@ -403,7 +418,7 @@ export function TownPage() {
     const k = petKind(e.kind)
     if (e.state === 'won') return offerBall(rideId)
     if (!ready)
-      return say(undefined, [`A wild ${k ? plainName(k.name) : 'Hoggeymon'} is hiding here, but you need three Hoggeymon to fight it. Choose them in your Hoggeymon.`])
+      return say(undefined, [`A wild ${k ? plainName(k.name) : 'Hoggeymon'} is hiding here.`, notReady])
     const fight = () =>
       void (async () => {
         if (!e.turns.length || !e.team.length) {
@@ -519,7 +534,7 @@ export function TownPage() {
   }
 
   const askFriend = (userId: string, clock: TurnClock, ranked: boolean) => {
-    if (!ready) return say(undefined, ['Pick your three first.'])
+    if (!ready) return say(undefined, [notReady])
     void act(async () => {
       await petBouts.ask(userId, picksOf(team), clock, ranked)
       await bouts.refresh()
@@ -662,7 +677,7 @@ export function TownPage() {
             run: () =>
               ready
                 ? setOver({ k: 'practice', p: { trainerId: a.trainerId, team: picksOf(team), turns: [], luck: newLuck() } })
-                : say(name, [`${tr?.name ?? 'They'}: You’ve no team of three. Sort that out at the Pen and come back.`]),
+                : say(name, [notReady]),
           },
           { label: 'Not now', run: close },
         ],
@@ -691,7 +706,7 @@ export function TownPage() {
         {
           label: won ? 'Fight again' : 'Fight',
           run: () => {
-            if (!ready) return say(name, ['You need three Hoggeymon with you. Pick them first.'])
+            if (!ready) return say(name, [notReady])
             void act(() => walkIn(g.id, picksOf(team)), name).then((ok) => ok && setOver({ k: 'gym' }))
           },
         },
@@ -732,7 +747,7 @@ export function TownPage() {
         name,
         [t.says],
         [
-          { label: 'Set me a session', run: () => (ready ? setOver({ k: 'track' }) : say(name, ['Get a team of three together at the Pen first.'])) },
+          { label: 'Set me a session', run: () => (ready ? setOver({ k: 'track' }) : say(name, [notReady])) },
           { label: 'Not now', run: close },
         ],
       )
@@ -853,7 +868,10 @@ export function TownPage() {
       data-testid="pet-town"
       data-own-space={over?.k === 'training' ? undefined : true}
     >
-      <div ref={box} className="flex min-h-0 flex-1 items-center justify-center p-[min(1.5vw,12px)]">
+      <div
+        ref={box}
+        className={`flex min-h-0 flex-1 items-center p-[min(1.5vw,12px)] ${upright ? 'flex-col justify-start gap-[1em] pt-[1.5em]' : 'justify-center'}`}
+      >
         <div
           className="relative overflow-clip rounded-[6px] bg-black select-none"
           style={{ width: size.w, height: size.h, fontSize: Math.max(10, size.h / 22) }}
@@ -888,6 +906,7 @@ export function TownPage() {
           {over && renderOver()}
           <Pad game={game} paused={over !== null} />
         </div>
+        {upright && <p className="max-w-[20em] text-center text-sm text-white/70">Turn your phone sideways to play with a bigger picture.</p>}
       </div>
     </div>
   )
@@ -1033,6 +1052,7 @@ export function TownPage() {
     const won = r.bout.winner
     return (
       <FightScreen
+        names={fightNames}
         bout={r.bout}
         logs={r.logs}
         side="a"
@@ -1098,6 +1118,7 @@ export function TownPage() {
   function fightEnded(end: FightEnd) {
     return (
       <FightScreen
+        names={fightNames}
         bout={end.bout}
         logs={end.logs}
         side="a"
@@ -1144,6 +1165,7 @@ export function TownPage() {
       }, g.leader)
     return (
       <FightScreen
+        names={fightNames}
         bout={r.bout}
         logs={r.logs}
         side="a"
@@ -1241,6 +1263,7 @@ export function TownPage() {
       })
     return (
       <FightScreen
+        names={fightNames}
         bout={r.bout}
         logs={r.logs}
         side="a"
@@ -1318,6 +1341,7 @@ export function TownPage() {
     const done = row.status === 'over' || row.status === 'disputed' || view.next === 'settling' || view.next === 'report'
     return (
       <FightScreen
+        names={fightNames}
         bout={view.bout}
         logs={view.logs}
         side={view.side}

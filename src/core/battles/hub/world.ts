@@ -366,7 +366,7 @@ mill.p.rect(8, 7, 1, 2, 'p')
 {
   const door = house(mill, 12, 22, 6, 3)
   mill.p.rect(15, 26, 1, 1, 'p')
-  home(mill, door, 'hub.house.mb2', 'The Tanners’ house', 'Young Tanner', 'I’m saving up for a Hog ball. Hundred and fifty Hogbucks. That’s a lot of riding.')
+  home(mill, door, 'hub.house.mb2', 'The Tanners’ house', 'Young Tanner', 'I’m saving up for a Hog ball. Fifty Hogbucks, and I’ve got thirty-one.')
 }
 {
   const door = house(mill, 34, 22, 6, 2)

@@ -64,4 +64,21 @@ describe('the end of a fight', () => {
     expect(after).toHaveBeenCalledWith(true)
     vi.useRealTimers()
   })
+
+  it('calls the rider’s own Hoggeymon by their names', () => {
+    const fresh = startMatch({ a: team, b: team, ranked: false })
+    render(
+      <FightScreen
+        bout={fresh}
+        logs={[]}
+        side="a"
+        them="The wild"
+        bank={{}}
+        names={{ 'pet.dragon': 'Zippy' }}
+        onTurn={() => undefined}
+        run={[{ label: 'Run away', run: () => undefined }]}
+      />,
+    )
+    expect(screen.getByText('What will Zippy do?')).toBeTruthy()
+  })
 })

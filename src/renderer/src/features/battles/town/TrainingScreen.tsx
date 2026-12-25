@@ -29,6 +29,7 @@ export function TrainingScreen({ onClose }: { onClose: () => void }) {
   const { team } = useTeam()
   const navigate = useNavigate()
   useGameKeys(true, (k) => k === 'b' && onClose())
+  const planDone = useRide((s) => s.planFinished)
   if (!run) return null
   const t = run.training
   const moves = trainingMoves(t.steps)
@@ -70,6 +71,7 @@ export function TrainingScreen({ onClose }: { onClose: () => void }) {
         ) : (
           <div className="flex flex-wrap items-center gap-[0.8em] border-t-[0.12em] border-line pt-[0.35em]">
             <RideClock />
+            {planDone && <span className="font-display text-[0.75em] text-good">Session done. Press Finish to save it.</span>}
             <button type="button" onClick={() => void navigate({ to: '/ride' })} className="font-display text-[0.75em] text-ink-dim hover:text-ink">
               Full ride screen
             </button>
