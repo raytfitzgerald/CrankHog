@@ -197,7 +197,10 @@ export class HubGame {
       const had = this.actors.find((a) => a.p.id === p.id)
       if (had) {
         const far = Math.abs(had.w.x - p.x) + Math.abs(had.w.y - p.y) > ROAM_JUMP_TILES
-        return [{ ...had, p, w: far && !this.mine(p.x, p.y) ? standing(p.x, p.y, p.dir) : had.w }]
+        // a Hoggeymon in the paddock given a new spot (the team came in after the pen, or changed) goes straight to it:
+        // its old place may be the new spot of another, and it couldn't wander that far home
+        const moved = p.id.startsWith(PET_WHO) && (had.p.x !== p.x || had.p.y !== p.y)
+        return [{ ...had, p, w: (far || moved) && !this.mine(p.x, p.y) ? standing(p.x, p.y, p.dir) : had.w }]
       }
       return this.mine(p.x, p.y) ? [] : [{ p, w: standing(p.x, p.y, p.dir), next: 3 }]
     })

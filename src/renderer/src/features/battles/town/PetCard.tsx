@@ -1,34 +1,46 @@
-// A Hoggeymon's card (Ray, 25 December 2026: "you should be able to select one of your Hogimon and see their stat
-// card ... all the moves, all the stats, and all the important information"): its picture, who it is, how big, its
-// level and XP, its stats at this level, how it's feeling, every move it holds with what it does and its charges,
-// what it grows into, and how it came to you.
-import { useRef } from 'react'
+// A Hoggeymon's card (Ray, 25 December 2026: "see their stat card ... all the moves, all the stats, and all the
+// important information", then "make the cards look cooler and easier to understand ... like the moves having little
+// cards"). The left is the collectible: the Hoggeymon big on a scene of where it's at home, framed in its type's colour,
+// the frame grander the rarer it is, its four stats each with an icon and a few plain words. The right has two sides:
+// its moves, each a little card of its own (type, what it does, power, charges and the ride that fills them), and
+// About (size, XP, how it came to you, what it grows into). Everything fits without scrolling.
+import { useState, type ReactNode } from 'react'
 import { charges, MAX_CHARGES } from '@core/battles/bank'
 import { TIRED_RIDE_MIN, type Caught } from '@core/battles/catching'
 import { dexCard, heightWords, weightWords } from '@core/battles/dex-card'
 import { lineFrom } from '@core/battles/evolution'
-import { effectWords, moveById, PUSH_ON } from '@core/battles/moves'
-import { kindWords, petKind, plainName } from '@core/battles/pets'
-import { MAX_LEVEL, statsAt, statTotal } from '@core/battles/stats'
+import type { Rarity } from '@core/battles/habitats'
+import { askSeconds, effectWords, moveById, PUSH_ON, type Move } from '@core/battles/moves'
+import { kindWords, petKind } from '@core/battles/pets'
+import { MAX_LEVEL, statsAt } from '@core/battles/stats'
 import type { BattleType } from '@core/battles/types'
 import { levelForXp, xpForLevel } from '@core/battles/xp'
 import { useCharges } from '../../../battles/bank'
 import { STAGES } from '../../../battles/pen'
 import { movesOf, type Member } from '../../../battles/team'
+import { kindIcon, PixelIcon, type IconName } from './card-icons'
 import { useGameKeys } from './game-keys'
 import { Panel } from './game-ui'
+import { HABITAT_NAME, habitatScene } from './habitat-scene'
 import { PetIcon } from './PetIcon'
 
 const TYPE: Record<BattleType, string> = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' }
-const TYPE_CLASS: Record<BattleType, string> = { sprint: 'bg-bad', climb: 'bg-good', diesel: 'bg-warn', spin: 'bg-accent' }
-const STAT_ROWS = [
-  ['legs', 'Legs', 'How much it takes before it bonks'],
-  ['punch', 'Punch', 'How hard its strikes land'],
-  ['guard', 'Guard', 'How much of a strike it shrugs off'],
-  ['snap', 'Snap', 'Who goes first, and how often it dodges'],
-] as const
+/** Each type's colour, as a border, a wash, text and a fill: always with its word and icon beside it. */
+const TYPE_BORDER: Record<BattleType, string> = { sprint: 'border-bad', climb: 'border-good', diesel: 'border-warn', spin: 'border-accent' }
+const TYPE_WASH: Record<BattleType, string> = { sprint: 'bg-bad/15', climb: 'bg-good/15', diesel: 'bg-warn/15', spin: 'bg-accent/15' }
+const TYPE_TEXT: Record<BattleType, string> = { sprint: 'text-bad', climb: 'text-good', diesel: 'text-warn', spin: 'text-accent' }
+const TYPE_FILL: Record<BattleType, string> = { sprint: 'bg-bad', climb: 'bg-good', diesel: 'bg-warn', spin: 'bg-accent' }
+
+const STAT_ROWS: readonly { key: 'legs' | 'punch' | 'guard' | 'snap'; label: string; icon: IconName; what: string }[] = [
+  { key: 'legs', label: 'Legs', icon: 'legs', what: 'how much it can take' },
+  { key: 'punch', label: 'Punch', icon: 'punch', what: 'how hard it hits' },
+  { key: 'guard', label: 'Guard', icon: 'guard', what: 'how much of a hit it shrugs off' },
+  { key: 'snap', label: 'Snap', icon: 'snap', what: 'how quick: who goes first' },
+]
 /** A bar is full at the most any stat reaches: the strongest base, 150, doubled at level 100. */
 const BAR_TOP = 300
+const RARITY_PIPS: Record<Rarity, number> = { c: 1, u: 2, r: 3, e: 4, l: 5 }
+const KIND_WORD: Record<string, string> = { strike: 'Hit', guard: 'Guard', trick: 'Trick', skill: 'Skill', mystery: 'Mystery', dud: 'Dud' }
 const LOOK_WORDS: Record<string, string> = { collar: 'A collar', bandana: 'A bandana', bell: 'A bell', bow: 'A bow', cap: 'A cap', scarf: 'A scarf' }
 
 function caughtWords(pet: Caught | undefined, m: Member): string {
@@ -39,154 +51,277 @@ function caughtWords(pet: Caught | undefined, m: Member): string {
   return pet.uid === 'starter' ? `Your starter, from Fen at the Pen, on ${day}.` : `Caught on ${day}.`
 }
 
-/** What a move does: its effect in figures and its own line, said once where the line already says the same. */
-function moveWords(effect: string, does: string): string {
-  const e = effect.charAt(0).toUpperCase() + effect.slice(1)
-  const same = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '')
-  return same(does).startsWith(same(effect)) ? does : `${e}. ${does}`
+/** How hard a move's hardest part is, in plain words. */
+function effortWord(lo: number): string {
+  if (lo < 76) return 'easy'
+  if (lo < 91) return 'steady'
+  if (lo < 106) return 'at threshold'
+  if (lo < 121) return 'hard'
+  return 'flat out'
+}
+
+/** The ride that fills a move's charges: "1:00 hard". */
+function rideWords(m: Move): string {
+  if (!m.ask.length) return ''
+  const s = askSeconds(m)
+  const time = s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`
+  return `${time} ${effortWord(Math.max(...m.ask.map((p) => p.lo)))}`
+}
+
+/** What a move does, said once: its own line, or its effect in figures where it has none of its own. */
+function moveWords(m: Move): string {
+  if (m.does) return m.does
+  const e = effectWords(m)
+  return e.charAt(0).toUpperCase() + e.slice(1)
+}
+
+/** A move as a little card of its own. */
+function MoveCard({ m, have }: { m: Move; have: number }) {
+  const free = m.id === PUSH_ON
+  const empty = !free && have === 0
+  const ride = rideWords(m)
+  return (
+    <div className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[0.35em] border-[0.15em] ${TYPE_BORDER[m.type]} bg-panel ${empty ? 'opacity-75' : ''}`}>
+      <div className={`flex items-center justify-between gap-[0.3em] px-[0.4em] py-[0.15em] text-[0.62em] ${TYPE_WASH[m.type]}`}>
+        <span className={`flex items-center gap-[0.25em] font-display tracking-wide uppercase ${TYPE_TEXT[m.type]}`}>
+          <PixelIcon name={m.type} size="1.1em" />
+          {TYPE[m.type]}
+        </span>
+        <span className="flex items-center gap-[0.25em] text-ink-dim">
+          <PixelIcon name={kindIcon(m.kind)} size="1.1em" />
+          {KIND_WORD[m.kind] ?? m.kind}
+        </span>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col px-[0.45em] pt-[0.15em] pb-[0.25em]">
+        <div className="flex items-start justify-between gap-[0.3em]">
+          <span className="min-w-0 font-display text-[0.85em] leading-tight break-words hyphens-auto">{m.name}</span>
+          {m.power > 0 ? (
+            <span className="shrink-0 text-right leading-none">
+              <span className="block font-display text-[1.2em]">{m.power}</span>
+              <span className="eyebrow block text-[0.5em]">power</span>
+            </span>
+          ) : (
+            <PixelIcon name={kindIcon(m.kind)} size="1.4em" className="text-ink-dim" />
+          )}
+        </div>
+        <p className="mt-[0.1em] min-h-0 flex-1 overflow-hidden text-[0.6em] leading-snug text-ink-dim">{moveWords(m)}</p>
+        <div className="mt-[0.25em] flex items-center justify-between gap-[0.3em] text-[0.6em]">
+          {free ? (
+            <span className="text-ink-dim">Always ready</span>
+          ) : (
+            <span className="flex items-center gap-[0.2em]" aria-label={`${have} of ${MAX_CHARGES} charges`}>
+              {Array.from({ length: MAX_CHARGES }, (_, i) => (
+                <span key={i} className={`h-[0.7em] w-[1.1em] rounded-[0.15em] border-[0.12em] border-ink-dim ${i < have ? TYPE_FILL[m.type] : ''}`} />
+              ))}
+              <span className={`ml-[0.2em] whitespace-nowrap ${empty ? 'font-display text-ink' : 'text-ink-dim'}`}>{empty ? 'Empty' : `${have} of ${MAX_CHARGES}`}</span>
+            </span>
+          )}
+          <span className="whitespace-nowrap text-ink-faint">{m.grit} grit</span>
+        </div>
+        {!free && (
+          <span className="mt-[0.1em] block truncate text-[0.56em] text-ink-faint">
+            {ride ? `Charge: ride ${ride}` : 'Charged on a real ride'}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The frame round the card: its type's colour, grander the rarer it is, gold for a legendary. */
+function Frame({ type, rarity, children }: { type: BattleType; rarity: Rarity | undefined; children: ReactNode }) {
+  const r = rarity ?? 'e'
+  const gold = r === 'l'
+  const edge = gold ? 'border-gold' : r === 'c' ? 'border-line' : TYPE_BORDER[type]
+  const thick = r === 'c' ? 'border-[0.18em]' : r === 'u' ? 'border-[0.25em]' : 'border-[0.35em] border-double'
+  const gem = gold ? 'bg-gold' : TYPE_FILL[type]
+  return (
+    <div className={`relative flex h-full min-h-0 min-w-0 flex-col rounded-[0.6em] ${thick} ${edge} bg-panel-2 p-[0.4em]`}>
+      {(r === 'e' || r === 'l') &&
+        ['top-[-0.35em] left-[-0.35em]', 'top-[-0.35em] right-[-0.35em]', 'bottom-[-0.35em] left-[-0.35em]', 'bottom-[-0.35em] right-[-0.35em]'].map((at) => (
+          <span key={at} aria-hidden="true" className={`absolute ${at} h-[0.65em] w-[0.65em] rotate-45 border-[0.1em] border-ink ${gem}`} />
+        ))}
+      {gold && <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[0.4em] bg-gold/10 motion-safe:animate-pulse" />}
+      {children}
+    </div>
+  )
 }
 
 export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: Caught; seen: ReadonlySet<string>; onBack: () => void }) {
-  // the card can run past the box: up and down scroll it
-  const body = useRef<HTMLDivElement>(null)
+  const [side, setSide] = useState<'moves' | 'about'>('moves')
   useGameKeys(true, (k) => {
     if (k === 'b') onBack()
-    const box = body.current?.parentElement
-    if (box && (k === 'up' || k === 'down')) box.scrollBy({ top: (k === 'up' ? -0.4 : 0.4) * box.clientHeight, behavior: 'smooth' })
+    if (k === 'left' || k === 'right') setSide((s) => (s === 'moves' ? 'about' : 'moves'))
   })
   const bank = useCharges()
   const k = petKind(member.id)
   const card = dexCard(member.id)
-  const stats = k ? statsAt(k.base, member.level, k.unlockMin) : null
-  const xp = pet?.xp ?? xpForLevel(member.level)
   const level = pet ? levelForXp(pet.xp) : member.level
+  const stats = k ? statsAt(k.base, level, k.unlockMin) : null
+  const xp = pet?.xp ?? xpForLevel(level)
   const from = xpForLevel(level)
   const to = level >= MAX_LEVEL ? from : xpForLevel(level + 1)
   const share = to > from ? Math.min(1, (xp - from) / (to - from)) : 1
-  const moves = [...new Set([...movesOf(member), PUSH_ON])]
+  const moves = [...new Set([...movesOf(member), PUSH_ON])].flatMap((id) => moveById(id) ?? [])
   const line = lineFrom(STAGES, member.id)
-  const name = plainName(member.name)
   const tag = member.test ? 'Test, not caught' : member.loan ? 'On loan' : null
+  const rarity = card?.rarity
+  const title = member.name.length > 24 ? `${member.name.slice(0, 23)}…` : member.name
+  const tab = (id: 'moves' | 'about', label: string) => (
+    <button
+      type="button"
+      data-own-keys
+      onClick={() => setSide(id)}
+      aria-pressed={side === id}
+      className={`rounded-t-[0.35em] border-[0.12em] border-b-0 px-[0.8em] py-[0.1em] font-display text-[0.85em] tracking-wide uppercase ${side === id ? 'border-line bg-panel-2' : 'border-transparent text-ink-dim'}`}
+    >
+      {label}
+    </button>
+  )
   return (
-    <Panel title={member.name.length > 24 ? `${member.name.slice(0, 23)}…` : member.name} right={`Lv ${level}${tag ? ` · ${tag}` : ''}`} onBack={onBack} hint="↑↓ scroll · B back">
-      <div ref={body} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-[1em]">
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-end gap-[0.6em]">
-            <div className="rounded-[0.4em] border-[0.12em] border-line bg-panel-2 p-[0.3em]">
-              <PetIcon id={member.id} size="6.5em" />
-            </div>
-            <div className="min-w-0 pb-[0.2em]">
-              <span className="block font-display text-[1.1em] [overflow-wrap:anywhere]">{member.name}</span>
-              {member.name !== member.kindName && <span className="block text-[0.75em] text-ink-dim">{member.kindName}</span>}
-              <span className="mt-[0.2em] flex flex-wrap items-center gap-[0.35em] text-[0.72em]">
-                <span className="flex items-center gap-[0.25em]">
-                  <span className={`inline-block h-[0.65em] w-[0.65em] rounded-full ${TYPE_CLASS[member.type]}`} />
-                  {TYPE[member.type]}
-                </span>
-                {card?.rarityName && <span className="text-ink-dim">· {card.rarityName}</span>}
-              </span>
-            </div>
-          </div>
-          <dl className="mt-[0.5em] grid grid-cols-[auto_1fr] gap-x-[0.8em] gap-y-[0.15em] text-[0.78em]">
-            <dt className="eyebrow self-center">Level</dt>
-            <dd className="font-display">
+    <Panel title={title} right={`Lv ${level}${tag ? ` · ${tag}` : ''}`} onBack={onBack} hint="← → moves or about · B back">
+      <div className="grid h-full min-h-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-[0.9em] text-[0.8em]">
+        {/* the collectible */}
+        <Frame type={member.type} rarity={rarity}>
+          <div className="flex items-baseline justify-between gap-[0.4em] px-[0.2em]">
+            <span className="min-w-0 font-display text-[1.15em] leading-tight [overflow-wrap:anywhere]">{member.name}</span>
+            <span className="shrink-0 font-display text-[0.9em]">
+              <span className="eyebrow mr-[0.2em]">Lv</span>
               {level}
-              <span className="ml-[0.5em] inline-block h-[0.5em] w-[50%] overflow-hidden rounded-full bg-panel-2 align-middle" aria-hidden="true">
-                <span className="block h-full bg-accent" style={{ width: `${Math.round(share * 100)}%` }} />
-              </span>
-            </dd>
-            <dt className="eyebrow self-center">XP</dt>
-            <dd className="font-display">
-              {xp.toLocaleString('en-US')}
-              {level < MAX_LEVEL && <span className="text-ink-dim"> · {(to - xp).toLocaleString('en-US')} to level {level + 1}</span>}
-            </dd>
+            </span>
+          </div>
+          <div className="relative mt-[0.25em] shrink-0 overflow-hidden rounded-[0.3em] border-[0.12em] border-ink/40" style={{ aspectRatio: '3 / 1' }}>
+            {card && <img src={habitatScene(card.habitat)} alt="" className="absolute inset-0 h-full w-full" style={{ imageRendering: 'pixelated' }} />}
+            <span className="absolute inset-x-0 bottom-[3%] flex h-[78%] justify-center">
+              <PetIcon id={member.id} size="100%" />
+            </span>
             {card && (
-              <>
-                <dt className="eyebrow self-center">Height</dt>
-                <dd className="font-display">{heightWords(card.heightM)}</dd>
-                <dt className="eyebrow self-center">Weight</dt>
-                <dd className="font-display">{weightWords(card.weightKg)}</dd>
-              </>
+              <span className="absolute top-[0.3em] left-[0.3em] rounded-[0.2em] bg-panel/85 px-[0.35em] text-[0.6em] text-ink-dim">{HABITAT_NAME[card.habitat]}</span>
             )}
-            {pet && LOOK_WORDS[pet.look] && (
-              <>
-                <dt className="eyebrow self-center">Wearing</dt>
-                <dd>{LOOK_WORDS[pet.look]}</dd>
-              </>
-            )}
-          </dl>
-          {card?.blurb && <p className="mt-[0.5em] text-[0.78em]">{card.blurb}</p>}
-          {card && <p className="mt-[0.3em] text-[0.72em] text-ink-dim">{card.found}</p>}
-          <p className="mt-[0.3em] text-[0.72em] text-ink-dim">{caughtWords(pet, member)}</p>
-        </div>
-        <div className="min-w-0">
-          <span className="eyebrow">Stats at level {level}</span>
+            {member.tired && <span className="absolute top-[0.3em] right-[0.3em] rounded-[0.2em] bg-panel/90 px-[0.35em] font-display text-[0.65em]">Tired</span>}
+          </div>
+          <div className="mt-[0.3em] flex flex-wrap items-center justify-between gap-[0.3em] px-[0.1em] text-[0.72em]">
+            <span className={`flex items-center gap-[0.3em] rounded-[0.25em] border-[0.12em] ${TYPE_BORDER[member.type]} ${TYPE_WASH[member.type]} px-[0.35em] font-display`}>
+              <PixelIcon name={member.type} size="1.05em" className={TYPE_TEXT[member.type]} />
+              {TYPE[member.type]}
+            </span>
+            <span className="flex min-w-0 items-center gap-[0.3em] text-ink-dim">
+              {member.name !== member.kindName && <span className="truncate">{member.kindName} ·</span>}
+              <span>{card?.rarityName ?? 'Special'}</span>
+              <span className="flex gap-[0.15em]" aria-hidden="true">
+                {Array.from({ length: 5 }, (_, i) => (
+                  <span key={i} className={`h-[0.45em] w-[0.45em] rotate-45 ${i < (rarity ? RARITY_PIPS[rarity] : 5) ? (rarity === 'l' ? 'bg-gold' : 'bg-ink-dim') : 'bg-line'}`} />
+                ))}
+              </span>
+            </span>
+          </div>
+          {card?.blurb && <p className="mt-[0.3em] line-clamp-2 shrink-0 rounded-[0.25em] bg-panel px-[0.45em] py-[0.2em] text-[0.72em] leading-snug italic">{card.blurb}</p>}
           {stats && (
-            <div className="mt-[0.15em] space-y-[0.15em] text-[0.78em]">
-              {STAT_ROWS.map(([key, label, what]) => (
-                <div key={key} className="grid grid-cols-[4.2em_2.6em_1fr] items-center gap-[0.4em]" title={what}>
-                  <span>{label}</span>
-                  <span className="text-right font-display">{stats[key]}</span>
-                  <span className="h-[0.55em] overflow-hidden rounded-full bg-panel-2" aria-hidden="true">
-                    <span className="block h-full bg-ink-dim" style={{ width: `${Math.min(100, (stats[key] / BAR_TOP) * 100)}%` }} />
+            <div className="mt-auto shrink-0 space-y-[0.1em] pt-[0.25em]">
+              {STAT_ROWS.map((r) => (
+                <div key={r.key} className="grid grid-cols-[1.2em_minmax(0,1fr)_2.2em] items-center gap-x-[0.35em] text-[0.8em]">
+                  <PixelIcon name={r.icon} size="1.1em" className="text-ink-dim" />
+                  <span className="min-w-0">
+                    <span className="block truncate leading-tight">
+                      <span className="font-display">{r.label}</span>
+                      <span className="ml-[0.35em] text-[0.85em] text-ink-dim">{r.what}</span>
+                    </span>
+                    <span className="mt-[0.1em] block h-[0.35em] overflow-hidden rounded-full bg-panel" aria-hidden="true">
+                      <span className={`block h-full ${TYPE_FILL[member.type]}`} style={{ width: `${Math.min(100, (stats[r.key] / BAR_TOP) * 100)}%` }} />
+                    </span>
                   </span>
+                  <span className="text-right font-display text-[1.1em]">{stats[r.key]}</span>
                 </div>
               ))}
-              <div className="grid grid-cols-[4.2em_2.6em_1fr] gap-[0.4em] text-ink-dim">
-                <span>Total</span>
-                <span className="text-right font-display">{statTotal(stats)}</span>
-              </div>
             </div>
           )}
-          <p className="mt-[0.3em] text-[0.75em]">
-            {member.tired
-              ? `Tired from a lost fight: it sits out until a ride of ${TIRED_RIDE_MIN} minutes or more, or a recovery shake.`
-              : `Fresh: ready to fight with all ${stats?.legs ?? ''} Legs.`}
-          </p>
-          <span className="eyebrow mt-[0.5em] block">Moves</span>
-          <ul className="mt-[0.15em] space-y-[0.25em] text-[0.75em]">
-            {moves.map((id) => {
-              const m = moveById(id)
-              if (!m) return null
-              const n = charges(bank, id)
-              const free = id === PUSH_ON
-              return (
-                <li key={id}>
-                  <span className="flex items-baseline justify-between gap-[0.5em]">
-                    <span className="flex items-center gap-[0.3em] font-display">
-                      <span className={`inline-block h-[0.55em] w-[0.55em] rounded-full ${TYPE_CLASS[m.type]}`} />
-                      {m.name}
-                    </span>
-                    <span className="shrink-0 text-ink-dim">
-                      {free ? 'Always ready' : `${n} of ${MAX_CHARGES} charges`} · {m.grit} grit
-                    </span>
-                  </span>
-                  <span className="block text-ink-dim">{moveWords(effectWords(m), m.does)}</span>
-                </li>
-              )
-            })}
-          </ul>
-          <span className="eyebrow mt-[0.5em] block">Grows into</span>
-          {line.length ? (
-            <span className="mt-[0.15em] flex flex-wrap items-center gap-[0.4em] text-[0.75em]">
-              {line.map((s) => {
-                const known = seen.has(s.into)
-                return (
-                  <span key={s.into} className="flex items-center gap-[0.25em]">
-                    <span aria-hidden="true">›</span>
-                    <PetIcon id={s.into} size="2em" hidden={!known} />
-                    <span className={level >= s.level ? 'text-accent' : ''}>
-                      {known ? kindWords(s.into) : '???'} at level {s.level}
-                    </span>
-                  </span>
-                )
-              })}
-            </span>
+        </Frame>
+
+        {/* its moves, or the rest about it */}
+        <div className="flex min-h-0 min-w-0 flex-col">
+          <div className="flex gap-[0.2em] border-b-[0.12em] border-line">
+            {tab('moves', `Moves · ${moves.length}`)}
+            {tab('about', 'About')}
+          </div>
+          {side === 'moves' ? (
+            <div className="flex min-h-0 flex-1 flex-col pt-[0.4em]">
+              <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-3 gap-[0.4em]">
+                {moves.map((m) => (
+                  <MoveCard key={m.id} m={m} have={charges(bank, m.id)} />
+                ))}
+              </div>
+              <p className="mt-[0.35em] text-[0.62em] text-ink-faint">
+                Off the bike each move spends a charge. Riding a move’s effort fills its charges, up to {MAX_CHARGES}. Grit is what a move costs in a fight.
+              </p>
+            </div>
           ) : (
-            <p className="mt-[0.15em] text-[0.75em] text-ink-dim">{name} stays as it is. This is as far as it goes.</p>
+            <div className="min-h-0 flex-1 space-y-[0.5em] overflow-y-auto pt-[0.5em] text-[0.78em]">
+              <div>
+                <span className="eyebrow">Level {level}</span>
+                <span className="mt-[0.15em] block h-[0.55em] overflow-hidden rounded-full bg-panel-2" aria-hidden="true">
+                  <span className="block h-full bg-accent" style={{ width: `${Math.round(share * 100)}%` }} />
+                </span>
+                <span className="mt-[0.1em] block text-ink-dim">
+                  {xp.toLocaleString('en-US')} XP{level < MAX_LEVEL ? ` · ${(to - xp).toLocaleString('en-US')} more to level ${level + 1}` : ' · as high as it goes'}. Riding
+                  with it on earns XP.
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-[0.4em]">
+                {card && (
+                  <>
+                    <Fact label="Height" value={heightWords(card.heightM)} />
+                    <Fact label="Weight" value={weightWords(card.weightKg)} />
+                  </>
+                )}
+                <Fact label="Wearing" value={pet && LOOK_WORDS[pet.look] ? LOOK_WORDS[pet.look]! : 'Nothing'} />
+              </div>
+              <p>
+                {member.tired
+                  ? `Tired from a lost fight: it sits out until a ride of ${TIRED_RIDE_MIN} minutes or more, or a recovery shake.`
+                  : `Fresh: ready to fight with all ${stats?.legs ?? ''} Legs.`}
+              </p>
+              <div>
+                <span className="eyebrow">How you meet one</span>
+                <p className="text-ink-dim">{card?.found}</p>
+              </div>
+              <div>
+                <span className="eyebrow">This one</span>
+                <p className="text-ink-dim">{caughtWords(pet, member)}</p>
+              </div>
+              <div>
+                <span className="eyebrow">Grows into</span>
+                {line.length ? (
+                  <span className="mt-[0.15em] flex flex-wrap items-center gap-[0.5em]">
+                    {line.map((s) => {
+                      const known = seen.has(s.into)
+                      return (
+                        <span key={s.into} className="flex items-center gap-[0.25em]">
+                          <span aria-hidden="true">›</span>
+                          <PetIcon id={s.into} size="2.4em" hidden={!known} />
+                          <span className={level >= s.level ? 'text-accent' : ''}>
+                            {known ? kindWords(s.into) : '???'} at level {s.level}
+                          </span>
+                        </span>
+                      )
+                    })}
+                  </span>
+                ) : (
+                  <p className="text-ink-dim">It stays as it is. This is as far as it goes.</p>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>
     </Panel>
+  )
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-[0.3em] border-[0.12em] border-line bg-panel-2 px-[0.45em] py-[0.2em]">
+      <span className="eyebrow block">{label}</span>
+      <span className="font-display text-[1.1em]">{value}</span>
+    </div>
   )
 }

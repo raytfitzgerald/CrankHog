@@ -25,6 +25,18 @@ export interface DexCard {
   /** Standing height, metres, and weight, kilograms (0 for one that weighs nothing). */
   readonly heightM: number
   readonly weightKg: number
+  /** Where it's at home, for the card's picture: where it lives, else where its line starts, else by its type. */
+  readonly habitat: Habitat
+}
+
+const TYPE_HOME: Readonly<Record<string, Habitat>> = { sprint: 'grass', climb: 'rock', diesel: 'mud', spin: 'town' }
+
+function habitatOf(id: string, type: string): Habitat {
+  for (const at of [id, ...[...lineOf(id)].reverse()]) {
+    const r = ROAMERS.find((x) => x.id === at)
+    if (r) return r.habitat
+  }
+  return TYPE_HOME[type] ?? 'grass'
 }
 
 /** Height (m) and weight (kg) of an ordinary one of each body the drawings use. */
@@ -206,6 +218,7 @@ export function dexCard(id: string): DexCard | null {
     found: foundWords(id),
     heightM,
     weightKg,
+    habitat: habitatOf(id, k.type),
   }
 }
 
