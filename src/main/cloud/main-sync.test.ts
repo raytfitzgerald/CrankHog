@@ -15,10 +15,13 @@ class FakeCloud implements SecretsCloud, FilesCloud {
   vault = new Map<string, string>()
   blobs = new Map<string, Uint8Array>()
   private rev = 0
-  private write(r: RecordPush): number | null {
+  private write({ baseRev, ...r }: RecordPush): number | null {
     const id = recordId(r.kind, r.key)
     const cur = this.records.get(id)
-    if (cur && r.changedAt < cur.changedAt) return null
+    if (cur && r.changedAt < cur.changedAt) {
+      if (baseRev !== cur.rev) return null
+      r.changedAt = cur.changedAt
+    }
     const rec = structuredClone({ ...r, rev: ++this.rev })
     this.records.set(id, rec)
     return rec.rev
@@ -37,16 +40,16 @@ class FakeCloud implements SecretsCloud, FilesCloud {
   async fetch(kind: string, keys: readonly string[]) {
     return keys.map((k) => this.records.get(recordId(kind, k))).filter((r): r is CloudRecord => !!r)
   }
-  async putSecret(name: string, value: string, changedAt: number, deviceId: string) {
-    const rev = this.write({ scope: 'secrets', kind: 'secret', key: name, data: null, blobPath: null, deleted: false, hash: null, changedAt, deviceId })
+  async putSecret(name: string, value: string, changedAt: number, deviceId: string, baseRev?: number) {
+    const rev = this.write({ scope: 'secrets', kind: 'secret', key: name, data: null, blobPath: null, deleted: false, hash: null, changedAt, deviceId, baseRev })
     if (rev !== null) this.vault.set(name, value)
     return rev
   }
   async getSecrets(names: readonly string[]) {
     return new Map(names.filter((n) => this.vault.has(n)).map((n) => [n, this.vault.get(n)!]))
   }
-  async deleteSecret(name: string, changedAt: number, deviceId: string) {
-    const rev = this.write({ scope: 'secrets', kind: 'secret', key: name, data: null, blobPath: null, deleted: true, hash: null, changedAt, deviceId })
+  async deleteSecret(name: string, changedAt: number, deviceId: string, baseRev?: number) {
+    const rev = this.write({ scope: 'secrets', kind: 'secret', key: name, data: null, blobPath: null, deleted: true, hash: null, changedAt, deviceId, baseRev })
     if (rev !== null) this.vault.delete(name)
     return rev
   }

@@ -195,14 +195,15 @@ export class FilesSync {
       const hash = sha256(bytes)
       const path = blobPath(item.key)
       await cloud.putBlob(path, bytes)
-      const revs = await cloud.push([{ scope: 'files', kind: KIND.file, key: item.key, data: { size: f.size, mtimeMs: f.mtimeMs }, blobPath: path, deleted: false, hash, changedAt: f.mtimeMs, deviceId: device }])
       const id = recordId(KIND.file, item.key)
+      const revs = await cloud.push([{ scope: 'files', kind: KIND.file, key: item.key, data: { size: f.size, mtimeMs: f.mtimeMs }, blobPath: path, deleted: false, hash, changedAt: f.mtimeMs, deviceId: device, baseRev: s.entries[id]?.rev }])
       s.entries[id] = { id, kind: KIND.file, key: item.key, hash, rev: revs.get(id) ?? 0, size: f.size, mtimeMs: f.mtimeMs }
     }
     if (plan.deletes.length > 0) {
       const now = Date.now()
-      const revs = await cloud.push(plan.deletes.map((d) => ({ scope: 'files', kind: KIND.file, key: d.key, data: null, blobPath: null, deleted: true, hash: null, changedAt: now, deviceId: device })))
-      await cloud.removeBlobs(plan.deletes.map((d) => blobPath(d.key)))
+      const revs = await cloud.push(plan.deletes.map((d) => ({ scope: 'files', kind: KIND.file, key: d.key, data: null, blobPath: null, deleted: true, hash: null, changedAt: now, deviceId: device, baseRev: s.entries[recordId(KIND.file, d.key)]?.rev })))
+      // a delete the server refused leaves the newer file its content
+      await cloud.removeBlobs(plan.deletes.filter((d) => revs.has(recordId(KIND.file, d.key))).map((d) => blobPath(d.key)))
       for (const d of plan.deletes) {
         const id = recordId(KIND.file, d.key)
         s.entries[id] = { id, kind: KIND.file, key: d.key, hash: '', rev: revs.get(id) ?? 0, deleted: true }
