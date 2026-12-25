@@ -77,6 +77,24 @@ describe('pet bouts at runtime', () => {
     expect(withLoaners(three.slice(2), three).map((m) => m.uid)).toEqual(['p2', 'p0', 'p1'])
     expect(withLoaners(three, three)).toEqual(three)
   })
+  it('leaves a place the rider emptied empty, and fills one only for a member gone or tired (Mac test, 25 Dec 2026)', () => {
+    const pen = (tired: Record<string, number> = {}) =>
+      membersOf({ pets: ['pet.dog', 'pet.ghost', 'pet.goose', 'pet.crab'].map((kind, i) => ({ uid: `p${i}`, kind, name: kind, look: 'plain', xp: 500, caughtAt: i })), encounters: [], rides: [], tired }, false)
+    const four = pen()
+    // never saved: the first three
+    expect(teamOf(undefined, four).map((m) => m.uid)).toEqual(['p0', 'p1', 'p2'])
+    // one taken out by hand stays out
+    expect(teamOf(['p0', 'p2'], four).map((m) => m.uid)).toEqual(['p0', 'p2'])
+    expect(teamOf([], four)).toEqual([])
+    // one picked by hand isn't filled up to three
+    expect(teamOf(['p3'], four).map((m) => m.uid)).toEqual(['p3'])
+    // a saved one gone from the pen, or tired, gives its place to the next in the pen's order
+    expect(teamOf(['p0', 'gone', 'p2'], four).map((m) => m.uid)).toEqual(['p0', 'p2', 'p1'])
+    expect(teamOf(['p0', 'p1', 'p2'], pen({ p1: 1 })).map((m) => m.uid)).toEqual(['p0', 'p2', 'p3'])
+    // a newer rider still gets the Pen's loaners in the places their own don't fill
+    const one = membersOf({ pets: [{ uid: 'a', kind: 'pet.dog', name: 'd', look: 'plain', xp: 500, caughtAt: 0 }], encounters: [], rides: [] }, false)
+    expect(teamOf(['a'], one).map((m) => [m.id, !!m.loan])).toEqual([['pet.dog', false], ['pet.pigeon', true], ['pet.crab', true]])
+  })
   it('lets a ride that rests a tired team pay them too', () => {
     const pen = {
       pets: ['pet.dog', 'pet.ghost', 'pet.goose'].map((kind, i) => ({ uid: `p${i}`, kind, name: kind, look: 'plain', xp: 500, caughtAt: i })),

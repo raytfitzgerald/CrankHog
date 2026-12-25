@@ -9,6 +9,7 @@ import { ahead, mapSize, tileAt } from '../../world/map'
 import { DIRS, type Dir } from '../../world/types'
 import { TRAINERS } from '../trainers'
 import type { HubDoor, HubPerson, HubPlace, HubThing } from './kit'
+import { keepClear } from './keep-clear'
 import { gymMapId, PLACES, TOWNS } from './world'
 
 export type { HubAction, HubDoor, HubPerson, HubPlace, HubThing } from './kit'
@@ -133,3 +134,17 @@ export function hubProblems(): string[] {
 
 /** Every trainer is out somewhere in the world (a test checks). */
 export const TRAINERS_IN_TOWN: readonly string[] = TRAINERS.map((t) => t.id)
+
+const CLEAR = new Map<string, Set<string>>()
+/** The tiles of a hub map its wanderers keep off (keep-clear.ts), with every way in from another map. */
+export function keepClearOf(place: HubPlace): Set<string> {
+  const id = place.map.id
+  let c = CLEAR.get(id)
+  if (!c) {
+    const arrivals = PLACES.flatMap((p) => p.doors.filter((d) => d.to.map === id).map((d) => d.to))
+    if (HUB_START.map === id) arrivals.push({ map: id, x: HUB_START.x, y: HUB_START.y, dir: HUB_START.dir })
+    c = keepClear(place, arrivals)
+    CLEAR.set(id, c)
+  }
+  return c
+}

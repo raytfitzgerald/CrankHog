@@ -106,6 +106,8 @@ export function PetsScreen({
   const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won'))
   const hasStarter = pen.pets.some((p) => p.uid === 'starter')
   const ids = team.map((t) => t.uid)
+  /** The rider's own on the team: the loaners give their place up to anyone added. */
+  const ownIds = team.filter((t) => !t.loan).map((t) => t.uid)
   type Row = { key: string; go: () => void; label: ReactNode; icon?: ReactNode; hint?: string; right?: string; disabled?: boolean }
   const rows: Row[] = [
     ...(hasStarter ? [] : [{ key: 'starter', go: onStarter, label: 'Pick your starter', hint: `It joins at level ${STARTER_LEVEL}.` }]),
@@ -193,8 +195,10 @@ export function PetsScreen({
         {
           key: 'team',
           label: on ? 'Out of your three' : 'Into your three',
-          disabled: !on && member.tired,
-          go: () => void setTeam(on ? ids.filter((u) => u !== member.uid) : [...ids, member.uid].slice(-3)),
+          // full: one comes out first, so the rider chooses which (adding used to drop the first without asking)
+          hint: !on && !member.tired && ownIds.length >= 3 ? 'Your three are full. Take one out first.' : undefined,
+          disabled: !on && (member.tired || ownIds.length >= 3),
+          go: () => void setTeam(on ? ownIds.filter((u) => u !== member.uid) : [...ownIds, member.uid]),
         },
         {
           key: 'moves',

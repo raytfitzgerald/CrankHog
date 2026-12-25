@@ -77,19 +77,32 @@ export function readTeam(value: unknown, members: readonly Member[]): Member[] {
  */
 export function teamOf(value: unknown, members: readonly Member[], tiredToo = false): Member[] {
   const ms = tiredToo ? members.map((m) => (m.tired ? { ...m, tired: false } : m)) : members
-  return withLoaners(readTeam(value, ms), ms)
+  const team = readTeam(value, ms)
+  return withLoaners(team, ms, emptyToFill(value, team))
 }
 
 /**
- * The three that fight: the picked team, and while the rider has fewer than three rested pets of their own, all of
- * those and the Pen's loaners in the empty places. None at all without one rested pet of their own.
+ * How many empty places the app may fill: all three when no team was ever saved, otherwise only those of saved
+ * members now gone or tired. A place the rider emptied by hand stays empty (Mac test, 25 December 2026: taking one off
+ * put it straight back).
  */
-export function withLoaners(team: readonly Member[], members: readonly Member[]): Member[] {
+export function emptyToFill(value: unknown, team: readonly Member[]): number {
+  if (!Array.isArray(value)) return 3
+  const saved = [...new Set(value.filter((id): id is string => typeof id === 'string'))].slice(0, 3)
+  return Math.max(0, saved.length - team.length)
+}
+
+/**
+ * The three that fight: the picked team, with up to `fill` empty places (emptyToFill) given to the rider's own rested
+ * pets in the pen's order, and while they have fewer than three rested pets of their own, the Pen's loaners in the
+ * places left. None at all without one rested pet of their own.
+ */
+export function withLoaners(team: readonly Member[], members: readonly Member[], fill = 3): Member[] {
   const mine = members.filter((m) => !m.tired && !m.uid.startsWith(DEV_PREFIX))
   if (team.length >= 3 || mine.length === 0) return [...team]
-  // places the rider never filled go to their own first, in the pen's order, so a third catch never empties the team
-  const own = [...team, ...mine.filter((m) => !team.some((t) => t.uid === m.uid))].slice(0, 3)
-  if (own.length >= 3) return own
+  const own = [...team, ...mine.filter((m) => !team.some((t) => t.uid === m.uid)).slice(0, fill)].slice(0, 3)
+  // a rider with three of their own picks their three; the loaners are only for one who hasn't caught three yet
+  if (own.length >= 3 || mine.length >= 3) return own
   const loans = LOANERS.filter((id) => !own.some((m) => m.id === id)).flatMap((id): Member[] => {
     const k = petKind(id)
     return k ? [{ uid: LOAN_PREFIX + id, id, name: plainName(k.name), kindName: k.name, type: k.type, level: LOAN_LEVEL, tired: false, loan: true }] : []

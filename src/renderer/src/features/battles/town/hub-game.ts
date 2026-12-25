@@ -9,7 +9,8 @@ import { advance, free, isWalking, position, standing, tryStep, type Walker } fr
 import { ROAM_JUMP_TILES, stepToward } from '@core/battles/hub/roam'
 import { feelOf } from '@core/battles/hub/feel'
 import type { Habitat } from '@core/battles/habitats'
-import { doorAt, facing, HUB, HUB_START, hideAt, inGrass, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
+import { mayWander } from '@core/battles/hub/keep-clear'
+import { doorAt, facing, HUB, HUB_START, hideAt, inGrass, keepClearOf, type HubAction, type HubPerson, type HubPlace } from '@core/battles/hub/town'
 import { drawMap } from '../../world-art/tiles'
 import { sprite, withGrid, type SpriteDir } from '../../world-art/cast'
 import type { Look } from '@core/wardrobe/look'
@@ -382,7 +383,8 @@ export class HubGame {
       const home = Math.abs(nx - a.p.x) <= a.p.wander && Math.abs(ny - a.p.y) <= a.p.wander
       const meThere = (x: number, y: number) => (this.me.x === x && this.me.y === y) || (isWalking(this.me) && this.me.fromX === x && this.me.fromY === y)
       const others = (x: number, y: number) => meThere(x, y) || this.actors.some((o) => o !== a && o.w.x === x && o.w.y === y)
-      if (home && free(this.place.map, nx, ny, others) && !doorAt(this.place, nx, ny)) a.w = tryStep(a.w, d, this.place.map, others, false)
+      // never onto a door, where the rider comes in, or the only way through (keep-clear.ts)
+      if (home && free(this.place.map, nx, ny, others) && mayWander(keepClearOf(this.place), nx, ny)) a.w = tryStep(a.w, d, this.place.map, others, false)
       else a.w = { ...a.w, dir: d }
     }
   }
