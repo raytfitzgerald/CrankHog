@@ -1252,6 +1252,23 @@ export function drawMap(map: GameMap, s = GRID_S): HTMLCanvasElement {
   return p.canvas
 }
 
+/**
+ * (Chapter 8 round 7) One tile's picture as `art` would paint it at (tx, ty) on `map`, a tile's worth of canvas: for
+ * ground a prop lies over that the map's own picture doesn't know about (the salt under Ivo's bare trestle), drawn on the
+ * ground under the night's light so its dither and crust match the tiles round it.
+ */
+export function tileOnly(map: GameMap, art: string, tx: number, ty: number, s = GRID_S): HTMLCanvasElement {
+  return atScale(s, () => {
+    const c = document.createElement('canvas')
+    c.width = TP
+    c.height = TP
+    const g = c.getContext('2d')!
+    g.imageSmoothingEnabled = false
+    paintTile(g, art, 0, 0, tx, ty, map)
+    return c
+  })
+}
+
 /** Runs `f` with the grid at `s` art pixels to the unit, putting it back after. */
 function atScale<T>(s: number, f: () => T): T {
   const was = S

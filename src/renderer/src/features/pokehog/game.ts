@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragSpans, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -15,7 +15,7 @@ import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
 import { ACT_ORDER, BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, palPastHandoff, palSettles, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
-import { drawMap, mapPainter } from '../world-art/tiles'
+import { drawMap, mapPainter, tileOnly } from '../world-art/tiles'
 import { objectiveInCanvas } from './phone-room'
 import { FightScreen } from './fight'
 import { ART_K, PICTURE_H, RIDER_ART_X, RideView } from './ride-view'
@@ -73,6 +73,9 @@ function rope(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y
     g.fillRect(x, y, 1, 1)
   }
 }
+
+/** (Chapter 8 round 7) Props that clear their tile back to bare ground, and which ground: drawn under them with the map. */
+const GROUND_UNDER: Readonly<Record<string, string>> = { 'trestle.bare': 'salt', 'trestle.bare.l': 'salt', 'trestle.bare.r': 'salt' }
 
 function font(size: number, weight = 400, display = false, italic = false): string {
   return `${italic ? 'italic ' : ''}${weight === 400 ? '' : `${weight} `}${size}px ${display ? '"Saira Condensed"' : '"Atkinson Hyperlegible"'}, system-ui, sans-serif`
@@ -478,6 +481,8 @@ export class Game {
   private time = 0
   private lastDt = 0
   private art = new Map<string, HTMLCanvasElement>()
+  /** (Chapter 8 round 7) Single tiles of ground painted under props that clear their tile (`GROUND_UNDER`). */
+  private groundTiles = new Map<string, HTMLCanvasElement>()
   /** The map the film hands over to, painted a few rows a frame while the film's last act plays (film round 11). */
   private painting: { id: string; p: ReturnType<typeof mapPainter> } | null = null
   private sprites = new Map<string, HTMLCanvasElement>()
@@ -2037,12 +2042,7 @@ export class Game {
 
   /** The share of FTP the stand-in rides at its `n`th second: auto-ride's wander about the band, or the power set. */
   private autoShare(r: RideState, n: number): number {
-    // (Chapter 7 round 1) Gloamwood's easy stretches, their band well under the Fury line, wander inside the band, so
-    // auto-ride rides them as asked; the rest swing wide, to show the Fury
-    const wide = !!r.ride.fury && !(r.ride.world === 'gloamwood' && !r.ride.open)
-    // (Chapter 8 round 6) auto-ride sprints the bracket's drags, as briefed
-    if (this.auto && dragSpans(r.ride).some(([a, b]) => n >= a && n < b)) return 1.5
-    return this.auto ? (r.ride.open ? 0.7 : (r.ride.low + r.ride.high) / 2) + Math.sin(n / 40) * (wide ? 0.5 : 0.05) : this.power
+    return this.auto ? autoRide(r.ride, n) : this.power
   }
 
   /** What's being ridden now, as a share of FTP: the last second's, or what the next will be before the first. */
@@ -2296,6 +2296,16 @@ export class Game {
     // lifted above a box near the map's foot: the ground goes on under the box (its last row of art, again), never the void
     const foot = offY + h * TP
     if (foot < H && h * TP >= H) for (let y = foot; y < H; y += TP) g.drawImage(art, 0, h * TP - TP, w * TP, TP, offX + sx, y, w * TP, TP)
+    // (Chapter 8 round 7) the ground a prop clears off its tile (Ivo's bare trestle: the salt, dither and crust, never a
+    // flat slab), painted with the map, under the night's light, before the prop's own plank and legs go on it
+    for (const d of this.decorShown()) {
+      const under = GROUND_UNDER[d.who]
+      if (!under) continue
+      const key = `${this.map.id}:${under}:${d.x},${d.y}`
+      let tile = this.groundTiles.get(key)
+      if (!tile) { tile = tileOnly(this.map, under, d.x, d.y); this.groundTiles.set(key, tile) }
+      g.drawImage(tile, offX + sx + d.x * TP, offY + d.y * TP)
+    }
     const people: { y: number; draw: () => void }[] = []
     this.othersUp = []
     // at dusk and at night the people take the light as one flat tint, so faces never get the ground's dither
@@ -4727,8 +4737,20 @@ export class Game {
     }
     // out of the band either way is a warning: too easy counts against the ride as much as too hard
     const inBand = now >= ride.low && now <= ride.high
+    // (Chapter 8 round 7) in one of the bracket's drags the tile shows the drag's ask, 120 % and up, never the easy band
+    const drag = ended ? null : dragNow(ride, r.done, now)
     const pod: PowerPod = ride.open
       ? { value: String(Math.round(now * 100)), unit: '% FTP', words: 'Your pace', tone: tok('power') }
+      : drag
+      ? {
+          value: String(Math.round(now * 100)), unit: '% FTP',
+          // the lamp's first second says go, never "Too easy" for the second before it dropped
+          words: drag.sprinting ? 'Sprint' : drag.fresh ? 'Go' : 'Too easy',
+          tone: drag.sprinting || drag.fresh ? tok('good') : tok('warn'),
+          band: `${Math.round(DRAG_SPRINT * 100)} %+`,
+          // the meter from nothing to twice FTP, the drag's band from 120 % to the top
+          meter: { at: Math.max(0, Math.min(1, now / 2)), from: DRAG_SPRINT / 2, to: 1 },
+        }
       : {
           value: String(Math.round(now * 100)), unit: '% FTP',
           words: ended ? 'Done' : inBand ? 'In band' : now < ride.low ? 'Too easy' : 'Too hard',
@@ -4752,6 +4774,21 @@ export class Game {
       ? { share: r.done / total, left: ride.title, right: canStop ? `${clock(r.done)} ridden` : `Stop any time after ${clock(ride.open.stopAfter * 60)}` }
       : { share: r.done / total, left: ride.title, right: `${clock(total - r.done)} to go` }
     cockpit(g, PICTURE_H, W, H, [speed, dist, climbed], pod, rightTiles, progress)
+    // (Chapter 8 round 7) a drag's seconds counting down, where the 3, 2, 1 goes: the lamp's down till it ends
+    if (drag && this.countdown <= 0) {
+      const cx = 414, cy = 112
+      glass(g, cx - 34, cy - 34, 68, 66, 5)
+      eyebrow(g, `Drag ${drag.n} of ${ride.drags?.length ?? 1}`, cx, cy - 28, 'center', drag.sprinting || drag.fresh ? tok('good') : tok('warn'), 5.5)
+      g.font = font(30, 700, true)
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillStyle = tok('ink')
+      g.fillText(String(drag.left), cx, cy + 4)
+      g.font = font(7)
+      g.fillStyle = tok('ink-dim')
+      g.fillText(drag.left === 1 ? 'second' : 'seconds', cx, cy + 22)
+      g.textAlign = 'left'
+    }
     // in the sky on the right, clear of the riders' heads and the cards
     if (this.countdown > 0) {
       const n = Math.ceil(this.countdown), k = this.countdown - Math.floor(this.countdown)

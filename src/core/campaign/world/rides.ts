@@ -579,7 +579,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     id: 'c8.bracket',
     world: 'pan',
     title: 'The Pan: the bracket',
-    brief: '15 minutes on the salt: three drag races, 12, 15 and 20 seconds, with the easy riding between at 55 to 80 %. Go when the lamp drops.',
+    brief: '15 minutes on the salt: three drag races, flat out (120 % and up), 12, 15 and 20 seconds, with the easy riding between at 55 to 80 %. Go when the lamp drops.',
     minutes: 15,
     low: 0.55,
     high: 0.8,
@@ -627,16 +627,54 @@ export function easyPart(samples: readonly number[], ride: Pick<StoryRide, 'drag
 /**
  * (Chapter 8 round 6) How the drags ridden so far went: `<id>.sat` when any one was ridden under DRAG_SPRINT on
  * average, `<id>.sat.all` when every one was. A drag not reached yet doesn't count.
+ * (round 7) And each drag by itself, `<id>.sat.<n>` (from 1, in the ride's order), with `<id>.sat.most` for two or
+ * more, so each round's line follows its own drag and the count is right.
  */
 export function dragFlags(samples: readonly number[], ride: StoryRide): string[] {
-  const ridden = dragSpans(ride).filter(([, b]) => b <= samples.length)
+  const ridden = dragSpans(ride).map((s, i) => [s, i + 1] as const).filter(([[, b]]) => b <= samples.length)
   if (!ridden.length) return []
-  const sat = ridden.filter(([a, b]) => samples.slice(a, b).reduce((x, y) => x + y, 0) / (b - a) < DRAG_SPRINT).length
-  return sat === 0 ? [] : sat === ridden.length ? [`${ride.id}.sat`, `${ride.id}.sat.all`] : [`${ride.id}.sat`]
+  const sat = ridden.filter(([[a, b]]) => samples.slice(a, b).reduce((x, y) => x + y, 0) / (b - a) < DRAG_SPRINT).map(([, n]) => n)
+  if (!sat.length) return []
+  return [`${ride.id}.sat`, ...(sat.length === ridden.length ? [`${ride.id}.sat.all`] : []), ...(sat.length >= 2 ? [`${ride.id}.sat.most`] : []), ...sat.map((n) => `${ride.id}.sat.${n}`)]
 }
 
 /** Whether a flag is one of a ride's `dragFlags`, to clear before the next go. */
-export const isDragFlag = (ride: Pick<StoryRide, 'id'>, flag: string): boolean => flag === `${ride.id}.sat` || flag === `${ride.id}.sat.all`
+export const isDragFlag = (ride: Pick<StoryRide, 'id'>, flag: string): boolean => flag === `${ride.id}.sat` || flag.startsWith(`${ride.id}.sat.`)
+
+/**
+ * The share of FTP auto-ride rides a stand-in ride at its `n`th second: a wander about the band's middle.
+ * (Chapter 7 round 1) Gloamwood's easy stretches, their band well under the Fury line, wander inside the band, so
+ * auto-ride rides them as asked; the rest of the Fury rides swing wide, to show the Fury.
+ * (Chapter 8 round 6) The bracket's drags sprinted at 150 %; (round 7) and its easy minutes between them in the band.
+ */
+export function autoRide(ride: Pick<StoryRide, 'fury' | 'world' | 'open' | 'drags' | 'minutes' | 'low' | 'high'>, n: number): number {
+  if (dragSpans(ride).some(([a, b]) => n >= a && n < b)) return 1.5
+  const wide = !!ride.fury && !(ride.world === 'gloamwood' && !ride.open) && !ride.drags?.length
+  return (ride.open ? 0.7 : (ride.low + ride.high) / 2) + Math.sin(n / 40) * (wide ? 0.5 : 0.05)
+}
+
+/** (Chapter 8 round 7) What a ride's power tile shows during one of its drags: its ask, from DRAG_SPRINT up. */
+export interface DragNow {
+  /** Which drag, from 1. */
+  readonly n: number
+  /** Seconds of it left, counting down. */
+  readonly left: number
+  /** Whether the power now is a sprint (DRAG_SPRINT or more). */
+  readonly sprinting: boolean
+  /** Its first second: the lamp's just dropped, and the power shown is still the second before it. */
+  readonly fresh: boolean
+}
+
+/**
+ * (Chapter 8 round 7) The drag being ridden at `done` seconds into the ride, if any, judged by the power now (`share`).
+ * Null between drags, so the easy band's tile shows there.
+ */
+export function dragNow(ride: Pick<StoryRide, 'drags' | 'minutes'>, done: number, share: number): DragNow | null {
+  const spans = dragSpans(ride)
+  const i = spans.findIndex(([a, b]) => done >= a && done < b)
+  if (i < 0) return null
+  return { n: i + 1, left: Math.max(1, Math.ceil(spans[i]![1] - done)), sprinting: share >= DRAG_SPRINT, fresh: done - spans[i]![0] < 1 }
+}
 
 /** How a stand-in ride went: the share of its seconds in the band (its drags left out). */
 export function rideShare(all: readonly number[], ride: StoryRide): number {

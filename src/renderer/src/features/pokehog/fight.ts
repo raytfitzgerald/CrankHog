@@ -404,7 +404,11 @@ export class FightScreen {
   private asks = 0
   private easyAsks = 0
   /** (Chapter 8 round 6) Whether any ask ridden on the bike was a spin move (going round), for the loss line after. */
+  /** (Chapter 8 round 7) a spin strike only: a spin guard (Hedge Line) isn't going round anybody. */
   private spun = false
+  /** (Chapter 8 round 7) Spin strikes ridden, and how many of them over their band, for "then you blew up doing it". */
+  private spins = 0
+  private spinsOver = 0
   /** (Chapter 8 round 4) Hits the man landed on Loin through a guard of his (half blocked), so the line after can say. */
   private guardedHits = 0
   /** Set once the last line of a finished fight has been read. */
@@ -453,9 +457,12 @@ export class FightScreen {
     // (Chapter 8 round 6) lost on the bike having gone round (a spin move ridden): `<id>.spun` (never on a skip)
     const spun = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.spun
     const sid = `${f.fight.id}.spun`
+    // (Chapter 8 round 7) gone round every round (every ask a spin strike) and over its band every time: `<id>.spun.over`
+    const spunOver = spun && this.spins === this.asks && this.spinsOver === this.spins
+    const oid = `${f.fight.id}.spun.over`
     return {
-      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : []), ...(guarded ? [gid] : []), ...(spun ? [sid] : [])],
-      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid]), ...(guarded ? [] : [gid]), ...(spun ? [] : [sid])],
+      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : []), ...(guarded ? [gid] : []), ...(spun ? [sid] : []), ...(spunOver ? [oid] : [])],
+      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid]), ...(guarded ? [] : [gid]), ...(spun ? [] : [sid]), ...(spunOver ? [] : [oid])],
       after: FightScreen.afterScript(f.fight.id, f.phase),
     }
   }
@@ -713,7 +720,12 @@ export class FightScreen {
     this.offBand = avg < r.move.lo ? 'under' : r.move.hi !== null && avg > r.move.hi ? 'over' : null
     this.asks++
     if (this.offBand === 'under') this.easyAsks++
-    if (moveById(r.move.moveId)?.type === 'spin') this.spun = true
+    const mv = moveById(r.move.moveId)
+    if (mv?.type === 'spin' && mv.kind === 'strike') {
+      this.spun = true
+      this.spins++
+      if (this.offBand === 'over') this.spinsOver++
+    }
     // the ask was ridden: it counts toward the minutes on the end card
     g.addRidden(r.move.seconds)
     this.play(r.move.moveId, cleanAt(r.move, avg), g.auto ? 0.5 : 0)

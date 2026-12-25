@@ -268,11 +268,13 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(4, 22, 16, 2, '#3a2416'); r(4, 22, 16, 1, '#6a4a2a')
       break
     case 'trestle.bare': case 'trestle.bare.l': case 'trestle.bare.r':
-      // (Chapter 8 round 6) Ivo's trestle on the Pan once the twins are gone, over the stall's tile: the salt, a bare
-      // plank on its legs (one at each end of the three tiles), no awning, no wares; the middle keeps a cup's ring
+      // (Chapter 8 round 6) Ivo's trestle on the Pan once the twins are gone, over the stall's tile: a bare plank on its
+      // legs (one at each end of the three tiles), no awning, no wares; the middle keeps a cup's ring
+      // (round 7) the salt under it is the tile's own, dither and crust, painted with the ground (game.ts GROUND_UNDER);
+      // only the plank, its shadow and the legs go on top
       outlined = false
-      r(4, 13, 16, 16, '#dcdfe4')
-      r(4, 26, 16, 2, '#b4b8c2')
+      // its shadow on the salt, checkered so the salt shows through it
+      for (let i = 0; i < 16; i++) r(4 + i, 26 + (i % 2), 1, 1, '#8a909c')
       r(4, 20, 16, 2, '#9a6a40'); r(4, 20, 16, 1, '#b88a5a'); r(4, 22, 16, 1, '#5a3a20')
       if (id === 'trestle.bare.l') { r(5, 22, 1, 5, '#5a3a20'); r(7, 22, 1, 4, '#3e2814') }
       if (id === 'trestle.bare.r') { r(18, 22, 1, 5, '#5a3a20'); r(16, 22, 1, 4, '#3e2814') }
