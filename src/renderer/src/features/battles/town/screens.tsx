@@ -353,7 +353,22 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
   const full = picked.length >= TRACK_MAX_MOVES
   // the ride goes first and stays pinned at the top, so it's in sight however long the list of moves runs
   const items = [
-    { key: 'ride', label: picked.length ? `Ride it · ${minutes(trackSeconds(picked, bank))}` : 'Pick moves to charge', disabled: !picked.length, pinned: true },
+    {
+      key: 'ride',
+      // once a move is picked it's the screen's one button, filled, so it never reads as a heading or another row
+      label: picked.length ? (
+        <span className="inline-flex items-center gap-[0.45em] rounded-[0.3em] bg-accent px-[0.7em] py-[0.15em] text-on-accent">
+          <span aria-hidden="true" className="text-[0.75em]">
+            ▶
+          </span>
+          Ride it · {minutes(trackSeconds(picked, bank))}
+        </span>
+      ) : (
+        'Pick moves to charge'
+      ),
+      disabled: !picked.length,
+      pinned: true,
+    },
     ...ids.map((id) => {
       const m = moveById(id)!
       const on = picked.includes(id)
@@ -377,7 +392,7 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
     }),
   ]
   return (
-    <Panel title="The training track" right={`${picked.length} of ${TRACK_MAX_MOVES} picked`} onBack={onBack} hint="A pick or drop · B back">
+    <Panel title="The training track" right={`${picked.length} of ${TRACK_MAX_MOVES} picked`} onBack={onBack} hint={picked.length ? 'A pick or drop · Ride it at the top starts the session · B back' : 'A pick or drop · B back'}>
       <p className="mb-[0.4em] text-[0.8em] text-ink-dim">
         Pick the moves you want charged and ride exactly those. Each rep you hold in its band banks a charge, up to {MAX_CHARGES} a move. It’s a normal workout,
         so it counts like any ride.
