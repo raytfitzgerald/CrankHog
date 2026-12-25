@@ -2,11 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { GYMS } from '../gyms'
 import { GUARDS, TRAINERS, practiceLevel, replayPractice, takePracticeTurn } from '../trainers'
 import { tileAt } from '../../world/map'
+import { PROPS, PROP_SIZE } from './props'
 import { facing, gymMapId, HUB, HUB_START, hideAt, hubPlace, hubProblems, outdoorOf, TOWNS } from './town'
 
 describe('the town', () => {
   it('is well made: every door lands on floor, everyone and everything can be reached', () => {
     expect(hubProblems()).toEqual([])
+  })
+  it('puts every prop where it fits: on tiles nobody walks, none in anyone’s way', () => {
+    const left = PROPS.filter((pr) => {
+      const place = HUB[pr.map]!
+      const [w, h] = PROP_SIZE[pr.kind]
+      for (let y = pr.y; y < pr.y + h; y++) for (let x = pr.x; x < pr.x + w; x++) if (place.map.rows[y]?.[x] !== 'X') return true
+      return place.people.some((q) => q.x >= pr.x && q.x < pr.x + w && q.y >= pr.y && q.y < pr.y + h)
+    })
+    expect(left.map((pr) => `${pr.map} ${pr.kind} ${pr.x},${pr.y}`)).toEqual([])
   })
   it('has every gym, with its leader inside and a door in from a town, and every trainer out somewhere', () => {
     const all = Object.values(HUB)

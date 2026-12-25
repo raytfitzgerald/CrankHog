@@ -1,0 +1,91 @@
+// The things people leave about that make a place feel lived in (Ray, 25 December 2026: "make the map look better
+// please. more world building like"): market stalls and benches in a square, barrels by the shop, tables outside the
+// café, washing on a line, a well, a cart, and out on the farms a windmill, hay, goats and a scarecrow. Like the
+// landmarks, each stands on tiles nobody walks through (world.ts marks them), and the renderer draws them in the
+// picture's depth by their bottom row (features/battles/town/props.ts). A prop only goes where the ground is plain
+// grass, paving or sand, so one can never shut a road or a door; town.test.ts checks every one went in.
+
+export type PropKind =
+  | 'stall'
+  | 'bench'
+  | 'barrels'
+  | 'crates'
+  | 'table'
+  | 'washing'
+  | 'well'
+  | 'cart'
+  | 'windmill'
+  | 'haybale'
+  | 'scarecrow'
+  | 'goat'
+  | 'beehive'
+  | 'milestone'
+
+/** Each kind's footprint, in tiles. */
+export const PROP_SIZE: Readonly<Record<PropKind, readonly [number, number]>> = {
+  stall: [2, 2],
+  bench: [2, 1],
+  barrels: [1, 1],
+  crates: [1, 1],
+  table: [1, 1],
+  washing: [3, 1],
+  well: [2, 2],
+  cart: [2, 1],
+  windmill: [2, 3],
+  haybale: [1, 1],
+  scarecrow: [1, 1],
+  goat: [1, 1],
+  beehive: [1, 1],
+  milestone: [1, 1],
+}
+
+export interface Prop {
+  readonly map: string
+  readonly kind: PropKind
+  readonly x: number
+  readonly y: number
+  /** What it says when you face it, if anything. */
+  readonly says?: string
+  /** A stall's awning, a cart's load: which of a few looks. */
+  readonly look?: number
+}
+
+const P = (map: string, kind: PropKind, x: number, y: number, says?: string, look?: number): Prop => ({
+  map,
+  kind,
+  x,
+  y,
+  ...(says ? { says } : {}),
+  ...(look !== undefined ? { look } : {}),
+})
+
+export const PROPS: readonly Prop[] = [
+  // Pen Town: a market in the square, somewhere to sit by the fountain, and the back gardens
+  P('hub.town', 'stall', 17, 13, 'Fresh fruit, and a sign: BANANAS, FOR AFTER. Someone has crossed out AFTER and written DURING.', 0),
+  P('hub.town', 'stall', 29, 13, 'Spare inner tubes, chain lube and a jar of lost bar-end plugs. Help yourself to a plug.', 1),
+  P('hub.town', 'bench', 20, 19, 'A bench with a plaque: FOR NAN, WHO NEVER ONCE CAUGHT ME ON A CLIMB.'),
+  P('hub.town', 'bench', 26, 19),
+  P('hub.town', 'barrels', 22, 6),
+  P('hub.town', 'crates', 18, 6, 'Crates stamped HOG BALLS: THIS WAY UP. One is upside down. It’s fine.'),
+  P('hub.town', 'table', 28, 6),
+  P('hub.town', 'table', 32, 6, 'A café table. Someone has left a half-eaten slice of carrot cake. It’s still warm.'),
+  P('hub.town', 'washing', 39, 14, 'Bib shorts, three jerseys and a single sock, drying in the wind.'),
+  P('hub.town', 'well', 3, 24, 'The old well. A sign says the water’s fine. Another, newer sign says don’t.'),
+  P('hub.town', 'washing', 11, 25),
+  P('hub.town', 'cart', 32, 9, 'A handcart full of firewood. The café burns through a load a week.', 0),
+  P('hub.town', 'bench', 42, 25),
+  // Gravel Run: a goat farm with its windmill, and the road's milestones
+  P('hub.route2', 'windmill', 8, 5, 'The farm’s windmill. It pumps water for the goats, and creaks a tune if you stand still long enough.'),
+  P('hub.route2', 'haybale', 23, 9),
+  P('hub.route2', 'haybale', 24, 10),
+  P('hub.route2', 'haybale', 24, 9, 'Hay, for the goats. The goats would rather eat your gloves.'),
+  P('hub.route2', 'goat', 21, 11, 'A goat. It stares at your bike like it owes it money.', 0),
+  P('hub.route2', 'goat', 24, 13, 'Another goat, chewing something that used to be a bidon.', 1),
+  P('hub.route2', 'scarecrow', 22, 15, 'A scarecrow in an old team jersey. The crows sit on its arms and watch you ride by.'),
+  P('hub.route2', 'beehive', 34, 2, 'Beehives. The honey goes to the café in Pen Town, and some of it goes on toast at the gyms.'),
+  P('hub.route2', 'beehive', 35, 2),
+  P('hub.route2', 'cart', 39, 13, 'A cart of turnips with a wheel off. The farmer says he’ll fix it after one more ride.', 1),
+  P('hub.route2', 'milestone', 2, 8, 'A milestone. PEN TOWN 1, SALTMARSH QUAY 4. The 4 has been rubbed nearly smooth by riders hoping.'),
+]
+
+export const propsOf = (map: string): readonly Prop[] => PROPS.filter((p) => p.map === map)

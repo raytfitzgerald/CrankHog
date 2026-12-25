@@ -16,6 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
+import { PROPS, PROP_SIZE } from './props'
 import { cave, enter, enterCave, house, joinNS, joinWE, outdoors, room as bareRoom, type Draft, type HubAction, type HubPlace } from './kit'
 import type { Dir } from '../../world/types'
 
@@ -133,7 +134,16 @@ gym(town, 'gym.yard', house(town, 4, 2, 6, 2), [9, 6])
 town.p.set(6, 6, 'p')
 const penHome = room('hub.pen', 'Your pen', 13, 9, 6)
 penHome.p.rect(1, 1, 3, 1, 'h').rect(9, 1, 3, 1, 'h').set(1, 4, 'k').set(11, 4, 'k')
-penHome.person({ id: 'keeper', who: 'keeper', name: 'Fen', x: 6, y: 2, dir: 'down', says: 'Your Hoggeymon are fed and in. Want to see them?', action: { k: 'pen' } })
+penHome.person({
+  id: 'keeper',
+  who: 'keeper',
+  name: 'Fen',
+  x: 6,
+  y: 2,
+  dir: 'down',
+  says: 'Your Hoggeymon are fed and in. Want to see them?',
+  action: { k: 'pen' },
+})
 penHome.thing(1, 1, 'Your Hoggeymon’s beds. Straw, mostly.', { k: 'pen' }).thing(9, 1, 'The other beds. Room for plenty more.', { k: 'pen' })
 folk(penHome, 'Stable lad', 10, 5, 'left', 'Hoggeymon that lose a fight sleep it off until you’ve ridden twenty minutes. Nothing else wakes them. I’ve tried.')
 {
@@ -354,6 +364,8 @@ const gravel = outdoors('hub.route2', 'Gravel Run', 54, 20)
   // a farm, fenced
   p.rect(14, 7, 13, 1, 'f').rect(14, 16, 13, 1, 'f').rect(14, 7, 1, 10, 'f').rect(26, 7, 1, 10, 'f')
   p.rect(16, 9, 4, 2, 'e').set(23, 13, 'U').set(27, 12, 's').rect(17, 12, 5, 3, 'F')
+  // the farm gate, open, so you can go and look at the goats
+  p.set(20, 16, 'g')
   p.rect(33, 17, 8, 2, 't').set(5, 4, 'k').set(37, 2, 'k').set(49, 4, 'O').set(50, 4, 'O').set(13, 10, 's').set(52, 7, 's')
 }
 gravel.thing(13, 10, 'GRAVEL RUN. East to Saltmarsh Quay, west to Pen Town.', { k: 'map' })
@@ -663,7 +675,9 @@ const fern = outdoors('hub.fern', 'Fernhollow', 44, 32, 'g', 'P')
 {
   const door = house(fern, 4, 4, 7, 3)
   fern.p.rect(7, 8, 1, 8, 'p')
-  home(fern, door, 'hub.house.tea', 'The teahouse', 'Tea-maker', 'Fern tea. Tastes of the mist. Riders swear it makes them faster. It doesn’t.', (d) => d.p.rect(6, 5, 2, 1, 'T'))
+  home(fern, door, 'hub.house.tea', 'The teahouse', 'Tea-maker', 'Fern tea. Tastes of the mist. Riders swear it makes them faster. It doesn’t.', (d) =>
+    d.p.rect(6, 5, 2, 1, 'T'),
+  )
 }
 {
   const door = house(fern, 30, 4, 6, 2)
@@ -788,6 +802,20 @@ for (const l of LANDMARKS) {
 
 // where Hoggeymon hide besides the long grass: a patch of each habitat the map has
 for (const d of OUTDOORS) paintHiding(d, MAP_HABITATS[d.id] ?? [])
+
+// what's left about the place (props.ts): only on plain grass, paving or sand, so none shuts a road, a door or a patch
+// where Hoggeymon hide; one that doesn't fit is left out, and town.test.ts says so
+for (const pr of PROPS) {
+  const d = OUTDOORS.find((o) => o.id === pr.map)
+  if (!d) continue
+  const [w, h] = PROP_SIZE[pr.kind]
+  const rows = d.p.rows()
+  let fits = true
+  for (let y = pr.y; y < pr.y + h; y++) for (let x = pr.x; x < pr.x + w; x++) if (!'gc_'.includes(rows[y]?.[x] ?? '#')) fits = false
+  if (!fits) continue
+  d.p.rect(pr.x, pr.y, w, h, 'X')
+  if (pr.says) d.thing(pr.x + Math.floor(w / 2), pr.y + h - 1, pr.says)
+}
 
 /** Every place: the towns, the roads, and every room you can walk into. */
 export const PLACES: readonly HubPlace[] = [...OUTDOORS, ...ROOMS].map((d) => d.place())
