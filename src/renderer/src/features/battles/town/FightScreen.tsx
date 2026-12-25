@@ -59,15 +59,36 @@ export interface FightProps {
   /** Rounds the rider threw a ball in and missed, so the box says so rather than that the pet rested. */
   throws?: readonly number[]
   busy?: boolean
-  /** The rider's own names for their Hoggeymon, by kind, so a nicknamed one fights under its name (players' test). */
-  names?: Readonly<Record<string, string>>
+  /**
+   * The rider's own names for the team, place by place, so a nicknamed one fights under its name (players' test). A
+   * place's name is used only where the fight's pet there is of the same kind (a team changed since the fight began
+   * lends nothing).
+   */
+  names?: readonly FightName[]
+}
+
+/** The name the rider gave the Hoggeymon in one place on the team (none: it goes by its kind). */
+export interface FightName {
+  readonly id: string
+  readonly name?: string
 }
 
 /** The bout with the rider's side under the rider's own names. */
-function named(bout: Bout, side: SideId, names: Readonly<Record<string, string>> | undefined): Bout {
-  if (!names || !Object.keys(names).length) return bout
+function named(bout: Bout, side: SideId, names: readonly FightName[] | undefined): Bout {
+  if (!names?.some((n) => n.name)) return bout
   const own = bout[side]
-  return { ...bout, [side]: { ...own, pets: own.pets.map((q) => (names[q.id] ? { ...q, name: names[q.id]! } : q)) } }
+  return { ...bout, [side]: { ...own, pets: own.pets.map((q, i) => (names[i]?.id === q.id && names[i].name ? { ...q, name: names[i].name } : q)) } }
+}
+
+/** Names for what a round says, by kind: only a kind the rider has one of in the fight (two Crabs are each "Your Crab"). */
+function namesByKind(bout: Bout, side: SideId, names: readonly FightName[] | undefined): Readonly<Record<string, string>> {
+  const out: Record<string, string> = {}
+  const pets = bout[side].pets
+  pets.forEach((q, i) => {
+    const n = names?.[i]
+    if (n?.id === q.id && n.name && pets.filter((x) => x.id === q.id).length === 1) out[q.id] = n.name
+  })
+  return out
 }
 
 /** A throw on screen: flying, wobbling (n of 3), then how it came out. */
@@ -109,8 +130,9 @@ export function FightScreen(p: FightProps) {
   const shownLines = useMemo(() => {
     const last = logs[logs.length - 1] ?? []
     const threw = !!p.throws?.includes(logs.length - 1)
-    return last.map((e) => (threw && e.k === 'rest' && e.side === side ? 'The Hog ball missed.' : eventWords(e, side, p.them, p.names))).filter((w): w is string => !!w)
-  }, [logs, side, p.them, p.throws, p.names])
+    const byKind = namesByKind(bout, side, p.names)
+    return last.map((e) => (threw && e.k === 'rest' && e.side === side ? 'The Hog ball missed.' : eventWords(e, side, p.them, byKind))).filter((w): w is string => !!w)
+  }, [logs, side, p.them, p.throws, p.names, bout])
   // what's said once it's over waits for the last round to play out in the arena, so the winning move is seen first
   // (opened already over, the arena says so as it first draws)
   const [played, setPlayed] = useState(p.over ? logs.length - 1 : logs.length)

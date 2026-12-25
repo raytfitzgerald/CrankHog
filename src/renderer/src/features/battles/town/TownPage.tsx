@@ -63,7 +63,7 @@ import { GEL, GEL_TURN, gelProblem } from '@core/battles/items'
 import { catchChance, chanceWords } from '@core/battles/throw'
 import { useNow } from '../../../ui/useNow'
 import { useHogbucks } from '../../../hogbucks/store'
-import { FightScreen } from './FightScreen'
+import { FightScreen, type FightName } from './FightScreen'
 import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
 import { hasPad, pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
@@ -223,16 +223,14 @@ export function TownPage() {
   const bank = useCharges()
   const { team, members } = useTeam()
   const ready = team.length === 3
-  // the rider's own names by kind for the fight screen: the team's first, then anyone else's in the pen
-  const fightNames = useMemo(() => {
-    const out: Record<string, string> = {}
-    for (const m of [...team, ...members]) if (!m.loan && !out[m.id] && m.name !== m.kindName) out[m.id] = m.name
-    return out
-  }, [team, members])
-  // why a fight can't start yet: tired Hoggeymon are their own reason, not a missing pick (players' test)
-  const rested = members.filter((m) => !m.tired).length
+  // the team's own names for the fight screen, place by place (by the Hoggeymon itself, never another of its kind)
+  const fightNames = useMemo<FightName[]>(() => team.map((m) => ({ id: m.id, ...(!m.loan && m.name !== m.kindName ? { name: m.name } : {}) })), [team])
+  // why a fight can't start yet: tired Hoggeymon are their own reason, not a missing pick (players' test). Counted
+  // among the rider's own when they have any: a development build's test ones are never tired
+  const own = members.some((m) => !m.test) ? members.filter((m) => !m.test) : members
+  const rested = own.filter((m) => !m.tired).length
   const notReady =
-    rested < 3 && members.some((m) => m.tired)
+    rested < 3 && own.some((m) => m.tired)
       ? `Your Hoggeymon are tired. A ride of ${TIRED_RIDE_MIN} minutes or more rests them, or a recovery shake from a shop does.`
       : 'You need three Hoggeymon with you. Choose them in your Hoggeymon.'
   const balls = useHogbucks((s) => s.owned.find((o) => o.item === HOG_BALL)?.uses ?? 0)

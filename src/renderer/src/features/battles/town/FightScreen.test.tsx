@@ -74,11 +74,48 @@ describe('the end of a fight', () => {
         side="a"
         them="The wild"
         bank={{}}
-        names={{ 'pet.dragon': 'Zippy' }}
+        names={[{ id: 'pet.dragon', name: 'Zippy' }, { id: 'pet.ufo' }, { id: 'pet.dog' }]}
         onTurn={() => undefined}
         run={[{ label: 'Run away', run: () => undefined }]}
       />,
     )
     expect(screen.getByText('What will Zippy do?')).toBeTruthy()
+  })
+
+  it('names by place: two of a kind keep their own names, and a name from another kind is never lent', () => {
+    const crabs = [
+      { id: 'pet.crab', level: 20 },
+      { id: 'pet.crab', level: 20 },
+      { id: 'pet.dog', level: 20 },
+    ]
+    const fresh = startMatch({ a: crabs, b: team, ranked: false })
+    const { unmount } = render(
+      <FightScreen
+        bout={fresh}
+        logs={[]}
+        side="a"
+        them="The wild"
+        bank={{}}
+        names={[{ id: 'pet.crab' }, { id: 'pet.crab', name: 'Zap' }, { id: 'pet.dog' }]}
+        onTurn={() => undefined}
+        run={[{ label: 'Run away', run: () => undefined }]}
+      />,
+    )
+    expect(screen.queryByText('What will Zap do?')).toBeNull()
+    unmount()
+    // the team changed since: the name in that place is a dog's, and the crab there keeps its kind's name
+    render(
+      <FightScreen
+        bout={fresh}
+        logs={[]}
+        side="a"
+        them="The wild"
+        bank={{}}
+        names={[{ id: 'pet.dog', name: 'Rex' }]}
+        onTurn={() => undefined}
+        run={[{ label: 'Run away', run: () => undefined }]}
+      />,
+    )
+    expect(screen.queryByText('What will Rex do?')).toBeNull()
   })
 })
