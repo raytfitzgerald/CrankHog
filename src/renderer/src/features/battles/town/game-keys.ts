@@ -3,7 +3,8 @@
 // name the keys that work on a computer, and A and B only where the pad has those buttons (`keyHint`).
 import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 
-export type GameKey = 'up' | 'down' | 'left' | 'right' | 'a' | 'b' | 'start'
+/** pageup and pagedown are for screens that scroll (a Hoggeymon's card); everything else ignores them. */
+export type GameKey = 'up' | 'down' | 'left' | 'right' | 'a' | 'b' | 'start' | 'pageup' | 'pagedown'
 
 const KEY_OF: Record<string, GameKey> = {
   ArrowUp: 'up',
@@ -30,6 +31,8 @@ const KEY_OF: Record<string, GameKey> = {
   Backspace: 'b',
   m: 'start',
   M: 'start',
+  PageUp: 'pageup',
+  PageDown: 'pagedown',
 }
 
 /** The on-screen pad, with its A and B buttons, shows on screens you touch (TownPage's Pad). */

@@ -145,7 +145,9 @@ function Frame({ type, rarity, roomy, children }: { type: BattleType; rarity: Ra
   )
 }
 
-/** The card's own text size, at least ROOMY_PX: the smallest words on it are about half that. */
+/** Below this text size the side-by-side card's smallest words (about half of it) get too small: 1280x800 is about 22. */
+const TWO_COLUMNS_MIN = 20
+/** The text size of the card laid out down the page, in a window too small for side by side. */
 const ROOMY_PX = 22
 
 /**
@@ -166,15 +168,58 @@ function useCardSize(): [RefObject<HTMLDivElement | null>, number, boolean] {
     return () => ro.disconnect()
   }, [])
   const own = base * 0.8
-  return [ref, Math.max(own, ROOMY_PX), own < ROOMY_PX]
+  return own < TWO_COLUMNS_MIN ? [ref, ROOMY_PX, true] : [ref, own, false]
 }
 
 export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: Caught; seen: ReadonlySet<string>; onBack: () => void }) {
   const [side, setSide] = useState<'moves' | 'about'>('moves')
   const [sizeRef, px, roomy] = useCardSize()
+  const tabsRef = useRef<HTMLDivElement | null>(null)
+  const aboutRef = useRef<HTMLDivElement | null>(null)
+  const nameRef = useRef<HTMLSpanElement | null>(null)
+  const blurbRef = useRef<HTMLParagraphElement | null>(null)
+  const [cut, setCut] = useState({ name: false, blurb: false })
+  const [scroll, setScroll] = useState({ can: false, more: false })
+  /** Whichever part scrolls now: About's own list at full size, or the whole card in a small window. */
+  const scroller = (): HTMLElement | null => {
+    const about = aboutRef.current
+    if (about && about.scrollHeight > about.clientHeight + 1) return about
+    return sizeRef.current?.parentElement ?? null
+  }
+  const readScroll = (): void => {
+    const el = scroller()
+    const can = !!el && el.scrollHeight > el.clientHeight + 1
+    const more = can && el.scrollTop + el.clientHeight < el.scrollHeight - 2
+    setScroll((o) => (o.can === can && o.more === more ? o : { can, more }))
+  }
+  useLayoutEffect(() => {
+    // what the front cuts short, so About can say it in full
+    const n = nameRef.current
+    const b = blurbRef.current
+    const name = !!n && n.scrollWidth > n.clientWidth + 1
+    const blurb = !!b && b.scrollHeight > b.clientHeight + 1
+    setCut((o) => (o.name === name && o.blurb === blurb ? o : { name, blurb }))
+    readScroll()
+  })
+  useLayoutEffect(() => {
+    const els = [sizeRef.current?.parentElement, aboutRef.current].filter((e): e is HTMLElement => !!e)
+    for (const e of els) e.addEventListener('scroll', readScroll, { passive: true })
+    return () => els.forEach((e) => e.removeEventListener('scroll', readScroll))
+  })
   useGameKeys(true, (k) => {
     if (k === 'b') onBack()
-    if (k === 'left' || k === 'right') setSide((s) => (s === 'moves' ? 'about' : 'moves'))
+    if (k === 'left' || k === 'right') {
+      setSide((s) => (s === 'moves' ? 'about' : 'moves'))
+      aboutRef.current?.scrollTo({ top: 0 })
+      // down the page, the side just picked starts at the top of the box, tabs first
+      if (roomy) tabsRef.current?.scrollIntoView({ block: 'start' })
+    }
+    const el = scroller()
+    if (!el) return
+    const line = px * 3
+    const page = Math.max(line, el.clientHeight * 0.85)
+    const by = k === 'up' ? -line : k === 'down' ? line : k === 'pageup' ? -page : k === 'pagedown' ? page : 0
+    if (by) el.scrollBy({ top: by, behavior: 'smooth' })
   })
   const bank = useCharges()
   const k = petKind(member.id)
@@ -202,7 +247,19 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
     </button>
   )
   return (
-    <Panel title={`${title}, level ${level}`} bare onBack={onBack} hint="← → moves or about · B back">
+    <Panel
+      title={`${title}, level ${level}`}
+      bare
+      onBack={onBack}
+      hint={scroll.can ? '← → moves or about · ↑↓ scroll · B back' : '← → moves or about · B back'}
+      footer={
+        scroll.more && (
+          <span className="pointer-events-none absolute right-[0.4em] bottom-[0.3em] rounded-[0.3em] border-[0.1em] border-line bg-panel px-[0.5em] font-display text-[0.75em] text-ink-dim shadow">
+            More below ↓
+          </span>
+        )
+      }
+    >
       <div
         ref={sizeRef}
         style={{ fontSize: px }}
@@ -211,7 +268,9 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
         {/* the collectible */}
         <Frame type={member.type} rarity={rarity} roomy={roomy}>
           <div className="flex items-baseline justify-between gap-[0.4em] px-[0.2em]">
-            <span className="min-w-0 truncate font-display text-[1.25em] leading-tight" title={member.name}>{member.name}</span>
+            <span ref={nameRef} className="min-w-0 truncate font-display text-[1.25em] leading-tight" title={member.name}>
+              {member.name}
+            </span>
             <span className="shrink-0 font-display text-[1em]">
               {tag && <span className="mr-[0.5em] text-[0.7em] text-ink-dim">{tag}</span>}
               <span className="eyebrow mr-[0.2em]">Lv</span>
@@ -246,7 +305,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
               </span>
             </span>
           </div>
-          {card?.blurb && <p className="mt-[0.3em] line-clamp-2 shrink-0 rounded-[0.25em] bg-panel px-[0.45em] py-[0.2em] text-[0.72em] leading-snug italic">{card.blurb}</p>}
+          {card?.blurb && <p ref={blurbRef} className="mt-[0.3em] line-clamp-2 shrink-0 rounded-[0.25em] bg-panel px-[0.45em] py-[0.2em] text-[0.72em] leading-snug italic">{card.blurb}</p>}
           {stats && (
             <div className="mt-auto shrink-0 space-y-[0.1em] pt-[0.25em]">
               {STAT_ROWS.map((r) => (
@@ -270,7 +329,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
 
         {/* its moves, or the rest about it */}
         <div className={`flex min-w-0 flex-col ${roomy ? '' : 'min-h-0'}`}>
-          <div className="flex gap-[0.2em] border-b-[0.12em] border-line">
+          <div ref={tabsRef} className="flex scroll-mt-[0.5em] gap-[0.2em] border-b-[0.12em] border-line">
             {tab('moves', `Moves · ${moves.length}`)}
             {tab('about', 'About')}
           </div>
@@ -286,12 +345,14 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
               </p>
             </div>
           ) : (
-            <div className={`space-y-[0.5em] pt-[0.5em] text-[0.78em] ${roomy ? '' : 'min-h-0 flex-1 overflow-y-auto'}`}>
-              <div>
-                <span className="block font-display text-[1.25em] leading-tight [overflow-wrap:anywhere]">{member.name}</span>
-                {member.name !== member.kindName && <span className="block text-ink-dim">{member.kindName}</span>}
-                {card?.blurb && <p className="mt-[0.2em] italic">{card.blurb}</p>}
-              </div>
+            <div ref={aboutRef} className={`space-y-[0.4em] pt-[0.4em] text-[0.74em] ${roomy ? '' : 'min-h-0 flex-1 overflow-y-auto'}`}>
+              {(cut.name || cut.blurb) && (
+                <div>
+                  {cut.name && <span className="block font-display text-[1.2em] leading-tight [overflow-wrap:anywhere]">{member.name}</span>}
+                  {cut.name && member.name !== member.kindName && <span className="block text-ink-dim">{member.kindName}</span>}
+                  {cut.blurb && card?.blurb && <p className="italic">{card.blurb}</p>}
+                </div>
+              )}
               <div>
                 <span className="eyebrow">Level {level}</span>
                 <span className="mt-[0.15em] block h-[0.55em] overflow-hidden rounded-full bg-panel-2" aria-hidden="true">
@@ -299,10 +360,10 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                 </span>
                 <span className="mt-[0.1em] block text-ink-dim">
                   {xp.toLocaleString('en-US')} XP{level < MAX_LEVEL ? ` · ${(to - xp).toLocaleString('en-US')} more to level ${level + 1}` : ' · as high as it goes'}. Riding
-                  with it on earns XP.
+                  earns it.
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-[0.4em]">
+              <div className="grid grid-cols-4 gap-[0.4em]">
                 {card && (
                   <>
                     <Fact label="Height" value={heightWords(card.heightM)} />
@@ -310,12 +371,9 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                   </>
                 )}
                 <Fact label="Wearing" value={pet && LOOK_WORDS[pet.look] ? LOOK_WORDS[pet.look]! : 'Nothing'} />
+                <Fact label="Ready" value={member.tired ? 'Tired' : 'Fresh'} />
               </div>
-              <p>
-                {member.tired
-                  ? `Tired from a lost fight: it sits out until a ride of ${TIRED_RIDE_MIN} minutes or more, or a recovery shake.`
-                  : `Fresh: ready to fight with all ${stats?.legs ?? ''} Legs.`}
-              </p>
+              {member.tired && <p>Tired from a lost fight: it sits out until a ride of {TIRED_RIDE_MIN} minutes or more, or a recovery shake.</p>}
               <div>
                 <span className="eyebrow">How you meet one</span>
                 <p className="text-ink-dim">{card?.found}</p>
@@ -333,7 +391,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                       return (
                         <span key={s.into} className="flex items-center gap-[0.25em]">
                           <span aria-hidden="true">›</span>
-                          <PetIcon id={s.into} size="2.4em" hidden={!known} />
+                          <PetIcon id={s.into} size="2em" hidden={!known} />
                           <span className={level >= s.level ? 'text-accent' : ''}>
                             {known ? kindWords(s.into) : '???'} at level {s.level}
                           </span>

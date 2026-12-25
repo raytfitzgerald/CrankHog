@@ -224,6 +224,7 @@ export function Panel({
   hint = 'A choose · B back',
   onBack,
   bare = false,
+  footer,
 }: {
   title: string
   right?: ReactNode
@@ -232,6 +233,8 @@ export function Panel({
   children: ReactNode
   hint?: string
   onBack: () => void
+  /** Something drawn over the bottom of the scrolling part, such as a "more below" mark. */
+  footer?: ReactNode
 }) {
   return (
     <GBox className="absolute inset-[3%] flex flex-col overflow-hidden px-[0.8em] py-[0.5em]" label={title}>
@@ -241,7 +244,10 @@ export function Panel({
           {right && <span className="font-display text-[0.85em] text-ink-dim">{right}</span>}
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto py-[0.4em]">{children}</div>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto py-[0.4em]">{children}</div>
+        {footer}
+      </div>
       <div className="flex items-center justify-between border-t-[0.12em] border-line pt-[0.2em] font-display text-[0.72em] text-ink-dim">
         <span>{keyHint(hint)}</span>
         <button type="button" onClick={onBack} className="rounded px-[0.4em] hover:text-ink">
