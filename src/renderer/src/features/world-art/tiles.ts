@@ -106,12 +106,25 @@ function onSalt(map: GameMap, tx: number, ty: number): boolean {
   return [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === 'salt')
 }
 
+function sand(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#e2cc94')
+  dith(g, x, y, TILE, TILE, '#d0b878', 0.22)
+  for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 40) * 15), y + Math.floor(hash(tx, ty, k + 44) * 15), k ? '#f4e4b4' : '#b89a5a')
+}
+
+/**
+ * The ground under something standing on it (a lamp, a sign, a rock): the salt, cobbles or sand beside it where there
+ * are any, else grass, so nothing stands on a square of lawn in a square or on a beach. True on a hard surface.
+ */
 function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): boolean {
   if (onSalt(map, tx, ty)) { salt(g, x, y, tx, ty); return true }
-  const on = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === 'cobble')
-  if (on) cobble(g, x, y, tx, ty)
-  else grass(g, x, y, tx, ty)
-  return on
+  const beside = (art: string) => [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === art).length
+  const setts = beside('cobble'), beach = beside('sand'), lawn = beside('grass')
+  if (setts && setts >= beach) { cobble(g, x, y, tx, ty); return true }
+  if (beach && beach >= lawn) { sand(g, x, y, tx, ty); return true }
+  if (setts) { cobble(g, x, y, tx, ty); return true }
+  grass(g, x, y, tx, ty)
+  return false
 }
 
 function grass(g: G, x: number, y: number, tx: number, ty: number): void {
@@ -284,7 +297,7 @@ function rockGround(g: G, x: number, y: number, tx: number, ty: number, map: Gam
   const stony = [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => ['scree', 'rock', 'slab', 'rail', 'path'].includes(tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art ?? '')).length
   const scree0 = map.rows.some((row) => [...row].some((ch) => map.legend[ch]?.art === 'scree'))
   if (scree0 && stony >= 2) scree(g, x, y, tx, ty, map)
-  else grass(g, x, y, tx, ty)
+  else ground(g, x, y, tx, ty, map)
 }
 
 /** The mountain's face: layered grey rock in ledges, lit along each ledge's top, dark where it meets the ground. */
@@ -614,14 +627,14 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'tub': {
-      grass(g, x, y, tx, ty)
+      ground(g, x, y, tx, ty, map)
       oval(g, x + 8, y + 10, 8, 5, '#3a3d44')
       oval(g, x + 8, y + 8, 8, 5, '#5a5e68')
       rect(g, x + 1, y + 6, 14, 3, '#7a5434'); rect(g, x + 1, y + 6, 14, 1, '#9a7450')
       return
     }
     case 'woodpile': {
-      grass(g, x, y, tx, ty)
+      ground(g, x, y, tx, ty, map)
       for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
         const cx = x + 3 + i * 5 + (j % 2) * 2, cy = y + 12 - j * 4
         oval(g, cx, cy, 2.4, 2.4, '#7a5434')
@@ -647,7 +660,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'waystone': {
-      grass(g, x, y, tx, ty)
+      ground(g, x, y, tx, ty, map)
       dith(g, x + 2, y + 13, 12, 3, '#0a140a', 0.5)
       rect(g, x + 4, y + 1, 8, 14, '#8a8a92'); rect(g, x + 5, y, 6, 1, '#8a8a92')
       rect(g, x + 4, y + 1, 2, 14, '#a4a4ac'); rect(g, x + 10, y + 1, 2, 14, '#6a6a72')
@@ -957,12 +970,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       }
       return
     }
-    case 'sand': {
-      rect(g, x, y, TILE, TILE, '#e2cc94')
-      dith(g, x, y, TILE, TILE, '#d0b878', 0.22)
-      for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 40) * 15), y + Math.floor(hash(tx, ty, k + 44) * 15), k ? '#f4e4b4' : '#b89a5a')
-      return
-    }
+    case 'sand': return sand(g, x, y, tx, ty)
     case 'lamp': {
       const setts = ground(g, x, y, tx, ty, map)
       dith(g, x + 4, y + 13, 8, 3, setts ? '#2a241e' : '#1a2a10', 0.5)
@@ -981,7 +989,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'sign': {
-      grass(g, x, y, tx, ty)
+      ground(g, x, y, tx, ty, map)
       rect(g, x + 7, y + 8, 2, 8, '#5a3a20')
       wood(g, x + 1, y + 2, 14, 7, '#b88a5a', '#5a3a20', '#d8b07a')
       rect(g, x + 3, y + 4, 10, 1, '#3a2416'); rect(g, x + 3, y + 6, 6, 1, '#3a2416')

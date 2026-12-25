@@ -139,7 +139,7 @@ function sign(g: G, kind: keyof typeof LOOKS, l: Look, cx: number, top: number):
   g.fillText(l.word, x + 3 + 14 + 3, top + 9.5)
 }
 
-function shape(g: G, kind: keyof typeof LOOKS, w: number, l: Look): void {
+function shape(g: G, kind: keyof typeof LOOKS, w: number, l: Look, theme?: string): void {
   if (kind === 'hall') {
     // a dome over the middle of the roof, banners at its ends
     g.fillStyle = OUT
@@ -167,6 +167,7 @@ function shape(g: G, kind: keyof typeof LOOKS, w: number, l: Look): void {
       box(g, bx, -12, 1, 14, OUT)
       box(g, bx + 1, -12, 7, 5, c)
     }
+    if (theme) gymTheme(g, theme, w)
   } else if (kind === 'track') {
     // the oval drawn on the roof
     g.strokeStyle = '#ffffff'
@@ -190,6 +191,107 @@ function shape(g: G, kind: keyof typeof LOOKS, w: number, l: Look): void {
   }
 }
 
+/** Each gym's own outside, over the red roof every gym has: what its leader is about. */
+function gymTheme(g: G, gymId: string, w: number): void {
+  const mid = w / 2
+  if (gymId === 'gym.quay') {
+    // Rook's harbour: a rope along the eaves, life rings on the wall, an anchor on the roof and the ship's bell
+    for (let x = 2; x < w - 2; x += 4) box(g, x, 31, 3, 2, (x / 4) % 2 ? '#c8a46a' : '#8a6a3a')
+    for (const rx of [4, w - 12]) {
+      disc(g, rx + 4, 45, 5, OUT)
+      disc(g, rx + 4, 45, 4, '#e8402e')
+      for (const [dx, dy] of [[-4, 0], [3, 0], [0, -4], [0, 3]] as const) box(g, rx + 4 + dx, 45 + dy, 1, 1, '#f4ece0')
+      disc(g, rx + 4, 45, 2, '#3a6a9a')
+    }
+    box(g, mid - 1, 4, 2, 14, OUT)
+    box(g, mid - 6, 8, 12, 2, OUT)
+    g.strokeStyle = OUT
+    g.lineWidth = 2
+    g.beginPath()
+    g.arc(mid, 13, 6, 0.15 * Math.PI, 0.85 * Math.PI)
+    g.stroke()
+    disc(g, mid, 3, 2, OUT)
+    box(g, w - 18, -8, 2, 10, OUT)
+    box(g, w - 21, -9, 8, 2, OUT)
+    box(g, w - 20, -7, 6, 6, '#d8a830')
+    box(g, w - 18, -1, 2, 1, '#7a5210')
+  } else if (gymId === 'gym.mast') {
+    // Iris's mast: a lattice tower off the roof with a red light, and a dish
+    const tx = mid - 4
+    box(g, tx, -40, 1, 44, OUT)
+    box(g, tx + 7, -40, 1, 44, OUT)
+    for (let y = -38; y < 4; y += 6) {
+      box(g, tx, y, 8, 1, OUT)
+      g.strokeStyle = '#5a5a6a'
+      g.lineWidth = 1
+      g.beginPath()
+      g.moveTo(tx, y)
+      g.lineTo(tx + 8, y + 6)
+      g.stroke()
+    }
+    box(g, tx + 3, -48, 2, 8, OUT)
+    disc(g, tx + 4, -49, 2.5, '#e83a3a')
+    g.fillStyle = OUT
+    g.beginPath()
+    g.ellipse(w - 16, 10, 7, 9, -0.5, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#c8ccd8'
+    g.beginPath()
+    g.ellipse(w - 16, 10, 6, 8, -0.5, 0, Math.PI * 2)
+    g.fill()
+    box(g, w - 17, 9, 3, 3, OUT)
+  } else if (gymId === 'gym.yard') {
+    // Nell's barn: a weathervane and hay bales by the wall
+    box(g, mid, -14, 1, 18, OUT)
+    box(g, mid - 6, -10, 13, 2, OUT)
+    box(g, mid + 4, -12, 3, 6, OUT)
+    for (const bx of [-6, w - 2]) {
+      box(g, bx, 54, 10, 10, OUT)
+      box(g, bx + 1, 55, 8, 8, '#e0c060')
+      box(g, bx + 1, 58, 8, 1, '#b89a3a')
+    }
+  } else if (gymId === 'gym.green') {
+    // Mags's green: bunting along the eaves
+    for (let x = 2; x < w - 4; x += 6) {
+      g.fillStyle = ['#e8402e', '#e8c040', '#3a8ad8', '#4ab04a'][(x / 6) % 4]!
+      g.beginPath()
+      g.moveTo(x, 32)
+      g.lineTo(x + 5, 32)
+      g.lineTo(x + 2.5, 37)
+      g.fill()
+    }
+  } else if (gymId === 'gym.mill') {
+    // Otto's mill: sails turned on the gable
+    for (const a of [0.3, 1.87, 3.44, 5.01]) {
+      g.strokeStyle = OUT
+      g.lineWidth = 3
+      g.beginPath()
+      g.moveTo(mid, 6)
+      g.lineTo(mid + Math.cos(a) * 18, 6 + Math.sin(a) * 18)
+      g.stroke()
+    }
+    disc(g, mid, 6, 3, '#8a6a42')
+  } else if (gymId === 'gym.quarry') {
+    // Brannock's quarry: crossed picks over the door's sign
+    g.strokeStyle = OUT
+    g.lineWidth = 2
+    g.beginPath()
+    g.moveTo(mid - 10, 0)
+    g.lineTo(mid + 10, 20)
+    g.moveTo(mid + 10, 0)
+    g.lineTo(mid - 10, 20)
+    g.stroke()
+  } else if (gymId === 'gym.flats') {
+    // Wren's salt flats: a windsock
+    box(g, w - 8, -16, 1, 20, OUT)
+    for (let i = 0; i < 4; i++) box(g, w - 7 + i * 3, -16 + i, 3, 5 - i, i % 2 ? '#ffffff' : '#e8602e')
+  } else if (gymId === 'gym.peak') {
+    // the Warden's hut: snow on the roof
+    box(g, 1, 0, w - 2, 5, '#f4f6fa')
+    for (let x = 3; x < w - 3; x += 7) box(g, x, 5, 3, 2 + (x % 3), '#f4f6fa')
+  }
+}
+
 /** Draws every building that isn't a home or barn over the map's picture, `s` canvas pixels to an art pixel. */
 export function drawBuildings(g: G, buildings: readonly HubBuilding[], s: number): void {
   for (const b of buildings) {
@@ -200,7 +302,7 @@ export function drawBuildings(g: G, buildings: readonly HubBuilding[], s: number
     g.translate(b.x * TILE * s, b.y * TILE * s)
     g.scale(s, s)
     roof(g, w, l)
-    shape(g, b.kind, w, l)
+    shape(g, b.kind, w, l, b.theme)
     sign(g, b.kind, l, (b.doorDx + b.doorW / 2) * TILE, 12)
     g.restore()
   }

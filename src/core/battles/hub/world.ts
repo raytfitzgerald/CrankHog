@@ -71,7 +71,7 @@ function gym(out: Draft, gymId: string, door: [number, number], sign: [number, n
   })
   d.thing(1, 1, `Gym ${i + 1}. Beat ${g.leader} for the ${g.place.replace(/^The /, '').toLowerCase()} badge.`)
   enter(out, door[0], door[1], d)
-  out.callIt(door, 'gym')
+  out.callIt(door, 'gym', gymId)
   out.p.set(sign[0], sign[1], 's')
   out.thing(
     sign[0],
@@ -427,7 +427,7 @@ const quay = outdoors('hub.quay', 'Saltmarsh Quay', 72, 50)
   p.rect(32, 9, 39, 29, 'c').rect(34, 13, 37, 24, 'w')
   // the boatyard's sand yard, and the channel between it and the headland, bridged where the quay goes over
   p.rect(34, 5, 23, 4, '_').rect(57, 1, 3, 12, 'w').rect(60, 1, 11, 10, '_').rect(57, 11, 3, 2, '=')
-  p.set(61, 2, 'k').set(70, 3, 'k').set(70, 9, 'k').set(61, 9, 'k').set(35, 1, 'O').set(44, 1, 'O').set(56, 1, 'O')
+  p.set(61, 2, 'k').set(70, 3, 'k').set(70, 9, 'k').set(61, 9, 'k')
   // the old town: its main street from the Gravel Run road, lamps along it, and the market square
   p.rect(0, 9, 32, 2, 'p').rect(10, 9, 22, 2, 'c').rect(10, 11, 22, 9, 'c')
   p.set(10, 8, 'L').set(18, 8, 'L').set(26, 8, 'L').set(10, 20, 'L').set(29, 20, 'L')
@@ -449,11 +449,15 @@ const quay = outdoors('hub.quay', 'Saltmarsh Quay', 72, 50)
 }
 gymRooms(quay, 'gym.quay', house(quay, 44, 18, 7, 3), [49, 22], (out, leader, door) => {
   const loft = room('hub.gym.quay.loft', 'Rook’s gym: the net loft', 13, 9, 6)
+  // the net loft: nets drying on racks, heaps of it in the corners, the mending table and the tar barrels
   loft.p.set(1, 1, 'k').set(11, 1, 'k').set(1, 6, 'k').set(11, 6, 'k').rect(1, 3, 1, 2, 's').rect(11, 3, 1, 2, 's')
+  loft.p.rect(3, 4, 2, 1, 'T').set(9, 4, 'd')
   trainer(loft, 'tr.guard.gym.quay.1', 7, 1, 'left')
-  // the slipway: Rook's crabs' rope coils laid across it in rows, so the way up winds back and forth
+  // the slipway: upturned hulls, crates and roped-off posts laid across it in rows, so the way up winds back and forth
   const slip = room('hub.gym.quay.slip', 'Rook’s gym: the slipway', 17, 13, 8)
   slip.p.rect(1, 9, 12, 1, 'k').rect(4, 6, 12, 1, 'k').rect(1, 3, 12, 1, 'k')
+  // a boat up on the slip by the doors, the rails it came up on, and the tar barrels
+  slip.p.rect(1, 11, 4, 1, 'b').rect(1, 10, 4, 1, 'r').set(15, 11, 'd')
   trainer(slip, 'tr.guard.gym.quay.2', 7, 7, 'down')
   trainer(slip, 'tr.guard.gym.quay.3', 9, 1, 'left')
   enter(out, door[0], door[1], loft)
@@ -461,7 +465,7 @@ gymRooms(quay, 'gym.quay', house(quay, 44, 18, 7, 3), [49, 22], (out, leader, do
   upTo(slip, 8, leader)
   loft.gate(slip.id, 'tr.guard.gym.quay.1')
   slip.gate(leader.id, 'tr.guard.gym.quay.3')
-  loft.thing(1, 1, 'Coils of rope, and a note: ROOK’S GYM. THREE TO BEAT ON THE WAY UP. THEN ROOK.')
+  loft.thing(1, 1, 'A heap of net, and a note pinned to it: ROOK’S GYM. THREE TO BEAT ON THE WAY UP. THEN ROOK.')
 })
 gym(quay, 'gym.mast', house(quay, 63, 2, 5, 2), [68, 6])
 {

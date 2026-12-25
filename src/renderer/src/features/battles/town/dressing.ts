@@ -236,13 +236,54 @@ function homes(g: G, a: Art, buildings: readonly HubBuilding[], s: number): void
 }
 
 /** Water that's alive: lily pads, a glint here and there, reeds where it meets the land. */
-function waterLife(g: G, a: Art, s: number): void {
+/** A small boat tied up beside a jetty, in one of a few paints. */
+function boat(g: G, X: number, Y: number, k: number): void {
+  const hull = ['#b8462e', '#2e5a8a', '#3f7a46', '#e8d8b0'][Math.floor(k * 4)]!
+  box(g, X + 1, Y + 11, 14, 2, '#1e3a5a')
+  box(g, X + 2, Y + 6, 12, 5, hull)
+  box(g, X + 1, Y + 6, 14, 1, '#f4ece0')
+  box(g, X + 3, Y + 7, 10, 3, '#6a4a2a')
+  box(g, X + 5, Y + 8, 6, 1, '#8a6a42')
+  if (k > 0.5) {
+    box(g, X + 7, Y + 1, 1, 6, '#4a3a2a')
+    box(g, X + 8, Y + 2, 4, 3, '#f4ece0')
+  }
+}
+
+/** Maps whose water is the sea (a harbour), not a pond or a river. */
+const SEA = new Set(['hub.quay'])
+
+function waterLife(g: G, a: Art, s: number, sea = false): void {
   for (let ty = 0; ty < a.h; ty++)
     for (let tx = 0; tx < a.w; tx++) {
       if (!a.is(tx, ty, 'water')) continue
       const X = tx * TILE,
         Y = ty * TILE
       const r = hash(tx, ty, 31, s)
+      if (sea) {
+        // the sea: boats tied up along the jetties, a buoy or a gull now and then, whitecaps, never lilies or reeds
+        const jetty = a.is(tx - 1, ty, 'bridge') || a.is(tx + 1, ty, 'bridge')
+        // and along the quay walls, boats tied up nose to the stones
+        const wall = a.is(tx, ty - 1, 'cobble') && a.is(tx - 1, ty, 'water') && a.is(tx + 1, ty, 'water')
+        if ((jetty && hash(tx, ty, 38, s) < 0.45) || (wall && hash(tx, ty, 38, s) < 0.18)) boat(g, X, Y, hash(tx, ty, 39, s))
+        else if (r < 0.025) {
+          box(g, X + 6, Y + 7, 4, 5, '#d8402e')
+          box(g, X + 6, Y + 9, 4, 1, '#f4ece0')
+          box(g, X + 7, Y + 5, 2, 2, '#f4ece0')
+          box(g, X + 5, Y + 12, 6, 1, '#2a4a70')
+        } else if (r < 0.05) {
+          box(g, X + 5, Y + 8, 6, 3, '#f4f4f0')
+          box(g, X + 9, Y + 7, 3, 2, '#f4f4f0')
+          box(g, X + 12, Y + 8, 1, 1, '#e8a030')
+          box(g, X + 5, Y + 9, 2, 1, '#9a9aa2')
+          box(g, X + 4, Y + 11, 8, 1, '#2a5a8a')
+        } else if (r < 0.2) {
+          const i = 2 + Math.floor(hash(tx, ty, 35, s) * 10),
+            j = 2 + Math.floor(hash(tx, ty, 36, s) * 11)
+          box(g, X + i, Y + j, 4, 1, '#e8f4ff')
+        }
+        continue
+      }
       if (r < 0.1) {
         const i = 3 + Math.floor(hash(tx, ty, 32, s) * 8),
           j = 3 + Math.floor(hash(tx, ty, 33, s) * 8)
@@ -372,7 +413,7 @@ export function drawDressing(g: G, place: HubPlace, s: number): void {
   grassLife(d, a, seed)
   pathLife(d, a, seed)
   if (!town) verges(d, a, seed)
-  waterLife(d, a, seed)
+  waterLife(d, a, seed, SEA.has(place.map.id))
   fountains(d, a)
   shadows(d, a, place.buildings ?? [])
   homes(d, a, place.buildings ?? [], seed)

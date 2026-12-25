@@ -20,6 +20,16 @@ export type PropKind =
   | 'goat'
   | 'beehive'
   | 'milestone'
+  // the harbour city's own (Saltmarsh Quay): tall warehouses, a terrace of townhouses, cranes, boats and the beach
+  | 'warehouse'
+  | 'terrace'
+  | 'crane'
+  | 'boatstocks'
+  | 'netpoles'
+  | 'lobsterpots'
+  | 'beachhuts'
+  | 'deckchair'
+  | 'beachboat'
 
 /** Each kind's footprint, in tiles. */
 export const PROP_SIZE: Readonly<Record<PropKind, readonly [number, number]>> = {
@@ -37,6 +47,15 @@ export const PROP_SIZE: Readonly<Record<PropKind, readonly [number, number]>> = 
   goat: [1, 1],
   beehive: [1, 1],
   milestone: [1, 1],
+  warehouse: [5, 4],
+  terrace: [6, 4],
+  crane: [2, 3],
+  boatstocks: [3, 2],
+  netpoles: [3, 1],
+  lobsterpots: [1, 1],
+  beachhuts: [6, 2],
+  deckchair: [1, 1],
+  beachboat: [2, 1],
 }
 
 export interface Prop {
@@ -106,6 +125,28 @@ export const PROPS: readonly Prop[] = [
   P('hub.quay', 'table', 37, 40, 'A table outside the beach hut. The menu says CHIPS. Just that.'),
   P('hub.quay', 'table', 39, 40),
   P('hub.quay', 'barrels', 61, 35, 'Lamp oil, from before the keeper’s dynamo. Empty, every one.'),
+  // the harbour front: warehouses over the boatyard, cranes on the quay, a boat being built, nets and pots drying
+  P('hub.quay', 'warehouse', 34, 1, 'HERRING & SONS. The sons sold up. The herring stayed.', 0),
+  P('hub.quay', 'warehouse', 40, 1, 'A bonded store. Through the slats: crates of bar tape, all one colour.', 1),
+  P('hub.quay', 'warehouse', 46, 1, 'The sail loft. Someone up there is singing, badly, about wind.', 2),
+  P('hub.quay', 'netpoles', 51, 3, 'More nets drying, and a sign: ICE HOUSE ROUND THE BACK. There is no back.'),
+  P('hub.quay', 'crane', 37, 9, 'A harbour crane. A sign on it: DO NOT LIFT BIKES. Underneath, in pen: AGAIN.'),
+  P('hub.quay', 'crane', 51, 9, 'The big crane. It lifted Rook’s gym onto the pier, the crane man says. Nobody believes him.'),
+  P('hub.quay', 'boatstocks', 45, 5, 'A boat up on stocks, half painted. The name on her bow so far is FAST BU.'),
+  P('hub.quay', 'netpoles', 35, 7, 'Nets drying between poles. A Hoggeymon feather is caught in one.'),
+  P('hub.quay', 'lobsterpots', 48, 7),
+  P('hub.quay', 'lobsterpots', 49, 7, 'Lobster pots. Each one has a name painted on it. One says GERALD.'),
+  // a terrace of townhouses up the west side of the square
+  P('hub.quay', 'terrace', 3, 12, 'Townhouses, three to a terrace. The doors are locked; there’s a note: GONE RIDING, BACK FOR TEA.', 0),
+  P('hub.quay', 'terrace', 3, 17, 'More townhouses. A bike is chained to every railing.', 1),
+  // the beach: huts in a row, deckchairs, and a boat pulled up on the sand
+  P('hub.quay', 'beachhuts', 46, 38, 'Beach huts, each painted its own colour. One has a turbo trainer in it, facing the sea.', 0),
+  P('hub.quay', 'beachhuts', 63, 40, 'More beach huts. The end one is the lifeguard’s; the lifeguard is asleep.', 1),
+  P('hub.quay', 'deckchair', 36, 44, 'A deckchair, still warm.', 0),
+  P('hub.quay', 'deckchair', 38, 44, undefined, 1),
+  P('hub.quay', 'deckchair', 52, 44, undefined, 2),
+  P('hub.quay', 'deckchair', 54, 44, 'A deckchair with a towel saved on it since dawn.', 0),
+  P('hub.quay', 'beachboat', 66, 45, 'A rowing boat pulled up on the sand. Oars in, ready for anyone brave.'),
 ]
 
 export const propsOf = (map: string): readonly Prop[] => PROPS.filter((p) => p.map === map)

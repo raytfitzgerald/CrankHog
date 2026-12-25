@@ -518,6 +518,114 @@ const woodpile: Piece = (g, x, y) => {
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3 - (r === 2 ? 1 : 0); c++) disc(g, x + 4 + c * 4 + (r === 2 ? 2 : 0), y + 13 - r * 4, 2, '#b07a48')
 }
 
+/* ---------- Rook's gym: the harbour's own things ---------- */
+
+/** Netting: a crosshatch of cord over `w` by `h`. */
+function netting(g: G, x: number, y: number, w: number, h: number, cord: string): void {
+  for (let i = 0; i < w; i += 3) box(g, x + i, y, 1, h, cord)
+  for (let j = 0; j < h; j += 3) box(g, x, y + j, w, 1, cord)
+}
+/** A heap of net with its cork floats, piled on the boards. */
+const netPile: Piece = (g, x, y, tx) => {
+  disc(g, x + 8, y + 11, 7, OUT)
+  disc(g, x + 8, y + 11, 6, '#4a6a4e')
+  disc(g, x + 6, y + 8, 4, '#5a7a5a')
+  netting(g, x + 3, y + 6, 11, 9, '#2e4a34')
+  disc(g, x + 4 + (tx % 3), y + 12, 1.5, '#e8702e')
+  disc(g, x + 11, y + 8, 1.5, '#e8702e')
+  disc(g, x + 9, y + 13, 1.5, '#f4ece0')
+}
+/** A wooden rack with a net hung over it to dry. */
+const netRack: Piece = (g, x, y) => {
+  box(g, x + 2, y, 2, 16, '#6a4a2a')
+  box(g, x + 12, y, 2, 16, '#6a4a2a')
+  box(g, x + 1, y + 1, 14, 2, '#8a6a42')
+  box(g, x + 3, y + 3, 10, 11, '#3e5a42')
+  netting(g, x + 3, y + 3, 10, 11, '#6a8a6a')
+  box(g, x + 5, y + 13, 2, 2, '#e8702e')
+  box(g, x + 9, y + 13, 2, 2, '#e8702e')
+}
+/** The mending table, a net spread over it and the needle stuck in. */
+const mendTable: Piece = (g, x, y, _tx, _ty, run) => {
+  block(g, x + (run.first ? 1 : 0), y + 5, TILE - (run.first ? 1 : 0) - (run.last ? 1 : 0), 8, '#8a6a42', '#a8844e')
+  netting(g, x + (run.first ? 2 : 0), y + 6, TILE - (run.first ? 2 : 0) - (run.last ? 2 : 0), 6, '#3e5a42')
+  if (run.first) box(g, x + 3, y + 13, 2, 3, '#5a3e24')
+  if (run.last) box(g, x + 11, y + 13, 2, 3, '#5a3e24')
+  if (run.i === 0) box(g, x + 9, y + 4, 1, 4, '#d8d8e0')
+}
+/** Two barrels of tar and floats. */
+const barrels: Piece = (g, x, y) => {
+  for (const bx of [1, 8]) {
+    block(g, x + bx, y + 4, 7, 11, '#7a4a2a', '#9a6a3a')
+    box(g, x + bx, y + 6, 7, 1, '#3a2a1a')
+    box(g, x + bx, y + 12, 7, 1, '#3a2a1a')
+  }
+  box(g, x + 2, y + 3, 5, 1, '#2a2a2a')
+}
+/**
+ * The slipway's barriers, laid in rows: an upturned hull, then crates, then posts with a rope slung between, so the
+ * way up winds round real things rather than a row of coins.
+ */
+const slipBarrier: Piece = (g, x, y, tx, ty, run) => {
+  const part = Math.floor(run.i / 4) % 3
+  const start = run.i % 4 === 0 || run.first
+  const end = run.i % 4 === 3 || run.last
+  if (part === 0) {
+    // an upturned hull, bow at one end
+    const l = start ? 4 : 0
+    const r = end ? 4 : 0
+    box(g, x + l, y + 5, TILE - l - r, 10, OUT)
+    box(g, x + l, y + 6, TILE - l - r, 8, '#2e5a8a')
+    box(g, x + l, y + 6, TILE - l - r, 2, '#4a7aaa')
+    box(g, x + l, y + 12, TILE - l - r, 2, '#f4ece0')
+    if (start) disc(g, x + 5, y + 10, 4, '#2e5a8a')
+    if (end) disc(g, x + 11, y + 10, 4, '#2e5a8a')
+    box(g, x, y + 14, TILE, 2, 'rgba(0,0,0,.25)')
+  } else if (part === 1) {
+    const k = hash(tx, ty, 5)
+    block(g, x + 1, y + 4, 14, 11, k > 0.5 ? '#9a7040' : '#8a6038', '#b8884e')
+    box(g, x + 1, y + 9, 14, 1, '#5a3e24')
+    box(g, x + 7, y + 4, 1, 11, '#5a3e24')
+    if (k > 0.7) block(g, x + 4, y, 8, 5, '#a87a48', '#c8985e')
+  } else {
+    // posts and a rope slung between them
+    if (start || run.i % 2 === 0) {
+      block(g, x + 6, y + 3, 4, 12, '#5a4a3a', '#7a6a5a')
+      disc(g, x + 8, y + 3, 2.5, '#3a3a40')
+    }
+    g.strokeStyle = '#c8a46a'
+    g.lineWidth = 2
+    g.beginPath()
+    g.moveTo(x + (start ? 8 : 0), y + 6)
+    g.quadraticCurveTo(x + 8, y + 10, x + (end ? 8 : TILE), y + 6)
+    g.stroke()
+  }
+}
+/** A boat up on its cradle on the slipway, bow to the left. */
+const slipBoat: Piece = (g, x, y, _tx, _ty, run) => {
+  box(g, x + 2, y + 13, 3, 3, '#5a3e24')
+  box(g, x + 11, y + 13, 3, 3, '#5a3e24')
+  const l = run.first ? 4 : 0
+  const r = run.last ? 2 : 0
+  box(g, x + l, y + 3, TILE - l - r, 10, OUT)
+  box(g, x + l, y + 4, TILE - l - r, 8, '#b8462e')
+  box(g, x + l, y + 4, TILE - l - r, 1, '#f4ece0')
+  box(g, x + l, y + 5, TILE - l - r, 3, '#6a4a2a')
+  if (run.first) disc(g, x + 5, y + 8, 4, '#b8462e')
+  if (run.i === 1) {
+    box(g, x + 7, y - 10, 1, 14, '#4a3a2a')
+    box(g, x + 8, y - 9, 6, 7, '#f4ece0')
+  }
+  if (run.last) box(g, x + 13, y + 6, 2, 3, '#3a3a40')
+}
+/** An iron bollard with a turn of rope round it. */
+const bollard: Piece = (g, x, y) => {
+  disc(g, x + 8, y + 12, 5, 'rgba(0,0,0,.25)')
+  block(g, x + 5, y + 4, 6, 9, '#2e3238', '#4a5058')
+  box(g, x + 4, y + 3, 8, 2, '#3a3e46')
+  box(g, x + 5, y + 8, 6, 2, '#c8a46a')
+}
+
 /** Each kind's look: its floor, its walls, the rugs and arena, and the furniture tiles it redraws. */
 interface Look {
   floor: Floor
@@ -677,10 +785,11 @@ const LOOKS: Record<Exclude<InsideKind, 'home'>, Look> = {
     pieces: { k: hayBale },
   },
   'gym.quay': {
-    floor: flags('#7a8a92', '#4e5a62', '#9aa8b0'),
+    // the end of the pier: old boards round a pool with a cross of decking, bollards at the corners
+    floor: planks('#7a6a58', '#54473a', '#8e7e6a'),
     wall: { base: '#6a7a84', kind: 'stone', mark: '#4a5860', skirt: '#2a343a' },
     rug: (g, x, y, tx, ty) => (ty === 5 || tx === 7 ? deck(g, x, y, tx, ty) : water(g, x, y, tx, ty)),
-    pieces: { k: ropeCoil },
+    pieces: { k: bollard },
   },
   'gym.green': {
     floor: planks('#c8a070', '#a8804e', '#d8b080'),
@@ -738,7 +847,29 @@ const LOOKS: Record<Exclude<InsideKind, 'home'>, Look> = {
   },
 }
 
+/** Rooms with a look of their own, by map id: a gym's rooms on the way to its leader, each what it is. */
+const ROOM_LOOKS: Readonly<Record<string, Look>> = {
+  'hub.gym.quay.loft': {
+    floor: planks('#8a7458', '#6a5640', '#9a8468'),
+    wall: { base: '#7a6a52', kind: 'boards', mark: '#5e5040', skirt: '#3a2e22' },
+    pieces: { k: netPile, s: netRack, T: mendTable, d: barrels },
+  },
+  'hub.gym.quay.slip': {
+    floor: deck,
+    wall: { base: '#5a7a9a', kind: 'boards', mark: '#46647e', skirt: '#2a3e52' },
+    rug: (g, x, y, tx, ty) => {
+      // the slip itself: the boards running down into the dark water at the bottom, rails either side
+      deck(g, x, y, tx, ty)
+      box(g, x + 3, y, 2, TILE, '#4a3a2a')
+      box(g, x + 11, y, 2, TILE, '#4a3a2a')
+    },
+    pieces: { k: slipBarrier, b: slipBoat, d: barrels },
+  },
+}
+
 function lookOf(kind: InsideKind, mapId: string): Look {
+  const own = ROOM_LOOKS[mapId]
+  if (own) return own
   if (kind !== 'home') return LOOKS[kind]
   // homes keep their furniture, each with its own paper and floor so no two in a town look alike
   let h = 0

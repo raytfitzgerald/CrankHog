@@ -81,6 +81,8 @@ export interface HubBuilding {
   /** Its door, from its left, and how many tiles wide. */
   readonly doorDx: number
   readonly doorW: number
+  /** A gym's id: each gym's outside has something of its own over the red roof and sign (buildings.ts). */
+  readonly theme?: string
 }
 
 export interface HubPlace {
@@ -201,9 +203,9 @@ export class Draft {
     return this
   }
   /** Says what the building with its door at (x, y) is. */
-  callIt(door: readonly [number, number], kind: BuildingKind): this {
+  callIt(door: readonly [number, number], kind: BuildingKind, theme?: string): this {
     const i = this.buildings.findIndex((b) => b.y + 3 === door[1] && door[0] >= b.x + b.doorDx && door[0] < b.x + b.doorDx + b.doorW)
-    if (i >= 0) this.buildings[i] = { ...this.buildings[i]!, kind }
+    if (i >= 0) this.buildings[i] = { ...this.buildings[i]!, kind, ...(theme ? { theme } : {}) }
     return this
   }
   place(): HubPlace {
