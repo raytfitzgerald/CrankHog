@@ -159,7 +159,8 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   'Family rider': { moves: ['snap', 'jump', 'rattle', PUSH_ON], type: 'sprint', who: 'tollrider' },
   // a courier's sprint, all of it at once off the line, and nothing she'll let you have back
   // (Chapter 8 round 3) her own shape, not the hold-up's again: she comes to the line with all her Grit saved, so her
-  // first hit is a Breakaway before Loin's moved (a standing start: the move she teaches), and she's lighter after it.
+  // big hit is a Breakaway before Loin's moved (a standing start: the move she teaches), and she's lighter after it.
+  // (round 4) As foeAction plays it, she sits on his wheel round one (Push on) and goes in round two: the hint says so.
   // Take that one on a guard, then go round her
   Wren: { moves: ['breakaway', 'snap', PUSH_ON], type: 'sprint', who: 'wren', saved: 8 },
   // nine years unbeaten on the Pan: the best sprinter in the valley, and in heat two his brother's fans at his back

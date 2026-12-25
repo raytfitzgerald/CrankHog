@@ -16,6 +16,8 @@ export interface Spot {
    * Loin standing straight below it steps aside as he would from someone standing, or her shoes sit on his head.
    */
   readonly feet?: boolean
+  /** (Chapter 8 round 4) Which way they face: straight above or below Loin and facing him while he faces them, neither steps aside. */
+  readonly dir?: 'up' | 'down' | 'left' | 'right'
 }
 
 /** How far Loin steps aside for someone above or below him, and they the other way, in grid pixels. */
@@ -34,9 +36,13 @@ export const NUDGE_UP_DOWN = 6
  * Pixels each steps sideways: `me` for Loin, `spots` in the order given (0 for those that stay); and up or down
  * (`meDy`, `dys`) when someone stands straight above or below him.
  */
-export function apart(me: { x: number; y: number }, spots: readonly Spot[], pip?: { x: number; y: number } | null): { me: number; spots: number[]; meDy: number; dys: number[]; pip: number } {
+export function apart(me: { x: number; y: number; dir?: Spot['dir'] }, spots: readonly Spot[], pip?: { x: number; y: number } | null): { me: number; spots: number[]; meDy: number; dys: number[]; pip: number } {
   const tall = spots.filter((s) => !s.low)
   const at = (x: number, y: number) => tall.some((s) => s.x === x && s.y === y)
+  // (Chapter 8 round 4) face to face across a tile, up and down (a talk): neither steps aside, so they line up and look
+  // at each other; the lift up and down still keeps a head out of the face above
+  const facing = (s: Spot) => !s.low && !s.fixed && s.x === me.x && ((s.y === me.y - 1 && me.dir === 'up' && s.dir === 'down') || (s.y === me.y + 1 && me.dir === 'down' && s.dir === 'up'))
+  const faceToFace = spots.filter((s) => s.x === me.x && Math.abs(s.y - me.y) === 1 && !s.low).length === 1 && spots.some(facing)
   // a column beside a tile is crowded when anyone stands in it a row up, level, or a row down
   const crowded = (x: number, y: number, skip?: { x: number; y: number }) =>
     [-1, 0, 1].some((dy) => !(skip && skip.x === x && skip.y === y + dy) && at(x, y + dy))
@@ -46,7 +52,8 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[], pip?
   // Pip, beside him (level or a row off): he'd rather step the other way, so the two never share a half tile
   const pipSide = pip && Math.abs(pip.x - me.x) === 1 && Math.abs(pip.y - me.y) <= 1 ? Math.sign(pip.x - me.x) : 0
   let mine = 0
-  if (vertical) {
+  if (vertical && faceToFace) mine = 0
+  else if (vertical) {
     const first = pipSide === -1 ? 1 : -1
     const free = (d: number) => (d < 0 ? leftFree : rightFree)
     mine = free(first) ? first * STEP_UP_DOWN : free(-first) ? -first * STEP_UP_DOWN : 0
@@ -70,6 +77,7 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[], pip?
     if (s.fixed || s.low) return 0
     // above or below him: the other way from him, if that way is clear for them (Loin's own tile doesn't count)
     if (s.x === me.x && Math.abs(s.y - me.y) === 1) {
+      if (faceToFace && facing(s)) return 0
       const way = mine < 0 ? 1 : mine > 0 ? -1 : !crowded(s.x + 1, s.y, me) ? 1 : !crowded(s.x - 1, s.y, me) ? -1 : 0
       // never into Pip's column beside him: they stay put and take the lift instead
       if (pipSide && way === pipSide) { forPip.add(i); return 0 }

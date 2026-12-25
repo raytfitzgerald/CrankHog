@@ -86,6 +86,12 @@ export interface StoryRide {
   readonly pulls?: readonly (readonly [number, number])[]
   /** (Chapter 8 round 2) A ghost that changes as the ride goes on, by share: from each share on, that rider (the bracket's three). */
   readonly ghosts?: readonly (readonly [number, string])[]
+  /**
+   * (Chapter 8 round 4) A flag left when the ride never went over the Fury line early (`surgedEarly`), so a line
+   * after can tell a rider who paced it from one who blew up. Missing on an older save: taken as surged, as the story
+   * was written.
+   */
+  readonly evenFlag?: string
 }
 
 export const RIDES: Readonly<Record<string, StoryRide>> = {
@@ -488,6 +494,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     // (round 1) the whole heath means the whole heath: half the clock at least
     goodAfter: 10,
     fury: 1.0,
+    // (round 4) ridden without going out over the line in the first minutes: Isolde can't show him the heath's surge
+    evenFlag: 'c8.chase.even',
   },
   // the road company's line: six riders a wheel apart, a pull at the front and the rest sat in, all morning
   'c8.form': {
@@ -512,9 +520,12 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.2, who: 'isolde', text: 'Lowfield. Your pull. Two minutes, then off.' },
       { at: 0.32, who: 'wren', text: 'Off! Swing off! You\u2019re on my line!', when: 'hard' },
       { at: 0.32, who: 'isolde', text: 'Off, and to the back. Sit in. Recover.', when: 'in' },
+      // (round 4) ridden too easy, the line says so as it happens, as the debrief will
+      { at: 0.32, who: 'wren', text: 'Lowfield! You\u2019ve let a gap go. Close it. Gently.', when: 'easy' },
       { at: 0.5, who: 'loin', text: 'Her wheel. Don\u2019t touch her wheel.' },
       { at: 0.65, who: 'wren', text: 'You did it again.', when: 'hard' },
       { at: 0.65, who: 'isolde', text: 'Better. Again.', when: 'in' },
+      { at: 0.65, who: 'wren', text: 'Wheel, Lowfield. I\u2019m not waiting.', when: 'easy' },
       { at: 0.85, who: 'isolde', text: 'Last pull. Make it a pull, not a fight.' },
     ],
     goodShare: 0.6,
@@ -538,9 +549,12 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.05, who: 'isolde', text: 'Nobody past. That includes me.' },
       { at: 0.25, who: 'isolde', text: 'Too hard. I\u2019m writing it down.', when: 'hard' },
       { at: 0.25, who: 'isolde', text: 'That. Hold that.', when: 'in' },
+      // (round 4) and sat in, she comes by and says it
+      { at: 0.25, who: 'isolde', text: 'Past you. Nobody past, I said.', when: 'easy' },
       { at: 0.5, who: 'loin', text: '...' },
       { at: 0.7, who: 'isolde', text: 'You\u2019re paying for the start now. Feel it?', when: 'hard' },
       { at: 0.7, who: 'isolde', text: 'Still on you. Still not past.', when: 'in' },
+      { at: 0.7, who: 'isolde', text: 'Still past you.', when: 'easy' },
       { at: 0.92, who: 'isolde', text: 'Last minute. Not one watt more than you\u2019ve got.' },
     ],
     goodShare: 0.6,
@@ -569,7 +583,10 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.4, who: 'loin', text: 'Go.' },
       { at: 0.68, who: 'ivo', text: 'Round three! Twenty! Two moons unbeaten! Lamp\u2019s up!' },
       { at: 0.73, who: 'loin', text: 'Go.' },
-      { at: 0.9, who: 'wren', text: 'Don\u2019t look at me. Easy. Easy now.' },
+      // (round 4) by how the easy riding is going: easy now only to a rider who's going too hard
+      { at: 0.9, who: 'wren', text: 'Don\u2019t look at me. Easy. Easy now.', when: 'hard' },
+      { at: 0.9, who: 'wren', text: 'Don\u2019t look at me. That\u2019s it. Steady.', when: 'in' },
+      { at: 0.9, who: 'wren', text: 'Don\u2019t look at me. And don\u2019t fall asleep on it now.', when: 'easy' },
     ],
     goodShare: 0.6,
     goodLine: { at: 1, who: 'ivo', text: 'Three for three! Who saw that coming? Not me! I had money on it!' },
@@ -597,6 +614,24 @@ export const overFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.ove
 export function rodeUnder(samples: readonly number[], ride: StoryRide): boolean {
   if (!samples.length || rideShare(samples, ride) >= ride.goodShare) return false
   return samples.reduce((a, b) => a + b, 0) / samples.length < ride.low
+}
+
+/** (Chapter 8 round 4) How early, and how far over FTP for how long, counts as going out too hard at the start. */
+export const EARLY_S = 300
+export const EARLY_OVER = 1.05
+/**
+ * (Chapter 8 round 4) Whether a ride went out over the top in its first minutes: some half minute in the first
+ * EARLY_S seconds averaging EARLY_OVER of FTP or more (the chase across the heath, all of it out at once).
+ */
+export function surgedEarly(samples: readonly number[], seconds = 30): boolean {
+  const early = samples.slice(0, EARLY_S)
+  if (!early.length) return false
+  const w = Math.min(seconds, early.length)
+  for (let end = w; end <= early.length; end++) {
+    const part = early.slice(end - w, end)
+    if (part.reduce((a, b) => a + b, 0) / part.length >= EARLY_OVER) return true
+  }
+  return false
 }
 
 /** The flag a ride leaves when it was ridden too easy: `<id>.under`. */

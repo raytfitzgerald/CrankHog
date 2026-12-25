@@ -162,6 +162,28 @@ function grass(g: G, x: number, y: number, tx: number, ty: number): void {
   }
 }
 
+/** (Chapter 8 round 4) A low clump of heather: purple with a lit top and a dark fleck, and a line of shade under it. */
+function heatherClump(g: G, x: number, y: number, k: number): void {
+  rect(g, x, y + 2, 3, 1, HEATH_GRASS.tuft)
+  rect(g, x, y, 3, 2, '#7a4a7e'); px(g, x + 1, y, '#a670a8'); px(g, x + (k % 2) * 2, y + 1, '#5e3660')
+}
+
+/** (Chapter 8 round 4) Grass beside heather: a few flecks of it spill over the shared edge, never a straight line. */
+function heatherSpill(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  if (!HEATH) return
+  const sides: readonly [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]]
+  sides.forEach(([dx, dy], si) => {
+    if (tileAt(map, tx + dx, ty + dy)?.art !== 'heather') return
+    for (let k = 0; k < 3; k++) {
+      const along = 1 + Math.floor(hash(tx, ty, si * 7 + k + 200) * 12), into = Math.floor(hash(tx, ty, si * 7 + k + 220) * 3)
+      if (hash(tx, ty, si * 7 + k + 240) < 0.25) continue
+      const fx = dx ? (dx < 0 ? into : 13 - into) : along, fy = dy ? (dy < 0 ? into : 13 - into) : along
+      if (k === 0) heatherClump(g, x + fx, y + fy, k)
+      else { px(g, x + fx, y + fy, '#7a4a7e'); px(g, x + fx + 1, y + fy, '#a670a8') }
+    }
+  })
+}
+
 function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   rect(g, x, y, TILE, TILE, '#b89a6a')
   dith(g, x, y, TILE, TILE, '#a4865a', 0.3)
@@ -406,9 +428,10 @@ function rail(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
 function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   const at = (dx: number, dy: number) => tileAt(map, tx + dx, ty + dy)?.art
   switch (art) {
-    case 'grass': return grass(g, x, y, tx, ty)
+    case 'grass': { grass(g, x, y, tx, ty); heatherSpill(g, x, y, tx, ty, map); return }
     case 'flowers': {
       grass(g, x, y, tx, ty)
+      heatherSpill(g, x, y, tx, ty, map)
       for (let k = 0; k < 5; k++) {
         const i = 2 + Math.floor(hash(tx, ty, k) * 12), j = 2 + Math.floor(hash(tx, ty, k + 3) * 12)
         px(g, x + i, y + j, ['#f4efe4', '#e8c95a', '#e86a7a', '#c88ae8'][k % 4] ?? '#f4efe4')
@@ -891,6 +914,16 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     // the town's own (pet battles' hub): long grass where pets hide, sand by the sea, a street lamp and a post box
     case 'tallgrass': {
       grass(g, x, y, tx, ty)
+      // (Chapter 8 round 4) on the heath: olive blades scattered over the olive grass, no dark base under each clump,
+      // so the patches never read as a quilt of squares
+      if (HEATH) {
+        heatherSpill(g, x, y, tx, ty, map)
+        for (let k = 0; k < 6; k++) {
+          const bx = x + 1 + Math.floor(hash(tx, ty, k + 30) * 12), by = y + 2 + Math.floor(hash(tx, ty, k + 36) * 9)
+          for (let b = 0; b < 3; b++) { rect(g, bx + b * 1.5, by + 1 - (b % 2), 1, 5, HEATH_GRASS.tuft); rect(g, bx + b * 1.5, by + 1 - (b % 2), 1, 1, HEATH_GRASS.tip) }
+        }
+        return
+      }
       for (let k = 0; k < 4; k++) {
         const bx = x + 1 + (k % 2) * 8 + Math.floor(hash(tx, ty, k + 30) * 2), by = y + 3 + Math.floor(k / 2) * 6
         dith(g, bx, by + 5, 6, 2, '#1e3a14', 0.5)
@@ -994,13 +1027,16 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     // (Chapter 8 round 3) the heath's own, as its rides draw it: heather underfoot, purple in low clumps, and gorse in
     // a thicket, dark green and spiny with its yellow flowers
+    // (round 4) on the grass's own olive, no darker base: flecks and low clumps, thinning toward a side that isn't
+    // heather, and a few flecks spilling onto the grass past it (heatherSpill), so a patch has a ragged edge
     case 'heather': {
       grass(g, x, y, tx, ty)
-      dith(g, x, y, TILE, TILE, '#4a3a3a', 0.25)
-      for (let k = 0; k < 6; k++) {
-        const bx = x + 1 + Math.floor(hash(tx, ty, k + 140) * 12), by = y + 1 + Math.floor(hash(tx, ty, k + 146) * 12)
-        rect(g, bx, by + 2, 3, 1, '#3e3a26')
-        rect(g, bx, by, 3, 2, '#7a4a7e'); px(g, bx + 1, by, '#a670a8'); px(g, bx + (k % 2) * 2, by + 1, '#5e3660')
+      const heathy = (dx: number, dy: number) => at(dx, dy) === 'heather'
+      for (let k = 0; k < 9; k++) {
+        const bx = 1 + Math.floor(hash(tx, ty, k + 140) * 12), by = 1 + Math.floor(hash(tx, ty, k + 146) * 12)
+        const rim = (!heathy(-1, 0) && bx < 4) || (!heathy(1, 0) && bx > 9) || (!heathy(0, -1) && by < 4) || (!heathy(0, 1) && by > 9)
+        if (rim && hash(tx, ty, k + 152) < 0.55) continue
+        heatherClump(g, x + bx, y + by, k)
       }
       return
     }

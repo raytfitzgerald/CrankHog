@@ -402,6 +402,8 @@ export class FightScreen {
   /** Asks ridden, and how many of them under the band (every one: the Fair's last km ridden too easy). */
   private asks = 0
   private easyAsks = 0
+  /** (Chapter 8 round 4) Hits the man landed on Loin through a guard of his (half blocked), so the line after can say. */
+  private guardedHits = 0
   /** Set once the last line of a finished fight has been read. */
   done = false
 
@@ -442,9 +444,12 @@ export class FightScreen {
     // after can say he was too easy rather than too hard (never on the dev panel's skip)
     const under = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.asks > 0 && this.easyAsks * 2 > this.asks
     const uid = `${f.fight.id}.under`
+    // (Chapter 8 round 4) lost on the bike having taken a hit of his on a guard: `<id>.guarded` (never on a skip)
+    const guarded = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.guardedHits > 0
+    const gid = `${f.fight.id}.guarded`
     return {
-      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : [])],
-      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid])],
+      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : []), ...(guarded ? [gid] : [])],
+      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid]), ...(guarded ? [] : [gid])],
       after: FightScreen.afterScript(f.fight.id, f.phase),
     }
   }
@@ -569,6 +574,7 @@ export class FightScreen {
     const before = this.f
     const out = playStoryRound(this.f, moveId ? { moveId, clean } : null, deflected)
     this.f = out.fight
+    if (this.f.phase === 2) this.guardedHits += out.log.filter((e) => e.k === 'hit' && e.side === 'b' && e.blocked && e.damage > 0).length
     this.telling = before.bout.round
     this.tell(out.log, before, !!out.over)
     this.offBand = null

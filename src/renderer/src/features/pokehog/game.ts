@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -57,6 +57,19 @@ function chain(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, 
     g.fillStyle = '#111d36'
     g.fillRect(x, y + 1, 1, 1)
     g.fillStyle = i % 3 === 2 ? '#3a3d44' : i % 3 === 1 ? '#c0c6d0' : '#8a909c'
+    g.fillRect(x, y, 1, 1)
+  }
+}
+
+/** (Chapter 8 round 4) A rope, hanging slack between two hands: two pixels of hemp with a dark underside. */
+function rope(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, sag: number): void {
+  const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0)))
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    const x = Math.round(x0 + (x1 - x0) * t), y = Math.round(y0 + (y1 - y0) * t + Math.sin(Math.PI * t) * sag)
+    g.fillStyle = '#3a2a18'
+    g.fillRect(x, y + 1, 1, 1)
+    g.fillStyle = i % 4 < 2 ? '#c8a874' : '#a88a58'
     g.fillRect(x, y, 1, 1)
   }
 }
@@ -151,6 +164,11 @@ function linePull(ride: StoryRide, at: number): number {
 const ghostAt = (ride: StoryRide, at: number): string => [...(ride.ghosts ?? [])].reverse().find(([from]) => at >= from)?.[1] ?? ride.ghost ?? ''
 /** (Chapter 8 round 1) The Pan's lamps along the strip, grid px apart. */
 const LAMP_GAP = 210
+/** (Chapter 8 round 4) A drag's chalk shows from this share of the ride before its go, and waits this far ahead of Loin's front wheel (clear of the place chip), grid px, coming to him at road speed. */
+const DRAG_CALL = 0.05
+const DRAG_LEAD = 180
+/** (Chapter 8 round 4) The Pan's moon keeps the top right corner: the lines in the sky stop this far from the right edge. */
+const PAN_MOON_ROOM = 62
 
 /** Low enough that nobody steps aside for them: graves, and anyone lying down. */
 const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who.endsWith('.lying') || who.endsWith('.sat') || who === 'bracken.lying'
@@ -1018,6 +1036,11 @@ export class Game {
     else this.flags.delete(underFlag(r.ride))
     if (well === undefined && wentOver(r.samples, r.ride)) this.flags.add(aheadFlag(r.ride))
     else this.flags.delete(aheadFlag(r.ride))
+    // (Chapter 8 round 4) paced, never out over the top early (the dev panel's skip counts as ridden as written)
+    if (r.ride.evenFlag) {
+      if (well === undefined && !surgedEarly(r.samples)) this.flags.add(r.ride.evenFlag)
+      else this.flags.delete(r.ride.evenFlag)
+    }
     // how often it went off the band each way, so a line can count it
     for (const f of [...this.flags]) if (isTimesFlag(r.ride, f)) this.flags.delete(f)
     if (well === undefined) for (const f of timesFlags(r.samples, r.ride)) this.flags.add(f)
@@ -1654,7 +1677,10 @@ export class Game {
     // arm for as long as Loin faces him; not in a talk, though, where he keeps his place by Loin until it's over)
     // (with only a long way off them, beyond SETTLE_FAR, he sets off sooner: SETTLE_LONG_WAIT, not WITH_STEP_OFF)
     // (made way onto a tile against someone, the only one there was: on to a clear place at once, palPressed)
-    const pressed = this.palPressed && near(p.w.x, p.w.y)
+    // (Chapter 8 round 4) come to rest straight over someone standing, their head is drawn over his body and he wears
+    // them as a hat (the carter on the heath): on at once, as if pressed, with none of the usual wait
+    const overHead = this.actors.some((a) => !isWalking(a.w) && !isLow(a.as ?? a.npc.who) && a.w.x === p.w.x && a.w.y === p.w.y + 1)
+    const pressed = (this.palPressed && near(p.w.x, p.w.y)) || overHead
     if ((off >= 2 || !talking) && (talking || pressed || this.stillFor >= SETTLE_LONG_WAIT) && near(p.w.x, p.w.y)) {
       // (two steps where that's enough; hemmed in, as by Corin under the Wardens' wall, a longer way round)
       const pass = (x: number, y: number) => this.passable(x, y)
@@ -2357,7 +2383,7 @@ export class Game {
         if (!near(a.w.x, a.w.y)) continue
         owners.push(a)
         const who = a.as ?? a.npc.who
-        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w) || seated(a), low: isLow(who), feet: who.endsWith('.asleep') || who.endsWith('.lying') })
+        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w) || seated(a), low: isLow(who), feet: who.endsWith('.asleep') || who.endsWith('.lying'), dir: a.w.dir })
       }
       for (const d of decor) {
         if (!d.block) continue
@@ -2365,7 +2391,7 @@ export class Game {
       }
       // over him, she counts as standing on the side she hops to, so he steps the other way
       const pipAt = pal && aboveWay ? { x: me.x + aboveWay, y: pal.w.y } : pipOut && pal && !isWalking(pal.w) ? pal.w : null
-      const out = apart({ x: me.x, y: me.y }, spots, pipAt)
+      const out = apart({ x: me.x, y: me.y, dir: me.dir }, spots, pipAt)
       meDx = out.me
       meDy = out.meDy
       pipDx = out.pip
@@ -2445,6 +2471,16 @@ export class Game {
       }
       const h = at(bn, CHAIN_HAND), k = at(gs, CHAIN_COLLAR[gs.w.dir])
       people.push({ y: Math.max(position(bn.w).y, position(gs.w).y) + 0.01, draw: () => chain(pg, h.x, h.y, k.x, k.y, grid(1.5)) })
+    }
+    // (Chapter 8 round 4) the held twins at camp: the rope from Fenn's wrists to the Warden's, slack along the grass
+    const fc = this.actors.find((a) => a.npc.id === 'fenn.cart'), wc = this.actors.find((a) => a.npc.id === 'warden.cart')
+    if (fc && wc && !isWalking(fc.w) && !isWalking(wc.w)) {
+      const hand = (a: Actor, ux: number) => {
+        const p = position(a.w)
+        return { x: Math.round(offX + sx + p.x * TP + TP / 2 + grid(ux)) + (shifts.get(a) ?? 0), y: Math.round(offY + p.y * TP + TP - grid(13)) + (lifts.get(a) ?? 0) }
+      }
+      const h = hand(fc, 5), k = hand(wc, -5)
+      people.push({ y: position(fc.w).y + 0.01, draw: () => rope(pg, h.x, h.y, k.x, k.y, grid(5)) })
     }
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
     // where Pip should be: hopping off someone on the ground (`pipTo`), or up on his shoulder
@@ -3132,17 +3168,21 @@ export class Game {
     // Loin on his bike, the ghost where the ride puts them, all pedalling at their cadence, wheels on the road and
     // leaning with it, as the app's riders do on a grade
     const onRoad = (who: string, x: number, lane: number) => v.roadTop(x + 27) + lane - 30 - this.bikeFor(who).height
+    // (Chapter 8 round 4) on the Pan the riders go on a layer of their own, so the strip's chalk, the starter's lamp and
+    // the lamps' glow can go over the night's tint, bright, and still under the riders
+    const lay = ride.world === 'pan' ? this.riderLayer(g) : null
+    const rg = lay ?? g
     const rideOn = (who: string, x: number, y: number, crank: number) => {
       const b = this.bikeFor(who)
       const px = x + 27, py = y + 30 + b.height
       const tilt = v.roadTilt(px)
-      if (Math.abs(tilt) < 0.004) return this.drawRider(g, who, x, y, crank)
-      g.save()
-      g.translate(px, py)
-      g.rotate(-tilt)
-      g.translate(-px, -py)
-      this.drawRider(g, who, x, y, crank)
-      g.restore()
+      if (Math.abs(tilt) < 0.004) return this.drawRider(rg, who, x, y, crank)
+      rg.save()
+      rg.translate(px, py)
+      rg.rotate(-tilt)
+      rg.translate(-px, -py)
+      this.drawRider(rg, who, x, y, crank)
+      rg.restore()
     }
     const crank = v.crank, others = v.crankOthers
     if (ride.ghost) {
@@ -3189,20 +3229,20 @@ export class Game {
         // (Chapter 8 round 3) in Loin's pull the one at the back keeps her wheel's gap behind the line as it drops back,
         // never piled up on its last rider
         if (pull > 0 && ride.line) ax = Math.round(ax + pull * (gx - LINE_GAP - ax))
-        g.globalAlpha = 0.9
+        rg.globalAlpha = 0.9
         rideOn(ride.also, ax, onRoad(ride.also, ax, passLane(LANE_NEAR + 2, LANE_AHEAD - 2, p.lane)), others + 3.1)
       }
       // (Chapter 8 round 1) the rest of the line up the road ahead of the ghost, a wheel apart, furthest first
       if (ride.line) for (let i = ride.line.length - 1; i >= 0; i--) {
         const who = ride.line[i]!, lx = gx + (i + 1) * LINE_GAP
-        g.globalAlpha = 0.9
+        rg.globalAlpha = 0.9
         rideOn(who, lx, onRoad(who, lx, laneG), others + 0.6 * (i + 2))
       }
       // (Chapter 8 round 2) the bracket's rider for the round Ivo has called
       const ghostNow = ghostAt(ride, r.done / (ride.minutes * 60))
-      g.globalAlpha = 0.9
+      rg.globalAlpha = 0.9
       rideOn(ghostNow, gx, onRoad(ghostNow, gx, laneG), others + 1.7)
-      g.globalAlpha = 1
+      rg.globalAlpha = 1
     }
     const loinY = onRoad('loin', LOIN_RIDER_X, LANE_NEAR)
     rideOn('loin', LOIN_RIDER_X, loinY, crank)
@@ -3213,20 +3253,43 @@ export class Game {
       // (held still under Reduce Motion, wings out)
       const t = v.reduced ? 0 : this.time
       const s = this.spriteFor('pip', 'right', Math.floor(t * 8) % 2 ? 6 : 7)
-      g.drawImage(s, 252 + Math.round(Math.sin(t * 0.7) * 9), loinY - 12 + Math.round(Math.sin(t * 3) * 3))
+      rg.drawImage(s, 252 + Math.round(Math.sin(t * 0.7) * 9), loinY - 12 + Math.round(Math.sin(t * 3) * 3))
     }
     // the light the ride is ridden in reaches pokeHog's own art too, as the Pixel Road's golden hour warms its ground
     const light = this.rideLight()
     const tint = light.night ? 'rgba(18,26,64,.38)' : light.golden ? 'rgba(232,128,48,.17)' : null
-    if (tint) {
+    const tintOn = (c: CanvasRenderingContext2D) => {
+      if (!tint) return
+      c.save()
+      c.globalCompositeOperation = 'source-atop'
+      c.fillStyle = tint
+      c.fillRect(0, 0, W, PICTURE_H)
+      c.restore()
+    }
+    tintOn(g)
+    if (ride.world === 'gloamwood') this.drawWoodDark(g, loinY)
+    if (lay) {
+      // the Pan: the moon, the lamps' glow and the drag's chalk and lamp over the tint, then the riders over all of it
+      this.drawPanLight(g, cam)
+      tintOn(lay)
       g.save()
-      g.globalCompositeOperation = 'source-atop'
-      g.fillStyle = tint
-      g.fillRect(0, 0, W, PICTURE_H)
+      g.setTransform(1, 0, 0, 1, 0, 0)
+      g.drawImage(lay.canvas, 0, 0)
       g.restore()
     }
-    if (ride.world === 'gloamwood') this.drawWoodDark(g, loinY)
-    if (ride.world === 'pan') this.drawPanLight(g, cam)
+  }
+
+  /** (Chapter 8 round 4) A clear layer the size of the world canvas, with its transform, for the Pan's riders. */
+  private riderCanvas: HTMLCanvasElement | null = null
+  private riderLayer(g: CanvasRenderingContext2D): CanvasRenderingContext2D {
+    const c = this.riderCanvas ?? (this.riderCanvas = document.createElement('canvas'))
+    if (c.width !== g.canvas.width || c.height !== g.canvas.height) { c.width = g.canvas.width; c.height = g.canvas.height }
+    const l = c.getContext('2d')!
+    l.setTransform(1, 0, 0, 1, 0, 0)
+    l.clearRect(0, 0, c.width, c.height)
+    l.setTransform(g.getTransform())
+    l.imageSmoothingEnabled = g.imageSmoothingEnabled
+    return l
   }
 
   /**
@@ -3374,46 +3437,62 @@ export class Game {
       g.fillStyle = '#2a2a34'; g.fillRect(x, foot - 34, 2, 34); g.fillRect(x - 3, foot - 36, 8, 2)
       g.fillStyle = '#3a3a46'; g.fillRect(x - 2, foot - 2, 6, 2)
     }
-    this.drawDragStarts(g, cam)
   }
 
   /**
-   * (Chapter 8 round 3) Each drag's start, as the fight's words have it: a chalk line across the strip in front of
-   * Loin's wheel as the round's called, and a starter's lamp held up over it on a pole that drops on the go; then the
-   * line and the lamp stay where they were on the road and go by behind him.
+   * (Chapter 8 round 3) Each drag's start, as the fight's words have it: a chalk line across the strip and a starter's
+   * lamp up on a pole at its far edge. (Round 4) Called, the line waits a good way ahead of Loin's front wheel and comes
+   * to him on the road as the go nears, so it reaches his wheel on "Go."; the lamp drops as he crosses it; then the line
+   * and the lamp stay where they were on the road and go by behind him. Drawn over the night's tint, solid and bright,
+   * and under the riders (drawPanLight, before the rider layer), so the lamp is never over anybody.
    */
   private drawDragStarts(g: CanvasRenderingContext2D, cam: number): void {
     const r = this.ride!, v = r.view, ride = r.ride
     const total = ride.minutes * 60, at = r.done / total
     const goes = ride.lines.filter((l) => l.who === 'loin' && l.text === 'Go.').map((l) => l.at)
     const cams = r.chalkCam ?? (r.chalkCam = [])
-    const ahead = LOIN_RIDER_X + 34
+    const front = LOIN_RIDER_X + 3 + this.bikeFor('loin').width
     goes.forEach((s, i) => {
-      if (at >= s - 0.05 && at < s) cams[i] = cam
-      const left = cams[i]
-      if (left === undefined || at < s - 0.05) return
-      const x = Math.round(ahead - (cam - left))
+      if (at < s - DRAG_CALL) return
+      let x: number
+      if (at < s) {
+        // ahead of him by the road he'll cover before the go, no more than DRAG_LEAD: it comes to him at his speed
+        const left = (s - at) * total
+        x = front + Math.min(DRAG_LEAD, Math.round(v.speedMps * PX_PER_M * ART_K * left))
+        cams[i] = cam
+      } else {
+        const left0 = cams[i]
+        if (left0 === undefined) return
+        x = Math.round(front - (cam - left0))
+      }
       if (x < -20 || x > W + 20) return
       const top = v.roadTop(x)
-      // the chalk, leaning back a little across the strip as the road goes away from us
-      g.fillStyle = '#ffffff'
-      for (let y = top + 1; y < PICTURE_H; y++) g.fillRect(x + Math.round((y - top) * 0.25), y, 2, 1)
-      // the starter's lamp on its pole by the far edge: up, then dropped on the go
+      // the chalk: three pixels of white, leaning back a little across the strip as the road goes away from us
+      for (let y = top; y < PICTURE_H; y++) {
+        const cx = x + Math.round((y - top) * 0.25)
+        g.fillStyle = '#ffffff'; g.fillRect(cx, y, 3, 1)
+        g.fillStyle = '#c8d0e0'; g.fillRect(cx + 3, y, 1, 1)
+      }
+      // the starter's lamp on its pole at the strip's far edge, on the line: up, then dropped as he crosses it
       const drop = at < s ? 0 : Math.min(1, ((at - s) * total) / 0.6)
-      const lx = x - 6, ly = top - 30 + Math.round(drop * 22)
-      g.fillStyle = '#2a2a34'; g.fillRect(lx + 1, ly + 3, 1, top - ly - 3)
-      g.fillStyle = 'rgba(242,192,96,.2)'
+      const lx = x, ly = top - 28 + Math.round(drop * 20)
+      g.fillStyle = '#2a2a34'; g.fillRect(lx, ly + 3, 2, top - ly - 3); g.fillRect(lx - 2, top - 1, 6, 2)
+      g.fillStyle = 'rgba(242,192,96,.22)'
       g.beginPath(); g.arc(lx + 1, ly + 1, 6, 0, Math.PI * 2); g.fill()
       g.fillStyle = '#f2c060'; g.fillRect(lx - 1, ly - 1, 4, 4)
       g.fillStyle = '#ffe8a0'; g.fillRect(lx, ly, 2, 2)
     })
   }
 
-  /** (Chapter 8 round 1) Over the night's tint: the full moon, whole and in frame, and each lamp's warm glass and pool. */
+  /**
+   * (Chapter 8 round 1) Over the night's tint: the full moon, whole and in frame, and each lamp's warm glass and pool.
+   * (Round 4) Under the riders, who go on their own layer over it, so a lamp passing behind someone is hidden by them.
+   */
   private drawPanLight(g: CanvasRenderingContext2D, cam: number): void {
     const v = this.ride!.view
-    // (round 2) a third in from the right; (round 3) and low over the hills, clear of a full-width line in the sky
-    const mx = 404, my = 58
+    // (round 2) a third in from the right; (round 3) and low over the hills; (round 4) in a corner of its own that the
+    // lines in the sky never reach (PAN_MOON_ROOM), as the road ahead's card keeps its corner
+    const mx = W - PAN_MOON_ROOM / 2 - 5, my = 58
     g.fillStyle = 'rgba(244,240,220,.08)'
     g.beginPath(); g.arc(mx, my, 22, 0, Math.PI * 2); g.fill()
     g.fillStyle = 'rgba(244,240,220,.12)'
@@ -3431,6 +3510,7 @@ export class Game {
       g.fillStyle = '#f2c060'; g.fillRect(x - 1, foot - 34, 4, 4)
       g.fillStyle = '#ffe8a0'; g.fillRect(x, foot - 33, 2, 2)
     }
+    this.drawDragStarts(g, cam)
   }
 
   /**
@@ -4532,7 +4612,7 @@ export class Game {
       this.drawMirror(g, r.done / 60, W - 7 - 90, 18)
     }
     // the cue banner in the sky: a line from the road with its face, or for the first moments the ride's brief
-    const right = hasGrade ? W - 122 : ride.mirror ? W - 110 : W - 7
+    const right = hasGrade ? W - 122 : ride.mirror ? W - 110 : ride.world === 'pan' ? W - PAN_MOON_ROOM : W - 7
     if (r.line) {
       const isAnimal = ANIMAL_IDS.has(r.line.who)
       const face = isAnimal ? animalPortrait(r.line.who, 0, this.time) : portrait(this.lookOf(r.line.who), 0, this.time)
