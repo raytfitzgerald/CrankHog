@@ -152,7 +152,7 @@ export const SHOP: readonly ShopItem[] = [
   S('pets', 'pet-treat', 'Pet treat', 50, 'use', 'Your pet does a happy trick for it now, and again at the start of your next ride, and grows a little. Fifty fill it up, and it gets a crown.', { ready: true }),
   S('pets', 'pet-tricks', 'Pet tricks', 800, 'keep', 'Backflips, fetch and a victory howl at the end of intervals.', { ready: true }),
   S('pets', 'pet-hat', 'Pet hat', 300, 'keep', 'A tiny helmet for the dog, a crown for the dragon. Pick one for any pet.', { ready: true }),
-  S('pets', 'hog-ball', 'Hog ball', 150, 'use', 'Keeps a wild pet you beat in the Pen. One a catch.', { ready: true }),
+  S('pets', 'hog-ball', 'Hog ball', 50, 'use', 'Keeps a wild pet you beat in the Pen. One a catch.', { ready: true }),
   // dares: counters, used up by the database as a dare lands (supabase/migrations/*_hogbucks_dares.sql), never by hand
   S('dares', 'counter-rod', 'Lightning rod', 150, 'use', 'The next bolt anyone sends you hits the rod and goes straight back to zap them. They lose their stake to you.', { ready: true }),
   S('dares', 'counter-umbrella', 'Umbrella', 100, 'use', 'Blocks the next headwind. It turns inside out once, then holds. Both stakes go back.', { ready: true }),

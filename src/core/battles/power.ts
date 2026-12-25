@@ -14,6 +14,7 @@
 
 import type { Caught } from './catching'
 import { HOURS_PETS } from './dex/text-hours'
+import { evolutionOf } from './evolve'
 import type { Rarity } from './habitats'
 import { petKind } from './pets'
 import { clampLevel, MAX_LEVEL, statsAt } from './stats'
@@ -25,6 +26,17 @@ export function powerAt(kindId: string, level: number): number {
   if (!k) return 0
   const s = statsAt(k.base, clampLevel(level), k.unlockMin)
   return s.legs + s.punch + s.guard + s.snap
+}
+
+/**
+ * Its strength at a level once it has grown as far as that level takes it: what it is a moment after joining, since the
+ * app asks it to evolve straight away. Joins are matched on this, or a Hoggeymon joining a team that has evolved would be
+ * placed at the level its first stage needs to match them, and then grow past them.
+ */
+export function grownPowerAt(kindId: string, level: number): number {
+  let kind = kindId
+  for (let next = evolutionOf(kind, level), n = 0; next && n < 8; next = evolutionOf(kind, level), n++) kind = next
+  return powerAt(kind, level)
 }
 
 /** The rider's three highest levels' average, their top level, the strongest one's power and the three strongest's average power. */
@@ -45,7 +57,7 @@ export function bestTeam(pets: readonly Caught[]): { avg: number; top: number; p
 /** The lowest level from `from` up at which a kind has at least this power. */
 function levelForPower(kindId: string, power: number, from: number): number {
   let L = clampLevel(from)
-  while (L < MAX_LEVEL && powerAt(kindId, L) < power) L++
+  while (L < MAX_LEVEL && grownPowerAt(kindId, L) < power) L++
   return L
 }
 
@@ -56,7 +68,7 @@ function levelForPower(kindId: string, power: number, from: number): number {
 export function mapJoinLevel(kindId: string, foundLevel: number, pets: readonly Caught[]): number {
   const { avg, avgPower } = bestTeam(pets)
   let L = clampLevel(Math.max(1, Math.min(Math.max(avg, 1), Math.round(foundLevel / 2))))
-  while (L > 1 && avgPower > 0 && powerAt(kindId, L) > avgPower) L--
+  while (L > 1 && avgPower > 0 && grownPowerAt(kindId, L) > avgPower) L--
   return L
 }
 

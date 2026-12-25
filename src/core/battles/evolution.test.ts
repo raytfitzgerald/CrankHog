@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_PEN, mergePens, readPen, type Caught, type Pen } from './catching'
 import { evolve, evolutionAt, knownStages, lineFrom, markSeen, notNow, pendingEvolutions, readyToEvolve, seenKinds, standInStages } from './evolution'
-import { petKind } from './pets'
+import { EVERY_KIND, petKind } from './pets'
+import { lineOf } from './evolve'
 import { xpForLevel } from './xp'
 
 const pet = (over: Partial<Caught> = {}): Caught => ({
@@ -59,5 +60,14 @@ describe('evolving', () => {
     expect(evolutionAt(knownStages, 'pet.sogsprat', 29)).toBeNull()
     expect(lineFrom(knownStages, 'pet.hatchling').map((s) => s.into)).toEqual(['pet.drake', 'pet.dragon', 'pet.elder'])
     for (const id of ['pet.sogsprat', 'pet.hatchling', 'pet.drake']) for (const s of lineFrom(knownStages, id)) expect(petKind(s.into), s.into).toBeDefined()
+  })
+})
+
+describe('the real lines', () => {
+  it('give nearly every Hoggeymon somewhere to grow, only some legendaries staying as they are', () => {
+    const firsts = EVERY_KIND.filter((k) => lineOf(k.id).length === 1)
+    const grow = firsts.filter((k) => knownStages(k.id).length > 0)
+    expect(grow.length / firsts.length).toBeGreaterThan(0.85)
+    for (const k of grow) for (const s of lineFrom(knownStages, k.id)) expect(petKind(s.into), s.into).toBeDefined()
   })
 })

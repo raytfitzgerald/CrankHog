@@ -57,6 +57,9 @@ const C6_TOP = [...C5_DONE, 'c6', 'c6.climb.1', 'c6.half', 'c6.climb.2', 'c6.cli
 const C6_DONE = [...C6_TOP, 'c6.gate', 'c6.supper', 'c6.crosses', 'c6.morning', 'c6-agathe.p1.won', 'c6-agathe.won', 'c6-agathe.done', 'c6.choice', 'c6.agathe.wardens', 'c6.done']
 const C7_IN = [...C6_DONE, 'c7', 'c7.sable.1', 'c7.jem.in', 'c7.wood.1', 'c7.in', 'night']
 const C7_EDGE = [...C7_IN, 'c7-ambush.won', 'c7-ambush.done', 'c7.wood.2', 'c7.through', 'c7.shadow.ridden', 'c7.shadow']
+const C7_DONE = [...C7_EDGE.filter((f) => f !== 'night'), 'c7.sable.2', 'c7-sable.p1.won', 'c7-sable.won', 'c7-sable.done', 'moth', 'c7-moth.won', 'c7.choice', 'c7.sable.listened', 'c7.pip.up', 'c7.done']
+const C8_CAMP = [...C7_DONE, 'c8', 'c8.holdup.1', 'c8-heath.won', 'c8-heath.done', 'c8.chase.ridden', 'c8.isolde', 'c8.isolde.morning', 'c8.wren.1']
+const C8_PAN = [...C8_CAMP, 'c8.form.ridden', 'c8.form', 'c8.drills.ridden', 'c8.drills', 'fury.named', 'c8.pan', 'night']
 const C4_NIGHT = [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.full', 'night', 'c4.sat', 'c4.hester.in', 'c4.lights']
 
 /** Places in the story the dev panel can jump to, with the flags the story would have set by then. */
@@ -93,6 +96,11 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The shadow ride, the Hogfather', save: { v: 1, chapter: 7, map: 'gloamwood.clearing', x: 13, y: 2, dir: 'up', flags: [...C7_IN, 'c7-ambush.won', 'c7-ambush.done', 'c7.wood.2', 'c7.through'], at: 0, resume: 'c7.shadow.ask' } },
   { label: 'Sable at the far gate (a boss fight)', save: { v: 1, chapter: 7, map: 'gloamwood.edge', x: 15, y: 7, dir: 'right', flags: C7_EDGE, at: 0 } },
   { label: 'After Sable, what she says', save: { v: 1, chapter: 7, map: 'gloamwood.edge', x: 15, y: 7, dir: 'right', flags: [...C7_EDGE, 'c7.sable.2', 'c7-sable.p1.won', 'c7-sable.won', 'c7-sable.done'], at: 0, resume: 'c7.listen' } },
+  { label: 'Chapter 8, the hold-up on the heath', save: { v: 1, chapter: 8, map: 'heath.road', x: 2, y: 6, dir: 'right', flags: [...C7_DONE, 'c8'], at: 0 } },
+  { label: 'The road company\u2019s camp, the morning', save: { v: 1, chapter: 8, map: 'heath.camp', x: 16, y: 7, dir: 'up', flags: C8_CAMP, at: 0 } },
+  { label: 'The Pan, under the full moon', save: { v: 1, chapter: 8, map: 'pan.flats', x: 2, y: 7, dir: 'right', flags: C8_PAN, at: 0 } },
+  { label: 'The Dacre twins (a boss fight)', save: { v: 1, chapter: 8, map: 'pan.flats', x: 7, y: 7, dir: 'right', flags: [...C8_PAN, 'c8.ivo.1', 'c8.bracket.ridden', 'c8.bracket'], at: 0, resume: 'c8.final.ask' } },
+  { label: 'After the final, the raid', save: { v: 1, chapter: 8, map: 'pan.flats', x: 7, y: 7, dir: 'right', flags: [...C8_PAN, 'c8.ivo.1', 'c8.bracket.ridden', 'c8.bracket', 'c8-twins.p1.won', 'c8-twins.won', 'c8-twins.done', 'squall'], at: 0, resume: 'c8.raid' } },
 ]
 
 /** What the dev panel shows, copied out of the game whenever it changes. */
@@ -138,6 +146,9 @@ function shownWidth(room: number): { w: number; smooth: boolean } {
   if (step) return { w: Math.floor(room), smooth: true }
   return { w: Math.max(1, Math.floor(room)), smooth: false }
 }
+
+/** (Chapter 7 round 1) A number and its % kept on one line in the phone's copy ("60 to 75 %" never wraps before the %). */
+const keepPercent = (text: string): string => text.replace(/(\d) %/g, '$1\u00a0%')
 
 export function CampaignPage() {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -514,7 +525,7 @@ export function CampaignPage() {
   const shows = roomShows({ film: filmUp, riding: view.riding, fighting: !!fightNote, talking: !!phoneLine, today: view.today })
   return (
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
-      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 to 7 of Act II. Work in progress." />
+      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 to 8 of Act II. Work in progress." />
       {/* (Chapter 6 round 6) a little closer on a short phone, so the pad under the picture clears the app's bottom bar */}
       <div className="flex flex-col gap-4 [@media(max-height:740px)]:gap-1">
         {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
@@ -557,14 +568,14 @@ export function CampaignPage() {
                   {phoneLine.text && (
                     <p className={phoneLine.italic ? 'italic' : ''}>
                       {phoneLine.name && <span className="font-semibold text-accent">{phoneLine.name}: </span>}
-                      {phoneLine.text}
+                      {keepPercent(phoneLine.text)}
                     </p>
                   )}
                   {phoneLine.options && (
                     <ul className="mt-1 text-sm">
                       {phoneLine.options.map((o, i) => (
                         <li key={i} data-opt={i} data-picked={i === phoneLine.picked ? '' : undefined} className={`py-0.5 ${i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}`}>
-                          <span aria-hidden className="inline-block w-4 align-middle text-[0.75em] leading-none">{i === phoneLine.picked ? '\u25b6' : ''}</span>{o}
+                          <span aria-hidden className="inline-block w-4 align-middle text-[0.75em] leading-none">{i === phoneLine.picked ? '\u25b6' : ''}</span>{keepPercent(o)}
                         </li>
                       ))}
                     </ul>

@@ -25,6 +25,8 @@ export interface Beast {
   /** Legs on top of its level's, and a share off its Punch (Chapter 6 round 3: the kidlet lasts longer and hits a little softer). */
   readonly extraLegs?: number
   readonly softer?: number
+  /** Its moves, when they aren't its type's usual three (Chapter 7 round 3: the owlet's quick, not the lamp moth's twin). */
+  readonly moves?: readonly string[]
 }
 
 export interface Man {
@@ -78,14 +80,16 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [{ ...b('Kidlet', 'climb', 19), glances: 'spin', shown: 14, extraLegs: 20, softer: 0.15 }] },
   { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },
   { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 15), b('Moss', 'diesel', 15)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },
-  { id: 'c7-ambush', chapter: 7, kind: 'man', name: 'Night ambushes', man: { name: 'Family night rider', legs: 160, grade: 3 } },
-  { id: 'c7-hootlet', chapter: 7, kind: 'wild', name: 'Hootlets in the canopy', beasts: [b('Hootlet', 'spin', 21)] },
+  { id: 'c7-ambush', chapter: 7, kind: 'man', name: 'The rider with no light', man: { name: 'The night rider', legs: 160, grade: 3, called: 'the night rider' } },
+  { id: 'c7-hootlet', chapter: 7, kind: 'wild', name: 'The owlet', beasts: [{ ...b('Owlet', 'spin', 20), moves: ['spin-up', 'whirl', 'cyclone'] }] },
   { id: 'c7-moth', chapter: 7, kind: 'beast', name: 'The lamp moth', beasts: [b('Lamp moth', 'spin', 21)], joins: ['moth'] },
   { id: 'c7-shadow', chapter: 7, kind: 'scripted', name: 'The Hogfather, shadow', man: { name: 'The Hogfather', legs: null, grade: 3 } },
   { id: 'c7-sable', chapter: 7, kind: 'boss', name: 'Sable', beasts: pair('Barn owl', 'spin', 22), man: { name: 'Sable', legs: 300, grade: 4, tss: 60 } },
   { id: 'c8-heath', chapter: 8, kind: 'man', name: 'The heath hold-up', man: { name: 'Family rider', legs: 70, grade: 3 } },
+  // (optional) Wren's bet at the road company's camp: loop gate to the fire, a standing start, washing-up for a week
+  { id: 'c8-wren', chapter: 8, kind: 'man', name: 'Wren\u2019s bet', man: { name: 'Wren', legs: 120, grade: 4 } },
   { id: 'c8-crab', chapter: 8, kind: 'wild', name: 'Pan crab under the start line', beasts: [b('Salt crab', 'climb', 17)] },
-  { id: 'c8-twins', chapter: 8, kind: 'boss', name: 'The Dacre twins', beasts: [b("Ivo's lurcher", 'sprint', 21), b('Squall', 'sprint', 21)], man: { name: 'Fenn Dacre', legs: 260, grade: 4, tss: 45 }, joins: ['squall'] },
+  { id: 'c8-twins', chapter: 8, kind: 'boss', name: 'The Dacre twins', beasts: [b("Ivo's lurcher", 'sprint', 20), b('Squall', 'sprint', 20)], man: { name: 'Fenn Dacre', legs: 220, grade: 4, tss: 45 }, joins: ['squall'] },
   { id: 'c9-vey', chapter: 9, kind: 'boss', name: 'Baron Lucan Vey', beasts: [b('Pride', 'diesel', 24), b('Vanity', 'diesel', 24)], man: { name: 'Baron Lucan Vey', legs: 420, grade: 5, tss: 85 } },
   // Act III
   { id: 'c10-fans', chapter: 10, kind: 'man', name: 'Fans on the road', man: { name: 'A fan', legs: 90, grade: 2 } },
