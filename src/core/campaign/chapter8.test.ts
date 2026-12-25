@@ -131,7 +131,7 @@ describe('Chapter 8, The road company', () => {
     expect(loinMoves(flags).map((m) => m.id)).toEqual(expect.arrayContaining(['pace-line', 'warden-pull', 'standing-start', 'drag-race', 'into-the-wind']))
     expect(storyTeam(flags).length).toBe(3)
     expect(benched(flags).length).toBe(2)
-    expect(pick(MAPS['pan.flats']!.triggers!.filter((t) => t.x === 27 && t.y === 7), flags)?.script).toBe('c8.east.later')
+    expect(pick(MAPS['pan.flats']!.triggers!.filter((t) => t.x === 26 && t.y === 7), flags)?.script).toBe('c8.east.later') // (round 10) a tile in from the edge
     // back to the camp, and from there to the Pan again
     trigger('pan.flats', 0, 7, flags, at)
     expect(at.map).toBe('heath.camp')

@@ -85,10 +85,10 @@ describe('p1-3: a lead-in to the fury after drills ridden too easy and an even c
   it('a number for what he didn\u2019t spend, before "That\u2019s your fury"', () => {
     const out = said('c8.drills.done', new Set([...CAMP, 'c8.chase.even', 'c8.form', 'c8.drills.ridden', 'c8.drills.under', 'c8.drills.behind.all']), [])
     const fury = out.findIndex((l) => l.startsWith('That\u2019s your fury'))
-    expect(out[fury - 1]).toContain('what you didn\u2019t spend')
+    expect(out[fury - 1]).toContain('So does what you don\u2019t')
   })
   it('only there: after a surge the fury follows the surge', () => {
-    expect(words('c8.drills.done', [...CAMP, 'c8.form', 'c8.drills.ridden', 'c8.drills.ahead', 'c8.drills.ahead.once'])).not.toContain('what you didn\u2019t spend')
+    expect(words('c8.drills.done', [...CAMP, 'c8.form', 'c8.drills.ridden', 'c8.drills.ahead', 'c8.drills.ahead.once'])).not.toContain('So does what you don\u2019t')
   })
 })
 

@@ -68,7 +68,8 @@ export const HEATH_ROAD: GameMap = {
   decor: [
     ...carts,
     // the riders' bike, flung down on the verge: its rider ran, and nobody's come back for it
-    { who: 'bike.dark', x: 11, y: 5, dir: 'left', block: true, when: ['c8', '!c8.isolde'] },
+    // (round 10) a tile east and a little more, behind the rider who talks, so Loin stopped at (11,6) to talk stands clear of it and it stays clear of the cart
+    { who: 'bike.dark', x: 12, y: 5, dx: 8, dir: 'left', block: true, when: ['c8', '!c8.isolde'] },
     // Loin's bike, down in the heather where he came off it
     // (round 2) his own: the red frame with the crate on, as he rides it
     { who: 'bike.loin.down', x: 20, y: 10, dir: 'right', block: true, when: ['c8.chase.ridden', '!c8.isolde'] },
@@ -86,7 +87,7 @@ export const HEATH_ROAD: GameMap = {
     { x: 8, y: 9, talk: [{ script: 'c8.heath.rock' }] },
     // the carts, while they're there
     ...[14, 15, 17, 18].map((x) => ({ x, y: 6, talk: [{ when: ['!c8.isolde'], script: 'c8.cart' }] })),
-    { x: 11, y: 5, talk: [{ when: ['!c8.isolde'], script: 'c8.heath.bike' }] },
+    { x: 12, y: 5, talk: [{ when: ['!c8.isolde'], script: 'c8.heath.bike' }] },
   ],
 }
 
@@ -286,7 +287,8 @@ export const PAN_FLATS: GameMap = {
     // (round 9) two moved west and down, (2,10) and (4,12), so nothing parked reaches into column 6, the Wardens' way in,
     // nor onto Wren sat at (4,10)
     ...[[3, 6], [2, 10], [4, 12]].flatMap(([x, y]) => RAID_BIKES_GO.map((when) => ({ who: 'bike.warden', x: x ?? 0, y: y ?? 0, dir: 'right' as const, block: true, when }))),
-    ...RAID_BIKES.map((when) => ({ who: 'bike.warden', x: 3, y: 11, dir: 'right' as const, block: true, when })),
+    // (round 10) Isolde's a tile west, (2,11), its bars clear of Wren's lap at (4,10)
+    ...RAID_BIKES.map((when) => ({ who: 'bike.warden', x: 2, y: 11, dir: 'right' as const, block: true, when })),
     { who: 'bunting', x: 8, y: 2 },
     // (round 6) Ivo's trestle bare once the twins are gone, as looking at it says
     { who: 'trestle.bare.l', x: 3, y: 3, when: ['c8.twins.gone'] },
@@ -297,7 +299,8 @@ export const PAN_FLATS: GameMap = {
     ...[7, 8].flatMap((y) => [
       { x: 0, y, script: 'c8.pan.west', when: ['!c8.done'] },
       { x: 0, y, script: 'c8.back.camp', when: ['c8.done'] },
-      { x: 27, y, script: 'c8.east.later', when: ['c8.done'] },
+      // (round 10) a tile in from the edge, so the line's picture has all of Loin in it
+      { x: 26, y, script: 'c8.east.later', when: ['c8.done'] },
       { x: 27, y, script: 'c8.pan.east', when: ['!c8.done'] },
     ]),
   ],
@@ -331,11 +334,14 @@ const YESTERDAY: readonly Step[] = [{ if: ['c8.chase.even'], then: [
   { say: 'isolde', text: 'Nothing to show you from today. Not one surge, today or in the line. So look at yesterday. The heath.', mood: 0 },
   // (round 7) a chase ridden flat out to the end had no hole in it: the bill came all at once
   // (round 9) only one that stayed up to the end (`c8.chase.kept`), not one that went out hard and faded or stopped
-  { if: ['c8.chase.kept'], then: [
+  // (round 10) the whole heath only where he rode the whole heath (`c8.chase.all`); kept up but stopped, a few minutes
+  { if: ['c8.chase.kept', 'c8.chase.all'], then: [
     { narrate: 'And he can see it, when she shows him: the chase across the heath, out over the top from the first turn of the pedals and kept there, the whole heath of it, till the bill came due all at once and put him over the bars. Today\u2019s page is flat as the Pan.' },
+  ], else: [{ if: ['c8.chase.kept'], then: [
+    { narrate: 'And he can see it, when she shows him: the chase across the heath, out over the top from the first turn of the pedals and kept there, a few minutes of it, till the bill came due all at once and put him over the bars. Today\u2019s page is flat as the Pan.' },
   ], else: [
     { narrate: 'And he can see it, when she shows him: the chase across the heath, all of it out in the first minutes, and the hole after it he fell into, like a bill coming due. Today\u2019s page is flat as the Pan.' },
-  ] },
+  ] }] },
 ] }]
 /** (round 4) The line's ending for every way but clean. */
 const CANT_RIDE: readonly Step[] = [
@@ -673,15 +679,18 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
           { say: 'isolde', text: 'You were saving it. For what? Nobody\u2019s going to wait for you where I\u2019m sending you.', mood: 0 },
           { narrate: 'And he can see it, when she shows him: every place she came by him, her line going up the page past his.' },
           // (round 9) a page with no surge of his on it: a lead-in, so "That's your fury" points at something
-          { say: 'isolde', text: 'There\u2019s a number for what you didn\u2019t spend, too. Same number. It goes the other way.', mood: 0 },
+          { say: 'isolde', text: 'What you spend has a number. So does what you don\u2019t. Same number, the other way.', mood: 0 },
         ], else: [
           { say: 'isolde', text: 'You were saving it. For what? Look at yesterday. The heath.', mood: 0 },
           // (round 7) and the whole heath of it, where he rode it to the end (round 9: and stayed up, `c8.chase.kept`)
-          { if: ['c8.chase.kept'], then: [
+          { if: ['c8.chase.kept', 'c8.chase.all'], then: [
             { narrate: 'And he can see it, when she shows him: the chase across the heath, out over the top from the first turn of the pedals and kept there, the whole heath of it, till the bill came due all at once and put him over the bars.' },
+          ], else: [{ if: ['c8.chase.kept'], then: [
+            // (round 10) kept up, but stopped a few minutes in
+            { narrate: 'And he can see it, when she shows him: the chase across the heath, out over the top from the first turn of the pedals and kept there, a few minutes of it, till the bill came due all at once and put him over the bars.' },
           ], else: [
             { narrate: 'And he can see it, when she shows him: the chase across the heath, all of it out in the first minutes, and the hole after it he fell into, like a bill coming due.' },
-          ] },
+          ] }] },
         ] },
       ],
       clean: [
@@ -1257,8 +1266,9 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     // (round 4) pulled up in a loose arc, each by their own bike and two rows apart, never a column of heads; Isolde in
     // front of them
     { come: 'warden.pan', at: [4, 6], dir: 'right' },
-    // (round 9) the second a tile up and west, (2,9), over his own bike at (2,10) and two clear of Wren at (4,10)
-    { come: 'warden.pan2', at: [2, 9], dir: 'right' },
+    // (round 9) the second a tile up and west, over his own bike at (2,10) and two clear of Wren at (4,10)
+    // (round 10) on the track at (1,8), never on the crowd rider's tile (2,9) before he goes
+    { come: 'warden.pan2', at: [1, 8], dir: 'right' },
     { come: 'isolde.pan', at: [6, 8], dir: 'right' },
     { come: 'hask.pan', at: [3, 8], dir: 'right' },
     { fade: 'in' },
@@ -1269,7 +1279,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     // (round 4) by their own ways: Isolde along row 10, two rows clear of Loin, never across the tile under him; Hask
     // after her; the Wardens behind them round the banner and Wren
     // (round 5) the first a row further up, out from behind Gristle
-    { walk: 'warden.pan', path: ['down', 'right', 'right', 'right', 'up', 'up'], facing: 'right', together: true },
+    // (round 10) up and along row 5 under the trestle, never down through Gristle at Loin's back (7,7)
+    { walk: 'warden.pan', path: ['up', 'right', 'right', 'right'], facing: 'right', together: true },
     // (round 5) and the second a clear tile off Wren, never half over her
     // (round 6) and down past the start line to (7,11), two rows clear of the crab (8,9), behind Isolde along column 7
     // (round 7) and on, two behind Hask along row 10, up to (14,8): east of the line, two tiles clear of everyone and off
@@ -1278,7 +1289,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     // shell or claws; the same tiles at the end, so the map and old saves agree
     // (round 9) the second along row 8 behind Hask and down column 6, two tiles clear of Wren sat at (4,10), past no
     // parked bike (moved west and down), and along row 11 under the crab as before
-    { walk: 'warden.pan2', path: ['up', 'right', 'right', 'right', 'right', 'down', 'down', 'down', ...Array<'right'>(8).fill('right'), 'up', 'up', 'up'], facing: 'left', together: true },
+    // (round 10) from (1,8) along row 8, still two behind Hask
+    { walk: 'warden.pan2', path: ['right', 'right', 'right', 'right', 'right', 'down', 'down', 'down', ...Array<'right'>(8).fill('right'), 'up', 'up', 'up'], facing: 'left', together: true },
     { walk: 'isolde.pan', path: ['down', 'down', 'down', ...Array<'right'>(6).fill('right'), 'up', 'up', 'up', 'up'], facing: 'left', together: true },
     { walk: 'hask.pan', path: ['right', 'right', 'right', 'down', 'down', 'down', ...Array<'right'>(11).fill('right'), 'up', 'up', 'up'], facing: 'left', together: true },
     { wait: 0, walks: true },

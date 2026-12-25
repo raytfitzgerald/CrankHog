@@ -88,6 +88,15 @@ export interface LoinMove {
   readonly from?: string
 }
 
+/**
+ * (Chapter 8 round 10) The Loin move a told engine move stands for. Two of his moves can play as one engine move
+ * (Freewheel Click and Lane Drop are both `draft`), so the one picked is asked first, then the first by that id.
+ */
+export function loinMoveFor(moves: readonly LoinMove[], moveId: string, picked?: LoinMove | null): LoinMove | undefined {
+  if (picked && picked.moveId === moveId) return picked
+  return moves.find((m) => m.moveId === moveId)
+}
+
 export const LOIN_MOVES: readonly LoinMove[] = [
   { id: 'keep-going', name: 'Keep going', moveId: PUSH_ON, ask: '30 s at 80 %', lo: 0.75, hi: 0.9, seconds: 30 },
   { id: 'market-haul', name: 'Market Haul', moveId: 'steady-drip', ask: '5:00 at 80 %', lo: 0.76, hi: 0.84, seconds: 300, from: 'c1.haul' },

@@ -108,7 +108,7 @@ describe('the Pan', () => {
     // and the walks in end where the map stands them, so a save mid-raid agrees with the scene
     const walk = (id: string) => (SCRIPTS['c8.raid'] ?? []).find((s): s is Extract<Step, { walk: string }> => 'walk' in s && s.walk === id && 'path' in s)
     const end = (from: [number, number], path: readonly string[]) => path.reduce<[number, number]>(([x, y], d) => [x + (d === 'right' ? 1 : d === 'left' ? -1 : 0), y + (d === 'down' ? 1 : d === 'up' ? -1 : 0)], from)
-    expect(end([2, 9], walk('warden.pan2')!.path!)).toEqual([w2.x, w2.y])
+    expect(end([1, 8], walk('warden.pan2')!.path!)).toEqual([w2.x, w2.y])
     expect(end([4, 6], walk('warden.pan')!.path!)).toEqual([w1.x, w1.y])
   })
 })

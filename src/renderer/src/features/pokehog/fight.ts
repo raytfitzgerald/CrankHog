@@ -5,14 +5,14 @@
 
 import { activePet, canUse, costOf, moveById, swapIn, type BoutEvent, type BoutPet } from '@core/battles'
 import {
-  CLOSE_AT, cleanAt, fansOn, guardFirst, guardedHits, INTO_THE_WIND, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, wentRoundOver, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
+  CLOSE_AT, cleanAt, fansOn, guardFirst, guardedHits, INTO_THE_WIND, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, wentRoundOver, manArt, menuCursor, playStoryRound, setUpFight, loinMoveFor, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
 import { animalPortrait, ANIMALS, portrait, withGrid } from '../world-art/cast'
 import { H, S, UI, W } from '../world-art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { propPortrait, PROPS } from './art/props'
-import { CHOICE_GUARD, COUNTDOWN, type Game, type Input, type OptionHit } from './game'
+import { CHOICE_GUARD, COUNTDOWN, font, type Game, type Input, type OptionHit } from './game'
 
 const NIGHT = '#111d36'
 const PAPER = '#f4efe4'
@@ -253,7 +253,8 @@ function panBack(g: CanvasRenderingContext2D, t: number, fans = false, reduced =
   // slats turning, and the wind's streaks blowing across the salt; (round 3) left of the moon, between the riders over
   // the dark hills, where nobody stands (at 206 and 232 they were behind Fenn and his bike)
   if (fans) {
-    for (const fx of [122, 146]) {
+    // (round 10) and a little further left, both clear of the 3, 2, 1 card in the middle (from 134 across)
+    for (const fx of [100, 124]) {
       // (round 6) stood lower on the horizon, their rims clear of the heat label's box (y 83 to 98)
       const cx = S * fx, cy = S * 74, R = S * 6.8
       g.fillStyle = '#3a2a1a'
@@ -400,6 +401,8 @@ export class FightScreen {
   private telling = 1
   /** How the last ask was ridden off its band. */
   private offBand: 'under' | 'over' | null = null
+  /** (Chapter 8 round 10) the Loin move just ridden, so a told move names it, not another on the same engine move */
+  private ridden: LoinMove | null = null
   /** Asks ridden, and how many of them under the band (every one: the Fair's last km ridden too easy). */
   private asks = 0
   private easyAsks = 0
@@ -494,7 +497,7 @@ export class FightScreen {
   }
 
   private moveName(side: 'a' | 'b', moveId: string): string {
-    if (side === 'a' && this.f.phase === 2) return this.f.moves.find((m) => m.moveId === moveId)?.name ?? moveById(moveId)?.name ?? moveId
+    if (side === 'a' && this.f.phase === 2) return loinMoveFor(this.f.moves, moveId, this.ridden)?.name ?? moveById(moveId)?.name ?? moveId
     return moveById(moveId)?.name ?? moveId
   }
 
@@ -533,7 +536,7 @@ export class FightScreen {
         // (Chapter 8 round 1) a sprint or a spin into the fans only half lands: that's the wind, not the riding
         const windy = fansOn(before) && !!m && m.power > 0 && (m.type === 'sprint' || m.type === 'spin')
         const ragged = windy ? ' Into the fans: it only half lands.' : e.clean < 0.95 ? (e.side === 'a' && this.offBand ? OFF_BAND[this.offBand] : ' Ridden ragged.') : ''
-        const loin = e.side === 'a' && this.f.phase === 2 ? this.f.moves.find((x) => x.moveId === e.move) : undefined
+        const loin = e.side === 'a' && this.f.phase === 2 ? loinMoveFor(this.f.moves, e.move, this.ridden) : undefined
         const did = m && m.kind !== 'strike' ? ` ${(loin && LOIN_DOES[loin.id]) ?? m.does}` : ''
         const cost = m ? costOf(before.bout[e.side], m) : 0
         this.say(`${this.nameOf(e.side, e.pet)}: ${this.moveName(e.side, e.move)}.${ragged}${did}`, undefined, cost ? { grit: spend(e.side, -cost) } : undefined)
@@ -732,6 +735,7 @@ export class FightScreen {
     }
     // the ask was ridden: it counts toward the minutes on the end card
     g.addRidden(r.move.seconds)
+    this.ridden = r.move
     this.play(r.move.moveId, cleanAt(r.move, avg), g.auto ? 0.5 : 0)
   }
 
@@ -1120,7 +1124,13 @@ export class FightScreen {
     g.fillStyle = NIGHT
     g.textBaseline = 'top'
     g.fillText(r.move.name, 30, 193.5)
-    this.game.write(g, r.move.ask, 150, 196.5, 300, 12, '#3a3f4a')
+    // (Chapter 8 round 10) the ask after the name as it measures, or under it when a long name leaves no room
+    const nameEnd = 30 + g.measureText(r.move.name).width
+    g.font = font(12)
+    const askW = g.measureText(r.move.ask).width
+    const askX = Math.max(150, Math.ceil(nameEnd + 10))
+    if (askX + askW <= 410) this.game.write(g, r.move.ask, askX, 196.5, 410 - askX, 12, '#3a3f4a')
+    else this.game.write(g, r.move.ask, 30, 208.5, 380, 11.25, '#3a3f4a')
     const left = r.move.seconds - r.done
     g.font = '700 16.5px "Saira Condensed", system-ui, sans-serif'
     g.textAlign = 'right'

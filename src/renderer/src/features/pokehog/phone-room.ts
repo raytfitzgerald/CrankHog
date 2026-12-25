@@ -58,3 +58,12 @@ export function phoneFitWidth(o: { shownW: number; port: number; rise?: number; 
   const w = Math.floor(((o.port - (o.rise ?? 0) - o.strip - 6) * o.gridW) / o.gridH)
   return w < o.shownW ? Math.max(1, w) : null
 }
+
+/**
+ * (Chapter 8 round 10) Whether the copy and the touch pad go in a column beside the picture: wherever the picture is
+ * fitted to a short phone held sideways (`phoneFitWidth` gave it a width), as a 667 x 375 or 568 x 320 phone leaves a
+ * third of its width empty beside it; never upright, on an 844 x 390 phone or a laptop, where the picture isn't fitted.
+ */
+export function besidePicture(fitW: number | null): boolean {
+  return fitW !== null
+}

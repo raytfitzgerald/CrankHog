@@ -191,6 +191,23 @@ export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>, p
 }
 
 /**
+ * (Chapter 8 round 10) Who speaks the script's next line, when the next beat on screen (past the beats nobody sees) is
+ * someone's say: a narrated line about them ("Ivo sits down on the salt") is framed as their own line after it is.
+ */
+export function sayerAhead(run: Run, scripts: Readonly<Record<string, Script>>): string | null {
+  let r = run
+  for (let guard = 0; guard < 200; guard++) {
+    const { run: on, beat } = next(r)
+    r = on
+    if (beat.kind === 'say') return beat.who
+    if (beat.kind === 'run') { const sc = scripts[beat.script]; if (!sc) return null; r = call(r, sc); continue }
+    if (['face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup', 'still', 'stage'].includes(beat.kind)) continue
+    return null
+  }
+  return null
+}
+
+/**
  * Whether the line just shown ends a section: past the beats nobody sees (turns, warps, the stage put back, a still
  * coming or going), the script runs into a checkpoint, fades, ends or asks something. The night's film plays its lines
  * on by themselves and stops for Z only there, so the player keeps the pace at each break; `runsOn` names checkpoints

@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -77,7 +77,7 @@ function rope(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y
 /** (Chapter 8 round 7) Props that clear their tile back to bare ground, and which ground: drawn under them with the map. */
 const GROUND_UNDER: Readonly<Record<string, string>> = { 'trestle.bare': 'salt', 'trestle.bare.l': 'salt', 'trestle.bare.r': 'salt' }
 
-function font(size: number, weight = 400, display = false, italic = false): string {
+export function font(size: number, weight = 400, display = false, italic = false): string {
   return `${italic ? 'italic ' : ''}${weight === 400 ? '' : `${weight} `}${size}px ${display ? '"Saira Condensed"' : '"Atkinson Hyperlegible"'}, system-ui, sans-serif`
 }
 
@@ -454,6 +454,9 @@ export class Game {
   private nudges = new Nudges<string>()
   /** (Chapter 8 round 2) Where the Squall npc stood off Gristle when she was handed over, px, for the follower to ease from. */
   private squallFrom: { x: number; y: number } | null = null
+  /** (Chapter 8 round 10) the beat `aheadSayer` was worked out for, and who speaks the line after it */
+  private aheadFor: unknown = null
+  private aheadSayer: string | null = null
   /** (Chapter 8 round 2) How far the objective box is faded over someone it can't help covering (1 not at all), and the frame's dt for easing it. */
   private hintDim = 1
   /** (Chapter 8 round 2) Scratch for the Pan's night overlay, cut where its own light is. */
@@ -2268,7 +2271,10 @@ export class Game {
     // the camera on someone, or on the middle of several (`a+b`)
     // (someone by their id, or a tile by its "x,y": the farm up the yard as it's named, with nobody stood there)
     const tileOf = (id: string) => { const m = /^(\d+),(\d+)$/.exec(id); return m ? [{ x: Number(m[1]), y: Number(m[2]) }] : null }
-    const held = this.camOn ? this.camOn.split('+').flatMap((id) => tileOf(id) ?? this.actors.filter((a) => a.npc.id === id).map((a) => position(a.w))) : []
+    // (Chapter 8 round 10) someone the map names but not stood up yet as their own actor (ivo.held, in Ivo's place till
+    // the actors are next put up): their tile, as the map stands them
+    const npcAt = (id: string) => { const n = this.actors.some((a) => a.npc.id === id) ? undefined : this.map.npcs.find((m) => m.id === id); return n ? [{ x: n.x, y: n.y }] : [] }
+    const held = this.camOn ? this.camOn.split('+').flatMap((id) => tileOf(id) ?? [...this.actors.filter((a) => a.npc.id === id).map((a) => position(a.w)), ...npcAt(id)]) : []
     const p = held.length ? { x: held.reduce((t, q) => t + q.x, 0) / held.length, y: held.reduce((t, q) => t + q.y, 0) / held.length } : position(this.player)
     // with a box up, Loin sits in the middle of what the box leaves, and the map may slide up under the box
     // (a fade between lines keeps the lift: out, as the line before had it; in, as the line after will, so the fade is
@@ -2284,7 +2290,9 @@ export class Game {
     const inShot = (q: { x: number; y: number }) => Math.abs(q.x - p.x) * TP < W / 2 - TP / 2
     // (Chapter 8 round 9) and whoever's speaking, stood north of whoever the camera's on (Isolde over the line's debrief,
     // Ivo at the final and the raid): their head kept in frame too, never their legs and the table alone
-    const sayer = this.beat?.kind === 'say' ? this.beat.who : this.beat?.kind === 'choice' && this.asked?.kind === 'say' ? this.asked.who : null
+    // (round 10) and a narrated line just before someone's own line framed as theirs ("Ivo sits down on the salt")
+    if (this.beat !== this.aheadFor) { this.aheadFor = this.beat; this.aheadSayer = this.beat?.kind === 'narrate' && this.run ? sayerAhead(this.run, SCRIPTS) : null }
+    const sayer = this.beat?.kind === 'say' ? this.beat.who : this.beat?.kind === 'choice' && this.asked?.kind === 'say' ? this.asked.who : this.aheadSayer
     const speaking = sayer ? this.actors.filter((a) => !a.off && (a.as ?? a.npc.who) === sayer).map((a) => position(a.w)).filter((q) => inShot(q) && q.y < p.y && p.y - q.y < 6) : []
     const heads = [...held, ...(inShot(me0) && Math.abs(me0.y - p.y) < 5 ? [me0] : []), ...speaking.slice(0, 1)]
     const top0 = heads.length ? Math.min(...heads.map((q) => q.y)) : p.y
@@ -2645,11 +2653,13 @@ export class Game {
         // presses up against him only once they've stopped
         const gap = isWalking(pal.w) || isWalking(me) ? 1 : 0
         // (round 9) stopped facing right she sits a little further back, so her head clears his back legs as it does left
-        const sdx = back ? back * grid(SQUALL_BACK + SQUALL_GAP * gap + (back < 0 && !gap ? SQUALL_BACK_RIGHT : 0)) : grid(SQUALL_SIDE + SQUALL_GAP * gap)
+        // (round 10) unless someone's on the ground behind and below her (the salt crab): then she keeps in, off them
+        const below = !!back && this.actors.some((a) => !a.off && a.w.y === pal.w.y + 1 && (a.w.x === pal.w.x + back || a.w.x === pal.w.x + 2 * back))
+        const sdx = back ? back * grid(SQUALL_BACK + SQUALL_GAP * gap + (back < 0 && !gap && !below ? SQUALL_BACK_RIGHT : 0)) : grid(SQUALL_SIDE + SQUALL_GAP * gap)
         // (round 3) stopped side on she sits lower, beside him toward us and drawn in front, so her head shows clear of
         // his rump, never one piebald animal with him
         const sideStop = !!back && !gap
-        const sdy = back ? grid(sideStop ? 6 : 2) : pal.w.dir === 'down' ? -grid(4 + SQUALL_GAP * gap) : grid(3 + SQUALL_GAP * gap)
+        const sdy = back ? grid(sideStop ? (below ? 4 : 6) : 2) : pal.w.dir === 'down' ? -grid(4 + SQUALL_GAP * gap) : grid(3 + SQUALL_GAP * gap)
         // (round 2) handed over: from the tile she walked to, eased onto his side, never a jump
         if (this.squallFrom) { this.nudges.ease('squall', this.squallFrom.x, this.squallFrom.y, 0); this.squallFrom = null }
         const se = this.nudges.ease('squall', sdx, sdy, dt)
@@ -4507,6 +4517,12 @@ export class Game {
    * upright, where the box's type is too small to read: the line as it stands (name, words, italic for the telling), or
    * the question with its answers and the one picked. Null in the film (its subtitle does this), a ride or a fight.
    */
+  /** (Chapter 8 round 10) A story ride's power, band and time in words, while one is being ridden, else null. */
+  get phoneRide(): readonly string[] | null {
+    return this.ride ? this.rideNote : null
+  }
+  private rideNote: readonly string[] = []
+
   get phoneLine(): { name: string; text: string; italic: boolean; options: readonly string[] | null; picked: number } | null {
     // (Chapter 6 round 6) the title's menu too, so it gets the copy's big rows: the save it would go on with, or the
     // question before it's wiped
@@ -4806,6 +4822,14 @@ export class Game {
       ? { share: r.done / total, left: ride.title, right: canStop ? `${clock(r.done)} ridden` : `Stop any time after ${clock(ride.open.stopAfter * 60)}` }
       : { share: r.done / total, left: ride.title, right: `${clock(total - r.done)} to go` }
     cockpit(g, PICTURE_H, W, H, [speed, dist, climbed], pod, rightTiles, progress)
+    // (Chapter 8 round 10) the same, in words, for the column beside the picture on a short phone held sideways
+    const fury = rightTiles.find((t) => t.label === 'Fury')
+    this.rideNote = [
+      `${pod.value} ${pod.unit}: ${pod.words}${pod.band ? ` (band ${pod.band})` : ''}`,
+      `${progress.left}: ${progress.right}`,
+      `${speed.value} ${speed.unit}${v.cadence ? ` \u00b7 ${v.cadence} rpm` : ''}${hasGrade ? ` \u00b7 grade ${gradeWords(gNow)} %` : ''}`,
+      ...(fury ? [`Fury ${fury.value}${fury.unit ? ` ${fury.unit}` : ''}`] : []),
+    ]
     // (Chapter 8 round 7) a drag's seconds counting down, where the 3, 2, 1 goes: the lamp's down till it ends
     if (drag && this.countdown <= 0) {
       const cx = 414, cy = 112

@@ -8,7 +8,7 @@ import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
 import { MOVE_LINE, MoveList } from './MoveList'
-import { phoneFitWidth, roomKept, roomShows, shortPhone as isShortPhone } from './phone-room'
+import { besidePicture, phoneFitWidth, roomKept, roomShows, shortPhone as isShortPhone } from './phone-room'
 import { TouchPad, type Pad } from './TouchPad'
 import { useCoarsePointer } from './use-coarse-pointer'
 
@@ -199,7 +199,12 @@ export function CampaignPage() {
   /** The touch pad's way into the game's input (set while the game runs). */
   const pad = useRef<Pad | null>(null)
   const coarse = useCoarsePointer()
-  useEffect(() => { subOutside.current = shownW < W }, [shownW])
+  // (Chapter 8 round 10) a short phone held sideways: the column beside the fitted picture holds the copy and the pad
+  const side = besidePicture(rideW)
+  const sideRef = useRef(false)
+  useEffect(() => { subOutside.current = shownW < W || side; sideRef.current = side }, [shownW, side])
+  /** A story ride's numbers in words, for the column beside the picture. */
+  const [rideNote, setRideNote] = useState<readonly string[] | null>(null)
   // (Chapter 6 round 3) the copy box under the picture keeps one height, so nothing under it moves; when what's in it
   // is longer (a choice with many options, a fight's move list), it scrolls, back to the top for a new line and to the
   // option picked whenever the pick moves, so the picked option is never cut off
@@ -405,6 +410,7 @@ export function CampaignPage() {
     let frame = 0
     let lastSub = ''
     let lastNote = ''
+    let lastRide = ''
     let lastLine = ''
     let lastFilm = false
     const loop = (now: number) => {
@@ -434,6 +440,9 @@ export function CampaignPage() {
       if (lineKey !== lastLine) { lastLine = lineKey; setPhoneLine(pl) }
       const note = gm.subOutside && gm.fight ? gm.fight.phoneNote().join('\n') : ''
       if (note !== lastNote) { lastNote = note; setFightNote(note ? note.split('\n') : null) }
+      const rn = sideRef.current ? gm.phoneRide : null
+      const rideKey = rn ? rn.join('\n') : ''
+      if (rideKey !== lastRide) { lastRide = rideKey; setRideNote(rn) }
       const film = !!gm.stage
       if (film !== lastFilm) { lastFilm = film; setFilmUp(film) }
       gm.draw(g, world, worldCanvas)
@@ -551,37 +560,16 @@ export function CampaignPage() {
   const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
 
   const shows = roomShows({ film: filmUp, riding: view.riding, fighting: !!fightNote, talking: !!phoneLine, today: view.today })
-  return (
-    <div className="mx-auto max-w-[1008px] px-6 pb-16">
-      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 to 8 of Act II. Work in progress." />
-      {/* (Chapter 6 round 6) a little closer on a short phone, so the pad under the picture clears the app's bottom bar */}
-      <div className="flex flex-col gap-4 [@media(max-height:740px)]:gap-1">
-        {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
-            stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}
-        <div ref={room} className="w-full max-w-[960px] scroll-mt-12">
-          <canvas
-            ref={canvas}
-            width={W * UI}
-            height={H * UI}
-            tabIndex={0}
-            style={{ width: rideW ?? shownW, height: Math.round(((rideW ?? shownW) * H) / W) }}
-            className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth || rideW ? '' : '[image-rendering:pixelated]'}`}
-          />
-          {/* the night's film on a narrow screen: its subtitles under the picture, in the page's own type, in a box of
-              one height the whole time the film is up, a line there or not (film round 5: the page under it jumped as
-              lines came and went, and a second tap landed on Load) */}
-          {/* (film round 10) on a narrow screen the room under the picture is there from the first moment of the visit
-              to the last, whatever loaded or jumped, so nothing below it ever moves: the film's subtitles while it's up,
-              else where to go next (a scene's lines are read in the game's own box, so it never says turn the phone) */}
-          {roomKept(shownW < W) && (
-            // (Chapter 6 round 5) a little taller, so a fight keeps four moves in view under the three lines kept for the help
-            // (round 6: on a short phone the pad is made smaller instead, so the four moves stay)
-            <div ref={subBox} className="mt-2 h-[12em] cursor-pointer select-none overflow-y-auto text-base leading-snug text-ink" aria-live="polite">
-              {shows === 'ride' && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
+  // the copy of what's on the picture, in the page's own type: under it upright, beside it sideways on a short phone
+  const copy = (
+    <>
+              {shows === 'ride' && !rideNote && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
+              {/* (Chapter 8 round 10) beside the picture on a short phone held sideways: the ride's power, band and time */}
+              {shows === 'ride' && rideNote && rideNote.map((l, i) => <p key={i} className={i === 0 ? 'font-display text-ink' : 'text-ink-dim'}>{keepPercent(l)}</p>)}
               {shows === 'fight' && fightNote && (
                 // (Chapter 6 round 4) the box doesn't scroll in a fight: Legs, the picked move's help and the foe's tell stay
                 // at the top, and the moves under them scroll by themselves, one column as the canvas and the pad have them
-                <div className="flex h-full flex-col text-sm">
+                <div className={`flex h-full flex-col ${side ? 'text-xs' : 'text-sm'}`}>
                   {fightNote.filter((l) => !MOVE_LINE.test(l)).slice(0, 2).map((l, i) => <p key={i} className="shrink-0 font-display text-ink">{l}</p>)}
                   {/* (round 5) the picked move's help keeps room for three lines whatever its length, so the list under it never hops */}
                   {fightNote.some((l) => MOVE_LINE.test(l))
@@ -600,7 +588,7 @@ export function CampaignPage() {
                     </p>
                   )}
                   {phoneLine.options && (
-                    <ul className="mt-1 text-sm">
+                    <ul className={`mt-1 ${side ? 'text-xs' : 'text-sm'}`}>
                       {phoneLine.options.map((o, i) => (
                         <li key={i} data-opt={i} data-picked={i === phoneLine.picked ? '' : undefined} className={`py-0.5 ${i === phoneLine.picked ? 'font-semibold text-ink' : 'text-ink-dim'}`}>
                           <span aria-hidden className="inline-block w-4 align-middle text-[0.75em] leading-none">{i === phoneLine.picked ? '\u25b6' : ''}</span>{keepPercent(o)}
@@ -613,7 +601,7 @@ export function CampaignPage() {
               {shows === 'next' && (
                 <div>
                   <div className="eyebrow mb-1">Next</div>
-                  <p className="text-sm text-ink-dim">{view.today}</p>
+                  <p className={`${side ? 'text-xs' : 'text-sm'} text-ink-dim`}>{view.today}</p>
                 </div>
               )}
               {shows === 'subtitle' && sub && (
@@ -623,10 +611,52 @@ export function CampaignPage() {
                   {sub.waits && <span className="ml-2 text-ink-dim not-italic">(tap to go on)</span>}
                 </p>
               )}
+    </>
+  )
+  return (
+    <div className={`mx-auto max-w-[1008px] ${side ? 'px-2' : 'px-6'} pb-16`}>
+      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 to 8 of Act II. Work in progress." />
+      {/* (Chapter 6 round 6) a little closer on a short phone, so the pad under the picture clears the app's bottom bar */}
+      <div className="flex flex-col gap-4 [@media(max-height:740px)]:gap-1">
+        {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
+            stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}
+        <div ref={room} className="w-full max-w-[960px] scroll-mt-12">
+          {/* (Chapter 8 round 10) on a short phone held sideways, the fitted picture with a column beside it: the copy
+              (a scene's line, a fight's note, a ride's numbers) in the page's own type, and the touch pad under it, so
+              walking is never blind and nothing is read at a few pixels */}
+          <div className={side ? 'flex items-start gap-2' : ''}>
+            <canvas
+              ref={canvas}
+              width={W * UI}
+              height={H * UI}
+              tabIndex={0}
+              style={{ width: rideW ?? shownW, height: Math.round(((rideW ?? shownW) * H) / W) }}
+              className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth || rideW ? '' : '[image-rendering:pixelated]'}`}
+            />
+            {side && (
+              <div className="flex min-w-0 flex-1 flex-col justify-between gap-1" style={{ height: Math.round(((rideW ?? 0) * H) / W) }}>
+                <div ref={subBox} className="min-h-0 flex-1 cursor-pointer select-none overflow-y-auto text-xs leading-snug text-ink" aria-live="polite">
+                  {copy}
+                </div>
+                {coarse && <TouchPad pad={pad} beside />}
+              </div>
+            )}
+          </div>
+          {/* the night's film on a narrow screen: its subtitles under the picture, in the page's own type, in a box of
+              one height the whole time the film is up, a line there or not (film round 5: the page under it jumped as
+              lines came and went, and a second tap landed on Load) */}
+          {/* (film round 10) on a narrow screen the room under the picture is there from the first moment of the visit
+              to the last, whatever loaded or jumped, so nothing below it ever moves: the film's subtitles while it's up,
+              else where to go next (a scene's lines are read in the game's own box, so it never says turn the phone) */}
+          {!side && roomKept(shownW < W) && (
+            // (Chapter 6 round 5) a little taller, so a fight keeps four moves in view under the three lines kept for the help
+            // (round 6: on a short phone the pad is made smaller instead, so the four moves stay)
+            <div ref={subBox} className="mt-2 h-[12em] cursor-pointer select-none overflow-y-auto text-base leading-snug text-ink" aria-live="polite">
+              {copy}
             </div>
           )}
         </div>
-        {coarse && <TouchPad pad={pad} />}
+        {coarse && !side && <TouchPad pad={pad} />}
         <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <div className="eyebrow mb-2">Game</div>
