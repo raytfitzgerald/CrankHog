@@ -79,6 +79,13 @@ export interface StoryRide {
   readonly goodAfter?: number
   /** (Chapter 8 round 1) Riders further up a line ahead of the ghost, a wheel apart, nearest first. */
   readonly line?: readonly string[]
+  /**
+   * (Chapter 8 round 2) Stretches of a line ride, as shares of it, when Loin takes his pull: he's at the front, the line
+   * dropped in behind him, and back on the wheel after.
+   */
+  readonly pulls?: readonly (readonly [number, number])[]
+  /** (Chapter 8 round 2) A ghost that changes as the ride goes on, by share: from each share on, that rider (the bracket's three). */
+  readonly ghosts?: readonly (readonly [number, string])[]
 }
 
 export const RIDES: Readonly<Record<string, StoryRide>> = {
@@ -495,9 +502,11 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     ghostAt: 'ahead',
     // (Chapter 8 round 1) a clear wheel ahead of him: Loin's sprite is at 180 and a bike is under 60 wide
     ghostGap: 252,
-    line: ['company', 'company.2'],
+    // (round 2) six of them, as the brief says: Wren, Hask and two more ahead, Isolde behind, and Loin
+    line: ['company', 'squire', 'company.2'],
     also: 'isolde',
     fury: 1.0,
+    pulls: [[0.2, 0.3], [0.85, 0.95]],
     lines: [
       { at: 0.05, who: 'wren', text: 'A wheel apart. Not half. A wheel.' },
       { at: 0.2, who: 'isolde', text: 'Lowfield. Your pull. Two minutes, then off.' },
@@ -550,6 +559,9 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     high: 0.8,
     ghost: 'tollrider',
     ghostAt: 'beside',
+    // (round 2) the rider Ivo calls in each round, and the Fury bar, the one ride after it's named where surging's the point
+    ghosts: [[0, 'pan.boy'], [0.3, 'tollrider'], [0.62, 'pan.woman']],
+    fury: 1.0,
     lines: [
       { at: 0.05, who: 'ivo', text: 'Round one! A boy from the hill farms! Twelve seconds! Lamp\u2019s up!' },
       { at: 0.1, who: 'loin', text: 'Go.' },
@@ -560,7 +572,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.9, who: 'wren', text: 'Don\u2019t look at me. Easy. Easy now.' },
     ],
     goodShare: 0.6,
-    goodLine: { at: 1, who: 'ivo', text: 'Well! Well, well.' },
+    goodLine: { at: 1, who: 'ivo', text: 'Three for three! Who saw that coming? Not me! I had money on it!' },
     flag: 'c8.bracket.ridden',
     goodFlag: 'c8.bracket.won',
   },

@@ -45,7 +45,7 @@ export const TEAM_SIZE = 3
  * (the lamp moth, in Chapter 7), the lowest levels sit out in the crate, the latest to join first when levels tie.
  */
 export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
-  const all = Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`)).map((id) => {
+  const all = Object.keys(STORY_PETS).filter((id) => inCrate(flags, id)).map((id) => {
     const p = STORY_PETS[id] as PetDef
     const ups = (LEVEL_UPS[id] ?? []).filter((f) => flags.has(f)).length
     return ups ? { ...p, level: p.level + ups } : p
@@ -55,10 +55,19 @@ export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
   return all.filter((p) => keep.has(p.id))
 }
 
+/**
+ * Whether a pet is Loin's to fight with: his, and alive; (Chapter 8 round 2) Squall only once she's been given over
+ * at the raid, not from the final's win while she's still sat at Fenn's wheel.
+ */
+function inCrate(flags: ReadonlySet<string>, id: string): boolean {
+  if (!flags.has(id) || flags.has(`dead:${id}`)) return false
+  return id !== 'squall' || flags.has('c8.squall.given') || flags.has('c8.done')
+}
+
 /** The pets in the crate who aren't fighting: the ones storyTeam leaves out. */
 export function benched(flags: ReadonlySet<string>): string[] {
   const team = new Set(storyTeam(flags).map((p) => p.id))
-  return Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`) && !team.has(id))
+  return Object.keys(STORY_PETS).filter((id) => inCrate(flags, id) && !team.has(id))
 }
 
 /* ---------- Loin's moves ---------- */
@@ -180,9 +189,10 @@ export interface StoryFight {
   readonly joined: readonly BoutPet[]
   /**
    * (Chapter 8 round 1) How Loin rode the fans' heats on the Pan (`fansOn`): rounds he kept going into the wind with a
-   * diesel move, and rounds he sprinted or spun into it. Missing: none yet.
+   * diesel move, and rounds he sprinted or spun into it. Missing: none yet. (Round 2) a spin counted on its own, so
+   * Fenn's words say which: `spun` missing on an older fight is none.
    */
-  readonly fans?: { readonly kept: number; readonly sprinted: number }
+  readonly fans?: { readonly kept: number; readonly sprinted: number; readonly spun?: number }
 }
 
 export type SetupProblem = 'no-fight' | 'no-team'
@@ -237,8 +247,8 @@ export function foeAction(bout: Bout, side: SideId = 'b'): Action | null {
 export const FANS_FIGHT = 'c8-twins'
 
 /**
- * (Chapter 8 round 1) Whether the round about to be played is heat two of the three, into Ivo's fans: the second round
- * of every three (2, 5, 8...) in Fenn's final. Into that headwind a sprint or a spin goes nowhere (half, both sides,
+ * (Chapter 8 round 1) Whether the round about to be played is a heat into Ivo's fans: the second round of every three
+ * (2, 5, 8...) in Fenn's final. Into that headwind a sprint or a spin only half lands (half, both sides,
  * so Fenn sits up too), and a diesel move ridden into it counts twice: keep going into it.
  */
 export const fansOn = (f: Pick<StoryFight, 'fight' | 'phase' | 'bout'>): boolean =>
@@ -276,8 +286,9 @@ export function playStoryRound(f: StoryFight, mine: Action | null, deflected = 0
     if (usable && m && mine && m.power > 0 && m.type === 'diesel') {
       // (the wind's own blow, so neither type's match-up: it lands as a climb does on a sprinter, even)
       extra.unshift({ side: 'a', name: INTO_THE_WIND, type: 'climb', power: Math.round(m.power * Math.min(1, Math.max(0.5, mine.clean))), punch: activePet(f.bout.a).stats.punch, deflected: 0 })
-      fans = { kept: (fans?.kept ?? 0) + 1, sprinted: fans?.sprinted ?? 0 }
-    } else if (usable && m && m.power > 0 && (m.type === 'sprint' || m.type === 'spin')) fans = { kept: fans?.kept ?? 0, sprinted: (fans?.sprinted ?? 0) + 1 }
+      fans = { kept: (fans?.kept ?? 0) + 1, sprinted: fans?.sprinted ?? 0, spun: fans?.spun ?? 0 }
+    } else if (usable && m && m.power > 0 && m.type === 'sprint') fans = { kept: fans?.kept ?? 0, sprinted: (fans?.sprinted ?? 0) + 1, spun: fans?.spun ?? 0 }
+    else if (usable && m && m.power > 0 && m.type === 'spin') fans = { kept: fans?.kept ?? 0, sprinted: fans?.sprinted ?? 0, spun: (fans?.spun ?? 0) + 1 }
     mine = wind(mine)
   }
   const { bout, log } = playRound(f.bout, mine, foe, { extra })
@@ -311,8 +322,8 @@ export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set
     return { set, unset: over === 'lost' ? [`${id}.close`] : [`${id}.dropped`] }
   }
   // (Chapter 8 round 1) how the fans' heats were ridden, for Fenn's words after: kept going into them, or sprinted
-  const fansSet = f.fans ? [...(f.fans.kept ? [`${id}.fans.kept`] : []), ...(f.fans.sprinted ? [`${id}.fans.sprinted`] : [])] : []
-  const fansUnset = f.fight.id === FANS_FIGHT && f.phase === 2 ? [`${id}.fans.kept`, `${id}.fans.sprinted`].filter((x) => !fansSet.includes(x)) : []
+  const fansSet = f.fans ? [...(f.fans.kept ? [`${id}.fans.kept`] : []), ...(f.fans.sprinted ? [`${id}.fans.sprinted`] : []), ...(f.fans.spun ? [`${id}.fans.spun`] : [])] : []
+  const fansUnset = f.fight.id === FANS_FIGHT && f.phase === 2 ? [`${id}.fans.kept`, `${id}.fans.sprinted`, `${id}.fans.spun`].filter((x) => !fansSet.includes(x)) : []
   const out = fightFlagsOf(f, over)
   return { set: [...out.set, ...fansSet], unset: [...out.unset, ...fansUnset] }
 }

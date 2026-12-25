@@ -127,9 +127,24 @@ const BRIDGE_AT = 144
 /** (Chapter 8 round 1) Squall at Gristle's side: how far behind his rump side on, and off his flank face on, grid px. */
 const SQUALL_BACK = 11
 const SQUALL_SIDE = 9
+/** (Chapter 8 round 2) How much further off him she keeps while they walk, grid px. */
+const SQUALL_GAP = 5
 /** (Chapter 8 round 1) In the line: how far past Loin's sprite a rider a wheel ahead comes back to when he rides too hard (his front wheel at her back one), and the line's spacing, grid px. */
 const HALF_WHEEL = 40
 const LINE_GAP = 72
+/** (Chapter 8 round 2) How long the line takes to drop back behind Loin for his pull, and to come by again, as a share of the ride. */
+const PULL_EASE = 0.015
+/** (Chapter 8 round 2) How far Loin's pull has the line dropped back behind him (0 on the wheel, 1 at the front), eased in and out. */
+function linePull(ride: StoryRide, at: number): number {
+  let k = 0
+  for (const [from, to] of ride.pulls ?? []) {
+    const v = Math.min((at - from) / PULL_EASE, (to - at) / PULL_EASE, 1)
+    if (v > k) k = v
+  }
+  return k <= 0 ? 0 : k * k * (3 - 2 * k)
+}
+/** (Chapter 8 round 2) The ghost riding now: the last of `ghosts` whose share has come, else the ride's own. */
+const ghostAt = (ride: StoryRide, at: number): string => [...(ride.ghosts ?? [])].reverse().find(([from]) => at >= from)?.[1] ?? ride.ghost ?? ''
 /** (Chapter 8 round 1) The Pan's lamps along the strip, grid px apart. */
 const LAMP_GAP = 210
 
@@ -399,6 +414,13 @@ export class Game {
   private cam: { x: number; y: number } | null = null
   /** Everyone's standing nudge as drawn, sliding toward where it should be; cleared with a new map. */
   private nudges = new Nudges<string>()
+  /** (Chapter 8 round 2) Where the Squall npc stood off Gristle when she was handed over, px, for the follower to ease from. */
+  private squallFrom: { x: number; y: number } | null = null
+  /** (Chapter 8 round 2) How far the objective box is faded over someone it can't help covering (1 not at all), and the frame's dt for easing it. */
+  private hintDim = 1
+  /** (Chapter 8 round 2) Scratch for the Pan's night overlay, cut where its own light is. */
+  private panCut: HTMLCanvasElement | null = null
+  private hintDt = 0
   private nudgeMap = ''
   /** The side of Loin Pip was last on (-1 left, 1 right, 0 not yet), kept while she follows him up or down a column. */
   private pipSide: -1 | 0 | 1 = 0
@@ -754,7 +776,13 @@ export class Game {
       if (b.kind === 'shake') { this.shakeFor = b.seconds; continue }
       if (b.kind === 'leave') {
         const a = this.actors.find((x) => x.npc.id === b.who)
-        if (a) this.leaveNow(a)
+        // (Chapter 8 round 2) `now`: gone in the same frame with no fade, someone drawn in their place already
+        // (Squall handed over at Gristle's side, the follower taking her place)
+        if (a && b.now) {
+          this.actors = this.actors.filter((x) => x !== a)
+          if (b.who === 'squall' && this.pal) this.squallFrom = { x: (a.w.x - this.pal.w.x) * TP, y: (a.w.y - this.pal.w.y) * TP }
+        }
+        else if (a) this.leaveNow(a)
         continue
       }
       // a closeup puts the face back over any picture; a picture goes over the face, which stays held under it
@@ -1182,6 +1210,7 @@ export class Game {
     this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(Math.abs(this.fadeTo - this.fade), dt * 2.5)
     this.shakeFor = Math.max(0, this.shakeFor - dt)
     this.savedFor = Math.max(0, this.savedFor - dt)
+    this.hintDt = dt
     if (this.hint) { this.hint.for -= dt; if (this.hint.for <= 0 || this.beat) this.hint = null }
     this.paintAhead()
     for (const l of this.leaving) l.for -= dt
@@ -1477,6 +1506,7 @@ export class Game {
    * Pip, whoever's standing and whatever's in the way. Nowhere to go: no steps.
    */
   private routeFor(a: Actor, b: Extract<Beat, { kind: 'walk' }>): Dir[] {
+    if (b.near) return this.routeNear(a, b.near)
     if (!b.to) return [...b.path]
     const pal = this.pal
     // coming at Loin, never along the row under or over him (his head over Loin's belly): he stops short of it instead
@@ -1503,6 +1533,24 @@ export class Game {
       if (b.to.some(([tx, ty]) => tx === x && ty === y)) return [...way.slice(0, i + 1), ...b.path]
     }
     return [...way, ...b.path]
+  }
+
+  /**
+   * (Chapter 8 round 2) `near`: to a free tile beside Loin or whoever walks with him, wherever they've ended up, the one
+   * behind them first, then their sides, then in front; round everyone else. Nobody can stand in the way of it: with no
+   * clear way round, the way straight through Loin and Gristle, as a whippet goes through legs.
+   */
+  private routeNear(a: Actor, near: 'loin' | 'pal'): Dir[] {
+    const pal = this.pal
+    const at = near === 'pal' && pal ? pal.w : this.player
+    const me = this.player
+    const behind: Record<Dir, [number, number]> = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }
+    const [bx, by] = behind[at.dir]
+    const sides: [number, number][] = bx ? [[0, 1], [0, -1]] : [[1, 0], [-1, 0]]
+    const spots = ([[bx, by], ...sides, [-bx, -by]] as [number, number][]).map(([dx, dy]) => [at.x + dx, at.y + dy] as const)
+    const block = (x: number, y: number) => this.actors.some((o) => o !== a && o.w.x === x && o.w.y === y) || this.decorShown().some((d) => d.block && covers(d, x, y))
+    const strict = (x: number, y: number) => block(x, y) || (me.x === x && me.y === y) || (!!pal && pal.w.x === x && pal.w.y === y)
+    return routeTo(this.map, a.w.x, a.w.y, spots, strict) ?? routeTo(this.map, a.w.x, a.w.y, spots.filter(([x, y]) => !strict(x, y)), block) ?? []
   }
 
   /** At the end of a scene's walk: they turn to whoever they came to, or leave (`off`). */
@@ -2214,7 +2262,7 @@ export class Game {
       const x = Math.round(offX + sx + pos.x * TP + TP / 2 - s.width / 2) + dx
       const y = Math.round(offY + pos.y * TP + TP - s.height + 1) + dy
       if (wk === this.player) this.meTop = y + sit
-      else this.othersUp.push({ x, y, w: s.width, h: s.height })
+      else this.othersUp.push({ x, y, w: s.width, h: s.height, person: shadow })
       if (tint && OWN_LIGHT.has(who)) {
         const lit = this.ownLit(s, OWN_LIGHT_TINT(this.flags.has('night'), tint))
         ownLight.push(() => { g.globalAlpha = alpha; g.drawImage(lit, x, y); g.globalAlpha = 1 })
@@ -2330,7 +2378,9 @@ export class Game {
     for (const d of decor) {
       const by = d.held ? this.actors.find((a) => a.w.x === d.x && a.w.y === d.y && !isWalking(a.w)) : undefined
       // (Chapter 8 round 1) the cook fire's flames, two frames, held still under Reduce Motion
-      const flick = d.who === 'cookfire' && !REDUCED && Math.floor(this.time * 4) % 2 ? 'cookfire.1' : d.who
+      // (Chapter 8 round 2) and Ivo's fans turning, three frames, while the racing's on (still once the Wardens are in)
+      const turning = d.who === 'fan.side' && !REDUCED && !this.flags.has('c8.raid') ? ['fan.side', 'fan.side.1', 'fan.side.2'][Math.floor(this.time * 6) % 3]! : d.who
+      const flick = d.who === 'cookfire' && !REDUCED && Math.floor(this.time * 4) % 2 ? 'cookfire.1' : turning
       put(flick, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0) + (by ? shifts.get(by) ?? 0 : 0), grid(d.dy ?? 0) + (by ? lifts.get(by) ?? 0 : 0), 0,
         d.held ? d.y + 0.5 : FLAT.has(d.who) ? -1 : undefined)
     }
@@ -2499,9 +2549,16 @@ export class Game {
       // half a length behind his rump side on, a little behind him face on, drawn behind him
       if (this.flags.has('squall') && (this.flags.has('c8.squall.given') || this.flags.has('c8.done'))) {
         const back = pal.w.dir === 'left' ? 1 : pal.w.dir === 'right' ? -1 : 0
-        const sdx = back ? back * grid(SQUALL_BACK) : grid(SQUALL_SIDE), sdy = back ? grid(2) : pal.w.dir === 'down' ? -grid(4) : grid(3)
+        // (round 2) walking she keeps a few pixels off him, so the two never run together into one long animal; she
+        // presses up against him only once they've stopped
+        const gap = isWalking(pal.w) || isWalking(me) ? 1 : 0
+        const sdx = back ? back * grid(SQUALL_BACK + SQUALL_GAP * gap) : grid(SQUALL_SIDE + SQUALL_GAP * gap)
+        const sdy = back ? grid(2) : pal.w.dir === 'down' ? -grid(4 + SQUALL_GAP * gap) : grid(3 + SQUALL_GAP * gap)
+        // (round 2) handed over: from the tile she walked to, eased onto his side, never a jump
+        if (this.squallFrom) { this.nudges.ease('squall', this.squallFrom.x, this.squallFrom.y, 0); this.squallFrom = null }
+        const se = this.nudges.ease('squall', sdx, sdy, dt)
         const gp = position(pal.w)
-        put('squall', pal.w, 3.3, 1, true, Math.round(e.x) + sdx + (onMe ? grid(9) : 0), Math.round(e.y) + sdy + (onMe ? -grid(3) : 0), 0, (onMe ? mp.y - 0.02 : pressedOrder ?? gp.y + e.y / TP) - 0.004)
+        put('squall', pal.w, 3.3, 1, true, Math.round(e.x + se.x) + (onMe ? grid(9) : 0), Math.round(e.y + se.y) + (onMe ? -grid(3) : 0), 0, (onMe ? mp.y - 0.02 : pressedOrder ?? gp.y + e.y / TP) - 0.004)
       }
       if (this.flags.has('pip') && pipOffLoin(this.flags)) {
         // (Chapter 7 round 4) after the knife Pip won't come down to his shoulder: she rides on Gristle's back instead,
@@ -2640,12 +2697,12 @@ export class Game {
     this.nudges.sweep()
     if (!tint) {
       people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
-      this.drawLight(g)
+      this.drawLight(g, offX + sx, offY)
       return
     }
     pg.clearRect(0, 0, W, H)
     people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
-    this.drawLight(g)
+    this.drawLight(g, offX + sx, offY)
     if (!this.map.indoors && (timeOfDay(this.flags) === 'dusk' || (this.map.nightLamps && timeOfDay(this.flags) === 'night'))) this.drawLitWindows(g, offX + sx, offY)
     if (this.map.indoors && timeOfDay(this.flags) === 'night') this.drawDarkWindows(g, offX + sx, offY)
     if (this.flags.has('night') || this.flags.has('dusk')) this.drawGlows(g, offX + sx, offY, !this.flags.has('night'))
@@ -2679,7 +2736,7 @@ export class Game {
   /** Where Loin's sprite starts on the grid, last frame: the hint keeps off his head. */
   private meTop = H
   /** (Chapter 8 round 1) Where everybody else was drawn this frame, so the objective box never sits on the one it sends you to. */
-  private othersUp: { x: number; y: number; w: number; h: number }[] = []
+  private othersUp: { x: number; y: number; w: number; h: number; person?: boolean }[] = []
 
   private peopleCtx: CanvasRenderingContext2D | null = null
 
@@ -2826,8 +2883,14 @@ export class Game {
       // (Chapter 7) and Gloamwood's lamp moths, a smaller ring where they settle, and the toadstools, paler and smaller
       if (d.who !== 'lantern' && d.who !== 'sable' && d.who !== 'lamp.cup' && d.who !== 'moths' && d.who !== 'toadstools' && d.who !== 'cookfire' && d.who !== 'lamp.pole') continue
       // (round 2) Sable's, under the trees, the brightest thing there: a bigger pool than a lantern set down
-      const R = TP * (d.who === 'sable' ? 3.4 : d.who === 'lantern' || d.who === 'lamp.pole' ? 2.6 : d.who === 'cookfire' ? 2.4 : d.who === 'moths' ? 1.6 : d.who === 'toadstools' ? 0.9 : 2)
+      const R = TP * (d.who === 'sable' ? 3.4 : d.who === 'lantern' || d.who === 'lamp.pole' ? 2.6 : d.who === 'cookfire' ? (dusk ? 3.4 : 2.4) : d.who === 'moths' ? 1.6 : d.who === 'toadstools' ? 0.9 : 2)
       const cx = ox + d.x * TP + TP / 2, cy = oy + d.y * TP + TP / 2
+      // (Chapter 8 round 2) the Pan's lamps: a clear warm ellipse on the salt, no dither in it
+      if (d.who === 'lamp.pole') {
+        g.fillStyle = 'rgba(255,206,130,.2)'
+        g.beginPath(); g.ellipse(cx, oy + d.y * TP + TP * (d.y < 8 ? 1.2 : -0.2), TP * 1.9, TP * 1.05, 0, 0, Math.PI * 2); g.fill()
+        continue
+      }
       g.fillStyle = d.who === 'toadstools' ? 'rgba(200,236,210,.2)' : 'rgba(255,196,110,.22)'
       for (let y = Math.floor(cy - R); y < cy + R; y++) for (let x = Math.floor(cx - R); x < cx + R; x++) {
         const k = Math.hypot(x - cx, y - cy) / R
@@ -2857,8 +2920,12 @@ export class Game {
   }
 
   /** Indoors a warm room with dark corners; outdoors morning light through the trees. Dithered, never smooth. */
-  private drawLight(g: CanvasRenderingContext2D): void {
+  private drawLight(g: CanvasRenderingContext2D, ox = 0, oy = 0): void {
     const dusk = timeOfDay(this.flags) === 'dusk'
+    // (Chapter 8 round 2) the Pan at night: a flat dark over the salt with a sparse dither, never a screen door; and the
+    // camp at dusk warmer and more violet, the evening rather than mud
+    const pan = this.map.id === 'pan.flats' && this.flags.has('night')
+    const camp = this.map.id === 'heath.camp' && dusk
     const deep = !!this.map.deep, dawn = deep && this.flags.has('c7.dawn') && !this.flags.has('night')
     const key = `${this.map.id}:${this.flags.has('night') ? 'n' : dawn ? 'm' : dusk ? 'e' : 'd'}`
     if (!this.light || this.lightKey !== key) {
@@ -2874,9 +2941,12 @@ export class Game {
         const i = (y * W + x) * 4
         const dx = (x - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2)
         const d = Math.sqrt(dx * dx + dy * dy)
-        const dark = night ? (deep ? 0.6 : 0.45) + Math.max(0, d - 0.3) * 0.6 : dawn ? 0.06 + Math.max(0, d - 0.55) * 0.8 : deep && dusk ? 0.12 + Math.max(0, d - 0.45) * 0.8 : indoors ? Math.max(0, d - 0.8) * 0.8 : Math.max(0, d - 0.95) * 0.5
+        const dark = pan ? 0.16 + Math.max(0, d - 0.4) * 0.5 : night ? (deep ? 0.6 : 0.45) + Math.max(0, d - 0.3) * 0.6 : dawn ? 0.06 + Math.max(0, d - 0.55) * 0.8 : deep && dusk ? 0.12 + Math.max(0, d - 0.45) * 0.8 : indoors ? Math.max(0, d - 0.8) * 0.8 : Math.max(0, d - 0.95) * 0.5
         const b = BAYER[(y & 3) * 4 + (x & 3)] ?? 1
-        if (night && !deep && d < 0.25 && b < (0.25 - d) * 0.4) { img.data[i] = 255; img.data[i + 1] = 190; img.data[i + 2] = 110; img.data[i + 3] = 50 }
+        if (pan && b >= dark) { img.data[i] = 17; img.data[i + 1] = 29; img.data[i + 2] = 64; img.data[i + 3] = 92 }
+        else if (camp && b < Math.max(0, d - 0.45) * 0.9) { img.data[i] = 52; img.data[i + 1] = 30; img.data[i + 2] = 88; img.data[i + 3] = 120 }
+        else if (camp) { const up = y / H; img.data[i] = Math.round(120 + 135 * up); img.data[i + 1] = Math.round(70 + 50 * up); img.data[i + 2] = Math.round(140 - 100 * up); img.data[i + 3] = 84 }
+        else if (night && !deep && d < 0.25 && b < (0.25 - d) * 0.4) { img.data[i] = 255; img.data[i + 1] = 190; img.data[i + 2] = 110; img.data[i + 3] = 50 }
         else if (b < dark) { img.data[i] = deep ? 8 : 17; img.data[i + 1] = deep ? 14 : 29; img.data[i + 2] = deep ? 40 : 54; img.data[i + 3] = deep && night ? 175 : 150 }
         // (Chapter 7 round 1) the morning after under the trees: grey light with pink in it
         else if (dawn) { img.data[i] = 168; img.data[i + 1] = 156; img.data[i + 2] = 172; img.data[i + 3] = b < 0.5 ? 92 : 64 }
@@ -2892,6 +2962,7 @@ export class Game {
       lg.putImageData(img, 0, 0)
       this.light = c
     }
+    if (pan) { g.drawImage(this.panLight(ox, oy), 0, 0); return }
     // (Chapter 7 round 2) the first light under the trees: the colour drained half out of everything before the grey
     // and pink go over it, so it never reads as the day
     if (dawn) {
@@ -2903,6 +2974,36 @@ export class Game {
       g.restore()
     }
     g.drawImage(this.light, 0, 0)
+  }
+
+  /**
+   * (Chapter 8 round 2) The night's overlay for the Pan, cut where the light is its own: the chalk lines left bright as
+   * if they gave light, and a clear warm ellipse under each lamp with no dither in it, so the strip reads at a glance.
+   */
+  private panLight(ox: number, oy: number): HTMLCanvasElement {
+    const c = this.panCut ?? (this.panCut = document.createElement('canvas'))
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H }
+    const pg = c.getContext('2d')!
+    pg.globalCompositeOperation = 'source-over'
+    pg.clearRect(0, 0, W, H)
+    pg.drawImage(this.light!, 0, 0)
+    pg.globalCompositeOperation = 'destination-out'
+    pg.fillStyle = '#000'
+    this.map.rows.forEach((row, ty) => {
+      for (let tx = 0; tx < row.length; tx++) {
+        const art = tileAt(this.map, tx, ty)?.art
+        const x = ox + tx * TP, y = oy + ty * TP
+        if (x < -TP * 3 || x > W + TP * 3 || y < -TP * 3 || y > H + TP * 3) continue
+        if (art === 'startline') pg.fillRect(x + Math.round(TP * 5 / 16), y, Math.round(TP * 6 / 16), TP)
+        if (art === 'lamp') {
+          // the pool on the salt under it, toward the strip
+          const cy = y + TP * (ty < 8 ? 1.2 : -0.2)
+          pg.beginPath(); pg.ellipse(x + TP / 2, cy, TP * 1.9, TP * 1.05, 0, 0, Math.PI * 2); pg.fill()
+        }
+      }
+    })
+    pg.globalCompositeOperation = 'source-over'
+    return c
   }
 
   private drawRide(g: CanvasRenderingContext2D): void {
@@ -3003,14 +3104,19 @@ export class Game {
         g.globalAlpha = 0.9
         rideOn(ride.also, ax, onRoad(ride.also, ax, passLane(LANE_NEAR + 2, LANE_AHEAD - 2, p.lane)), others + 3.1)
       }
+      // (Chapter 8 round 2) Loin's pull: the whole line drops back behind him, in order, and comes past again after it
+      const pull = linePull(ride, r.done / (ride.minutes * 60))
+      if (pull > 0 && ride.line) gx = Math.round(gx - pull * (gx - LOIN_RIDER_X + (ride.line.length + 1) * LINE_GAP))
       // (Chapter 8 round 1) the rest of the line up the road ahead of the ghost, a wheel apart, furthest first
       if (ride.line) for (let i = ride.line.length - 1; i >= 0; i--) {
         const who = ride.line[i]!, lx = gx + (i + 1) * LINE_GAP
         g.globalAlpha = 0.9
         rideOn(who, lx, onRoad(who, lx, laneG), others + 0.6 * (i + 2))
       }
+      // (Chapter 8 round 2) the bracket's rider for the round Ivo has called
+      const ghostNow = ghostAt(ride, r.done / (ride.minutes * 60))
       g.globalAlpha = 0.9
-      rideOn(ride.ghost, gx, onRoad(ride.ghost, gx, laneG), others + 1.7)
+      rideOn(ghostNow, gx, onRoad(ghostNow, gx, laneG), others + 1.7)
       g.globalAlpha = 1
     }
     const loinY = onRoad('loin', LOIN_RIDER_X, LANE_NEAR)
@@ -3155,10 +3261,11 @@ export class Game {
       for (let x = 0; x < W; x++) {
         if (y >= v.roadTop(x) - 1) continue
         const wx = x + cam * speed
-        // a crack along the row, wavering, with gaps; and a crack down from it at the cell's edge
+        // (round 2) a few thin cracks, wandering and broken, never a grid of slabs: a short run along the row here
+        // and there, and now and then one down from it
         const n = Math.floor(wx / cell)
-        if (hash(n * 13 + k) < 0.82) { g.fillStyle = '#a8b0c2'; g.fillRect(x, y + Math.round(Math.sin(wx / 7 + k) * (0.5 + f)), 1, 1) }
-        if (Math.floor(wx) % Math.floor(cell) === 0) {
+        if (hash(n * 13 + k) < 0.22) { g.fillStyle = '#b0b8ca'; g.fillRect(x, y + Math.round(Math.sin(wx / 7 + k) * (1 + f * 2)), 1, 1) }
+        if (Math.floor(wx) % Math.floor(cell) === 0 && hash(n * 5 + k * 3) < 0.25) {
           const len = Math.round(4 + f * 14), lean = hash(n + k * 7) < 0.5 ? -1 : 1
           g.fillStyle = '#a8b0c2'
           for (let j = 0; j < len; j++) { const yy = y + j; if (yy < v.roadTop(x + Math.round(j * lean * 0.4)) - 1) g.fillRect(x + Math.round(j * lean * 0.4), yy, 1, 1) }
@@ -3187,7 +3294,8 @@ export class Game {
   /** (Chapter 8 round 1) Over the night's tint: the full moon, whole and in frame, and each lamp's warm glass and pool. */
   private drawPanLight(g: CanvasRenderingContext2D, cam: number): void {
     const v = this.ride!.view
-    const mx = 392, my = 30
+    // (round 2) a third in from the right, clear of a full-width line in the sky
+    const mx = 320, my = 30
     g.fillStyle = 'rgba(244,240,220,.08)'
     g.beginPath(); g.arc(mx, my, 22, 0, Math.PI * 2); g.fill()
     g.fillStyle = 'rgba(244,240,220,.12)'
@@ -3855,6 +3963,11 @@ export class Game {
     const over = this.othersUp.some((o) => o.x < 8 + w && o.x + o.w > 8 && o.y < 8 + bh && o.y + o.h > 8)
     const loinLow = this.meTop > H - 8 - bh - 46
     const top = this.meTop < 8 + bh + 6 || (over && !loinLow) ? H - 8 - bh : 8
+    // (Chapter 8 round 2) and where it still sits on somebody (the Pan's only sixteen rows: there's nowhere it can go
+    // that's clear of everyone), it fades to a quarter, so they show through it, coming back once nobody's under it
+    const under = this.othersUp.some((o) => o.person && o.x < 8 + w && o.x + o.w > 8 && o.y < top + bh && o.y + o.h > top)
+    this.hintDim += ((under ? 0.25 : 1) - this.hintDim) * Math.min(1, this.hintDt * 6)
+    g.globalAlpha *= this.hintDim
     g.fillStyle = 'rgba(17,29,54,.8)'
     g.fillRect(8, top, w, bh)
     g.fillStyle = '#c9a86a'

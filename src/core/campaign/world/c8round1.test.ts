@@ -57,9 +57,10 @@ describe('Fenn and the fans', () => {
     // and what was done in the fans goes in the flags, for Fenn's words after
     expect(fightFlags(won.f, 'won').set).toContain('c8-twins.fans.kept')
   })
-  it('sprinting into the fans is written down too', () => {
+  it('sprinting into the fans is written down too (round 2: a spin as a spin)', () => {
     const lost = fenn(only('whirl'), 1)
-    expect(fightFlags(lost.f, 'lost').set).toContain('c8-twins.fans.sprinted')
+    expect(fightFlags(lost.f, 'lost').set).toContain('c8-twins.fans.spun')
+    expect(fightFlags(lost.f, 'lost').set).not.toContain('c8-twins.fans.sprinted')
   })
   it('Standing Start, Wren\u2019s move, always goes first', () => {
     expect(moveById('dx.starting-block')!.effects).toContain('goesFirst')
@@ -73,7 +74,8 @@ describe('Fenn and the fans', () => {
   })
   it('the numbers the round settled on', () => {
     expect(fightById('c8-twins')!.man!.legs).toBe(280)
-    expect(fightById('c8-heath')!.man!.legs).toBe(100)
+    // (round 2: 235, so only the hint wins it; c8round2.test.ts)
+    expect(fightById('c8-heath')!.man!.legs).toBe(235)
     expect(fightById('c8-twins')!.beasts!.map((b) => b.level)).toEqual([16, 16])
     expect(fightById('c8-crab')!.beasts![0]!.level).toBe(17)
     expect(STORY_PETS.squall!.level).toBe(14)
@@ -127,7 +129,8 @@ describe('the road and the camp', () => {
   it('the chase only counts as ridden well past ten minutes, on the heath; the line has riders in it', () => {
     expect(RIDES['c8.chase']!.goodAfter).toBe(10)
     expect(RIDES['c8.chase']!.world).toBe('heath')
-    expect(RIDES['c8.form']!.line?.length).toBe(2)
+    // (round 2: three, so six ride with Isolde behind)
+    expect(RIDES['c8.form']!.line?.length).toBe(3)
     expect(RIDES['c8.bracket']!.world).toBe('pan')
   })
   it('Isolde remembers what Loin did before he met her', () => {

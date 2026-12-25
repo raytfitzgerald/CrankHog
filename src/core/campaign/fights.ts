@@ -85,9 +85,9 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c7-moth', chapter: 7, kind: 'beast', name: 'The lamp moth', beasts: [b('Lamp moth', 'spin', 21)], joins: ['moth'] },
   { id: 'c7-shadow', chapter: 7, kind: 'scripted', name: 'The Hogfather, shadow', man: { name: 'The Hogfather', legs: null, grade: 3 } },
   { id: 'c7-sable', chapter: 7, kind: 'boss', name: 'Sable', beasts: pair('Barn owl', 'spin', 22), man: { name: 'Sable', legs: 300, grade: 4, tss: 60 } },
-  { id: 'c8-heath', chapter: 8, kind: 'man', name: 'The heath hold-up', man: { name: 'Family rider', legs: 100, grade: 3 } },
+  { id: 'c8-heath', chapter: 8, kind: 'man', name: 'The heath hold-up', man: { name: 'Family rider', legs: 235, grade: 3 } },
   // (optional) Wren's bet at the road company's camp: loop gate to the fire, a standing start, washing-up for a week
-  { id: 'c8-wren', chapter: 8, kind: 'man', name: 'Wren\u2019s bet', man: { name: 'Wren', legs: 120, grade: 4 } },
+  { id: 'c8-wren', chapter: 8, kind: 'man', name: 'Wren\u2019s bet', man: { name: 'Wren', legs: 235, grade: 4 } },
   // (Chapter 8 round 1) slow and stubborn, and a spinner's strikes skate off its claws as off Gristle's hide: Gristle on
   // it wins it; spinners sent at it one after another, or the top move every round, lose it
   { id: 'c8-crab', chapter: 8, kind: 'wild', name: 'Pan crab under the start line', beasts: [{ ...b('Salt crab', 'climb', 17), glances: 'spin', extraLegs: 10, softer: -0.2 }] },

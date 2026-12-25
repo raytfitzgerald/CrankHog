@@ -33,6 +33,8 @@ interface Option {
   readonly act: () => void
 }
 
+const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
 /** A line of the fight's telling; the bars move only when the line saying why comes up. */
 interface Line {
   readonly s: string
@@ -44,6 +46,8 @@ interface Line {
   readonly spent?: string
   /** Grit to show for a side from this line on: it drops as a move is told and comes back at the round's end. */
   readonly grit?: readonly ['a' | 'b', number]
+  /** (Chapter 8 round 2) The round the header shows while this line is up: the heat being announced, not the one told. */
+  readonly round?: number
 }
 
 /** What Loin's own moves do, in the story's words, where the engine move's words are for pets. */
@@ -61,8 +65,13 @@ const LOIN_DOES: Readonly<Record<string, string>> = {
 }
 
 /** (Chapter 8 round 1) Said as heat two comes round in Fenn's final, and as it ends. */
-const FANS_ON = 'Heat two. Ivo\u2019s fans come on: a headwind straight down the strip. A sprint or a spin goes nowhere into it. Keep going into it: a diesel move counts twice.'
-const FANS_OFF = 'The fans die down. Heat three.'
+// (round 2) said before the heat's moves are picked, every third heat from the second, counting up
+const HEAT_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+const heatWord = (n: number): string => HEAT_WORDS[n - 1] ?? String(n)
+const FANS_ON = (n: number): string => `Heat ${heatWord(n)}. Ivo\u2019s fans come on: a headwind straight down the strip. A sprint or a spin only half lands into it. Keep going into it: a diesel move counts twice.`
+const FANS_OFF = (n: number): string => `The fans die down. Heat ${heatWord(n)}.`
+/** (Chapter 8 round 2) Whether a round of Fenn's final is a heat into the fans (fansOn's rule, for any round). */
+const fansRound = (f: { fight: { id: string }; phase: number }, round: number): boolean => f.fight.id === 'c8-twins' && f.phase === 2 && round % 3 === 2
 
 /** What a move's after-effect does, said when it happens. `{me}` the one who moved, `{foe}` the other. */
 const EFFECT_WORDS: Readonly<Record<string, string>> = {
@@ -223,7 +232,7 @@ function heathBack(g: CanvasRenderingContext2D, night: boolean): void {
 }
 
 /** (Chapter 8) The Pan behind a fight: white salt flat to the hills, under the full moon, the lamps either end of the strip. */
-function panBack(g: CanvasRenderingContext2D, t: number, fans = false): void {
+function panBack(g: CanvasRenderingContext2D, t: number, fans = false, reduced = false): void {
   // the moon, and the far hills black against the sky (round 1: up over the gap between the two sides, never a halo
   // behind the man's head)
   const MX = 168, MY = 18
@@ -240,21 +249,38 @@ function panBack(g: CanvasRenderingContext2D, t: number, fans = false): void {
   g.fillRect(0, Math.round(S * 90), W, H - Math.round(S * 90))
   g.fillStyle = '#a4a4a0'
   for (let y = Math.round(S * 86); y < H; y += Math.round(S * 4)) for (let x = (y * 13) % 37; x < W; x += Math.round(S * 26)) g.fillRect(x, y, Math.round(S * 9), 1)
-  // (Chapter 8 round 1) Fenn's final: Ivo's two fans far off down the strip, side on, their sails turning
-  if (fans) for (const fx of [262, 284]) {
-    const bx = Math.round(S * fx), by = Math.round(S * 84)
-    g.fillStyle = '#4a3a2a'
-    g.fillRect(bx, by - Math.round(S * 9), Math.round(S * 1.2), Math.round(S * 9))
-    g.fillRect(bx - Math.round(S * 2), by - Math.round(S * 1), Math.round(S * 5), Math.round(S * 1))
-    const a = t * 3 + fx
-    g.strokeStyle = '#8a6a44'
-    g.lineWidth = Math.max(1, Math.round(S * 1.2))
-    for (let k = 0; k < 4; k++) {
-      const ang = a + k * Math.PI / 2
-      g.beginPath()
-      g.moveTo(bx + S * 0.6, by - S * 9)
-      g.lineTo(bx + S * 0.6 + Math.cos(ang) * S * 0.6, by - S * 9 + Math.sin(ang) * S * 5)
-      g.stroke()
+  // (Chapter 8 round 2) Fenn's final, in a heat into the fans: Ivo's two fans up on the horizon left of the middle,
+  // clear of both riders and the moon, big round sails of slats turning, and the wind's streaks blowing across the salt
+  if (fans) {
+    for (const fx of [206, 232]) {
+      const cx = S * fx, cy = S * 70, R = S * 7
+      g.fillStyle = '#3a2a1a'
+      g.fillRect(Math.round(cx - S * 4), Math.round(S * 77), Math.round(S * 1.4), Math.round(S * 8))
+      g.fillRect(Math.round(cx + S * 2.6), Math.round(S * 77), Math.round(S * 1.4), Math.round(S * 8))
+      g.fillRect(Math.round(cx - S * 5), Math.round(S * 83.4), Math.round(S * 10), Math.round(S * 1.2))
+      g.strokeStyle = '#6a4a2a'
+      g.lineWidth = Math.max(1, Math.round(S * 1))
+      g.beginPath(); g.ellipse(cx, cy, R * 0.85, R, 0, 0, Math.PI * 2); g.stroke()
+      const spin = reduced ? 0 : t * 4 + fx
+      g.fillStyle = '#c8a874'
+      for (let k = 0; k < 6; k++) {
+        const ang = spin + (k * Math.PI) / 3
+        g.beginPath()
+        g.moveTo(cx, cy)
+        g.lineTo(cx + Math.cos(ang - 0.22) * R * 0.85, cy + Math.sin(ang - 0.22) * R)
+        g.lineTo(cx + Math.cos(ang + 0.22) * R * 0.85, cy + Math.sin(ang + 0.22) * R)
+        g.closePath(); g.fill()
+      }
+      g.fillStyle = '#2a2a34'
+      g.beginPath(); g.arc(cx, cy, S * 1.2, 0, Math.PI * 2); g.fill()
+    }
+    // the wind: pale streaks over the salt, blowing down the strip from the fans
+    g.fillStyle = 'rgba(240, 244, 250, 0.55)'
+    for (let i = 0; i < 9; i++) {
+      const y = Math.round(S * (88 + ((i * 37) % 60)))
+      const len = S * (14 + (i * 7) % 12)
+      const x = ((reduced ? i * 61 : i * 61 + t * 120 * (1 + (i % 3) * 0.3)) * S) % (W + len) - len
+      g.fillRect(Math.round(W - x), y, Math.round(len), Math.max(1, Math.round(S * 0.6)))
     }
   }
   // the lamps on their poles at the strip's two ends, flickering (the right one at the very edge, clear of the dogs)
@@ -382,7 +408,7 @@ export class FightScreen {
     this.f = f
     const foe = activePet(f.bout.b)
     if (f.phase === 1) this.say(`${foe.name} wants a fight. ${activePet(f.bout.a).name} goes in.`)
-    else if (f.fight.id === 'c8-twins') this.say('Fenn Dacre, on the chalk. Three heats, the lamp drops for each, and in heat two Ivo puts his fans on.')
+    else if (f.fight.id === 'c8-twins') this.say('Fenn Dacre, on the chalk. Heat after heat, the lamp dropping for each, and every third heat, from heat two, Ivo puts his fans on.')
     else if (f.fight.id === 'c2-hester') this.say('Six heats to the bridge. She takes the early ones. Short and hard every heat, the way you carry beans, and her legs go first.')
     else this.say(f.fight.man?.legs === null ? `${foe.name}. You can\u2019t drop him. See how close you get.` : `Loin against ${f.fight.man?.called ?? foe.name}, on the bike.`)
     // (Chapter 7 round 1) with her, or him: whoever Loin rides against
@@ -423,14 +449,14 @@ export class FightScreen {
   }
 
   /** A line too long for the box's two lines goes as two, split between sentences. */
-  private say(s: string, legs?: readonly [string, number], more?: Pick<Line, 'active' | 'spent' | 'grit'>): void {
+  private say(s: string, legs?: readonly [string, number], more?: Pick<Line, 'active' | 'spent' | 'grit' | 'round'>): void {
     const extra = { ...(legs ? { legs } : {}), ...more }
     if (!legs && s.length > LINE_MAX) {
       // what the line changes on the field comes with its first part
       const parts = s.match(/[^.?!]+[.?!]+[\u2019\u201d]?\s*/g) ?? [s]
       let cur = ''
       let first = true
-      const push = (t: string) => { this.lines.push(first ? { s: t, ...extra } : { s: t }); first = false }
+      const push = (t: string) => { this.lines.push(first ? { s: t, ...extra } : { s: t, ...(more?.round ? { round: more.round } : {}) }); first = false }
       for (const p of parts) {
         if (cur && (cur + p).trim().length > LINE_MAX) { push(cur.trim()); cur = '' }
         cur += p
@@ -482,9 +508,9 @@ export class FightScreen {
         last = { side: e.side, pet: e.pet, move: e.move }
         // a move that doesn't hit says what it did
         const m = moveById(e.move)
-        // (Chapter 8 round 1) a sprint or a spin into the fans goes nowhere: that's the wind, not the riding
+        // (Chapter 8 round 1) a sprint or a spin into the fans only half lands: that's the wind, not the riding
         const windy = fansOn(before) && !!m && m.power > 0 && (m.type === 'sprint' || m.type === 'spin')
-        const ragged = windy ? ' Into the fans: it goes nowhere.' : e.clean < 0.95 ? (e.side === 'a' && this.offBand ? OFF_BAND[this.offBand] : ' Ridden ragged.') : ''
+        const ragged = windy ? ' Into the fans: it only half lands.' : e.clean < 0.95 ? (e.side === 'a' && this.offBand ? OFF_BAND[this.offBand] : ' Ridden ragged.') : ''
         const loin = e.side === 'a' && this.f.phase === 2 ? this.f.moves.find((x) => x.moveId === e.move) : undefined
         const did = m && m.kind !== 'strike' ? ` ${(loin && LOIN_DOES[loin.id]) ?? m.does}` : ''
         const cost = m ? costOf(before.bout[e.side], m) : 0
@@ -546,8 +572,9 @@ export class FightScreen {
     this.tell(out.log, before, !!out.over)
     this.offBand = null
     // (Chapter 8 round 1) the fans: said as heat two comes round, and as it's over
-    if (!out.over && fansOn(this.f)) this.say(FANS_ON)
-    else if (!out.over && fansOn(before)) this.say(FANS_OFF)
+    // (round 2) counted up, and the header showing the heat the line is about
+    if (!out.over && fansOn(this.f)) this.say(FANS_ON(this.f.bout.round), undefined, { round: this.f.bout.round })
+    else if (!out.over && fansOn(before)) this.say(FANS_OFF(this.f.bout.round), undefined, { round: this.f.bout.round })
     if (out.over) {
       this.over = out.over
       const foe = activePet(this.f.bout.b).name
@@ -689,7 +716,7 @@ export class FightScreen {
     if (place === 'hills') for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
     else if (place === 'wood') woodBack(g, t)
     else if (place === 'heath') heathBack(g, night)
-    else if (place === 'pan') panBack(g, t, this.f.fight.id === 'c8-twins' && this.f.phase === 2)
+    else if (place === 'pan') panBack(g, t, fansRound(this.f, this.shownRound()), REDUCED_MOTION)
     else mountainBack(g, place, night)
     // the two patches of ground they stand on
     // in a race Loin's patch sits higher, so the move menu's box (taller than the telling's) never cuts into his wheels
@@ -863,6 +890,13 @@ export class FightScreen {
   }
 
   /** The boxes, on the game's grid (the page has it scaled to the screen). */
+  /** The round the header (and the backdrop's fans) are on: the line's own if it says, else the one being told, else the next. */
+  private shownRound(): number {
+    const own = this.lines[0]?.round
+    if (own) return own
+    return this.lines.length || this.over ? this.telling : this.f.bout.round
+  }
+
   drawUi(g: CanvasRenderingContext2D): void {
     const a = this.onField('a'), b = this.onField('b')
     this.status(g, b, 'b', 18, 15, this.shownGrit.get('b') ?? this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
@@ -871,9 +905,11 @@ export class FightScreen {
     g.font = '600 11.25px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = PAPER
     // under the foe's box and its tell, on the left: the top right corner is where the app's device chip sits over the canvas
-    const round = this.lines.length || this.over ? this.telling : this.f.bout.round
+    const round = this.shownRound()
     const name = this.f.phase === 1 && this.f.fight.beastsName ? this.f.fight.beastsName : this.f.fight.name
-    const head = `${name.toUpperCase()}  \u00b7  ROUND ${round}`
+    // (Chapter 8 round 2) Fenn's final counts heats, and says which go into the fans, menu and all
+    const pan = this.f.fight.id === 'c8-twins' && this.f.phase === 2
+    const head = pan ? `${name.toUpperCase()}  \u00b7  HEAT ${round}${fansRound(this.f, round) ? '  \u00b7  INTO THE FANS' : ''}` : `${name.toUpperCase()}  \u00b7  ROUND ${round}`
     const hw = Math.ceil(g.measureText(head).width) + 12
     g.fillStyle = 'rgba(17,29,54,.6)'
     g.fillRect(18, 83, hw, 15)
@@ -1041,6 +1077,8 @@ export class FightScreen {
     const sel = opts[this.choice]
     if (sel) out.push(`${sel.label}: ${sel.why ? `${sel.detail} ${sel.why}` : sel.detail}`)
     const next = foeAction(this.f.bout, 'b')
+    // (Chapter 8 round 2) a heat into the fans said where the choice is made, phone too
+    if (fansRound(this.f, this.f.bout.round)) out.push(`Heat ${this.f.bout.round}, into Ivo\u2019s fans: a sprint or a spin only half lands, a diesel move counts twice.`)
     if (next) { const ty = TYPE_WORD[moveById(next.moveId)?.type ?? '']; out.push(`${activePet(this.f.bout.b).name} looks ready to: ${this.moveName('b', next.moveId)}${ty ? ` (${ty.toLowerCase()})` : ''}`) }
     return out
   }

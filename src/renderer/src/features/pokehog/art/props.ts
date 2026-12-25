@@ -8,7 +8,7 @@ import { S } from '../../world-art/grid'
 
 export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down', 'tent', 'tent.big', 'banner', 'fan',
   // (Chapter 8 round 1)
-  'cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'table.map', 'blank', 'bike.warden', 'tent.wide'])
+  'cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'bike.warden', 'tent.wide', 'bike.loin.down', 'bag'])
 
 const NIGHT = '#111d36'
 
@@ -431,6 +431,15 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       o(13, 11, 4.2, 4.2, '#d8b84a'); o(13, 11, 3, 3, '#2a5080'); o(13, 11, 1, 1, '#d8b84a')
       r(12.5, 7, 1, 8, '#d8b84a'); r(9, 10.5, 8, 1, '#d8b84a')
       break
+    case 'bag':
+      // (Chapter 8 round 2) Wren's courier bag, set down by the fire: a leather satchel with its flap buckled, the strap
+      // in a loop beside it, and her boots, off, one on its side
+      r(4, 20, 10, 7, '#7a5430'); r(4, 20, 10, 1.2, '#a07448'); r(4, 26, 10, 1, '#5a3a20')
+      r(4, 20, 10, 3.4, '#8a6038'); r(8.4, 22.6, 1.4, 1.6, '#d8b84a')
+      r(13, 18, 1, 3, '#5a3a20'); r(13, 18, 4, 1, '#5a3a20'); r(16, 18, 1, 5, '#5a3a20')
+      r(16, 22, 3, 5, '#2a2420'); r(16, 26, 5, 1.4, '#2a2420'); r(16, 22, 3, 0.8, '#4a4038')
+      r(18, 27, 5, 2, '#2a2420'); r(21.4, 25.6, 1.6, 3.4, '#2a2420')
+      break
     case 'fan':
       // (Chapter 8) one of Ivo's fans at the end of the Pan: a big wooden frame with four canvas sails on a hub, a crank
       // at the back for whoever he's paid to turn it, to throw a wall of wind down the strip at the wrong rider
@@ -557,10 +566,13 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
     // (Chapter 8 round 1) a Warden's: the company's blue, all the same make
     : id === 'bike.warden'
     ? bike({ ...WARDEN_FRAME, crate: false })
+    // (Chapter 8 round 2) Loin's own, gone over in the heather: the red frame with the crate on, as he rides it
+    : id === 'bike.loin.down'
+    ? bike({})
     : trike({ bits: id === 'trike.bits' }))
   const [c, g] = canvas(36, 30, u)
   if (dir === 1) { g.translate(c.width, 0); g.scale(-1, 1) }
-  if (id === 'bike.rider.down' || id === 'bike.dark.down') {
+  if (id === 'bike.rider.down' || id === 'bike.dark.down' || id === 'bike.loin.down') {
     // on its side in the grass where it went down: squashed flat, as a thing lying down is from up here, on its shadow
     const px = (v: number) => Math.round(v * u)
     g.fillStyle = 'rgba(10,20,10,.35)'
@@ -716,22 +728,38 @@ function big(id: string, u: number): HTMLCanvasElement {
     outline(c)
     return c
   }
-  if (id === 'fan.side') {
-    // two tiles tall: the canvas 46 high, its foot at row 44
+  if (id === 'fan.side' || id === 'fan.side.1' || id === 'fan.side.2') {
+    // (Chapter 8 round 2) a big round sail anyone reads as a fan at once: six blades of wooden slats in a ring, seen
+    // three-quarter on so the circle shows, up on a short A-frame with the crank handle at the back. Two tiles tall
+    // (the canvas 46 high, its foot at row 44); `.1` and `.2` are the sail turned a third and two thirds of a blade on
+    const turn = id === 'fan.side.1' ? 1 : id === 'fan.side.2' ? 2 : 0
     const [c, , r, o] = canvas(24, 46, u)
-    // the frame: two raked legs and a cross brace, a platform at the top for the hub
-    r(6, 18, 2, 26, '#6a4a2a'); r(16, 18, 2, 26, '#5a3a20'); r(5, 42, 14, 2, '#4a3018'); r(6, 30, 12, 1.4, '#6a4a2a')
-    r(5, 17, 14, 2, '#7a5434'); r(5, 17, 14, 0.8, '#9a7450')
-    // the crank behind it (to the right, the east side), a handle on an arm
-    r(15, 13, 6, 1.2, '#3a3a46'); r(20, 13, 1.2, 4, '#3a3a46'); r(19.6, 16.4, 2.4, 1.6, '#6a4a2a')
-    // the hub, and the four sails foreshortened (seen from the side and a little behind: narrow ovals of wooden slats)
-    o(10, 12, 1.8, 1.8, '#2a2a34')
-    const sail = (x0: number, y0: number, x1: number, y1: number) => {
-      const n = 6
-      for (let k = 0; k <= n; k++) { const t = k / n; r(x0 + (x1 - x0) * t - 1.2, y0 + (y1 - y0) * t - 0.6, 2.6, 1.4, k % 2 ? '#c8a874' : '#a8885a') }
+    const cx = 11, cy = 14, RX = 8.2, RY = 10
+    // the A-frame: two raked legs from under the hub, a cross brace, feet on a sledge so it can be dragged about
+    for (let k = 0; k <= 20; k++) {
+      const t = k / 20
+      r(cx - 1 - t * 6, cy + 9 + t * 21, 1.6, 1.4, '#6a4a2a'); r(cx + 0.4 + t * 6, cy + 9 + t * 21, 1.6, 1.4, '#5a3a20')
     }
-    sail(10, 11, 9, 0); sail(10, 13, 11, 25); sail(9, 12, 3, 9); sail(11, 12, 16, 15)
-    o(10, 12, 1, 1, '#c8a040')
+    r(5.6, 33, 12, 1.2, '#6a4a2a'); r(3, 42.4, 18, 1.6, '#4a3018'); r(3, 42.4, 18, 0.6, '#6a4a2a')
+    // the crank behind it, to the east: an arm off the axle and a handle sticking out for whoever's paid to turn it
+    r(cx + 1, cy - 0.5, 8, 1.2, '#3a3a46'); r(cx + 8.4, cy - 0.5, 1.2, 5, '#3a3a46'); r(cx + 7.6, cy + 4, 3, 1.6, '#7a5434')
+    // the ring round the blade tips, drawn first so the blades lie over it
+    const ring = (rx: number, ry: number, col: string) => { for (let k = 0; k < 64; k++) { const a = (k / 64) * Math.PI * 2; r(cx + Math.cos(a) * rx - 0.6, cy + Math.sin(a) * ry - 0.6, 1.3, 1.3, col) } }
+    ring(RX + 0.6, RY + 0.6, '#5a3a20'); ring(RX, RY, '#8a6a42')
+    // six blades, each a run of slats across a spar, light and dark slats in turn
+    for (let b = 0; b < 6; b++) {
+      const a = (b / 6) * Math.PI * 2 + (turn / 3) * (Math.PI / 3)
+      const ca = Math.cos(a), sa = Math.sin(a)
+      for (let k = 0; k <= 7; k++) {
+        const d = 2 + k * 0.85, w = 0.8 + k * 0.32
+        const x = cx + ca * d * (RX / RY), y = cy + sa * d
+        // a slat across the spar: a short bar at right angles to the blade
+        for (let j = -2; j <= 2; j++) r(x - sa * j * w * 0.5 * (RX / RY) - 0.5, y + ca * j * w * 0.5 - 0.5, 1.1, 1.1, k % 2 ? '#d8b884' : '#a8885a')
+      }
+      for (let k = 0; k <= 8; k++) r(cx + ca * (1.5 + k) * (RX / RY) - 0.4, cy + sa * (1.5 + k) - 0.4, 0.9, 0.9, '#6a4a2a')
+    }
+    // the hub
+    o(cx, cy, 1.8, 1.8, '#2a2a34'); o(cx, cy, 0.9, 0.9, '#c8a040')
     outline(c)
     return c
   }
@@ -770,7 +798,7 @@ function big(id: string, u: number): HTMLCanvasElement {
   }
   return canvas(1, 1, u)[0]
 }
-const BIG = new Set(['cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'table.map', 'blank', 'tent.wide'])
+const BIG = new Set(['cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'tent.wide'])
 
 const cache = new Map<string, HTMLCanvasElement>()
 
@@ -780,7 +808,7 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   let c = cache.get(key)
   if (!c) {
     c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u) : BIG.has(id) ? big(id, u)
-      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id.startsWith('bike.dark') || id === 'bike.agathe' || id === 'bike.agathe.wheel' || id === 'bike.warden' ? onTile(id, dir, u) : dressing(id, u)
+      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id.startsWith('bike.dark') || id === 'bike.agathe' || id === 'bike.agathe.wheel' || id === 'bike.warden' || id === 'bike.loin.down' ? onTile(id, dir, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c

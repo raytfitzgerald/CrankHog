@@ -97,13 +97,14 @@ function cobble(g: G, x: number, y: number, tx: number, ty: number): void {
  * tile's edge is shared its point is set by the edge, so they join up.)
  */
 function salt(g: G, x: number, y: number, tx: number, ty: number): void {
+  // (round 2) one flat pale, no speckle of its own: the night's dither goes over it, so the crust stays quiet
   rect(g, x, y, TILE, TILE, '#dcdfe4')
-  dith(g, x, y, TILE, TILE, '#cdd1d8', 0.12)
   // a point on each edge, shared with the tile across it
   const top = 2 + Math.floor(hash(tx, ty, 61) * 12), bottom = 2 + Math.floor(hash(tx, ty + 1, 61) * 12)
   const left = 2 + Math.floor(hash(tx, ty, 62) * 12), right = 2 + Math.floor(hash(tx + 1, ty, 62) * 12)
   const mx = x + 4 + Math.floor(hash(tx, ty, 63) * 8), my = y + 4 + Math.floor(hash(tx, ty, 64) * 8)
-  const crack = '#aeb3bc'
+  // (round 2) darker, so they still read under the night
+  const crack = '#8a909c'
   // some edges have no crack meeting them, so plates are bigger than a tile and never a grid
   if (hash(tx, ty, 65) < 0.7) line(g, x + top, y, mx, my, crack)
   if (hash(tx, ty + 1, 65) < 0.7) line(g, mx, my, x + bottom, y + TILE - 1, crack)
@@ -708,7 +709,9 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'startline': {
       if (onSalt(map, tx, ty)) salt(g, x, y, tx, ty)
       else path(g, x, y, tx, ty, map)
-      for (let j = 0; j < TILE; j += 2) rect(g, x + 5 + ((j / 2) % 2) * 3, y + j, 3, 2, '#f4efe4')
+      // (Chapter 8 round 2) a solid chalk strip, a little ragged at its edges, that the night leaves bright
+      rect(g, x + 6, y, 4, TILE, '#f6f3ea')
+      for (let j = 0; j < TILE; j += 3) rect(g, x + (hash(tx, ty + j, 71) < 0.5 ? 5 : 10), y + j, 1, 2, '#ece8dc')
       return
     }
     /* the bridge at Bramblecross */

@@ -106,7 +106,11 @@ for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`$
    Pan in a black-and-gold cap she got from somewhere (the toll-riders' black cap with its gold band) */
 C.company=Object.assign({},C.squire,{name:'A Warden',role:'The heath. One of Isolde\'s road company: blue and gold, a clean chain, and opinions about Lowfield.',hide:'#c49c88',sh:'#a07a68',dk:'#7a5a4c',snout:'#d4ac98',hair:'short',hairC:'#4a3020',stripe:null,tabard:'#d8b84a',tusk:2});MOODS.company=['"Lowfield."']
 C['company.2']=Object.assign({},C.company,{hide:'#d8b4a0',sh:'#b4907c',dk:'#8e6c5a',snout:'#e4c2ae',hair:'bun',hairC:'#2a2220',tusk:0,tabard:null,stripe:'#d8b84a'});MOODS['company.2']=MOODS.company
-C['wren.cap']=Object.assign({},C.wren,{hat:'cap',hatC:'#1a1a20',band:'#d8b84a'});MOODS['wren.cap']=MOODS.wren
+C['wren.cap']=Object.assign({},C.wren,{hat:'cap',hatC:'#1a1a20',band:'#d8b84a',capBand:'#d8b84a'});MOODS['wren.cap']=MOODS.wren
+/* (Chapter 8 round 2) the bracket's other riders, so the drawn rider is the one Ivo calls: a boy from the hill farms in
+   his work shirt and a flat cap, and the woman who'd won the last two moons, bareheaded, in a racing red */
+C['pan.boy']=Object.assign({},C.tollrider,{name:'A boy from the hill farms',role:'The Pan. Round one of the bracket.',hide:'#dcb49a',sh:'#b8907a',dk:'#906c5a',snout:'#e8c4aa',shirt:'#6a8a4a',shirt2:'#4e6a34',pants:'#5a4a34',tusk:0,band:null,hat:'flat',hatC:'#5a4a30',hair:'tuft',hairC:'#a0682a',size:.9});MOODS['pan.boy']=['"Lamp\'s up."']
+C['pan.woman']=Object.assign({},C.tollrider,{name:'Two moons unbeaten',role:'The Pan. Round three of the bracket.',hide:'#c49a86',sh:'#a07a68',dk:'#7a5a4c',snout:'#d4aa96',shirt:'#a8302a',shirt2:'#7a2020',pants:'#2a2a30',tusk:0,band:null,hat:null,hair:'tails',hairC:'#1a1414'});MOODS['pan.woman']=['"Two moons."']
 // Tibb, Tam's twin: the same piglet in the other shirt, so the two of them can be drawn together
 C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
 // the collector after the gate, bareheaded: he left with his hat in his hand

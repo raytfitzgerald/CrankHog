@@ -86,7 +86,8 @@ describe('Chapter 8, The road company', () => {
     expect(at.map).toBe('heath.camp')
     expect(timeOfDay(flags)).toBe('dusk')
     expect(shown('heath.road', flags)).not.toContain('heath.rider')
-    expect(shown('heath.camp', flags)).toEqual(expect.arrayContaining(['isolde.camp', 'wren', 'hask']))
+    // (round 2) Wren sat by the fire at dusk, up for the line in the morning
+    expect(shown('heath.camp', flags)).toEqual(expect.arrayContaining(['isolde.camp', 'wren.dusk', 'hask']))
     // bed, then the line in the morning
     talk('heath.camp', 'isolde.camp', flags)
     expect(flags.has('c8.isolde.morning')).toBe(true)
@@ -125,7 +126,8 @@ describe('Chapter 8, The road company', () => {
     talk('pan.flats', 'isolde.pan', flags, () => 0, at)
     expect(flags.has('c8.raid') && flags.has('c8.twins.held') && flags.has('c8.choice')).toBe(true)
     expect(flags.has('c8.done')).toBe(true)
-    expect(shown('pan.flats', flags)).toEqual(['isolde.pan'])
+    // (round 2) Isolde rides back to camp with the company, so she's never in two places
+    expect(shown('pan.flats', flags)).toEqual([])
     expect(loinMoves(flags).map((m) => m.id)).toEqual(expect.arrayContaining(['pace-line', 'warden-pull', 'standing-start', 'drag-race', 'into-the-wind']))
     expect(storyTeam(flags).length).toBe(3)
     expect(benched(flags).length).toBe(2)
@@ -151,8 +153,10 @@ describe('Chapter 8, The road company', () => {
   it('the way back west through the camp and the heath to Gloamwood stays open', () => {
     const flags = new Set([...C8_PAN, 'c8.done'])
     const at = { map: 'heath.camp' }
-    const w = MAPS['heath.camp']!.warps.find((x) => x.x === 0 && x.y === 7)!
-    expect(w.to.map).toBe('heath.road')
+    // (round 2) the camp's west edge goes back through a fade, as its way in does
+    const w = MAPS['heath.camp']!.triggers!.find((x) => x.x === 0 && x.y === 7)!
+    expect(w.script).toBe('c8.camp.west')
+    expect(JSON.stringify(SCRIPTS['c8.camp.west'])).toContain('heath.road')
     const back = MAPS['heath.road']!.warps.find((x) => x.x === 0 && x.y === 6)!
     expect(back.to.map).toBe('gloamwood.edge')
     trigger('gloamwood.edge', 23, 6, flags, at)
@@ -253,11 +257,12 @@ describe('Chapter 8\u2019s fights: the hint wins', () => {
     const flags = new Set([...C7_DONE, 'c8'])
     const ids = loinMoves(flags).map((m) => m.moveId)
     expect(ride(setUpFight('c8-heath', 2, flags, 8) as StoryFight, ids, 1).rounds).toBeGreaterThan(1)
-    expect(ride(setUpFight('c8-heath', 2, flags, 8) as StoryFight, ids, 0.7).over).toBe('won')
+    // (round 2) ridden down at 70 % by the hint, Bean Carry; c8round2.test.ts holds that nothing else wins it
+    expect(ride(setUpFight('c8-heath', 2, flags, 8) as StoryFight, ['whirl', 'push-on'], 0.7).over).toBe('won')
     const camp = new Set([...flags, 'c8-heath.won', 'c8.form'])
     const more = loinMoves(camp).map((m) => m.moveId)
     expect(ride(setUpFight('c8-wren', 2, camp, 8) as StoryFight, more, 1).rounds).toBeGreaterThan(1)
-    expect(ride(setUpFight('c8-wren', 2, camp, 8) as StoryFight, more, 0.7).over).toBe('won')
+    expect(ride(setUpFight('c8-wren', 2, camp, 8) as StoryFight, ['whirl', 'push-on'], 0.7).over).toBe('won')
     const pan = new Set([...C8_PAN, 'c8-twins.p1.won', 'c8-twins.down.0', 'c8-twins.down.1'])
     const all = loinMoves(pan).map((m) => m.moveId)
     expect(ride(setUpFight('c8-twins', 2, pan, 8) as StoryFight, all, 1).rounds).toBeGreaterThan(3)
@@ -278,7 +283,8 @@ describe('Chapter 8\u2019s fights: the hint wins', () => {
     expect(ride(setUpFight('c8-twins', 2, pan, 8) as StoryFight, ['push-on'], 1).over).toBe('lost')
   })
   it('Squall joins at a level that puts her on the team', () => {
-    const flags = new Set([...C8_PAN, 'squall'])
+    // (round 2) once she's given over at the raid, never while she's still at Fenn's wheel
+    const flags = new Set([...C8_PAN, 'squall', 'c8.squall.given'])
     expect(storyTeam(flags).map((p) => p.id)).toContain('squall')
   })
   it('the bracket is ridden on the Pan, the line and drills at the camp', () => {
