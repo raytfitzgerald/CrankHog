@@ -10,7 +10,12 @@ import type { BattleType } from '@core/battles/types'
 import { BattleArena } from '../arena/BattleArena'
 import { GBox, MenuList, type Choice } from './game-ui'
 
-const TYPE: Record<BattleType, string> = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' }
+const TYPE: Record<BattleType, string> = {
+  sprint: 'Sprint',
+  climb: 'Climb',
+  diesel: 'Diesel',
+  spin: 'Spin',
+}
 
 export interface FightProps {
   bout: Bout
@@ -39,7 +44,13 @@ export interface FightProps {
    * A Hog ball, in a wild fight only (core/battles/throw.ts): how many are in the bag, the chance now, and throwing
    * one, which says caught or not (null when it couldn't be thrown). `after` runs once the ball has settled on screen.
    */
-  ball?: { have: number; chance: number; words: string; throw: () => Promise<boolean | null>; after: (caught: boolean) => void }
+  ball?: {
+    have: number
+    chance: number
+    words: string
+    throw: () => Promise<boolean | null>
+    after: (caught: boolean) => void
+  }
   /** Rounds the rider threw a ball in and missed, so the box says so rather than that the pet rested. */
   throws?: readonly number[]
   busy?: boolean
@@ -48,6 +59,8 @@ export interface FightProps {
 /** A throw on screen: flying, wobbling (n of 3), then how it came out. */
 type Throwing = { step: 'fly' } | { step: 'wobble'; n: number; caught: boolean } | { step: 'done'; caught: boolean }
 
+/** The fight menu's order, read across: FIGHT, BALL, SWAP over REST, GEL, RUN (two columns when there are only four). */
+const MENU_ORDER = ['fight', 'ball', 'swap', 'rest', 'gel', 'run']
 const WOBBLE_MS = 650
 
 type Menu = 'main' | 'fight' | 'swap' | 'run' | 'sure' | 'gel' | 'ball'
@@ -55,7 +68,10 @@ type Menu = 'main' | 'fight' | 'swap' | 'run' | 'sure' | 'gel' | 'ball'
 export function FightScreen(p: FightProps) {
   // while a ball is in the air the fight holds still: the wild one's go after a miss plays once the ball has settled
   const [throwing, setThrowing] = useState<Throwing | null>(null)
-  const [held, setHeld] = useState<{ bout: Bout; logs: readonly BoutEvent[][] } | null>(null)
+  const [held, setHeld] = useState<{
+    bout: Bout
+    logs: readonly BoutEvent[][]
+  } | null>(null)
   const bout = held?.bout ?? p.bout
   const logs = held?.logs ?? p.logs
   const { side } = p
@@ -69,7 +85,10 @@ export function FightScreen(p: FightProps) {
   const mine = bout[side]
   const pet = activePet(mine)
   // back to the main menu as each round plays out
-  const [opened, setOpened] = useState<{ menu: Menu; round: number }>({ menu: 'main', round: logs.length })
+  const [opened, setOpened] = useState<{ menu: Menu; round: number }>({
+    menu: 'main',
+    round: logs.length,
+  })
   const menu: Menu = opened.round === logs.length ? opened.menu : 'main'
   const setMenu = (m: Menu) => setOpened({ menu: m, round: logs.length })
   const [tip, setTip] = useState(0)
@@ -125,10 +144,31 @@ export function FightScreen(p: FightProps) {
     return { id, m, why }
   })
   const shownMove = moves[tip]?.m
-  const mainMenu: { key: string; label: string; disabled?: boolean; hint?: string; go: () => void }[] = [
-    { key: 'fight', label: 'FIGHT', disabled: !canAct, go: () => setMenu('fight') },
-    { key: 'swap', label: 'SWAP', disabled: !canAct || mine.pets.every((q, i) => i === mine.active || q.legs <= 0), go: () => setMenu('swap') },
-    { key: 'rest', label: 'REST', disabled: !canAct, go: () => p.onTurn?.({ kind: 'rest' }) },
+  const mainMenu: {
+    key: string
+    label: string
+    disabled?: boolean
+    hint?: string
+    go: () => void
+  }[] = [
+    {
+      key: 'fight',
+      label: 'FIGHT',
+      disabled: !canAct,
+      go: () => setMenu('fight'),
+    },
+    {
+      key: 'swap',
+      label: 'SWAP',
+      disabled: !canAct || mine.pets.every((q, i) => i === mine.active || q.legs <= 0),
+      go: () => setMenu('swap'),
+    },
+    {
+      key: 'rest',
+      label: 'REST',
+      disabled: !canAct,
+      go: () => p.onTurn?.({ kind: 'rest' }),
+    },
     ...(p.ball
       ? [
           {
@@ -151,11 +191,15 @@ export function FightScreen(p: FightProps) {
           },
         ]
       : []),
-    { key: 'run', label: 'RUN', go: () => (p.run.length === 1 ? choose(p.run[0]!) : setMenu('run')) },
-  ]
+    {
+      key: 'run',
+      label: 'RUN',
+      go: () => (p.run.length === 1 ? choose(p.run[0]!) : setMenu('run')),
+    },
+  ].sort((x, y) => MENU_ORDER.indexOf(x.key) - MENU_ORDER.indexOf(y.key))
 
   return (
-    <div className="absolute inset-0" data-testid="town-fight">
+    <div className="absolute inset-0 overflow-hidden" data-testid="town-fight">
       <BattleArena
         fill
         bout={bout}
@@ -169,11 +213,14 @@ export function FightScreen(p: FightProps) {
       {throwing && <ThrownBall throwing={throwing} reduce={reduce} />}
       {p.ball && (
         // the bag's Hog balls in every arena (the ribbon only shows in some)
-        <span className="absolute top-2 left-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80" data-testid="balls-in-bag">
+        <span
+          className="absolute top-2 left-1/2 -translate-x-1/2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80"
+          data-testid="balls-in-bag"
+        >
           {p.ball.have ? `${p.ball.have} Hog ball${p.ball.have === 1 ? '' : 's'}` : 'No Hog balls'}
         </span>
       )}
-      <GBox className="absolute inset-x-[2%] bottom-[2%] flex h-[18%] gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
+      <GBox className="absolute inset-x-[2%] bottom-[2%] flex min-h-[18%] items-start gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
           <span className="block text-[0.95em] leading-snug font-semibold">{prompt}</span>
           {lines.slice(-2).map((l, i) => (
@@ -183,10 +230,11 @@ export function FightScreen(p: FightProps) {
           ))}
         </div>
         {!p.over && menu === 'main' && (
-          <div className="w-[38%] shrink-0">
+          // up to six choices (FIGHT, BALL, SWAP over REST, GEL, RUN), each with room for its small line under it
+          <div className="w-[50%] shrink-0">
             <MenuList
               label="Fight"
-              columns={2}
+              columns={mainMenu.length > 4 ? 3 : 2}
               items={mainMenu.map(({ go: _go, ...it }) => it)}
               onPick={(i) => mainMenu[i]?.go()}
               onBack={() => (p.run.length === 1 ? choose(p.run[0]!) : setMenu('run'))}
@@ -258,7 +306,10 @@ export function FightScreen(p: FightProps) {
           <MenuList
             label="Energy gel"
             items={[
-              { key: 'go', label: p.gel.have > 0 ? 'Give the gel' : `Buy and give it (${p.gel.price})` },
+              {
+                key: 'go',
+                label: p.gel.have > 0 ? 'Give the gel' : `Buy and give it (${p.gel.price})`,
+              },
               { key: 'no', label: 'Not now' },
             ]}
             onPick={(i) => {
@@ -369,7 +420,11 @@ function ThrownBall({ throwing: t, reduce }: { throwing: Throwing; reduce: boole
       <svg
         viewBox="0 0 16 16"
         className="h-full w-full"
-        style={{ imageRendering: 'pixelated', transform: `rotate(${tilt}deg)`, transition: reduce ? 'none' : 'transform 160ms ease-in-out' }}
+        style={{
+          imageRendering: 'pixelated',
+          transform: `rotate(${tilt}deg)`,
+          transition: reduce ? 'none' : 'transform 160ms ease-in-out',
+        }}
       >
         {burst ? (
           <g fill="#f5f0e6">

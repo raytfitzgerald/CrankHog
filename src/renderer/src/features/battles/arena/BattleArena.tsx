@@ -41,7 +41,14 @@ export function BattleArena({
   useEffect(() => {
     const cv = canvas.current
     if (!cv || !cv.getContext('2d')) return // no canvas (tests): the words below still say it all
-    const s = createArena(cv, { lift: fill ? 24 : 0, plateScale: fill ? 0.68 : 1, theme, ribbon, petView: stagePet, moveName: (id) => moveById(id)?.name })
+    const s = createArena(cv, {
+      lift: fill ? 24 : 0,
+      plateScale: fill ? 0.68 : 1,
+      theme,
+      ribbon,
+      petView: stagePet,
+      moveName: (id) => moveById(id)?.name,
+    })
     stage.current = s
     seen.current = null
     return () => {
@@ -96,7 +103,8 @@ export function BattleArena({
     <button
       type="button"
       onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}
-      className="absolute top-2 right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70"
+      // just under their name card, top right
+      className={`absolute right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70 ${fill ? 'top-[14%]' : 'top-[19%]'}`}
       title="Play faster"
     >
       {speed}x
@@ -120,7 +128,8 @@ export function BattleArena({
         <button
           type="button"
           onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}
-          className="absolute top-2 right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70"
+          // just under their name card, top right
+          className={`absolute right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70 ${fill ? 'top-[14%]' : 'top-[19%]'}`}
           title="Play faster"
         >
           {speed}x

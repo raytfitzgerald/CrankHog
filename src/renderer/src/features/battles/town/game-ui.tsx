@@ -75,8 +75,16 @@ export function MenuList({
     } else if (k === 'b') onBack?.()
   })
   useEffect(() => {
+    // scroll only the nearest box that scrolls by design (overflow auto), never the fight or the town round it:
+    // scrollIntoView scrolls every ancestor it can, and pushed the whole fight up off the window
     const el = list.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)
-    el?.scrollIntoView?.({ block: 'nearest' })
+    let box: HTMLElement | null = list.current
+    while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
+    if (!box || !el) return
+    const r = el.getBoundingClientRect(),
+      b = box.getBoundingClientRect()
+    if (r.top < b.top) box.scrollTop -= b.top - r.top
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom
   }, [i])
   return (
     <div
@@ -106,7 +114,11 @@ export function MenuList({
           {it.icon}
           <span className="min-w-0 flex-1">
             <span className="block font-display leading-tight">{it.label}</span>
-            {it.hint && <span className="block text-[0.72em] leading-snug text-ink-dim">{it.hint}</span>}
+            {it.hint && (
+              <span className="block truncate text-[0.72em] leading-snug text-ink-dim" title={typeof it.hint === 'string' ? it.hint : undefined}>
+                {it.hint}
+              </span>
+            )}
           </span>
           {it.right && <span className="shrink-0 font-display text-[0.85em] text-ink-dim">{it.right}</span>}
         </button>
@@ -174,7 +186,11 @@ export function TalkBox({
       {asking && (
         <GBox className="absolute right-[2%] bottom-[29%] max-w-[46%] min-w-[30%] px-[0.5em] py-[0.4em]" label="Choose">
           <MenuList
-            items={choices!.map((c, n) => ({ key: `${n}`, label: c.label, disabled: c.disabled }))}
+            items={choices!.map((c, n) => ({
+              key: `${n}`,
+              label: c.label,
+              disabled: c.disabled,
+            }))}
             onPick={(n) => choices![n]?.run()}
             onBack={() => {
               const out = choices!.find((c) => /^(no|not now|cancel|leave|back|run)/i.test(c.label))
