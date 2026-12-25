@@ -73,6 +73,10 @@ export interface Encounter {
   readonly habitat?: Habitat
   /** The rounds of this fight a gel was taken in (items.ts). */
   readonly gels?: readonly number[]
+  /** The rounds of this fight a Hog ball was thrown in and missed (throw.ts): the rider's turn went on it. */
+  readonly throws?: readonly number[]
+  /** How many times it's been knocked out (December 2026: a knocked-out one can't be caught, but can be fought again). */
+  readonly knocked?: number
 }
 
 export interface Caught {
@@ -447,20 +451,21 @@ export function takeWildTurn(
   now: number,
   /** A gel taken this round instead of the turn (items.ts): the caller spends it. */
   gel = false,
-): { encounter: Encounter; log: BoutEvent[]; problem: string | null; lost: boolean } {
+): { encounter: Encounter; log: BoutEvent[]; problem: string | null; lost: boolean; knocked: boolean } {
   const replay = replayWild(e)
-  if (!replay) return { encounter: e, log: [], problem: 'This Hoggeymon is from a newer version of CrankHog.', lost: false }
+  if (!replay) return { encounter: e, log: [], problem: 'This Hoggeymon is from a newer version of CrankHog.', lost: false, knocked: false }
   const t = gel ? GEL_TURN : turn
   const problem = wildTurnProblem(e, replay.bout, t, bank, now) ?? (gel ? gelProblem(replay.bout, e.gels) : null)
-  if (problem) return { encounter: e, log: [], problem, lost: false }
+  if (problem) return { encounter: e, log: [], problem, lost: false, knocked: false }
   const r = playRound(replay.bout, t, gel, wildTurn)
   const turns = [...e.turns, t]
   const gels = gel ? [...(e.gels ?? []), e.turns.length] : e.gels
   const next: Encounter = { ...e, turns, ...(gels ? { gels } : {}) }
-  if (r.bout.winner === 'a') return { encounter: { ...next, state: 'won' }, log: r.log, problem: null, lost: false }
+  const { gels: _g, throws: _t, ...fresh } = e
+  // knocked out, it can't be caught (Ray, 25 December 2026, as the games have it), but it's still about to fight again
+  if (r.bout.winner === 'a') return { encounter: { ...fresh, turns: [], knocked: (e.knocked ?? 0) + 1 }, log: r.log, problem: null, lost: false, knocked: true }
   const lost = r.bout.winner === 'b' || r.bout.round > MAX_FIGHT_ROUNDS
-  const { gels: _g, ...fresh } = e
-  return { encounter: lost ? { ...fresh, turns: [] } : next, log: r.log, problem: null, lost }
+  return { encounter: lost ? { ...fresh, turns: [] } : next, log: r.log, problem: null, lost, knocked: false }
 }
 
 /** The look a new catch of this kind wears: the first unused by the rider's others of it. */
@@ -498,6 +503,12 @@ export function keepCaught(pen: Pen, rideId: string, now: number, name?: string)
   if (e.state !== 'won') return { pen, caught: null, problem: 'Beat it first.' }
   const replay = replayWild(e)
   if (!replay || replay.bout.winner !== 'a') return { pen, caught: null, problem: 'Beat it first.' }
+  return penWithCaught(pen, e, now, name)
+}
+
+/** The encounter's Hoggeymon put in the pen, at joinLevel: caught (throw.ts), or kept from before throws (keepCaught). */
+export function penWithCaught(pen: Pen, e: Encounter, now: number, name?: string): { pen: Pen; caught: Caught; problem: null } {
+  const rideId = e.rideId
   const level = joinLevel(pen, e)
   const given = name?.trim()
   const caught: Caught = {
@@ -509,7 +520,7 @@ export function keepCaught(pen: Pen, rideId: string, now: number, name?: string)
     caughtAt: now,
   }
   return {
-    pen: { ...pen, pets: [...pen.pets, caught], encounters: pen.encounters.map((x) => (x === e ? { ...x, state: 'caught' as const } : x)) },
+    pen: { ...pen, pets: [...pen.pets, caught], encounters: pen.encounters.map((x) => (x.rideId === rideId ? { ...x, state: 'caught' as const } : x)) },
     caught,
     problem: null,
   }
@@ -623,7 +634,16 @@ function readEncounter(v: unknown): Encounter | null {
     ...(typeof e.grass === 'string' ? { grass: e.grass } : {}),
     ...(HABITATS.includes(e.habitat as Habitat) ? { habitat: e.habitat as Habitat } : {}),
     ...(readGels(e.gels) ? { gels: readGels(e.gels) } : {}),
+    ...(readRounds(e.throws) ? { throws: readRounds(e.throws) } : {}),
+    ...(num(e.knocked) && e.knocked >= 1 ? { knocked: Math.floor(e.knocked) } : {}),
   }
+}
+
+/** Round numbers kept with a fight (a ball's misses), read back. */
+function readRounds(v: unknown): number[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out = v.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0).slice(0, MAX_FIGHT_ROUNDS)
+  return out.length ? out : undefined
 }
 
 /** The kept pen read back: anything it can't read is left out, never thrown. */
@@ -689,7 +709,9 @@ export function mergePens(a: Pen, b: Pen): Pen {
   const encounters = new Map<string, Encounter>()
   for (const e of [...a.encounters, ...b.encounters]) {
     const had = encounters.get(e.rideId)
-    if (!had || rank[e.state] > rank[had.state] || (rank[e.state] === rank[had.state] && e.turns.length > had.turns.length)) encounters.set(e.rideId, e)
+    // a fight further on wins: the later state, then more knock-outs (each starts the fight again), then more rounds
+    const further = (x: Encounter, y: Encounter) => rank[x.state] - rank[y.state] || (x.knocked ?? 0) - (y.knocked ?? 0) || x.turns.length - y.turns.length
+    if (!had || further(e, had) > 0) encounters.set(e.rideId, e)
   }
   const rides = [...new Set([...a.rides, ...b.rides])].slice(-PEN_KEPT_RIDES)
   const woke: Record<string, number> = { ...(a.woke ?? {}) }

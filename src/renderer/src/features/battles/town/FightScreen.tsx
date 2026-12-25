@@ -35,13 +35,30 @@ export interface FightProps {
    * how many the rider has, what one costs, why not now, and taking it.
    */
   gel?: { have: number; price: number; why: string | null; use: () => void }
+  /**
+   * A Hog ball, in a wild fight only (core/battles/throw.ts): how many are in the bag, the chance now, and throwing
+   * one, which says caught or not (null when it couldn't be thrown). `after` runs once the ball has settled on screen.
+   */
+  ball?: { have: number; chance: number; words: string; throw: () => Promise<boolean | null>; after: (caught: boolean) => void }
+  /** Rounds the rider threw a ball in and missed, so the box says so rather than that the pet rested. */
+  throws?: readonly number[]
   busy?: boolean
 }
 
-type Menu = 'main' | 'fight' | 'swap' | 'run' | 'sure' | 'gel'
+/** A throw on screen: flying, wobbling (n of 3), then how it came out. */
+type Throwing = { step: 'fly' } | { step: 'wobble'; n: number; caught: boolean } | { step: 'done'; caught: boolean }
+
+const WOBBLE_MS = 650
+
+type Menu = 'main' | 'fight' | 'swap' | 'run' | 'sure' | 'gel' | 'ball'
 
 export function FightScreen(p: FightProps) {
-  const { bout, logs, side } = p
+  // while a ball is in the air the fight holds still: the wild one's go after a miss plays once the ball has settled
+  const [throwing, setThrowing] = useState<Throwing | null>(null)
+  const [held, setHeld] = useState<{ bout: Bout; logs: readonly BoutEvent[][] } | null>(null)
+  const bout = held?.bout ?? p.bout
+  const logs = held?.logs ?? p.logs
+  const { side } = p
   const [sure, setSure] = useState<Choice | null>(null)
   // a way out that costs something asks first
   const choose = (c: Choice) => {
@@ -58,15 +75,46 @@ export function FightScreen(p: FightProps) {
   const [tip, setTip] = useState(0)
   const lines = useMemo(() => {
     const last = logs[logs.length - 1] ?? []
-    return last.map((e) => eventWords(e, side, p.them)).filter((w): w is string => !!w)
-  }, [logs, side, p.them])
+    const threw = !!p.throws?.includes(logs.length - 1)
+    return last.map((e) => (threw && e.k === 'rest' && e.side === side ? 'The Hog ball missed.' : eventWords(e, side, p.them))).filter((w): w is string => !!w)
+  }, [logs, side, p.them, p.throws])
   // what's said once it's over waits for the last round to play out in the arena, so the winning move is seen first
   // (opened already over, the arena says so as it first draws)
   const [played, setPlayed] = useState(p.over ? logs.length - 1 : logs.length)
   const over = p.over && played >= logs.length ? p.over : undefined
   const ending = !!p.over && !over
-  const canAct = !!p.onTurn && !bout.winner && !p.busy && !p.over
-  const prompt = over ?? (ending ? '' : canAct ? `What will ${pet.name} do?` : (p.status ?? ''))
+  const canAct = !!p.onTurn && !bout.winner && !p.busy && !p.over && !throwing
+  const kn = petKind(activePet(bout[side === 'a' ? 'b' : 'a'])?.id ?? '')?.name ?? 'Hoggeymon'
+  const throwWords = throwing && throwSays(throwing, kn)
+  const prompt = throwWords || (over ?? (ending ? '' : canAct ? `What will ${pet.name} do?` : (p.status ?? '')))
+  const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+  const throwBall = async () => {
+    const b = p.ball
+    if (!b) return
+    setMenu('main')
+    setHeld({ bout: p.bout, logs: p.logs })
+    setThrowing({ step: 'fly' })
+    const caught = await b.throw()
+    if (caught === null) {
+      setThrowing(null)
+      setHeld(null)
+      return
+    }
+    // a catch wobbles three times; a miss breaks free after one or two, by the throw (nothing random on screen either)
+    const wobbles = caught ? 3 : p.logs.length % 2 ? 2 : 1
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, reduce ? Math.min(ms, 500) : ms))
+    await wait(450)
+    for (let n = 1; n <= wobbles; n++) {
+      setThrowing({ step: 'wobble', n, caught })
+      await wait(WOBBLE_MS)
+    }
+    setThrowing({ step: 'done', caught })
+    await wait(1300)
+    setThrowing(null)
+    setHeld(null)
+    b.after(caught)
+  }
 
   const moves = pet.moves.map((id) => {
     const m = moveById(id)
@@ -78,6 +126,17 @@ export function FightScreen(p: FightProps) {
     { key: 'fight', label: 'FIGHT', disabled: !canAct, go: () => setMenu('fight') },
     { key: 'swap', label: 'SWAP', disabled: !canAct || mine.pets.every((q, i) => i === mine.active || q.legs <= 0), go: () => setMenu('swap') },
     { key: 'rest', label: 'REST', disabled: !canAct, go: () => p.onTurn?.({ kind: 'rest' }) },
+    ...(p.ball
+      ? [
+          {
+            key: 'ball',
+            label: 'BALL',
+            disabled: !canAct || p.ball.have <= 0,
+            hint: p.ball.have > 0 ? `${p.ball.have} in your bag · ${p.ball.words}` : 'None in your bag',
+            go: () => setMenu('ball'),
+          },
+        ]
+      : []),
     ...(p.gel
       ? [
           {
@@ -104,6 +163,7 @@ export function FightScreen(p: FightProps) {
         ribbon={p.ribbon}
         onPlayed={setPlayed}
       />
+      {throwing && <ThrownBall throwing={throwing} reduce={reduce} />}
       <GBox className="absolute inset-x-[2%] bottom-[2%] flex h-[18%] gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
           <span className="block text-[0.95em] leading-snug font-semibold">{prompt}</span>
@@ -200,6 +260,39 @@ export function FightScreen(p: FightProps) {
           />
         </GBox>
       )}
+      {menu === 'ball' && p.ball && (
+        <GBox className="absolute right-[2%] bottom-[31%] w-[52%] px-[0.8em] py-[0.6em]" label="Hog ball">
+          <p className="text-[0.95em] leading-snug font-semibold">Throw a Hog ball at the wild {kn}?</p>
+          <div
+            className="mt-[0.4em] flex items-center gap-[0.5em]"
+            role="meter"
+            aria-label="Chance it holds"
+            aria-valuenow={Math.round(p.ball.chance * 100)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <span className="eyebrow shrink-0">Chance</span>
+            <span className="relative h-[0.55em] flex-1 overflow-hidden rounded-full bg-line">
+              <span className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${Math.round(p.ball.chance * 100)}%` }} />
+            </span>
+            <span className="shrink-0 font-display">
+              {p.ball.words}, {Math.round(p.ball.chance * 100)} %
+            </span>
+          </div>
+          <p className="mt-[0.3em] mb-[0.5em] text-[0.85em] leading-snug">
+            The more it’s worn down, the better your chance. A miss uses the ball and your turn. Knock it out and it can’t be caught. You have {p.ball.have}.
+          </p>
+          <MenuList
+            label="Hog ball"
+            items={[
+              { key: 'go', label: 'Throw it', disabled: p.ball.have <= 0 },
+              { key: 'no', label: 'Not now' },
+            ]}
+            onPick={(i) => (i === 0 ? void throwBall() : setMenu('main'))}
+            onBack={() => setMenu('main')}
+          />
+        </GBox>
+      )}
       {menu === 'run' && (
         <GBox className="absolute right-[2%] bottom-[31%] w-[40%] px-[0.7em] py-[0.45em]" label="Run">
           <MenuList
@@ -233,6 +326,65 @@ export function FightScreen(p: FightProps) {
           />
         </GBox>
       )}
+    </div>
+  )
+}
+
+/** What the box says while a ball is out. */
+function throwSays(t: Throwing, kn: string): string {
+  if (t.step === 'fly') return 'You throw a Hog ball…'
+  if (t.step === 'wobble') return ['It wobbles…', 'It wobbles again…', 'One more…'][t.n - 1] ?? 'It wobbles…'
+  return t.caught ? `Gotcha. The wild ${kn} is caught.` : `It broke free.`
+}
+
+/**
+ * The ball over the wild one: thrown in an arc, rocking side to side once a wobble, then held still with a star (caught)
+ * or burst open (free). Under Reduce Motion it sits still and only the words move on.
+ */
+function ThrownBall({ throwing: t, reduce }: { throwing: Throwing; reduce: boolean }) {
+  const tilt = t.step === 'wobble' && !reduce ? (t.n % 2 ? -22 : 22) : 0
+  const flying = t.step === 'fly' && !reduce
+  const burst = t.step === 'done' && !t.caught
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute"
+      style={{
+        left: flying ? '30%' : '66%',
+        top: flying ? '62%' : '42%',
+        width: '6%',
+        aspectRatio: '1',
+        transition: reduce ? 'none' : 'left 420ms ease-out, top 420ms cubic-bezier(.2,-0.8,.6,1)',
+      }}
+    >
+      <svg
+        viewBox="0 0 16 16"
+        className="h-full w-full"
+        style={{ imageRendering: 'pixelated', transform: `rotate(${tilt}deg)`, transition: reduce ? 'none' : 'transform 160ms ease-in-out' }}
+      >
+        {burst ? (
+          <g fill="#f5f0e6">
+            <rect x="2" y="2" width="2" height="2" />
+            <rect x="12" y="2" width="2" height="2" />
+            <rect x="2" y="12" width="2" height="2" />
+            <rect x="12" y="12" width="2" height="2" />
+            <rect x="7" y="0" width="2" height="2" />
+            <rect x="7" y="14" width="2" height="2" />
+          </g>
+        ) : (
+          <>
+            <rect x="4" y="2" width="8" height="12" fill="#1a1a22" />
+            <rect x="2" y="4" width="12" height="8" fill="#1a1a22" />
+            <rect x="5" y="3" width="6" height="5" fill="#d4485a" />
+            <rect x="3" y="5" width="10" height="3" fill="#d4485a" />
+            <rect x="5" y="9" width="6" height="4" fill="#f5f0e6" />
+            <rect x="3" y="9" width="10" height="2" fill="#f5f0e6" />
+            <rect x="3" y="8" width="10" height="1" fill="#1a1a22" />
+            <rect x="7" y="7" width="2" height="3" fill="#f5f0e6" stroke="#1a1a22" strokeWidth="0.5" />
+            {t.step === 'done' && t.caught && <rect x="12" y="0" width="3" height="3" fill="#f2c94c" />}
+          </>
+        )}
+      </svg>
     </div>
   )
 }

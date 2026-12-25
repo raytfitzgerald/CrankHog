@@ -14,7 +14,6 @@ import {
   grassEncounter,
   penWithFound,
   penWithHours,
-  keepCaught,
   tireForLostBouts,
   tireTeam,
   letGo,
@@ -32,6 +31,7 @@ import {
 import type { BoutRow, TeamPick, Turn } from '@core/battles/match'
 import { BAIT_FINDS, baitAfterFind, baitLeft } from '@core/battles/items'
 import { earnFromRide, earnFromWin, type Gain } from '@core/battles/earn-xp'
+import { throwBall, throwKey, throwProblem } from '@core/battles/throw'
 import { hasBlockedWords } from '@core/community/filter'
 import { db } from '../db/db'
 import { readBank, spendCharge } from './bank'
@@ -188,7 +188,7 @@ export async function wildTurn(
     const now = p.encounters.find((x) => x.rideId === rideId)
     if (!now || now.turns.length !== e.turns.length || now.state !== e.state) throw new Error('Something changed. Try again.')
     const next = { ...p, encounters: p.encounters.map((x) => (x.rideId === rideId ? check.encounter : x)) }
-    return { pen: tireTeam(next, uids, Date.now()), out: { lost: check.lost, won: check.encounter.state === 'won' } }
+    return { pen: tireTeam(next, uids, Date.now()), out: { lost: check.lost, won: check.knocked } }
   })
 }
 
@@ -199,19 +199,31 @@ export const ballKey = (rideId: string): string =>
     .join('')
     .slice(-50)}`.padEnd(8, '0')
 
+/** What a throw came to, for the fight screen: caught (in the pen, named later), or missed and the wild one's go. */
+export interface ThrowResult {
+  readonly caught: Caught | null
+  readonly chance: number
+  readonly lost: boolean
+}
+
 /**
- * Keep a beaten pet. `spendBall` spends one Hog ball (hogbucks_use; the caller
- * buys one first when there's none); only once it says yes is the pet kept.
+ * A Hog ball thrown in a wild fight (core/battles/throw.ts): checked, the ball spent by this throw's own key (the
+ * old one-a-catch key for one beaten before throws came in), then the throw played into the pen. A miss that lets the
+ * wild one win tires the team, as any lost fight does.
  */
-export async function keepPet(rideId: string, name: string, spendBall: (key: string) => Promise<boolean>): Promise<Caught> {
-  const check = keepCaught(await readPenNow(), rideId, Date.now())
-  if (check.problem) throw new Error(check.problem)
-  if (!(await spendBall(ballKey(rideId)))) throw new Error('You need a Hog ball. Get one in the Trough.')
-  const clean = named(name)
+export async function throwAtWild(rideId: string, spendBall: (key: string) => Promise<boolean>): Promise<ThrowResult> {
+  const e = (await readPenNow()).encounters.find((x) => x.rideId === rideId)
+  const problem = throwProblem(e, Date.now())
+  if (problem || !e) throw new Error(problem ?? 'Nothing to throw at.')
+  if (!(await spendBall(e.state === 'won' ? ballKey(rideId) : throwKey(e)))) throw new Error('You have no Hog balls. Buy them in a town shop or the Trough.')
+  const uids = await readTeamUids()
   return changePen((pen) => {
-    const r = keepCaught(pen, rideId, Date.now(), clean)
-    if (!r.caught) throw new Error(r.problem ?? 'Couldn’t keep it.')
-    return { pen: r.pen, out: r.caught }
+    const now = pen.encounters.find((x) => x.rideId === rideId)
+    if (!now || now.turns.length !== e.turns.length || now.state !== e.state || (now.knocked ?? 0) !== (e.knocked ?? 0))
+      throw new Error('Something changed. Try again.')
+    const t = throwBall(pen, rideId, Date.now())
+    if (t.problem) throw new Error(t.problem)
+    return { pen: t.lost ? tireTeam(t.pen, uids, Date.now()) : t.pen, out: { caught: t.caught, chance: t.chance, lost: t.lost } }
   })
 }
 

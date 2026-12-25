@@ -50,7 +50,8 @@ const team = [
 ]
 
 /** Play the fight sensibly: the hardest hit with a charge, else rest or Push on. */
-function fight(e0: Encounter, charges: number, now = 0): { e: Encounter; lost: boolean } {
+/** Fights it out; a knock-out comes back as the old rules kept it, `won` with its turns (`knocked` as the new rules do). */
+function fight(e0: Encounter, charges: number, now = 0): { e: Encounter; lost: boolean; knocked?: Encounter } {
   const bank: Record<string, number> = Object.fromEntries(BANKABLE.map((id) => [id, charges]))
   let e = fightWith(e0, team)
   for (let i = 0; i < 80; i++) {
@@ -66,9 +67,18 @@ function fight(e0: Encounter, charges: number, now = 0): { e: Encounter; lost: b
     const r = takeWildTurn(e, best ? { kind: 'move', moveId: best } : b.a.grit < 4 ? { kind: 'rest' } : { kind: 'move', moveId: 'push-on' }, bank, now)
     expect(r.problem).toBeNull()
     if (best) bank[best]!--
+    if (r.knocked)
+      return {
+        e: {
+          ...e,
+          turns: [...e.turns, best ? { kind: 'move', moveId: best } : b.a.grit < 4 ? { kind: 'rest' } : { kind: 'move', moveId: 'push-on' }],
+          state: 'won',
+        },
+        lost: false,
+        knocked: r.encounter,
+      }
     e = r.encounter
     if (r.lost) return { e, lost: true }
-    if (e.state === 'won') return { e, lost: false }
   }
   return { e, lost: true }
 }
@@ -143,7 +153,14 @@ describe('who turns up', () => {
 })
 
 describe('the fight and the catch', () => {
-  it('is won with banked moves, and kept at half its found level', () => {
+  it('is knocked out with banked moves: no catch, and open to fight again', () => {
+    const { knocked, lost } = fight(firstMet(), 1)
+    expect(lost).toBe(false)
+    expect(knocked).toMatchObject({ state: 'open', turns: [], knocked: 1 })
+    expect(keepCaught({ ...EMPTY_PEN, encounters: [knocked!] }, knocked!.rideId, 0).problem).toMatch(/Beat it/)
+  })
+
+  it('keeps one beaten under the old rules at half its found level', () => {
     const e = firstMet()
     const { e: won, lost } = fight(e, 1)
     expect(lost).toBe(false)

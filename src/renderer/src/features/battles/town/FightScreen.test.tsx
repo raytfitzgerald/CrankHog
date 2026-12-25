@@ -36,4 +36,32 @@ describe('the end of a fight', () => {
     act(() => screen.getByText('Next').click())
     expect(next).toHaveBeenCalled()
   })
+
+  it('throws a Hog ball with the chance shown, holds the fight while it wobbles, then says how it went', async () => {
+    vi.useFakeTimers()
+    const after = vi.fn()
+    const fresh = startMatch({ a: team, b: team, ranked: false })
+    render(
+      <FightScreen
+        bout={fresh}
+        logs={[]}
+        side="a"
+        them="The wild"
+        bank={{}}
+        onTurn={() => undefined}
+        run={[{ label: 'Run away', run: () => undefined }]}
+        ball={{ have: 2, chance: 0.64, words: 'About even', throw: async () => true, after }}
+      />,
+    )
+    act(() => screen.getByText('BALL').click())
+    expect(screen.getByRole('meter', { name: 'Chance it holds' }).getAttribute('aria-valuenow')).toBe('64')
+    await act(async () => screen.getByText('Throw it').click())
+    expect(screen.getByText('You throw a Hog ball…')).toBeTruthy()
+    await act(async () => vi.advanceTimersByTimeAsync(450 + 3 * 650))
+    expect(screen.getByText(/Gotcha/)).toBeTruthy()
+    expect(after).not.toHaveBeenCalled()
+    await act(async () => vi.advanceTimersByTimeAsync(1300))
+    expect(after).toHaveBeenCalledWith(true)
+    vi.useRealTimers()
+  })
 })

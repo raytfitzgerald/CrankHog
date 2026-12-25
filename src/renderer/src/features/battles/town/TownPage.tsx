@@ -34,7 +34,8 @@ import {
   evolveInPen,
   foundInGrass,
   HOG_BALL,
-  keepPet,
+  renameInPen,
+  throwAtWild,
   letPetGo,
   notNowInPen,
   STAGES,
@@ -52,6 +53,7 @@ import { picksOf, useTeam } from '../../../battles/team'
 import { useItem as spendItem } from '../../../hogbucks/shop'
 import { spendItem as spendBattleItem, useItemCount, usePriceOf } from '../../../battles/items'
 import { GEL, GEL_TURN, gelProblem } from '@core/battles/items'
+import { catchChance, chanceWords } from '@core/battles/throw'
 import { useNow } from '../../../ui/useNow'
 import { useHogbucks } from '../../../hogbucks/store'
 import { FightScreen } from './FightScreen'
@@ -386,10 +388,7 @@ export function TownPage() {
     if (balls > 0 || e.turns.length) return fight()
     say(
       undefined,
-      [
-        `A wild ${k?.name ?? 'Hoggeymon'} jumps out.`,
-        'You have no Hog balls, so you can’t keep it even if you win. Buy them in a town shop or the Trough before you fight.',
-      ],
+      [`A wild ${k?.name ?? 'Hoggeymon'} jumps out.`, 'You have no Hog balls, so you can’t catch it. Buy them in a town shop or the Trough before you fight.'],
       [
         { label: 'Fight anyway', run: fight },
         { label: 'Not now', run: close },
@@ -398,20 +397,37 @@ export function TownPage() {
   }
   /** The wild fight's ribbon, with the Hog balls in the bag, since none can be bought once it's won. */
   const wildRibbon = (kn: string) =>
-    `A WILD ${kn.toUpperCase()}  ·  ${balls > 0 ? 'BEAT IT TO KEEP IT' : 'NO HOG BALLS'}  ·  ${balls} HOG BALL${balls === 1 ? '' : 'S'} IN THE BAG  ·  `
+    `A WILD ${kn.toUpperCase()}  ·  ${balls > 0 ? 'WEAR IT DOWN, THEN THROW' : 'NO HOG BALLS'}  ·  ${balls} HOG BALL${balls === 1 ? '' : 'S'} IN THE BAG  ·  `
 
-  /** `earned`: what the win just brought, said before the ball (a ball offered again at the find says nothing of it). */
-  const offerBall = (rideId: string, earned: readonly string[] = []) => {
+  /** Caught: what it earned, then a name for it (core/battles/throw.ts puts it in the pen under its kind's name first). */
+  const afterCatch = (rideId: string, uid: string, kind: string, level: number) =>
+    void (async () => {
+      const kn = petKind(kind)?.name ?? 'Hoggeymon'
+      // a catch pays as a win would, once for this find, within the same five a day (Ray, 25 Dec 2026)
+      const gains = await xpFromWin(`wild:${rideId}`, level)
+      setOver({
+        k: 'name',
+        title: `Name your ${kn}`,
+        placeholder: kn,
+        done: (name) =>
+          void (async () => {
+            if (name.trim()) await act(() => renameInPen(uid, name))
+            say(undefined, [`Gotcha. ${name.trim() || kn} is yours, and gone to the Pen.`, ...xpLines(gains)])
+          })(),
+      })
+    })()
+
+  /** One beaten before throws came in (its state kept as `won`): a ball keeps it for certain, as it did then. */
+  const offerBall = (rideId: string) => {
     const e = pen.encounters.find((x) => x.rideId === rideId)
     const kn = petKind(e?.kind ?? '')?.name ?? 'Hoggeymon'
     say(
       undefined,
       [
-        `The wild ${kn} is worn out.`,
-        ...earned,
+        `The wild ${kn} is still worn out from your fight.`,
         balls > 0
-          ? `Throw a Hog ball? You have ${balls}.`
-          : 'You have no Hog balls. Buy one in a town shop or the Trough, then come back: it stays worn out here until it wanders off.',
+          ? `Throw a Hog ball? It’s sure to hold. You have ${balls}.`
+          : 'You have no Hog balls. Buy one in a town shop or the Trough, then come back: it stays here until it wanders off.',
       ],
       [
         ...(balls > 0
@@ -419,15 +435,9 @@ export function TownPage() {
               {
                 label: 'Throw a Hog ball',
                 run: () =>
-                  setOver({
-                    k: 'name',
-                    title: `Name your ${kn}`,
-                    placeholder: kn,
-                    done: (name) =>
-                      void (async () => {
-                        const ok = await act(() => keepPet(rideId, name, (key) => spendItem(HOG_BALL, key)))
-                        if (ok) say(undefined, [`Gotcha. ${name.trim() || kn} is yours, and gone to the Pen.`])
-                      })(),
+                  void act(async () => {
+                    const t = await throwAtWild(rideId, (key) => spendItem(HOG_BALL, key))
+                    if (t.caught) afterCatch(rideId, t.caught.uid, t.caught.kind, e?.level ?? 1)
                   }),
               },
             ]
@@ -1024,7 +1034,32 @@ export function TownPage() {
     const r = e ? replayWild(e) : null
     if (!e || !r || !e.team.length) return <TalkBox lines={['It’s gone.']} onDone={close} />
     const kn = petKind(e.kind)?.name ?? 'Hoggeymon'
-    // the winning (or losing) move plays out before the ball is offered (Ray, 25 December 2026: it used to cut straight to it)
+    // the last move plays out before the fight is over (Ray, 25 December 2026: it used to cut straight past it)
+    const chance = catchChance(r.bout, e.kind)
+    const thrown = { lost: false }
+    const ball = {
+      have: balls,
+      chance,
+      words: chanceWords(chance),
+      throw: async (): Promise<boolean | null> => {
+        try {
+          const t = await throwAtWild(rideId, (key) => spendItem(HOG_BALL, key))
+          thrown.lost = t.lost
+          return !!t.caught
+        } catch (err) {
+          say(undefined, [err instanceof Error ? err.message : String(err)])
+          return null
+        }
+      },
+      after: (caught: boolean) => {
+        if (caught) return afterCatch(rideId, rideId, e.kind, e.level)
+        if (thrown.lost)
+          say(undefined, [
+            `The ${kn} beat your team. They’re worn out until a 20-minute ride or a recovery shake.`,
+            'It’s still out there. Come back before it wanders off.',
+          ])
+      },
+    }
     const wildGo = (t: Turn, gel: boolean) =>
       void act(async () => {
         // as at the gym: the ended fight goes up before the save lands (a lost one's record starts again from nothing)
@@ -1033,10 +1068,15 @@ export function TownPage() {
         if (ended?.bout.winner) setOver({ k: 'wild', rideId, end: { ...ended, ...look, said: WAIT, then: () => undefined } })
         const res = await wildTurn(rideId, t, gel ? () => spendBattleItem(GEL, gels, 'wild') : undefined)
         if (!res.won && !res.lost) return
-        // a wild win earns as a trainer's does, by its level against each pet's, within the same five a day (Ray, 25 Dec 2026)
+        // knocked out, it earns as a trainer's win does (Ray, 25 Dec 2026), but can't be caught: it's fought again
         const gains = res.won ? await xpFromWin(`wild:${rideId}`, e.level) : []
         const then = res.won
-          ? () => offerBall(rideId, xpLines(gains))
+          ? () =>
+              say(undefined, [
+                `The wild ${kn} is knocked out, so it can’t be caught.`,
+                ...xpLines(gains),
+                'It’s still about. Fight it again and throw a Hog ball once it’s worn down, before it’s beaten.',
+              ])
           : () =>
               say(undefined, [
                 `The ${kn} beat your team. They’re worn out until a 20-minute ride or a recovery shake.`,
@@ -1049,7 +1089,7 @@ export function TownPage() {
           end: {
             ...ended,
             ...look,
-            said: res.won ? `The wild ${kn} is worn out.${xpWords(gains)}` : 'Your team is out.',
+            said: res.won ? `The wild ${kn} is knocked out.${xpWords(gains)}` : 'Your team is out.',
             then,
           },
         })
@@ -1064,6 +1104,8 @@ export function TownPage() {
         ribbon={wildRibbon(kn)}
         bank={bank}
         busy={busy}
+        ball={ball}
+        throws={e.throws}
         gel={{
           ...gelOffer(r.bout, e.gels),
           use: () => wildGo({ kind: 'rest' }, true),
