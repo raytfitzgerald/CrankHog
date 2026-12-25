@@ -639,7 +639,7 @@ export function TownPage() {
     const next = talk.quests
     void act(async () => {
       await changeQuests(() => next)
-      const e = find ? await putOutQuestFind(find, q.map, 'water') : null
+      const e = find ? await putOutQuestFind(find, q.map, q.habitat ?? 'water') : null
       if (!e) return say(name, lines)
       say(name, lines, [
         { label: 'Go and look', run: () => openWild(e.rideId, e) },

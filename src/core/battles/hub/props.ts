@@ -93,6 +93,14 @@ export const PROPS: readonly Prop[] = [
   P('hub.town', 'washing', 11, 25),
   P('hub.town', 'cart', 32, 9, 'A handcart full of firewood. The café burns through a load a week.', 0),
   P('hub.town', 'bench', 42, 25),
+  // the farm
+  P('hub.town', 'windmill', 1, 33, 'The farm’s windmill. It pumps water to the trough, slowly, and only when it feels like it.'),
+  P('hub.town', 'haybale', 22, 34),
+  P('hub.town', 'haybale', 22, 35, 'Hay for the winter. Nell has written GYM on one bale and FARM on the other.'),
+  P('hub.town', 'beehive', 25, 34),
+  P('hub.town', 'beehive', 25, 36, 'Farmer Hale’s bees. They work the gardens and the crop field, and leave the geese well alone.'),
+  P('hub.town', 'goat', 30, 34, 'A goat on the goose green. Nobody knows whose. The geese have accepted it.'),
+  P('hub.town', 'cart', 14, 38, 'A farm cart, a crate of eggs on it, one of them with a note: GOOSE. DO NOT EAT.'),
   // Gravel Run: a goat farm with its windmill, and the road's milestones
   P('hub.route2', 'windmill', 8, 5, 'The farm’s windmill. It pumps water for the goats, and creaks a tune if you stand still long enough.'),
   P('hub.route2', 'haybale', 23, 9),

@@ -127,7 +127,7 @@ const earth: Floor = (g, x, y, tx, ty) => {
 interface WallLook {
   base: string
   /** Its texture over the base. */
-  kind: 'plaster' | 'tiles' | 'stone' | 'boards' | 'brick' | 'paper' | 'metal' | 'panel' | 'logs'
+  kind: 'plaster' | 'tiles' | 'stone' | 'boards' | 'brick' | 'paper' | 'metal' | 'panel' | 'logs' | 'hedge'
   mark: string
   /** The skirting along the bottom. */
   skirt: string
@@ -178,6 +178,10 @@ function wallFace(g: G, x: number, y: number, tx: number, ty: number, w: WallLoo
         box(g, x, y + k + 3, TILE, 1, w.mark)
         if ((tx + k) % 3 === 0) disc(g, x + 2, y + k + 1.5, 1.5, w.mark)
       }
+      break
+    case 'hedge':
+      // a tall clipped hedge, leaves in clumps: the maze's walls are outdoors
+      for (let k = 0; k < 7; k++) disc(g, x + 1 + hash(tx, ty, k) * 14, y + 1 + hash(tx, ty, k + 7) * 10, 2.5, k % 2 ? w.mark : '#4a8a3a')
       break
   }
   box(g, x, y + 12, TILE, 4, w.skirt)
@@ -972,6 +976,11 @@ const ROOM_LOOKS: Readonly<Record<string, Look>> = {
     },
     pieces: { k: slipBarrier, b: slipBoat, d: barrels },
   },
+  'hub.gym.yard.hay': {
+    floor: straw,
+    wall: { base: '#a8402e', kind: 'boards', mark: '#86301e', skirt: '#4a1e14' },
+    pieces: { h: hayBale, k: feedSacks },
+  },
   'hub.gym.green.run': {
     floor: straw,
     wall: { base: '#3f7a34', kind: 'boards', mark: '#346a2a', skirt: '#1e4218' },
@@ -982,7 +991,7 @@ const ROOM_LOOKS: Readonly<Record<string, Look>> = {
       lawn(g, x, y, tx, ty)
       if ((tx + ty) % 5 === 0) box(g, x + 5, y + 6, 2, 2, '#f4ece0')
     },
-    wall: { base: '#3f7a34', kind: 'plaster', mark: '#346a2a', skirt: '#1e4218' },
+    wall: { base: '#2e6a2a', kind: 'hedge', mark: '#24561e', skirt: '#1e4218' },
     pieces: { k: hedge },
   },
   'hub.gym.mill.sacks': {

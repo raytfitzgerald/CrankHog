@@ -124,6 +124,8 @@ export const WALL_BITS: readonly WallBit[] = [
   W('hub.gym.green', 'medals', 9, 'Medals on ribbons, all gold. Mags says the silver ones are in a drawer, face down.'),
   W('hub.gym.mill', 'banner', 5, 'OTTO’S MILL. SLOW AND STEADY. The banner has been up so long it sags in the middle.', 3),
   W('hub.gym.mill', 'gears', 9, 'The mill’s old gears. Nothing turns them since the wheel stuck. Otto says he likes them quiet.'),
+  W('hub.gym.yard.hay', 'tools', 3, 'Pitchforks and a hay knife. Dob says the hay knife is for the hay. He looks at you a bit long.'),
+  W('hub.gym.yard.hay', 'board', 8, 'A slate: BALES TODAY 40. RIDERS TODAY 3. RIDERS WHO GOT PAST DOB 0. The 0 has been rubbed out a lot.'),
   W('hub.gym.green.run', 'banner', 4, 'MAGS’S GEESE. DO NOT FEED. DO NOT RACE. DO NOT MAKE EYE CONTACT.', 2),
   W('hub.gym.green.run', 'board', 9, 'A board of geese by name: Big Honk, Little Honk, Sir Hissington, and one just called NO.'),
   W('hub.gym.green.maze', 'map', 4, 'A map of the maze. Someone has drawn a line through it in pen, then crossed the line out.'),

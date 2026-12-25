@@ -16,7 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
-import { LAMP, WHEEL } from './quests'
+import { GEESE, LAMP, WHEEL } from './quests'
 import { PROPS, PROP_SIZE } from './props'
 import { WALL_BITS } from './inside'
 import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
@@ -153,21 +153,37 @@ const mapSign = (d: Draft, x: number, y: number, says: string): void => {
 
 /* ---------- Pen Town ---------- */
 
-const town = outdoors('hub.town', 'Pen Town', 48, 34)
+// A farm village (Ray, 25 December 2026: towns shouldn't share a layout, and some stay small): the square and its
+// fountain where every rider starts, Nell's barn, and down past the gardens the farm, its crop field, the farmhouse and
+// the goose green round the pond.
+const town = outdoors('hub.town', 'Pen Town', 48, 40)
 {
   const p = town.p
   // three roads across, three down, and the square in the middle with its fountain
   p.rect(2, 7, 44, 1, 'p').rect(1, 16, 46, 2, 'p').rect(2, 27, 44, 1, 'p')
-  p.rect(2, 7, 1, 21, 'p').rect(45, 7, 1, 21, 'p').rect(23, 1, 2, 32, 'p')
+  p.rect(2, 7, 1, 21, 'p').rect(45, 7, 1, 21, 'p').rect(23, 1, 2, 38, 'p')
   p.rect(16, 11, 16, 11, 'c').rect(22, 13, 4, 2, 'w')
   p.set(16, 11, 'L').set(31, 11, 'L').set(16, 21, 'L').set(31, 21, 'L')
   p.rect(17, 12, 3, 1, 'F').rect(28, 12, 3, 1, 'F').rect(17, 20, 3, 1, 'F').rect(28, 20, 3, 1, 'F')
-  // the south of town: long grass by the gardens, and the pond
-  p.rect(4, 29, 12, 3, ':').rect(31, 29, 12, 3, 'w').rect(30, 28, 14, 1, 'F').rect(18, 29, 4, 3, 'O').rect(26, 29, 3, 2, 'O')
+  // the south of town: long grass by the gardens, then the farm: the crop field behind its fence, the farm track to the
+  // farmhouse, and the goose green, fenced round the pond, with its gate off the road
+  p.rect(4, 29, 12, 3, ':').rect(30, 28, 14, 1, 'F').rect(18, 29, 4, 3, 'O')
+  p.rect(3, 32, 12, 1, 'f').rect(8, 32, 2, 1, 'g').rect(3, 33, 12, 5, 'V').rect(16, 37, 7, 1, 'p')
+  p.rect(27, 29, 17, 1, 'f').rect(27, 37, 17, 1, 'f').rect(27, 29, 1, 9, 'f').rect(43, 29, 1, 9, 'f')
+  p.rect(33, 31, 7, 3, 'w').rect(35, 28, 1, 2, 'p').set(29, 35, 'O').set(41, 31, 'O').set(25, 31, 'O').set(45, 34, 'O')
   p.rect(3, 18, 9, 1, 'h').rect(36, 13, 8, 1, 'h').rect(19, 24, 3, 1, 'h').rect(26, 24, 3, 1, 'h')
   p.set(20, 9, 'O').set(27, 9, 'O').set(13, 13, 'O').set(42, 9, 'O').set(29, 24, 'O')
 }
-gym(town, 'gym.yard', house(town, 4, 2, 6, 2), [9, 6])
+gymRooms(town, 'gym.yard', house(town, 4, 2, 6, 2, true), [9, 6], (out, leader, door) => {
+  // the hay barn: bales stacked in two rows, a gap at alternate ends, and one of Nell's farmhands minding them
+  const hay = room('hub.gym.yard.hay', 'Nell’s gym: the hay barn', 13, 9, 6)
+  hay.p.rect(1, 5, 8, 1, 'h').rect(4, 3, 8, 1, 'h').set(1, 7, 'k').set(11, 7, 'k')
+  trainer(hay, 'tr.guard.gym.yard.1', 7, 1, 'left')
+  enter(out, door[0], door[1], hay)
+  upTo(hay, 10, leader)
+  hay.gate(leader.id, 'tr.guard.gym.yard.1')
+  hay.thing(1, 7, 'Feed sacks, and a note on them in Nell’s hand: FIRST GYM. ONE OF MINE, THEN ME. WIPE YOUR WHEELS.')
+})
 town.p.set(6, 6, 'p')
 const penHome = room('hub.pen', 'Your pen', 13, 9, 6)
 penHome.p.rect(1, 1, 3, 1, 'h').rect(9, 1, 3, 1, 'h').set(1, 4, 'k').set(11, 4, 'k')
@@ -362,6 +378,7 @@ gymRooms(mill, 'gym.green', house(mill, 8, 15, 7, 3), [15, 18], (out, leader, do
   trainer(run, 'tr.guard.gym.green.1', 8, 2, 'left')
   // the hedge maze: three hedges with a gap at alternate ends, a stub in each lane, and two of Mags's riders in it
   const maze = room('hub.gym.green.maze', 'Mags’s gym: the hedge maze', 17, 13, 8)
+  maze.p.rect(1, 0, 15, 1, '#')
   maze.p.rect(1, 9, 12, 1, 'k').rect(15, 9, 1, 1, 'k').rect(4, 8, 1, 1, 'k').rect(11, 8, 1, 1, 'k')
   maze.p.set(1, 6, 'k').rect(4, 6, 12, 1, 'k').set(7, 5, 'k').rect(1, 3, 10, 1, 'k').rect(13, 3, 3, 1, 'k')
   trainer(maze, 'tr.guard.gym.green.2', 14, 7, 'left')
@@ -1010,6 +1027,8 @@ home(
   'Granary keeper',
   'Every sack in here is waiting for the mill to turn again. Some of them have been waiting longer than I have.',
 )
+// the boathouse's path out of the mud to Green Lane, and the mill cottages' front path
+mill.p.rect(43, 34, 5, 1, 'p').rect(47, 29, 1, 5, 'p').rect(51, 26, 8, 1, 'p')
 home(
   mill,
   house(mill, 41, 30, 6, 2),
@@ -1023,6 +1042,30 @@ folk(mill, 'Bunting hanger', 6, 22, 'up', 'Mags wins every race on the green, so
 folk(mill, 'Gym fan', 12, 20, 'up', 'Gwen’s geese, then Hob’s maze, then Sal, then Mags. Nobody does it first go. Nobody.')
 folk(mill, 'Towpath walker', 34, 33, 'right', 'Walk the towpath far enough and you’ll see something in the water meadows that isn’t a duck. Probably.', 1)
 folk(mill, 'Apple picker', 50, 22, 'left', 'The orchard grass is full of things that hide. Apples, mostly. Not only apples.')
+
+/* ---------- Pen Town's farm (25 December 2026) ---------- */
+
+home(town, house(town, 16, 33, 6, 2), 'hub.house.farm', 'The farmhouse', 'Farmer Hale', 'Nell runs the gym, I run the farm. The geese answer to neither of us.')
+// Nell's three geese, out and about until they're rounded up (the goose round-up, hub/quests.ts)
+for (const [n, x, y] of [
+  [1, 21, 20],
+  [2, 8, 30],
+  [3, 34, 6],
+] as const)
+  town.person({
+    id: `goose.town.${n}`,
+    who: 'pet:pet.goose',
+    name: 'Goose',
+    x,
+    y,
+    dir: 'left',
+    wander: 1,
+    says: 'Honk.',
+    action: { k: 'quest', questId: GEESE, part: `goose${n}` },
+  })
+town.thing(34, 29, 'The goose green’s gate, tied shut with string. A sign: NELL’S GEESE. ALL THREE OF THEM. ALLEGEDLY.', { k: 'quest', questId: GEESE, part: 'gate' })
+folk(town, 'Nell’s farmhand', 36, 27, 'down', 'Nell’s geese are out again. All three. She’ll want them back on the green before dark.', 0, { k: 'quest', questId: GEESE, part: 'nell' })
+folk(town, 'Scarecrow fan', 9, 28, 'down', 'That field’s full of things that hide. The scarecrow doesn’t scare any of them. I’ve asked it to try harder.', 1)
 
 /* ---------- all of it ---------- */
 
@@ -1060,7 +1103,10 @@ for (const pr of PROPS) {
 // what hangs on the rooms' walls (inside.ts) says its piece when you face it from the floor under it
 for (const bit of WALL_BITS) {
   const d = ROOMS.find((r) => r.id === bit.map)
-  if (!d || !bit.says) continue
+  if (!d) continue
+  // nothing hangs over a window: the wall goes plain behind it (a banner reaches a tile either side)
+  for (const x of [bit.x - 1, bit.x, bit.x + 1]) if (d.p.rows()[0]?.[x] === 'x') d.p.set(x, 0, '#')
+  if (!bit.says) continue
   if (INSIDE[d.p.rows()[1]?.[bit.x] ?? '#']?.walk) d.thing(bit.x, 0, bit.says)
 }
 

@@ -368,6 +368,8 @@ function guardOf(
  * A rider with the gym's badge already, or in the middle of its fight, walks past them.
  */
 export const GYM_TRAINERS: readonly Trainer[] = [
+  // the first gym has one, and a gentle one: Nell is level 5
+  gymTrainer('gym.yard', 1, 'Farmhand Dob', ['pet.bidotter', 'pet.dandyclock', 'pet.pigeon'], 'canyon', 'Nell says I’m to go easy on new riders. I don’t know how.', 'Back to the bales with you.', 'Fair enough. Nell’s through there. She won’t go easy either.', 3),
   gymTrainer('gym.quay', 1, 'Deckhand Tam', ['pet.sogsprat', 'pet.clampet', 'pet.crab'], 'reef', 'Rook says I mind the loft. I mind it with crabs.', 'Back to coiling rope, you.', 'Fine. Up the ladder. Mind the slipway.'),
   gymTrainer('gym.quay', 2, 'Bosun Cleat', ['pet.bollardcrab', 'pet.tubelessturtle', 'pet.puddlepenguin'], 'reef', 'Nobody gets past the slipway without getting wet.', 'Dripping. As promised.', 'You’re still dry. Rook won’t like that.'),
   gymTrainer('gym.quay', 3, 'Pilot Neve', ['pet.clampet', 'pet.potholefrog', 'pet.bollardcrab'], 'reef', 'I bring every boat in past the wall. You’re a small boat.', 'Back out to sea with you.', 'All right. Rook’s through there. Brace.'),
@@ -388,9 +390,10 @@ function gymTrainer(
   says: string,
   won: string,
   lost: string,
+  level?: number,
 ): Trainer {
   const leader = GYMS.find((g) => g.id === gymId)!
-  return { id: `tr.guard.${gymId}.${n}`, name, team, over: 0, level: leader.level - 8 + n * 2, arena, says, won, lost, gym: gymId }
+  return { id: `tr.guard.${gymId}.${n}`, name, team, over: 0, level: level ?? leader.level - 8 + n * 2, arena, says, won, lost, gym: gymId }
 }
 
 export const isGuard = (t: Trainer): boolean => t.level !== undefined

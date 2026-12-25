@@ -13,6 +13,10 @@ import {
   questHints,
   readQuests,
   rodeSinceIn,
+  GEESE,
+  GEESE_FIND,
+  GEESE_RIDE_MIN,
+  GEESE_STEP,
   WHEEL,
   WHEEL_FIND,
   WHEEL_RIDE_MIN,
@@ -95,6 +99,29 @@ describe('Millbrook’s wheel', () => {
     expect(here.map((h) => h.part).sort()).toEqual(['grease', 'paddle', 'pin', 'wheel', 'widow'])
     for (const h of here) expect(h.map === 'hub.millbrook' || h.map.startsWith('hub.house.mb')).toBe(true)
     for (const q of QUESTS) if (q.again) expect(parts(q.id).some((h) => h.part === q.again!.part)).toBe(true)
+  })
+})
+
+describe('Nell’s geese', () => {
+  const geese = questById(GEESE)!
+  it('rounds up three geese, then a ride, then the gate, and the geese flush a find out of the long grass', () => {
+    let qs: Quests = NO_QUESTS
+    expect(geese.talk(qs, 'goose1', world(0))).toBeNull()
+    qs = geese.talk(qs, 'nell', world(1))!.quests
+    expect(geese.talk(qs, 'gate', world(2))!.quests).toBe(qs)
+    for (const part of ['goose1', 'goose2', 'goose3']) qs = geese.talk(qs, part, world(5_000_000))!.quests
+    expect(qs[GEESE]!.step).toBe(GEESE_STEP.herd)
+    expect(geese.talk(qs, 'gate', world(10_000_000, [{ at: 0, s: 3600 }]))!.quests).toBe(qs)
+    const done = geese.talk(qs, 'gate', world(20_000_000, [{ at: 6_000_000, s: GEESE_RIDE_MIN * 60 }]))!
+    expect(done.find).toEqual({ ...GEESE_FIND, id: `quest:${GEESE}:1` })
+    expect(geese.habitat).toBe('grass')
+    expect(geese.talk(done.quests, 'goose2', world(1))!.quests).toBe(done.quests)
+  })
+  it('has the three geese, the gate and Nell’s farmhand in Pen Town', () => {
+    const parts = Object.values(HUB).flatMap((p) =>
+      [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === GEESE ? [`${p.map.id}:${q.action.part}`] : [])),
+    )
+    expect(parts.sort()).toEqual(['hub.town:gate', 'hub.town:goose1', 'hub.town:goose2', 'hub.town:goose3', 'hub.town:nell'])
   })
 })
 

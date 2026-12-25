@@ -5,6 +5,8 @@
 // find there. Where each rider is in each quest is kept in kv `battles.quests` (synced). Quest and part ids are save
 // keys: never rename one.
 
+import type { Habitat } from '../habitats'
+
 export interface QuestState {
   /** How far along: 0 is asked, and each quest says what its steps are. */
   readonly step: number
@@ -52,6 +54,8 @@ export interface QuestDef {
     readonly kind: string
     readonly talk: (qs: Quests, now: number, waiting: boolean, caught: boolean) => QuestTalk | null
   }
+  /** Where its find is put out (water when not said). */
+  readonly habitat?: Habitat
 }
 
 /* ---------- Saltmarsh Quay: light the old lighthouse ---------- */
@@ -278,7 +282,164 @@ export const wheelFindId = (n: number): string => `quest:${WHEEL}:${n}`
 /** Whether Millbrook's wheel turns again. */
 export const wheelTurning = (qs: Quests): boolean => (qs[WHEEL]?.step ?? 0) >= WHEEL_STEP.turned
 
-export const QUESTS: readonly QuestDef[] = [lamp, wheel]
+/* ---------- Pen Town: round up Nell's geese ---------- */
+
+export const GEESE = 'quest.town.geese'
+export const GOOSE_PARTS = ['goose1', 'goose2', 'goose3'] as const
+const GOOSE_WORDS: Readonly<Record<(typeof GOOSE_PARTS)[number], string>> = {
+  goose1: 'the one by the fountain',
+  goose2: 'the one in the long grass by the gardens',
+  goose3: 'the one by the café',
+}
+/** Moving minutes of riding the geese follow you round for, before they'll go in. */
+export const GEESE_RIDE_MIN = 15
+/** What the geese flush out of the goose green's long grass as they go in, and at what level. */
+export const GEESE_FIND = { kind: 'pet.hushhopper', level: 5 } as const
+
+/** The steps: asked, shooing, herding, home. */
+export const GEESE_STEP = { shoo: 1, herd: 2, home: 3 } as const
+
+const geeseLeft = (s: QuestState) => GOOSE_PARTS.filter((p) => !(s.got ?? []).includes(p))
+
+const geese: QuestDef = {
+  id: GEESE,
+  name: 'Round up Nell’s geese',
+  map: 'hub.town',
+  habitat: 'grass',
+  hint: (s) => {
+    if (!s) return null
+    if (s.step === GEESE_STEP.shoo) return `Find Nell’s geese: ${list(geeseLeft(s).map((p) => GOOSE_WORDS[p]))}.`
+    if (s.step === GEESE_STEP.herd)
+      return `Ride ${GEESE_RIDE_MIN} minutes, any real ride, with the geese following. Then open the goose green’s gate.`
+    return null
+  },
+  talk: (qs, part, w) => {
+    const s = qs[GEESE]
+    if (part === 'nell') {
+      if (!s)
+        return {
+          lines: [
+            'Nell’s geese are out. All three. One’s at the fountain, one’s in the long grass by the gardens and one’s outside the café, scaring the cake.',
+            'Talk to each one. Firmly. Then they’ll want to follow something with wheels, and that’s you.',
+          ],
+          quests: set(qs, GEESE, { step: GEESE_STEP.shoo, at: w.now, got: [] }),
+        }
+      if (s.step === GEESE_STEP.shoo)
+        return {
+          lines: [`Still out: ${list(geeseLeft(s).map((p) => GOOSE_WORDS[p]))}.`],
+          quests: qs,
+        }
+      if (s.step === GEESE_STEP.herd)
+        return {
+          lines: [
+            `They’ll follow a bike anywhere. ${GEESE_RIDE_MIN} minutes of real riding and they’ll be tired enough to go in. Then open the gate on the goose green.`,
+          ],
+          quests: qs,
+        }
+      return null
+    }
+    if (part === 'gate') {
+      if (!s || s.step < GEESE_STEP.herd)
+        return {
+          lines: ['The goose green’s gate, tied shut with string. Nobody’s inside. That’s the problem.'],
+          quests: qs,
+        }
+      if (s.step === GEESE_STEP.herd) {
+        if (!w.rodeSince(s.at, GEESE_RIDE_MIN))
+          return {
+            lines: [
+              `The geese won’t go in yet. They want a ride first: ${GEESE_RIDE_MIN} minutes of real riding, after you rounded them up.`,
+            ],
+            quests: qs,
+          }
+        return {
+          lines: [
+            'You untie the string. The geese file in past you, one, two, three, and settle by the pond as if they’d never left.',
+            'The last one stamps through the long grass on the way in, and something small and grey springs out of it, chirping, and goes very quiet when it sees you.',
+          ],
+          quests: set(qs, GEESE, {
+            ...s,
+            step: GEESE_STEP.home,
+            at: w.now,
+            finds: (s.finds ?? 0) + 1,
+          }),
+          find: { ...GEESE_FIND, id: geeseFindId((s.finds ?? 0) + 1) },
+        }
+      }
+      return {
+        lines: ['The goose green, all three geese on it. They watch you go by. They always will now.'],
+        quests: qs,
+      }
+    }
+    if (!(GOOSE_PARTS as readonly string[]).includes(part)) return null
+    if (s?.step !== GEESE_STEP.shoo)
+      return s && s.step >= GEESE_STEP.home
+        ? {
+            lines: ['Honk. It’s out again. Nell says they do that, and always go back by teatime.'],
+            quests: qs,
+          }
+        : null
+    if ((s.got ?? []).includes(part)) return { lines: ['Honk. It’s waiting for you to set off.'], quests: qs }
+    const got = [...(s.got ?? []), part]
+    const words: Record<string, string> = {
+      goose1:
+        'You tell the goose by the fountain it’s time to go home. It hisses, considers, and falls in behind your bike.',
+      goose2:
+        'The goose in the long grass stands up very tall. You stand up taller. It gives in, and waddles after you.',
+      goose3:
+        'The goose by the café lets go of a rider’s cake, and joins the others. The rider says thank you, then eats the cake anyway.',
+    }
+    const left = GOOSE_PARTS.filter((p) => !got.includes(p))
+    return {
+      lines: [
+        words[part]!,
+        left.length
+          ? `Still out: ${list(left.map((p) => GOOSE_WORDS[p]))}.`
+          : `That’s all three, in a line behind you. Ride ${GEESE_RIDE_MIN} minutes, any real ride, and they’ll be ready to go in. Then open the goose green’s gate.`,
+      ],
+      quests: set(qs, GEESE, {
+        ...s,
+        got,
+        ...(left.length ? {} : { step: GEESE_STEP.herd, at: w.now }),
+      }),
+    }
+  },
+  again: {
+    part: 'nell',
+    kind: GEESE_FIND.kind,
+    talk: (qs, now, waiting, caught) => {
+      const s = qs[GEESE]
+      if (!s || s.step !== GEESE_STEP.home) return null
+      if (waiting)
+        return {
+          lines: [
+            'Nell’s ever so pleased. And that little grey thing’s still in the long grass on the goose green. Go and look before it hops off.',
+          ],
+          quests: qs,
+        }
+      if (caught)
+        return {
+          lines: [
+            'Nell’s ever so pleased. She says if they get out again, you’re her first call. That isn’t a reward.',
+          ],
+          quests: qs,
+        }
+      const n = (s.finds ?? 0) + 1
+      return {
+        lines: [
+          'The geese keep turning up little grey things in the long grass on the green. There’s another one now. Go and have a look.',
+        ],
+        quests: set(qs, GEESE, { ...s, at: now, finds: n }),
+        find: { ...GEESE_FIND, id: geeseFindId(n) },
+      }
+    },
+  },
+}
+
+/** The geese's find, the nth time it's put out. */
+export const geeseFindId = (n: number): string => `quest:${GEESE}:${n}`
+
+export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese]
 
 export const questById = (id: string): QuestDef | undefined => QUESTS.find((q) => q.id === id)
 
