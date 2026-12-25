@@ -67,6 +67,7 @@ function gym(out: Draft, gymId: string, door: [number, number], sign: [number, n
   })
   d.thing(1, 1, `Gym ${i + 1}. Beat ${g.leader} for the ${g.place.replace(/^The /, '').toLowerCase()} badge.`)
   enter(out, door[0], door[1], d)
+  out.callIt(door, 'gym')
   out.p.set(sign[0], sign[1], 's')
   out.thing(
     sign[0],
@@ -103,6 +104,7 @@ function cafe(out: Draft, door: [number, number], id: string, name: string, host
     if (s) folk(d, who, s[0], s[1], s[2], says)
   })
   enter(out, door[0], door[1], d)
+  out.callIt(door, 'cafe')
   return d
 }
 
@@ -133,22 +135,13 @@ const penHome = room('hub.pen', 'Your pen', 13, 9, 6)
 penHome.p.rect(1, 1, 3, 1, 'h').rect(9, 1, 3, 1, 'h').set(1, 4, 'k').set(11, 4, 'k')
 penHome.person({ id: 'keeper', who: 'keeper', name: 'Fen', x: 6, y: 2, dir: 'down', says: 'Your Hoggeymon are fed and in. Want to see them?', action: { k: 'pen' } })
 penHome.thing(1, 1, 'Your Hoggeymon’s beds. Straw, mostly.', { k: 'pen' }).thing(9, 1, 'The other beds. Room for plenty more.', { k: 'pen' })
-penHome.person({
-  id: 'coach',
-  who: 'folk.7',
-  name: 'Coach Ada',
-  x: 2,
-  y: 5,
-  dir: 'right',
-  says: 'I run the training track out back. Tell me which moves you want charged and I’ll set you a session of exactly those.',
-  action: { k: 'track' },
-})
 folk(penHome, 'Stable lad', 10, 5, 'left', 'Hoggeymon that lose a fight sleep it off until you’ve ridden twenty minutes. Nothing else wakes them. I’ve tried.')
 {
   const door = house(town, 5, 9, 7, 3)
   enter(town, door[0], door[1], penHome)
+  town.callIt(door, 'pen')
   town.p.rect(8, 13, 1, 3, 'p').set(11, 13, 's')
-  town.thing(11, 13, 'THE PEN. Your Hoggeymon, the keeper Fen, and Coach Ada’s training track.', { k: 'pen' })
+  town.thing(11, 13, 'THE PEN. Your Hoggeymon and the keeper Fen. Coach Ada’s training track is next door.', { k: 'pen' })
 }
 {
   const door = house(town, 12, 2, 6, 3)
@@ -176,6 +169,7 @@ const post = room('hub.post', 'Post office', 13, 9, 6)
   const door = house(town, 36, 2, 7, 3)
   town.p.set(39, 6, 'p').set(41, 6, 'M')
   town.thing(41, 6, 'A post box. Challenges to your friends go in here, and their answers come back.', { k: 'post' })
+  town.callIt(door, 'post')
   post.p.rect(1, 1, 11, 1, 'p').rect(3, 3, 7, 1, 'T').set(1, 5, 'k').set(11, 5, 'k')
   post.person({
     id: 'postmaster',
@@ -216,7 +210,7 @@ const post = room('hub.post', 'Post office', 13, 9, 6)
 }
 const hall = room('hub.hall', 'The live hall', 17, 11, 8)
 {
-  house(town, 33, 20, 9, 3, true, 2)
+  town.callIt(house(town, 33, 20, 9, 3, true, 2), 'hall')
   town.p.rect(36, 24, 2, 3, 'p').set(39, 24, 's')
   town.thing(39, 24, 'THE LIVE HALL. Friends who are here now, and bouts there and then.', { k: 'desk' })
   hall.p.set(9, 10, 'D').rect(5, 2, 7, 1, 'T').rect(1, 6, 3, 1, 'b').rect(13, 6, 3, 1, 'b')
@@ -340,7 +334,7 @@ mill.p.rect(8, 7, 1, 2, 'p')
 mapSign(mill, 21, 8, 'MILLBROOK. The green gym west, the old mill east. Spoke Lane south.')
 folk(mill, 'Market seller', 12, 13, 'left', 'Energy bars. Well. Bars. They have energy in the sense that they exist.')
 folk(mill, 'Fisher', 29, 15, 'right', 'Caught nothing all morning. Same as yesterday. Lovely.')
-folk(mill, 'Child', 40, 17, 'left', 'If you beat the green gym AND the mill, my dad says you can go anywhere.', 2)
+folk(mill, 'Child', 38, 19, 'left', 'If you beat the green gym AND the mill, my dad says you can go anywhere.', 2)
 folk(mill, 'Goose minder', 9, 16, 'up', 'Mags’s geese got out again. If one stares at you, don’t stare back.', 2)
 joinNS(mill, 22, lane, 12)
 
@@ -425,7 +419,7 @@ mapSign(quay, 23, 11, 'SALTMARSH QUAY. The harbour gym by the sea, the radio mas
 trainer(quay, 'tr.marlo', 39, 20, 'left')
 folk(quay, 'Sailor', 34, 8, 'down', 'The dock goes out to the headland. Iris is up there with her drones.', 1)
 folk(quay, 'Fish seller', 26, 19, 'up', 'Fresh today. Or yesterday. Today-ish.')
-folk(quay, 'Beach kid', 31, 26, 'left', 'I buried my dad’s bike. He thinks it was stolen.', 2)
+folk(quay, 'Beach kid', 26, 29, 'left', 'I buried my dad’s bike. He thinks it was stolen.', 2)
 joinWE(gravel, 9, quay, 9)
 
 /* ---------- Flats Road, south to Saltpan ---------- */
@@ -733,6 +727,53 @@ folk(fern, 'Mist watcher', 16, 9, 'down', 'The mist lifted once, in 1962. Everyb
 folk(fern, 'Forager', 28, 14, 'left', 'The glowcaps light up when something strong walks past. They’ve been bright all week.')
 folk(frost, 'Frozen cyclist', 8, 5, 'down', 'I stopped for a photo. That was in March.')
 folk(sky, 'Cloud reader', 30, 18, 'left', 'Everything up here is the strongest of its kind. The Warden sends riders up to be humbled.', 1)
+
+/* ---------- the training track and the shops (December 2026) ---------- */
+// Added after everything else, with people of their own ids, so no one's id above moves (folk ids are numbered in
+// order, and saves use map and people ids).
+
+// Coach Ada's training track, out of the Pen into a building of its own (Ray, 25 December 2026)
+const track = room('hub.track', 'The training track', 13, 9, 6)
+{
+  const door = house(town, 12, 9, 4, 1)
+  town.callIt(door, 'track')
+  town.p.set(13, 13, 'p')
+  enter(town, door[0], door[1], track)
+  // the track itself, a lap of rug round the hall, and the bench where the coach writes it all down
+  track.p.rect(2, 2, 9, 1, 'r').rect(2, 6, 9, 1, 'r').rect(2, 2, 1, 5, 'r').rect(10, 2, 1, 5, 'r').rect(5, 4, 3, 1, 'b')
+  track.person({
+    id: 'coach',
+    who: 'folk.7',
+    name: 'Coach Ada',
+    x: 6,
+    y: 3,
+    dir: 'down',
+    says: 'This is the training track. Tell me which moves you want charged and I’ll set you a session of exactly those.',
+    action: { k: 'track' },
+  })
+  track.thing(6, 4, 'Coach Ada’s clipboard. Every rep anyone ever rode here, in tiny writing.', { k: 'track' })
+}
+
+/** A town's shop: a counter, shelves, and the shopkeeper who sells Hoggeymon items and everything in the Trough. */
+function shop(out: Draft, tail: string, x: number, y: number, w: number, doorDx: number, keeper: string, says: string): void {
+  const d = room(`hub.shop.${tail}`, 'Shop', 11, 8, 5)
+  d.p.rect(1, 1, 9, 1, 's').rect(3, 3, 5, 1, 'T').set(1, 4, 'k').set(9, 4, 'k')
+  d.person({ id: `shop.${tail}`, who: 'folk.3', name: keeper, x: 5, y: 2, dir: 'down', says, action: { k: 'shop' } })
+  for (const sx of [3, 4, 6, 7]) d.thing(sx, 3, 'The counter. Gels in a jar, Hog balls in a basket.', { k: 'shop' })
+  for (const sx of [1, 2, 3, 7, 8, 9]) d.thing(sx, 1, 'Shelves of everything: shakes, bait, bikes, hats. All for Hogbucks.', { k: 'shop' })
+  const door = house(out, x, y, w, doorDx)
+  out.callIt(door, 'shop')
+  out.p.set(door[0], door[1] + 1, out === salt ? '_' : out === crag || out === peak || out === sky ? 'z' : 'p')
+  enter(out, door[0], door[1], d)
+}
+shop(town, 'town', 18, 2, 5, 2, 'Pip', 'Shakes, gels, bait and Hog balls. And everything the Trough sells. All for Hogbucks.')
+shop(mill, 'mill', 38, 15, 5, 2, 'Agnes', 'Ride far, spend well. What can I get you?')
+shop(quay, 'quay', 30, 23, 5, 2, 'Barnacle Bev', 'Fresh in off the boat: energy gels. Don’t ask which boat.')
+shop(salt, 'salt', 10, 10, 6, 2, 'Dusty', 'Last shop before nothing. Stock up.')
+shop(crag, 'crag', 17, 18, 6, 3, 'Flint', 'Recovery shakes. The quarry riders go through crates of them.')
+shop(peak, 'peak', 3, 3, 6, 2, 'Hollis', 'Everything’s dearer up here. It isn’t, actually. Same prices as everywhere.')
+shop(fern, 'fern', 15, 4, 6, 2, 'Moss', 'Scent bait works wonders in the hollow. Things here like the smell.')
+shop(sky, 'sky', 14, 18, 6, 2, 'Rime', 'You made it up here. You’ve earned a feed bag.')
 
 /* ---------- all of it ---------- */
 

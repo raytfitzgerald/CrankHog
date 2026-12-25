@@ -17,7 +17,9 @@ import { useWardrobe } from '../../../wardrobe/store'
 import { useGameKeys } from './game-keys'
 import { Panel } from './game-ui'
 import { PetIcon } from './PetIcon'
-import { knowerOf, nextMove, rpmWords } from './training-words'
+import { knowersOf, nextMove, rpmWords } from './training-words'
+import type { Gain } from '@core/battles/earn-xp'
+import { movesOf } from '../../../battles/team'
 import { TrainingPet } from './TrainingPet'
 
 const STEP_WORDS: Record<Exclude<TrackStep['kind'], 'move'>, string> = { warmup: 'Warm up', easy: 'Easy spin', cooldown: 'Cool down' }
@@ -33,7 +35,7 @@ export function TrainingScreen({ onClose }: { onClose: () => void }) {
   const step = t.at === null ? null : (t.steps[t.at] ?? null)
   const upNext = nextMove(t)
   const focus = step?.kind === 'move' ? step.moveId : upNext
-  const knower = focus ? knowerOf(team, focus) : undefined
+  const knowers = focus ? knowersOf(team, focus) : []
   return (
     <Panel
       title="Training track"
@@ -43,12 +45,13 @@ export function TrainingScreen({ onClose }: { onClose: () => void }) {
     >
       <div className="flex h-full min-h-0 flex-col gap-[0.5em]">
         <div className="grid min-h-0 flex-1 grid-cols-[1.1fr_1fr] gap-[0.6em]">
-          <Stage training={t} step={step} focus={focus} knower={knower} before={run.before} done={run.done} />
+          <Stage training={t} step={step} focus={focus} team={team} knowers={knowers} before={run.before} done={run.done} />
           <div className="flex min-h-0 flex-col gap-[0.5em]">
             {!run.done && <PowerGauge training={t} step={step} />}
+            {run.done && <TeamGains team={team} training={t} before={run.before} gains={run.gains} />}
             <ul className="min-h-0 flex-1 space-y-[0.25em] overflow-y-auto" aria-label="Moves this session">
               {moves.map((id) => (
-                <MoveRow key={id} id={id} training={t} before={run.before} on={step?.kind === 'move' && step.moveId === id} knower={knowerOf(team, id)} />
+                <MoveRow key={id} id={id} training={t} before={run.before} on={step?.kind === 'move' && step.moveId === id} knower={knowersOf(team, id)[0]} />
               ))}
             </ul>
           </div>
@@ -109,14 +112,16 @@ function Stage({
   training: t,
   step,
   focus,
-  knower,
+  team,
+  knowers,
   before,
   done,
 }: {
   training: Training
   step: TrackStep | null
   focus: string | null
-  knower: Member | undefined
+  team: readonly Member[]
+  knowers: readonly Member[]
   before: Readonly<Record<string, number>>
   done: boolean
 }) {
@@ -132,21 +137,33 @@ function Stage({
       </span>
       <div className="relative flex min-h-0 w-full flex-1 items-end justify-center gap-[0.4em]">
         <AvatarStage look={look} riding={!done} switcher={false} view="2d" label="You" className="relative w-[46%] max-w-[9em] shrink-0" />
-        {knower && (
-          <div className="relative flex items-end justify-center">
-            <div
-              aria-hidden="true"
-              className="absolute bottom-0 left-1/2 h-[22%] w-[110%] rounded-[50%] bg-accent/25 transition-[opacity,transform] duration-700"
-              style={{ opacity: working ? 0.35 + 0.65 * fill : 0.25, transform: `translateX(-50%) scale(${0.8 + 0.4 * fill})` }}
-            />
-            <TrainingPet id={knower.id} mood={!working ? 'waiting' : v?.banking ? 'banking' : 'short'} held={focus ? (t.held[focus] ?? 0) : 0} size="7em" />
-          </div>
-        )}
+        {team.map((m) => {
+          const lead = knowers.some((k) => k.uid === m.uid)
+          return (
+            <div key={m.uid} className="relative flex items-end justify-center" data-lead={lead || undefined}>
+              {lead && (
+                <div
+                  aria-hidden="true"
+                  className="absolute bottom-0 left-1/2 h-[22%] w-[110%] rounded-[50%] bg-accent/25 transition-[opacity,transform] duration-700"
+                  style={{ opacity: working ? 0.35 + 0.65 * fill : 0.25, transform: `translateX(-50%) scale(${0.8 + 0.4 * fill})` }}
+                />
+              )}
+              <TrainingPet
+                id={m.id}
+                mood={!lead || !working ? 'waiting' : v?.banking ? 'banking' : 'short'}
+                held={lead && focus ? (t.held[focus] ?? 0) : 0}
+                size={lead ? '5.5em' : '3.6em'}
+              />
+            </div>
+          )
+        })}
       </div>
       {focus && (
         <div className="w-full text-center">
           <div className="font-display text-[1.1em] leading-tight">{name}</div>
-          <div className="text-[0.62em] text-ink-dim">{knower ? `${knower.name} trains it` : 'Your team trains it'}</div>
+          <div className="text-[0.62em] text-ink-dim">
+            {knowers.length ? `${knowers.map((k) => k.name).join(' and ')} train${knowers.length === 1 ? 's' : ''} it` : 'Your team trains it'}
+          </div>
           <Pips have={Math.max(0, before[focus] ?? 0)} held={t.held[focus] ?? 0} filling={working ? fill : null} banking={!!v?.banking} />
         </div>
       )}
@@ -272,4 +289,42 @@ function doneWords(t: Training): string {
   const held = Object.values(t.held).reduce((a, n) => a + n, 0)
   if (!held) return 'No reps held this time. Charges bank from reps ridden in their band.'
   return `${held} rep${held === 1 ? '' : 's'} held. They bank as charges once the ride is saved.`
+}
+
+/** After the session: each of the team, the charges its moves banked and the XP it earned from the ride. */
+function TeamGains({
+  team,
+  training: t,
+  before,
+  gains,
+}: {
+  team: readonly Member[]
+  training: Training
+  before: Readonly<Record<string, number>>
+  gains: readonly Gain[] | undefined
+}) {
+  return (
+    <ul className="space-y-[0.25em]" aria-label="What your team got">
+      {team.map((m) => {
+        const mine = movesOf(m).filter((id) => (t.held[id] ?? 0) > 0)
+        const banked = mine.reduce((a, id) => a + (chargesAfter(before, t, id) - Math.max(0, before[id] ?? 0)), 0)
+        const g = gains?.find((x) => x.uid === m.uid)
+        return (
+          <li key={m.uid} className="flex items-center gap-[0.4em] rounded-[0.3em] bg-panel-2 px-[0.4em] py-[0.15em]">
+            <PetIcon id={m.id} size="1.8em" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-display text-[0.85em] leading-tight">{m.name}</span>
+              <span className="block text-[0.6em] text-ink-dim">
+                {banked ? `${banked} charge${banked === 1 ? '' : 's'}: ${mine.map((id) => moveById(id)?.name ?? id).join(', ')}` : 'No charges this time'}
+              </span>
+            </span>
+            <span className="text-right font-display text-[0.75em]">
+              {g ? `+${g.gained} XP` : gains ? '+0 XP' : 'XP once saved'}
+              {g && g.to > g.from && <span className="block text-[0.8em] text-accent">Level {g.to}</span>}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
 }

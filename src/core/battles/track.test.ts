@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bankRide, MAX_CHARGES } from './bank'
 import type { Sample } from './clean'
 import { MOVES } from './moves'
-import { onTrack, repsFor, trackProblem, trackSeconds, trackWorkout, TRACK_MAX_MOVES } from './track'
+import { onTrack, repsFor, roomFor, trackLayout, trackProblem, trackSeconds, trackWorkout, TRACK_DEFAULTS, TRACK_MAX_MOVES } from './track'
 import type { Segment } from '../workout/model'
 
 const FTP = 250
@@ -64,5 +64,18 @@ describe('the training track', () => {
     expect(trackProblem(['push-on'])).toMatch(/can’t/)
     expect(trackWorkout([], {})).toBeNull()
     expect(trackSeconds(ids.slice(0, 2), {})).toBeGreaterThan(13 * 60)
+  })
+})
+
+describe('reps the rider picks', () => {
+  it('ride as many as asked, never past the charges a move has room for', () => {
+    const id = MOVES.find((m) => onTrack(m))!.id
+    const count = (bank: Record<string, number>, want: number) =>
+      trackLayout([id], bank, { ...TRACK_DEFAULTS, reps: { [id]: want } })!.steps.filter((s) => s.kind === 'move' && s.part === 0).length
+    expect(count({}, 1)).toBe(1)
+    expect(count({}, 2)).toBe(2)
+    expect(count({}, 9)).toBe(MAX_CHARGES)
+    expect(count({ [id]: MAX_CHARGES - 1 }, 3)).toBe(1)
+    expect(roomFor({ [id]: MAX_CHARGES }, id)).toBe(0)
   })
 })

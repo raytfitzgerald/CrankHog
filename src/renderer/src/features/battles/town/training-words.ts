@@ -19,3 +19,6 @@ export function rpmWords(p: { rpmMin?: number; rpmMax?: number }): string {
   if (p.rpmMin !== undefined && p.rpmMax !== undefined) return `${p.rpmMin}–${p.rpmMax} rpm`
   return p.rpmMax !== undefined ? `${p.rpmMax} rpm or less` : `${p.rpmMin} rpm or more`
 }
+
+/** Everyone on the team who knows a move: a move two of them share trains both. */
+export const knowersOf = (team: readonly Member[], moveId: string): Member[] => team.filter((m) => movesOf(m).includes(moveId))

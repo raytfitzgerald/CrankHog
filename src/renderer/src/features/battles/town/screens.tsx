@@ -1,6 +1,7 @@
 // The town's panels, each a box inside its window: your pets, the badge case, the leaderboard, the world map, the post
 // office's bouts, the live hall's desk, and picking a starter. Opened from the start menu or by talking to someone.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Pips } from './TrainingScreen'
 import { BOARDS, cardOf, sortBoard, type BoardBy, type PetBoardRow } from '@core/battles/board'
 import { isOpen, STARTER_LEVEL, STARTERS, TIRED_RIDE_MIN } from '@core/battles/catching'
 import { GYMS, gymOpen } from '@core/battles/gyms'
@@ -31,7 +32,9 @@ import { charges, MAX_CHARGES } from '@core/battles/bank'
 import type { BattleType } from '@core/battles/types'
 import { petBouts } from '../../../battles/bouts'
 import { useGyms } from '../../../battles/gyms'
-import { STAGES, usePen } from '../../../battles/pen'
+import { baitInPen, STAGES, usePen, wakeInPen } from '../../../battles/pen'
+import { spendItem, useItemCount, usePriceOf } from '../../../battles/items'
+import { BAIT, BAIT_FINDS, baitLeft, FEED_BAG, SHAKE } from '@core/battles/items'
 import { lineFrom, readyToEvolve, seenKinds } from '@core/battles/evolution'
 import { movesOf, setTeam, useTeam, type Member } from '../../../battles/team'
 import { setMoveMemory } from '../../../battles/move-picks'
@@ -83,6 +86,20 @@ export function PetsScreen({
   const now = useNow(30_000)
   const [picked, setPicked] = useState<string | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
+  const [said, setSaid] = useState<string | null>(null)
+  const shakes = useItemCount(SHAKE)
+  const bags = useItemCount(FEED_BAG)
+  const shakePrice = usePriceOf(SHAKE)
+  const baitsHad = useItemCount(BAIT)
+  const baitPrice = usePriceOf(BAIT)
+  const bagPrice = usePriceOf(FEED_BAG)
+  const tiredOnes = members.filter((m) => m.tired && !m.loan)
+  const have = (n: number, price: number) => (n > 0 ? `You have ${n}` : `Buy one for ${price} Hogbucks`)
+  const wake = (uids: readonly string[], item: string, n: number, done: string) =>
+    void wakeInPen(uids, () => spendItem(item, n, 'pen')).then(
+      () => setSaid(done),
+      (e: unknown) => setSaid(e instanceof Error ? e.message : 'That didn’t work. Nothing was spent.'),
+    )
   const banked = Object.values(bank).reduce((a, n) => a + n, 0)
   const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won'))
   const hasStarter = pen.pets.some((p) => p.uid === 'starter')
@@ -90,6 +107,36 @@ export function PetsScreen({
   type Row = { key: string; go: () => void; label: ReactNode; icon?: ReactNode; hint?: string; right?: string; disabled?: boolean }
   const rows: Row[] = [
     ...(hasStarter ? [] : [{ key: 'starter', go: onStarter, label: 'Pick your starter', hint: `It joins at level ${STARTER_LEVEL}.` }]),
+    ...(hasStarter && baitLeft(pen.baits) === 0
+      ? [
+          {
+            key: 'bait',
+            go: () =>
+              void baitInPen(baitKey(), () => spendItem(BAIT, baitsHad, 'grass')).then(
+                () => setSaid(`Scent bait down. Rarer Hoggeymon come out more for your next ${BAIT_FINDS} finds.`),
+                (e: unknown) => setSaid(e instanceof Error ? e.message : 'That didn’t work. Nothing was spent.'),
+              ),
+            label: 'Put down a scent bait',
+            hint: `Rarer ones come out more for ${BAIT_FINDS} finds. Legendaries stay rare. ${have(baitsHad, baitPrice)}.`,
+          },
+        ]
+      : []),
+    ...(tiredOnes.length >= 2
+      ? [
+          {
+            key: 'feed',
+            go: () =>
+              wake(
+                tiredOnes.map((m) => m.uid),
+                FEED_BAG,
+                bags,
+                `${tiredOnes.length} Hoggeymon ate the lot and are ready to fight.`,
+              ),
+            label: 'Team feed bag',
+            hint: `Gets all ${tiredOnes.length} tired ones ready to fight. ${have(bags, bagPrice)}.`,
+          },
+        ]
+      : []),
     ...members.map((m) => {
       const on = ids.includes(m.uid)
       const pet = pen.pets.find((p) => p.uid === m.uid)
@@ -98,7 +145,7 @@ export function PetsScreen({
         go: () => setPicked(m.uid),
         icon: <PetIcon id={m.id} size="1.6em" />,
         label: `${on ? '● ' : ''}${m.name}`,
-        hint: `${m.name === m.kindName ? '' : `${m.kindName}, `}${TYPE[m.type]}${pet && LOOK_WORDS[pet.look] ? `, ${LOOK_WORDS[pet.look]}` : ''}${m.loan ? ', on loan from the Pen' : ''}${m.tired ? `. Tired: ride ${TIRED_RIDE_MIN} min` : ''}`,
+        hint: `${m.name === m.kindName ? '' : `${m.kindName}, `}${TYPE[m.type]}${pet && LOOK_WORDS[pet.look] ? `, ${LOOK_WORDS[pet.look]}` : ''}${m.loan ? ', on loan from the Pen' : ''}${m.tired ? `. Tired: ride ${TIRED_RIDE_MIN} min, or a recovery shake` : ''}`,
         right:
           !m.loan && readyOf(m.uid)
             ? `Can evolve · Lv ${m.level}`
@@ -124,6 +171,38 @@ export function PetsScreen({
   const member = members.find((m) => m.uid === picked)
   const on = !!member && ids.includes(member.uid)
   const mover = members.find((m) => m.uid === moving)
+  const ready = member && !member.loan ? readyOf(member.uid) : null
+  const petMenu: { key: string; label: string; hint?: string; disabled?: boolean; go: () => void }[] = member
+    ? [
+        ...(ready
+          ? [{ key: 'evolve', label: 'Evolve', hint: `Into a ${seen.has(ready) ? petKind(ready)?.name : '???'}`, go: () => onEvolve(member.uid) }]
+          : []),
+        ...(member.tired && !member.loan
+          ? [
+              {
+                key: 'shake',
+                label: 'Recovery shake',
+                hint: `Ready to fight again, no ride needed. ${have(shakes, shakePrice)}.`,
+                go: () => wake([member.uid], SHAKE, shakes, `${member.name} drank it down and is ready to fight.`),
+              },
+            ]
+          : []),
+        {
+          key: 'team',
+          label: on ? 'Out of your three' : 'Into your three',
+          disabled: !on && member.tired,
+          go: () => void setTeam(on ? ids.filter((u) => u !== member.uid) : [...ids, member.uid].slice(-3)),
+        },
+        {
+          key: 'moves',
+          label: 'Moves',
+          hint: waitingMoves(member.id, member.type, member.level, member.memory ?? freshMemory(member.type)).length ? 'A new move to learn' : undefined,
+          disabled: !!member.loan,
+          go: () => setMoving(member.uid),
+        },
+        { key: 'no', label: 'Cancel', go: () => undefined },
+      ]
+    : []
   if (mover) return <MovesScreen member={mover} onBack={() => setMoving(null)} />
   return (
     <Panel title="Your Hoggeymon" right={`${team.length} of 3 in your team · ${banked} charge${banked === 1 ? '' : 's'} banked`} onBack={onClose}>
@@ -181,6 +260,12 @@ export function PetsScreen({
           onBack={onClose}
         />
       )}
+      {said && (
+        <p className="mt-[0.4em] text-[0.75em]" role="status">
+          {said}
+        </p>
+      )}
+      {baitLeft(pen.baits) > 0 && <p className="mt-[0.2em] text-[0.7em] text-ink-dim">Scent bait out: {baitLeft(pen.baits)} finds left.</p>}
       {pen.pets.length > 0 && (
         <p className="mt-[0.4em] text-[0.7em] text-ink-faint">Hoggeymon level up by riding with them on. Their moves are banked by riding them.</p>
       )}
@@ -189,22 +274,9 @@ export function PetsScreen({
           <span className="block font-display text-[0.9em]">{member.name}</span>
           <EvolveLine kind={member.id} level={member.level} seen={seen} />
           <MenuList
-            items={[
-              ...(readyOf(member.uid) && !member.loan ? [{ key: 'evolve', label: 'Evolve', hint: `Into a ${seen.has(readyOf(member.uid)!) ? petKind(readyOf(member.uid)!)?.name : '???'}` }] : []),
-              { key: 'team', label: on ? 'Out of your three' : 'Into your three', disabled: !on && member.tired },
-              {
-                key: 'moves',
-                label: 'Moves',
-                hint: waitingMoves(member.id, member.type, member.level, member.memory ?? freshMemory(member.type)).length ? 'A new move to learn' : undefined,
-                disabled: !!member.loan,
-              },
-              { key: 'no', label: 'Cancel' },
-            ]}
+            items={petMenu.map(({ go: _go, ...it }) => it)}
             onPick={(i) => {
-              const j = readyOf(member.uid) && !member.loan ? i - 1 : i
-              if (j === -1) onEvolve(member.uid)
-              if (j === 0) void setTeam(on ? ids.filter((u) => u !== member.uid) : [...ids, member.uid].slice(-3))
-              if (j === 1) setMoving(member.uid)
+              petMenu[i]?.go()
               setPicked(null)
             }}
             onBack={() => setPicked(null)}
@@ -351,92 +423,308 @@ export function MovesScreen({ member, onBack }: { member: Member; onBack: () => 
 
 /* ---------- the training track ---------- */
 
+/** A new scent bait's key, outside render. */
+const baitKey = (): string => `bait-${Date.now()}`
+
 const minutes = (s: number): string => `${Math.round(s / 60)} min`
 
 /**
  * Pick up to six of the team's moves and ride a session of exactly those: each rep ridden in its band banks a charge
  * once the ride is saved. `onRide` starts the session as a workout.
  */
+/** How hard a move's hardest part is, in plain words. */
+function effortWord(lo: number): string {
+  if (lo < 76) return 'easy'
+  if (lo < 91) return 'steady'
+  if (lo < 106) return 'threshold'
+  if (lo < 121) return 'hard'
+  return 'flat out'
+}
+
+/** A move's rep in plain words: "1:00 hard", "20 s flat out". */
+function repWords(id: string): string {
+  const m = moveById(id)
+  if (!m || !m.ask.length) return ''
+  const s = askSeconds(m)
+  const time = s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`
+  return `${time} ${effortWord(Math.max(...m.ask.map((p) => p.lo)))}`
+}
+
+type TrackFocus = { kind: 'move'; uid: string; id: string } | { kind: 'warmup' } | { kind: 'cooldown' } | { kind: 'rest' } | { kind: 'ride' }
+const focusKey = (f: TrackFocus): string => (f.kind === 'move' ? `move:${f.uid}:${f.id}` : f.kind)
+
+/**
+ * The training track's picker (Ray, 25 December 2026): the team's Hoggeymon side by side, each with its moves and a
+ * count of reps on each, from none up to the charges the move is missing; the session's own settings apart from the
+ * moves; the blocks building at the top, and Ride it pinned with the session's length. A move two of them know is one
+ * move: its count is the same under both, and its charges serve both.
+ */
 export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly string[], opts: TrackOptions) => void; onBack: () => void }) {
   const { team } = useTeam()
   const bank = useCharges()
-  const [picked, setPicked] = useState<readonly string[]>([])
+  const [reps, setReps] = useState<Readonly<Record<string, number>>>({})
+  const [order, setOrder] = useState<readonly string[]>([])
   const [opts, setOpts] = useState<TrackOptions>(TRACK_DEFAULTS)
-  // every move the team holds, once each, with who knows it
-  const known = new Map<string, string[]>()
-  for (const m of team) for (const id of movesOf(m)) if (onTrack(moveById(id))) known.set(id, [...(known.get(id) ?? []), m.name])
-  const ids = [...known.keys()].sort((a, b) => charges(bank, a) - charges(bank, b))
-  const full = picked.length >= TRACK_MAX_MOVES
-  const total = picked.length ? trackSeconds(picked, bank, opts) : 0
-  const onOff = (on: boolean, s: number) => (on ? `${minutes(s)} · On` : 'Off')
-  // the ride goes first and stays pinned at the top, so it's in sight however long the list of moves runs; then how the
-  // session goes (warm-up, cool-down, the easy spin between reps), then the moves
-  const items = [
-    {
-      key: 'ride',
-      // once a move is picked it's the screen's one button, filled, so it never reads as a heading or another row
-      label: picked.length ? (
-        <span className="inline-flex items-center gap-[0.45em] rounded-[0.3em] bg-accent px-[0.7em] py-[0.15em] text-on-accent">
-          <span aria-hidden="true" className="text-[0.75em]">
-            ▶
-          </span>
-          Ride it · {minutes(total)}
-        </span>
-      ) : (
-        'Pick moves to charge'
-      ),
-      disabled: !picked.length,
-      pinned: true,
-    },
-    { key: 'opt:warmup', label: 'Warm up', right: onOff(opts.warmup, TRACK_WARMUP_S) },
-    { key: 'opt:cooldown', label: 'Cool down', right: onOff(opts.cooldown, TRACK_COOLDOWN_S) },
-    { key: 'opt:rest', label: 'Easy spin between reps', right: minutes(opts.restS) },
-    ...ids.map((id) => {
-      const m = moveById(id)!
-      const on = picked.includes(id)
-      const reps = repsFor(bank, id)
-      return {
-        key: id,
-        label: (
-          <span className="flex min-w-0 items-baseline gap-[0.5em]">
-            <span className="shrink-0">
-              {on ? '✓ ' : ''}
-              {m.name}
-            </span>
-            <span className="truncate font-sans text-[0.68em] text-ink-dim">
-              {known.get(id)!.join(', ')} · {reps} rep{reps === 1 ? '' : 's'} of {askWords(id)}
-            </span>
-          </span>
-        ),
-        right: `${charges(bank, id)} of ${MAX_CHARGES}`,
-        disabled: !on && full,
-      }
-    }),
+  const [at, setAt] = useState(0)
+  const pets = team.map((m) => ({ m, ids: movesOf(m).filter((id) => onTrack(moveById(id))) }))
+  const picked = order.filter((id) => (reps[id] ?? 0) > 0)
+  const sessionOpts: TrackOptions = { ...opts, reps }
+  const total = picked.length ? trackSeconds(picked, bank, sessionOpts) : 0
+  const repCount = picked.reduce((a, id) => a + (reps[id] ?? 0), 0)
+  const why = !picked.length ? 'Add a rep to a move to build the session.' : trackProblem(picked)
+  const focusList: TrackFocus[] = [
+    ...pets.flatMap(({ m, ids }) => ids.map((id) => ({ kind: 'move' as const, uid: m.uid, id }))),
+    { kind: 'warmup' },
+    { kind: 'cooldown' },
+    { kind: 'rest' },
+    { kind: 'ride' },
   ]
-  const pick = (key: string) => {
-    if (key === 'ride') return trackProblem(picked) ? undefined : onRide(picked, opts)
-    if (key === 'opt:warmup') return setOpts((o) => ({ ...o, warmup: !o.warmup }))
-    if (key === 'opt:cooldown') return setOpts((o) => ({ ...o, cooldown: !o.cooldown }))
-    if (key === 'opt:rest')
-      return setOpts((o) => ({ ...o, restS: TRACK_REST_CHOICES[(TRACK_REST_CHOICES.indexOf(o.restS as (typeof TRACK_REST_CHOICES)[number]) + 1) % TRACK_REST_CHOICES.length]! }))
-    setPicked((p) => (p.includes(key) ? p.filter((x) => x !== key) : [...p, key]))
+  const focus = focusList[Math.min(at, focusList.length - 1)]
+  const focusOn = (f: TrackFocus) =>
+    setAt(
+      Math.max(
+        0,
+        focusList.findIndex((x) => focusKey(x) === focusKey(f)),
+      ),
+    )
+  const roomOf = (id: string) => Math.max(0, MAX_CHARGES - charges(bank, id))
+  const canAdd = (id: string) => (reps[id] ?? 0) < roomOf(id) && ((reps[id] ?? 0) > 0 || picked.length < TRACK_MAX_MOVES)
+  const change = (id: string, by: number) => {
+    const now = reps[id] ?? 0
+    if (by > 0 && !canAdd(id)) return
+    const next = Math.max(0, Math.min(roomOf(id), now + by))
+    if (next === now) return
+    setReps((r) => ({ ...r, [id]: next }))
+    if (next > 0 && !order.includes(id)) setOrder((o) => [...o, id])
+    if (next === 0) setOrder((o) => o.filter((x) => x !== id))
   }
+  const nextRest = (by: number) =>
+    setOpts((o) => {
+      const i = TRACK_REST_CHOICES.indexOf(o.restS as (typeof TRACK_REST_CHOICES)[number])
+      return { ...o, restS: TRACK_REST_CHOICES[Math.max(0, Math.min(TRACK_REST_CHOICES.length - 1, i + by))]! }
+    })
+  const ride = () => {
+    if (!why) onRide(picked, sessionOpts)
+  }
+  const nudge = (f: TrackFocus | undefined, by: number) => {
+    if (!f) return
+    if (f.kind === 'move') change(f.id, by)
+    else if (f.kind === 'warmup') setOpts((o) => ({ ...o, warmup: by > 0 }))
+    else if (f.kind === 'cooldown') setOpts((o) => ({ ...o, cooldown: by > 0 }))
+    else if (f.kind === 'rest') nextRest(by)
+  }
+  useGameKeys(true, (k) => {
+    if (k === 'b') return onBack()
+    if (k === 'up') return setAt((i) => Math.max(0, i - 1))
+    if (k === 'down') return setAt((i) => Math.min(focusList.length - 1, i + 1))
+    if (k === 'left') return nudge(focus, -1)
+    if (k === 'right') return nudge(focus, 1)
+    if (k === 'a' || k === 'start') {
+      if (!focus) return
+      if (focus.kind === 'ride') return ride()
+      if (focus.kind === 'warmup') return setOpts((o) => ({ ...o, warmup: !o.warmup }))
+      if (focus.kind === 'cooldown') return setOpts((o) => ({ ...o, cooldown: !o.cooldown }))
+      if (focus.kind === 'rest') return nextRest(opts.restS >= TRACK_REST_CHOICES[TRACK_REST_CHOICES.length - 1]! ? -9 : 1)
+      return change(focus.id, 1)
+    }
+  })
+  const isFocus = (f: TrackFocus) => focus !== undefined && focusKey(focus) === focusKey(f)
+  if (!pets.some((p) => p.ids.length))
+    return (
+      <Panel title="The training track" onBack={onBack} hint="B back">
+        <p className="text-[0.85em]">Your team has no moves to ride yet. Put up to three rested Hoggeymon on your team at the Pen.</p>
+      </Panel>
+    )
   return (
     <Panel
       title="The training track"
-      right={`${picked.length} of ${TRACK_MAX_MOVES} picked`}
+      right={`${picked.length} of ${TRACK_MAX_MOVES} moves · ${repCount} rep${repCount === 1 ? '' : 's'}`}
       onBack={onBack}
-      hint={picked.length ? 'A pick, drop or switch · Ride it starts the session · B back' : 'A pick a move · B back'}
+      hint="↑ ↓ choose · ← → fewer or more reps · A add a rep or ride · B back"
     >
-      {ids.length ? (
-        <div className="flex h-full min-h-0 flex-col gap-[0.4em]">
-          <TrackPreview picked={picked} opts={opts} />
-          <MenuList label="Moves to charge" items={items} onPick={(i) => items[i] && pick(items[i]!.key)} onBack={onBack} className="min-h-0 flex-1 overflow-y-auto" />
+      <div className="flex h-full min-h-0 flex-col gap-[0.5em]" data-testid="track-picker">
+        <TrackPreview picked={picked} opts={sessionOpts} />
+        <div className="flex min-h-0 flex-1 flex-col gap-[0.5em]">
+          <div className="grid min-h-0 flex-1 gap-[0.5em]" style={{ gridTemplateColumns: `repeat(${pets.length}, minmax(0, 1fr))` }}>
+            {pets.map(({ m, ids }) => (
+              <section
+                key={m.uid}
+                className="flex min-h-0 min-w-0 flex-col gap-[0.3em] rounded-[0.35em] border-[0.12em] border-line p-[0.4em]"
+                aria-label={m.name}
+              >
+                <header className="flex items-center gap-[0.4em]">
+                  <PetIcon id={m.id} size="1.7em" />
+                  <span className="min-w-0 truncate font-display text-[0.9em] leading-tight">
+                    {m.name} <span className="font-sans text-[0.7em] text-ink-dim">Lv {m.level}</span>
+                  </span>
+                </header>
+                <div className="-mx-[0.2em] grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(10em,1fr))] gap-[0.25em] overflow-x-hidden overflow-y-auto px-[0.2em] py-[0.1em]">
+                  {ids.length ? (
+                    ids.map((id) => {
+                      const f: TrackFocus = { kind: 'move', uid: m.uid, id }
+                      const others = team.filter((o) => o.uid !== m.uid && movesOf(o).includes(id)).map((o) => o.name)
+                      return (
+                        <TrackMoveRow
+                          key={id}
+                          id={id}
+                          count={reps[id] ?? 0}
+                          have={charges(bank, id)}
+                          room={roomOf(id)}
+                          canAdd={canAdd(id)}
+                          also={others}
+                          focused={isFocus(f)}
+                          onFocus={() => focusOn(f)}
+                          onChange={(by) => (focusOn(f), change(id, by))}
+                        />
+                      )
+                    })
+                  ) : (
+                    <p className="text-[0.62em] text-ink-dim">No moves it can ride on the track.</p>
+                  )}
+                </div>
+              </section>
+            ))}
+          </div>
+          <div className="flex shrink-0 items-center gap-[0.8em] border-t-[0.12em] border-line pt-[0.35em]">
+            <div className="flex min-w-0 items-center gap-[0.2em] text-[0.85em] whitespace-nowrap" role="group" aria-label="The session">
+              <span className="eyebrow text-ink-dim">The session</span>
+              <TrackSwitch
+                label="Warm up"
+                sub={minutes(TRACK_WARMUP_S)}
+                on={opts.warmup}
+                focused={isFocus({ kind: 'warmup' })}
+                onToggle={() => (focusOn({ kind: 'warmup' }), setOpts((o) => ({ ...o, warmup: !o.warmup })))}
+              />
+              <TrackSwitch
+                label="Cool down"
+                sub={minutes(TRACK_COOLDOWN_S)}
+                on={opts.cooldown}
+                focused={isFocus({ kind: 'cooldown' })}
+                onToggle={() => (focusOn({ kind: 'cooldown' }), setOpts((o) => ({ ...o, cooldown: !o.cooldown })))}
+              />
+              <div
+                className={`flex items-center gap-[0.4em] rounded-[0.25em] px-[0.25em] py-[0.15em] ${isFocus({ kind: 'rest' }) ? 'bg-accent/15 ring-[0.1em] ring-accent' : ''}`}
+              >
+                <div className="text-[0.72em]">Easy spin</div>
+                <div className="flex gap-[0.25em]" role="radiogroup" aria-label="Easy spin between reps">
+                  {TRACK_REST_CHOICES.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      role="radio"
+                      aria-checked={opts.restS === r}
+                      onClick={() => (focusOn({ kind: 'rest' }), setOpts((o) => ({ ...o, restS: r })))}
+                      className={`rounded-[0.2em] border-[0.1em] px-[0.45em] font-display text-[0.7em] ${opts.restS === r ? 'border-accent bg-accent text-on-accent' : 'border-line text-ink-dim hover:text-ink'}`}
+                    >
+                      {minutes(r)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-[0.6em]">
+              <button
+                type="button"
+                onClick={() => (focusOn({ kind: 'ride' }), ride())}
+                disabled={!!why}
+                data-testid="track-ride"
+                className={`order-2 shrink-0 rounded-[0.35em] px-[1em] py-[0.3em] font-display text-[1em] whitespace-nowrap ${why ? 'bg-panel-2 text-ink-faint' : 'bg-accent text-on-accent'} ${isFocus({ kind: 'ride' }) ? 'ring-[0.15em] ring-ink' : ''}`}
+              >
+                <span aria-hidden="true" className="mr-[0.4em] text-[0.75em]">
+                  ▶
+                </span>
+                Ride it{picked.length ? ` · ${minutes(total)}` : ''}
+              </button>
+              {why && <p className="max-w-[12em] text-right text-[0.6em] text-ink-dim">{why}</p>}
+            </div>
+          </div>
         </div>
-      ) : (
-        <p className="text-[0.85em]">Your team has no moves to ride yet. Put three Hoggeymon on your team at the Pen.</p>
-      )}
+      </div>
     </Panel>
+  )
+}
+
+function TrackMoveRow({
+  id,
+  count,
+  have,
+  room,
+  canAdd,
+  also,
+  focused,
+  onFocus,
+  onChange,
+}: {
+  id: string
+  count: number
+  have: number
+  room: number
+  canAdd: boolean
+  also: readonly string[]
+  focused: boolean
+  onFocus: () => void
+  onChange: (by: number) => void
+}) {
+  const m = moveById(id)
+  const el = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focused) el.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [focused])
+  const btn =
+    'grid size-[1.4em] place-items-center rounded-[0.2em] border-[0.1em] border-line font-display leading-none disabled:opacity-30 hover:enabled:border-ink'
+  return (
+    <div
+      className={`rounded-[0.25em] px-[0.3em] py-[0.2em] ${focused ? 'bg-accent/15 ring-[0.1em] ring-accent' : count ? 'bg-panel-2' : ''}`}
+      ref={el}
+      onMouseDown={onFocus}
+      data-testid="track-move"
+      data-move={id}
+    >
+      <span className="block font-display text-[0.85em] leading-tight">{m?.name ?? id}</span>
+      <span className="block text-[0.6em] leading-snug text-ink-dim">
+        {repWords(id)}
+        {also.length ? ` · also ${also.join(' and ')}` : ''}
+      </span>
+      <div className="mt-[0.15em] flex items-center justify-between gap-[0.3em]">
+        <div className="[&>div]:mt-0 [&>div]:justify-start [&>div]:gap-[0.2em] [&_span]:h-[0.45em] [&_span]:w-[1.1em]">
+          <Pips have={have} held={count} filling={null} banking={false} />
+        </div>
+        {room === 0 ? (
+          <span className="font-display text-[0.7em] text-good">Full</span>
+        ) : (
+          <span className="flex items-center gap-[0.2em]">
+            <button type="button" className={btn} disabled={count === 0} onClick={() => onChange(-1)} aria-label={`One rep fewer of ${m?.name ?? id}`}>
+              −
+            </button>
+            <span className="w-[1.1em] text-center font-display text-[0.85em]" aria-label={`${count} reps`}>
+              {count}
+            </span>
+            <button type="button" className={btn} disabled={!canAdd} onClick={() => onChange(1)} aria-label={`One rep more of ${m?.name ?? id}`}>
+              +
+            </button>
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function TrackSwitch({ label, sub, on, focused, onToggle }: { label: string; sub: string; on: boolean; focused: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={onToggle}
+      className={`flex items-center gap-[0.4em] rounded-[0.25em] px-[0.25em] py-[0.15em] text-left ${focused ? 'bg-accent/15 ring-[0.1em] ring-accent' : ''}`}
+    >
+      <span className="text-[0.72em]">
+        {label} <span className="text-ink-dim">{sub}</span>
+      </span>
+      <span className={`relative h-[0.9em] w-[1.7em] rounded-full ${on ? 'bg-accent' : 'bg-line'}`} aria-hidden="true">
+        <span className={`absolute top-[0.12em] size-[0.66em] rounded-full bg-panel transition-[left] ${on ? 'left-[0.92em]' : 'left-[0.12em]'}`} />
+      </span>
+    </button>
   )
 }
 
@@ -450,17 +738,17 @@ function TrackPreview({ picked, opts }: { picked: readonly string[]; opts: Track
   if (!shown)
     return (
       <div className="grid h-[5.5em] shrink-0 place-items-center rounded-[0.3em] border-[0.12em] border-dashed border-line px-[1em] text-center text-[0.75em] text-ink-dim">
-        Pick moves below and the session builds here, block by block. Each rep you hold in its band banks a charge, up to {MAX_CHARGES} a move.
+        Add reps to moves below and the session builds here, block by block. Each rep you hold in its band banks a charge, up to {MAX_CHARGES} a move.
       </div>
     )
   return (
     <div className="shrink-0" data-testid="track-preview">
-      <WorkoutChart blocks={profileBlocks(shown, PREVIEW_FTP)} durationS={shown.durationS} ftpW={PREVIEW_FTP} height={84} compact title="The session" />
+      <WorkoutChart blocks={profileBlocks(shown, PREVIEW_FTP)} durationS={shown.durationS} ftpW={PREVIEW_FTP} height={64} compact title="The session" />
       <div className="mt-[0.15em] flex flex-wrap gap-x-[0.8em] text-[0.62em] text-ink-dim">
         {opts.warmup && <span>Warm up {minutes(TRACK_WARMUP_S)}</span>}
         {picked.map((id) => (
           <span key={id}>
-            {moveById(id)?.name} ×{repsFor(bank, id)}
+            {moveById(id)?.name} ×{repsFor(bank, id, opts.reps?.[id])}
           </span>
         ))}
         {opts.cooldown && <span>Cool down {minutes(TRACK_COOLDOWN_S)}</span>}

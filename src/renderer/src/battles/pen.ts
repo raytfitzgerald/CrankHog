@@ -24,11 +24,13 @@ import {
   renamePet,
   takeWildTurn,
   fightWith,
+  wakePets,
   type Caught,
   type Encounter,
   type Pen,
 } from '@core/battles/catching'
 import type { BoutRow, TeamPick, Turn } from '@core/battles/match'
+import { BAIT_FINDS, baitAfterFind, baitLeft } from '@core/battles/items'
 import { earnFromRide, earnFromWin, type Gain } from '@core/battles/earn-xp'
 import { hasBlockedWords } from '@core/community/filter'
 import { db } from '../db/db'
@@ -162,14 +164,20 @@ export const startFight = (rideId: string, team: readonly TeamPick[]) =>
   changePen((pen) => ({ pen: { ...pen, encounters: pen.encounters.map((e) => (e.rideId === rideId ? fightWith(e, team) : e)) }, out: null }))
 
 /** One of the rider's turns against a wild pet: a move spends a banked charge first. Throws the reason it can't go. */
-export async function wildTurn(rideId: string, turn: Turn): Promise<{ lost: boolean; won: boolean }> {
+export async function wildTurn(
+  rideId: string,
+  turn: Turn,
+  /** Take an energy gel this round instead (items.ts): `spendGel` spends one, once the gel is sure to do something. */
+  spendGel?: () => Promise<void>,
+): Promise<{ lost: boolean; won: boolean }> {
   const pen = await readPenNow()
   const e = pen.encounters.find((x) => x.rideId === rideId)
   if (!e) throw new Error('It has wandered off.')
   const bank = (await readBank()).charges
-  const check = takeWildTurn(e, turn, bank, Date.now())
+  const check = takeWildTurn(e, turn, bank, Date.now(), !!spendGel)
   if (check.problem) throw new Error(check.problem)
-  if (turn.kind === 'move' && !(await spendCharge(turn.moveId))) throw new Error('No charge banked. Ride it to bank one.')
+  if (spendGel) await spendGel()
+  else if (turn.kind === 'move' && !(await spendCharge(turn.moveId))) throw new Error('No charge banked. Ride it to bank one.')
   const uids = check.lost ? await readTeamUids() : []
   return changePen((p) => {
     const now = p.encounters.find((x) => x.rideId === rideId)
@@ -209,8 +217,12 @@ export async function foundInGrass(map: string, habitat: Habitat = 'grass'): Pro
     const beaten = readGuards((await db().kv.get(GUARDS_KEY))?.value)
     const now = Date.now()
     return await changePen((pen) => {
-      const e = grassEncounter(map, beaten, new Set(pen.pets.map((p) => p.kind)), now, now, habitat)
-      return { pen: e ? penWithFound(pen, e, now) : pen, out: e }
+      const baited = baitLeft(pen.baits) > 0
+      const e = grassEncounter(map, beaten, new Set(pen.pets.map((p) => p.kind)), now, now, habitat, baited)
+      if (!e) return { pen, out: e }
+      const found = penWithFound(pen, e, now)
+      const baits = baited ? baitAfterFind(pen.baits) : pen.baits
+      return { pen: { ...found, ...(baits ? { baits } : {}) }, out: e }
     })
   } catch {
     return null
@@ -228,6 +240,24 @@ export async function chooseStarter(kind: string, name: string): Promise<void> {
 }
 
 export const renameInPen = (uid: string, name: string) => changePen((pen) => ({ pen: renamePet(pen, uid, named(name)), out: null }))
+
+/**
+ * These tired pets ready again (a recovery shake for one, a feed bag for the team): `spend` spends the item once it's
+ * sure there's someone to wake.
+ */
+export async function wakeInPen(uids: readonly string[], spend: () => Promise<void>): Promise<void> {
+  const pen = await readPenNow()
+  const up = uids.filter((u) => u in (pen.tired ?? {}))
+  if (!up.length) throw new Error('Nobody here is tired.')
+  await spend()
+  await changePen((p) => ({ pen: wakePets(p, up, Date.now()), out: null }))
+}
+
+/** A scent bait put down: the next BAIT_FINDS finds lean rarer. `key` is the purchase's (sorts by time). */
+export async function baitInPen(key: string, spend: () => Promise<void>): Promise<void> {
+  await spend()
+  await changePen((p) => ({ pen: { ...p, baits: { ...(p.baits ?? {}), [key]: BAIT_FINDS } }, out: null }))
+}
 
 /** A lost fight wears out the team that lost it (core/battles/catching.ts `tireTeam`). */
 export async function tireTheTeam(): Promise<void> {

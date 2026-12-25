@@ -15,6 +15,11 @@ export type Rarity = 'c' | 'u' | 'r' | 'e' | 'l'
 
 /** How much more often one turns up than another of the same place: a common one about 170 times a legendary. */
 export const RARITY_WEIGHT: Readonly<Record<Rarity, number>> = { c: 100, u: 35, r: 10, e: 3, l: 0.6 }
+/**
+ * The weights with a scent bait going (items.ts): uncommon, rare and epic about twice as likely, legendary exactly as
+ * rare as ever, so Hogbucks never make legendaries common.
+ */
+export const BAITED_WEIGHT: Readonly<Record<Rarity, number>> = { c: 100, u: 70, r: 22, e: 7, l: 0.6 }
 
 export interface Roamer {
   readonly id: string
@@ -87,10 +92,11 @@ export function findIn(
   owned: ReadonlySet<string>,
   ownedWeight: number,
   r: () => number,
+  rarity: Readonly<Record<Rarity, number>> = RARITY_WEIGHT,
 ): Find | null {
   const here = livingAt(roamers, area, habitat)
   if (!here.length) return null
-  const weights = here.map(({ r: x }) => RARITY_WEIGHT[x.rarity] * (owned.has(x.id) ? ownedWeight : 1))
+  const weights = here.map(({ r: x }) => rarity[x.rarity] * (owned.has(x.id) ? ownedWeight : 1))
   let pick = r() * weights.reduce((a, w) => a + w, 0)
   let at = here.length - 1
   for (let i = 0; i < here.length; i++) {

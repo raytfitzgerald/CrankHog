@@ -22,6 +22,8 @@ export type HubAction =
   | { readonly k: 'friend'; readonly userId: string }
   /** Someone out in the town who isn't a friend (roam.ts): ask them to be one. */
   | { readonly k: 'rider'; readonly userId: string; readonly name: string }
+  /** A town's shop: Hoggeymon items and everything the Trough sells, for Hogbucks. */
+  | { readonly k: 'shop' }
 
 export interface HubPerson {
   readonly id: string
@@ -59,11 +61,30 @@ export interface HubDoor {
   readonly gate?: string
 }
 
+/**
+ * What a building is, so it looks it from outside, the same in every town (Ray, 25 December 2026: "it should be
+ * obvious from the outside what it is"). A home is a plain house; the rest get their own shape, roof and picture sign
+ * (features/battles/town/buildings.ts).
+ */
+export type BuildingKind = 'home' | 'barn' | 'gym' | 'hall' | 'pen' | 'track' | 'shop' | 'post' | 'cafe'
+
+export interface HubBuilding {
+  readonly kind: BuildingKind
+  /** Its footprint: `w` tiles wide, two rows of roof over two of wall. */
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  /** Its door, from its left, and how many tiles wide. */
+  readonly doorDx: number
+  readonly doorW: number
+}
+
 export interface HubPlace {
   readonly map: GameMap
   readonly people: readonly HubPerson[]
   readonly things: readonly HubThing[]
   readonly doors: readonly HubDoor[]
+  readonly buildings: readonly HubBuilding[]
 }
 
 const T = (art: string, walk: boolean): TileDef => ({ art, walk })
@@ -141,6 +162,7 @@ export class Draft {
   readonly doors: HubDoor[] = []
   readonly people: HubPerson[] = []
   readonly things: HubThing[] = []
+  readonly buildings: HubBuilding[] = []
   constructor(
     readonly id: string,
     readonly name: string,
@@ -174,6 +196,12 @@ export class Draft {
     })
     return this
   }
+  /** Says what the building with its door at (x, y) is. */
+  callIt(door: readonly [number, number], kind: BuildingKind): this {
+    const i = this.buildings.findIndex((b) => b.y + 3 === door[1] && door[0] >= b.x + b.doorDx && door[0] < b.x + b.doorDx + b.doorW)
+    if (i >= 0) this.buildings[i] = { ...this.buildings[i]!, kind }
+    return this
+  }
   place(): HubPlace {
     return {
       map: {
@@ -188,6 +216,7 @@ export class Draft {
       people: this.people,
       things: this.things,
       doors: this.doors,
+      buildings: this.buildings,
     }
   }
 }
@@ -244,6 +273,7 @@ export function house(d: Draft, x: number, y: number, w: number, doorDx: number,
       if (i < doorDx - 1 || i > doorDx + doorW) d.p.set(x + i, y + 3, 'W')
     }
   for (let i = 0; i < doorW; i++) d.p.set(x + doorDx + i, y + 3, barn ? 'o' : 'd')
+  d.buildings.push({ kind: barn ? 'barn' : 'home', x, y, w, doorDx, doorW })
   return [x + doorDx, y + 3]
 }
 

@@ -5,6 +5,7 @@
 
 import { createStore, useStore } from 'zustand'
 import type { Bank } from '@core/battles/bank'
+import type { Gain } from '@core/battles/earn-xp'
 import { battleFtp } from '@core/battles/clean'
 import type { TrackStep } from '@core/battles/track'
 import { endTraining, startTraining, trainingSecond, type Training } from '@core/battles/track-live'
@@ -18,6 +19,8 @@ export interface TrainingRun {
   readonly before: Bank
   /** The ride is over (saved or thrown away). */
   readonly done: boolean
+  /** What each of the team earned from the saved ride, once it's in (thrown away: never). */
+  readonly gains?: readonly Gain[]
 }
 
 /** Exported for tests. */
@@ -76,3 +79,9 @@ export function clearTraining(): void {
 
 /** The session being followed, or the last one until it's put away. */
 export const trainingRun = (): TrainingRun | null => store.getState().run
+
+/** The team's XP from the session's saved ride, for the summary (the ride runner says, once it's earned). */
+export function noteTrainingXp(gains: readonly Gain[]): void {
+  const run = store.getState().run
+  if (run) store.setState({ run: { ...run, gains } })
+}

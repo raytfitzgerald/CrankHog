@@ -39,6 +39,7 @@ import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
 import { bankFinishedRide } from '../battles/bank'
 import { catchFromRide, xpFromRide } from '../battles/pen'
+import { noteTrainingXp } from '../battles/training'
 import { finishRideMarks, startRideMarks, stopRideMarks } from '../battles/ride-marks'
 
 /** The note that this browser can't keep the screen on goes up once a page load. */
@@ -315,7 +316,7 @@ export class RideRunner {
       })
       await recordTestOnRide(session.rideId)
       await bankFinishedRide({ rideId: session.rideId, simulated: session.options.simulated, athlete: session.options.athlete, records })
-      await xpFromRide({ rideId: session.rideId, simulated: session.options.simulated, movingS: saved.summary.movingS })
+      noteTrainingXp(await xpFromRide({ rideId: session.rideId, simulated: session.options.simulated, movingS: saved.summary.movingS }))
       await catchFromRide({ rideId: session.rideId, simulated: session.options.simulated, distanceM: saved.summary.distanceM, movingS: saved.summary.movingS, endedAt, marks: finishRideMarks(this.flatCourse) })
       const moments = await saveMoments(session.rideId, (saved.summary.fit?.fileName ?? saved.summary.name).replace(/\.fit$/i, ''))
       const finishedJourney = rj?.saved.justFinished && rj.saved.journeyId ? await getJourney(rj.saved.journeyId) : null

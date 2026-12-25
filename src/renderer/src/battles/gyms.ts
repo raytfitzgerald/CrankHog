@@ -36,12 +36,13 @@ export const walkOut = async (): Promise<void> => {
 }
 
 /** One turn at the gym: a move spends a banked charge first. Throws why it can't go. */
-export async function gymTurn(turn: Turn): Promise<'won' | 'lost' | null> {
+export async function gymTurn(turn: Turn, spendGel?: () => Promise<void>): Promise<'won' | 'lost' | null> {
   const gyms = await readGymsNow()
   const bank = (await readBank()).charges
-  const r = takeGymTurn(gyms, turn, bank, Date.now())
+  const r = takeGymTurn(gyms, turn, bank, Date.now(), !!spendGel)
   if (r.problem) throw new Error(r.problem)
-  if (turn.kind === 'move' && !(await spendCharge(turn.moveId))) throw new Error('No charge banked. Ride it to bank one.')
+  if (spendGel) await spendGel()
+  else if (turn.kind === 'move' && !(await spendCharge(turn.moveId))) throw new Error('No charge banked. Ride it to bank one.')
   await write(r.gyms)
   if (r.result === 'lost') await tireTheTeam()
   return r.result

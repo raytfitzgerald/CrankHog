@@ -8,7 +8,8 @@
 import { newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import type { Bank } from './bank'
 import { wildTurn } from './catching'
-import { playTurns, readPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
+import { readPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
+import { GEL_TURN, gelProblem, playFight, playRound, readGels } from './items'
 import { petDef } from './pets'
 import { clampLevel } from './stats'
 import type { BattleType } from './types'
@@ -57,6 +58,8 @@ export interface GymRun {
   readonly gymId: string
   readonly team: readonly TeamPick[]
   readonly turns: readonly Turn[]
+  /** The rounds a gel was taken in (items.ts). */
+  readonly gels?: readonly number[]
 }
 
 /** What's kept in the rider's synced kv `battles.gyms`: the badges, and the fight going on. */
@@ -88,16 +91,8 @@ export function startGym(run: GymRun): Bout | null {
 }
 
 export function replayGym(run: GymRun): { bout: Bout; logs: BoutEvent[][] } | null {
-  let bout = startGym(run)
-  if (!bout) return null
-  const logs: BoutEvent[][] = []
-  for (const t of run.turns) {
-    if (bout.winner) break
-    const r = playTurns(bout, t, wildTurn(bout))
-    bout = r.bout
-    logs.push(r.log)
-  }
-  return { bout, logs }
+  const bout = startGym(run)
+  return bout ? playFight(bout, run.turns, run.gels, wildTurn) : null
 }
 
 /** Past this many rounds the leader wins: no stalling a gym. */
@@ -115,18 +110,27 @@ export function enterGym(gyms: Gyms, gymId: string, team: readonly TeamPick[]): 
  * One of the rider's turns at the gym. A move spends a banked charge (the
  * caller spends it). A win earns the badge; a win or a loss ends the run.
  */
-export function takeGymTurn(gyms: Gyms, turn: Turn, bank: Bank, now: number): { gyms: Gyms; log: BoutEvent[]; problem: string | null; result: 'won' | 'lost' | null } {
+export function takeGymTurn(
+  gyms: Gyms,
+  turn: Turn,
+  bank: Bank,
+  now: number,
+  /** A gel taken this round instead of the turn (items.ts): the caller spends it. */
+  gel = false,
+): { gyms: Gyms; log: BoutEvent[]; problem: string | null; result: 'won' | 'lost' | null } {
   const run = gyms.run
   const replay = run ? replayGym(run) : null
   if (!run || !replay) return { gyms, log: [], problem: 'No fight on.', result: null }
-  const problem = turnProblem(replay.bout, 'a', turn, bank)
+  const t = gel ? GEL_TURN : turn
+  const problem = turnProblem(replay.bout, 'a', t, bank) ?? (gel ? gelProblem(replay.bout, run.gels) : null)
   if (problem) return { gyms, log: [], problem, result: null }
-  const r = playTurns(replay.bout, turn, wildTurn(replay.bout))
+  const r = playRound(replay.bout, t, gel, wildTurn)
   if (r.bout.winner === 'a') {
     return { gyms: { badges: { ...gyms.badges, [run.gymId]: gyms.badges[run.gymId] ?? now }, run: null }, log: r.log, problem: null, result: 'won' }
   }
   if (r.bout.winner === 'b' || r.bout.round > GYM_MAX_ROUNDS) return { gyms: { ...gyms, run: null }, log: r.log, problem: null, result: 'lost' }
-  return { gyms: { ...gyms, run: { ...run, turns: [...run.turns, turn] } }, log: r.log, problem: null, result: null }
+  const gels = gel ? [...(run.gels ?? []), run.turns.length] : run.gels
+  return { gyms: { ...gyms, run: { ...run, turns: [...run.turns, t], ...(gels ? { gels } : {}) } }, log: r.log, problem: null, result: null }
 }
 
 /** The kept gyms read back: anything it can't read is left out, never thrown. */
@@ -138,14 +142,15 @@ export function readGyms(value: unknown): Gyms {
     for (const [id, at] of Object.entries(v.badges)) if (gymById(id) && typeof at === 'number' && Number.isFinite(at)) badges[id] = at
   }
   let run: GymRun | null = null
-  const r = v.run as { gymId?: unknown; team?: unknown; turns?: unknown } | null | undefined
+  const r = v.run as { gymId?: unknown; team?: unknown; turns?: unknown; gels?: unknown } | null | undefined
   if (r && typeof r.gymId === 'string' && gymById(r.gymId) && Array.isArray(r.team) && Array.isArray(r.turns)) {
     const team = r.team.flatMap((p: unknown) => {
       const q = readPick(p)
       return q ? [{ ...q, level: clampLevel(q.level) }] : []
     })
     const turns = r.turns.map(readTurn)
-    if (team.length === 3 && turns.every((t) => t)) run = { gymId: r.gymId, team, turns: turns as Turn[] }
+    const gels = readGels(r.gels)
+    if (team.length === 3 && turns.every((t) => t)) run = { gymId: r.gymId, team, turns: turns as Turn[], ...(gels ? { gels } : {}) }
   }
   return { badges, run }
 }

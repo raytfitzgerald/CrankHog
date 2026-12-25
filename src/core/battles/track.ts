@@ -22,8 +22,17 @@ export const SPRINT_FROM_PCT = 150
 /** A move the track can set: one with an effort to ride, not the free one. */
 export const onTrack = (m: Move | undefined): m is Move => !!m && !m.free && m.ask.length > 0
 
-/** Reps a move gets: one for each charge it has room for, and one even when it's full. */
-export const repsFor = (bank: Bank, moveId: string): number => Math.max(1, MAX_CHARGES - charges(bank, moveId))
+/** Reps a move has room for: one for each charge it's missing (none when it's full). */
+export const roomFor = (bank: Bank, moveId: string): number => Math.max(0, MAX_CHARGES - charges(bank, moveId))
+
+/**
+ * Reps a move gets: as many as the rider asked for (`want`, kept within one and what it has room for), else one for
+ * each charge it has room for, and one even when it's full.
+ */
+export const repsFor = (bank: Bank, moveId: string, want?: number): number => {
+  const room = Math.max(1, roomFor(bank, moveId))
+  return want === undefined ? room : Math.max(1, Math.min(room, Math.round(want)))
+}
 
 /** Where ERG holds a part: the middle of its band, or a little over the floor when it has no top. */
 export function targetPct(p: AskPart): number {
@@ -63,6 +72,8 @@ export interface TrackOptions {
   readonly warmup: boolean
   readonly cooldown: boolean
   readonly restS: number
+  /** Reps of each move the rider picked (Ray, 25 December 2026: "choose how many"); a move left out gets repsFor's. */
+  readonly reps?: Readonly<Record<string, number>>
 }
 export const TRACK_DEFAULTS: TrackOptions = { warmup: true, cooldown: true, restS: TRACK_REST_S }
 /** The easy spins between reps the rider can pick, s. */
@@ -88,7 +99,7 @@ export function trackLayout(
   }
   moveIds.forEach((id, i) => {
     const m = moveById(id)!
-    const reps = repsFor(bank, id)
+    const reps = repsFor(bank, id, opts.reps?.[id])
     for (let r = 1; r <= reps; r++) {
       m.ask.forEach((p, j) => {
         segments.push(partSegment(m, p, r, reps))

@@ -35,6 +35,8 @@ import { shopItem } from '@core/hogbucks/shop'
 import { EvolveScene } from './EvolveScene'
 import { picksOf, useTeam } from '../../../battles/team'
 import { buyItem, tapKey, useItem as spendItem } from '../../../hogbucks/shop'
+import { spendItem as spendBattleItem, useItemCount, usePriceOf } from '../../../battles/items'
+import { GEL, gelProblem } from '@core/battles/items'
 import { useNow } from '../../../ui/useNow'
 import { useHogbucks } from '../../../hogbucks/store'
 import { FightScreen } from './FightScreen'
@@ -42,7 +44,7 @@ import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
 import { pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
 import { trackLayout, trackWorkout, type TrackOptions } from '@core/battles/track'
-import { followTraining, trainingRun } from '../../../battles/training'
+import { followTraining, trainingRun, useTraining } from '../../../battles/training'
 import { TrainingRide } from './TrainingRide'
 import { TrainingScreen } from './TrainingScreen'
 import { homeOf } from '@core/battles/areas'
@@ -159,6 +161,11 @@ export function TownPage() {
   const { team } = useTeam()
   const ready = team.length === 3
   const balls = useHogbucks((s) => s.owned.find((o) => o.item === HOG_BALL)?.uses ?? 0)
+  // subscribed, so the session's end (saved or thrown away) swaps the road for the summary at once
+  const trainingDone = useTraining((r) => !!r?.done)
+  const gels = useItemCount(GEL)
+  const gelPrice = usePriceOf(GEL)
+  const gelOffer = (bout: Bout, used: readonly number[] | undefined) => ({ have: gels, price: gelPrice, why: gelProblem(bout, used) })
   const now = useNow(30_000)
   const waitingWild = pen.encounters.filter((e) => isOpen(e, now) && e.state === 'open')
 
@@ -757,7 +764,7 @@ export function TownPage() {
         return <TrackScreen onBack={close} onRide={rideTrack} />
       case 'training':
         // ridden full screen on the Pixel Road; once it's over, the town's own screen says how it went
-        return trainingRun()?.done ? <TrainingScreen onClose={close} /> : <TrainingRide onClose={close} />
+        return trainingDone ? <TrainingScreen onClose={close} /> : <TrainingRide onClose={close} />
       case 'name':
         return <NameBox title={over.title} placeholder={over.placeholder} onDone={over.done} onBack={close} />
     }
@@ -788,6 +795,20 @@ export function TownPage() {
         bank={bank}
         practice
         onTurn={(t) => setP(takePracticeTurn(p, t).practice)}
+        gel={
+          isGuard(tr)
+            ? {
+                ...gelOffer(r.bout, p.gels),
+                use: () =>
+                  void act(async () => {
+                    const check = takePracticeTurn(p, { kind: 'rest' }, true)
+                    if (check.problem) throw new Error(check.problem)
+                    await spendBattleItem(GEL, gels, 'guard')
+                    setP(check.practice)
+                  }),
+              }
+            : undefined
+        }
         over={won ? (won === 'a' ? 'You won.' : `${tr.name} won. “${tr.won}”`) : undefined}
         run={
           won === 'a'
@@ -803,7 +824,7 @@ export function TownPage() {
             : won
               ? [
                   { label: 'Back to town', run: close },
-                  { label: 'Again', run: () => setP({ ...p, turns: [] }) },
+                  { label: 'Again', run: () => setP({ trainerId: p.trainerId, team: p.team, turns: [] }) },
                 ]
               : [
                   {
@@ -834,6 +855,14 @@ export function TownPage() {
         ribbon={`${g.leader.toUpperCase()}  ·  GYM LEADER  ·  `}
         bank={bank}
         busy={busy}
+        gel={{
+          ...gelOffer(r.bout, run?.gels),
+          use: () =>
+            void act(async () => {
+              const res = await gymTurn({ kind: 'rest' }, () => spendBattleItem(GEL, gels, 'gym'))
+              if (res === 'lost') say(g.leader, ['Not today.', 'Your Hoggeymon are worn out. Ride 20 minutes, or give them a recovery shake.'])
+            }, g.leader),
+        }}
         onTurn={(t) =>
           void act(async () => {
             const res = await gymTurn(t)
@@ -841,7 +870,7 @@ export function TownPage() {
               const gains = await xpFromWin(`gym:${g.id}`, g.level)
               say(g.leader, [`That’s it. You beat me.`, `You get the ${g.place.replace(/^The /, '').toLowerCase()} badge.`, ...xpLines(gains)])
             }
-            if (res === 'lost') say(g.leader, ['Not today.', `Your Hoggeymon are worn out until you’ve ridden ${20} minutes. Come back rested.`])
+            if (res === 'lost') say(g.leader, ['Not today.', 'Your Hoggeymon are worn out. Ride 20 minutes, or give them a recovery shake, and come back.'])
           }, g.leader)
         }
         run={[
@@ -871,12 +900,21 @@ export function TownPage() {
         ribbon={`A WILD ${kn.toUpperCase()}  ·  BEAT IT TO KEEP IT  ·  `}
         bank={bank}
         busy={busy}
+        gel={{
+          ...gelOffer(r.bout, e.gels),
+          use: () =>
+            void act(async () => {
+              const res = await wildTurn(rideId, { kind: 'rest' }, () => spendBattleItem(GEL, gels, 'wild'))
+              if (res.won) offerBall(rideId)
+              else if (res.lost) say(undefined, [`The ${kn} beat your team. They’re worn out until a 20-minute ride or a recovery shake.`])
+            }),
+        }}
         onTurn={(t) =>
           void act(async () => {
             const res = await wildTurn(rideId, t)
             if (res.won) offerBall(rideId)
             else if (res.lost)
-              say(undefined, [`The ${kn} beat your team. They’re worn out until a 20-minute ride.`, 'It’s still out there. Come back before it wanders off.'])
+              say(undefined, [`The ${kn} beat your team. They’re worn out until a 20-minute ride or a recovery shake.`, 'It’s still out there. Come back before it wanders off.'])
           })
         }
         run={[

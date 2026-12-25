@@ -30,10 +30,15 @@ export interface FightProps {
   run: readonly Choice[]
   /** Said once it's over, in place of the menu. */
   over?: string
+  /**
+   * An energy gel (core/battles/items.ts), offered only where one may be used (wild, gyms, road guards; never a friend):
+   * how many the rider has, what one costs, why not now, and taking it.
+   */
+  gel?: { have: number; price: number; why: string | null; use: () => void }
   busy?: boolean
 }
 
-type Menu = 'main' | 'fight' | 'swap' | 'run' | 'sure'
+type Menu = 'main' | 'fight' | 'swap' | 'run' | 'sure' | 'gel'
 
 export function FightScreen(p: FightProps) {
   const { bout, logs, side } = p
@@ -64,6 +69,23 @@ export function FightScreen(p: FightProps) {
     return { id, m, why }
   })
   const shownMove = moves[tip]?.m
+  const mainMenu: { key: string; label: string; disabled?: boolean; hint?: string; go: () => void }[] = [
+    { key: 'fight', label: 'FIGHT', disabled: !canAct, go: () => setMenu('fight') },
+    { key: 'swap', label: 'SWAP', disabled: !canAct || mine.pets.every((q, i) => i === mine.active || q.legs <= 0), go: () => setMenu('swap') },
+    { key: 'rest', label: 'REST', disabled: !canAct, go: () => p.onTurn?.({ kind: 'rest' }) },
+    ...(p.gel
+      ? [
+          {
+            key: 'gel',
+            label: 'GEL',
+            disabled: !canAct || !!p.gel.why,
+            hint: p.gel.why ?? (p.gel.have > 0 ? `${p.gel.have} in your bag` : `${p.gel.price} Hogbucks`),
+            go: () => setMenu('gel'),
+          },
+        ]
+      : []),
+    { key: 'run', label: 'RUN', go: () => (p.run.length === 1 ? choose(p.run[0]!) : setMenu('run')) },
+  ]
 
   return (
     <div className="absolute inset-0" data-testid="town-fight">
@@ -90,19 +112,8 @@ export function FightScreen(p: FightProps) {
             <MenuList
               label="Fight"
               columns={2}
-              items={[
-                { key: 'fight', label: 'FIGHT', disabled: !canAct },
-                { key: 'swap', label: 'SWAP', disabled: !canAct || mine.pets.every((q, i) => i === mine.active || q.legs <= 0) },
-                { key: 'rest', label: 'REST', disabled: !canAct },
-                { key: 'run', label: 'RUN' },
-              ]}
-              onPick={(i) => {
-                if (i === 0) setMenu('fight')
-                else if (i === 1) setMenu('swap')
-                else if (i === 2) p.onTurn?.({ kind: 'rest' })
-                else if (p.run.length === 1) choose(p.run[0]!)
-                else setMenu('run')
-              }}
+              items={mainMenu.map(({ go: _go, ...it }) => it)}
+              onPick={(i) => mainMenu[i]?.go()}
               onBack={() => (p.run.length === 1 ? choose(p.run[0]!) : setMenu('run'))}
             />
           </div>
@@ -162,6 +173,27 @@ export function FightScreen(p: FightProps) {
           />
         </GBox>
       )}
+      {menu === 'gel' && p.gel && (
+        <GBox className="absolute right-[2%] bottom-[31%] w-[52%] px-[0.8em] py-[0.6em]" label="Energy gel">
+          <p className="text-[0.95em] leading-snug font-semibold">Give {pet.name} an energy gel?</p>
+          <p className="mt-[0.3em] mb-[0.5em] text-[0.85em] leading-snug">
+            It gets 40 % of its Legs back, and that’s its turn. One gel a fight.{' '}
+            {p.gel.have > 0 ? `You have ${p.gel.have}.` : `You have none: this buys one for ${p.gel.price} Hogbucks.`}
+          </p>
+          <MenuList
+            label="Energy gel"
+            items={[
+              { key: 'go', label: p.gel.have > 0 ? 'Give the gel' : `Buy and give it (${p.gel.price})` },
+              { key: 'no', label: 'Not now' },
+            ]}
+            onPick={(i) => {
+              setMenu('main')
+              if (i === 0) p.gel?.use()
+            }}
+            onBack={() => setMenu('main')}
+          />
+        </GBox>
+      )}
       {menu === 'run' && (
         <GBox className="absolute right-[2%] bottom-[31%] w-[40%] px-[0.7em] py-[0.45em]" label="Run">
           <MenuList
@@ -207,6 +239,8 @@ function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
       return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.`
     case 'rest':
       return `${who(e.side)} ${nm(e.pet)} rested.`
+    case 'heal':
+      return e.pet ? `${who(e.side)} ${nm(e.pet)} got ${Math.round(e.amount)} Legs back.` : `${who(e.side)} team got ${Math.round(e.amount)} Legs back.`
     case 'hit':
       return `${e.damage} damage${e.eff > 1 ? '. It’s very effective.' : e.eff < 1 ? '. Not very effective.' : '.'}`
     case 'reflect':

@@ -149,22 +149,27 @@ describe('the town', () => {
     expect(answer).toHaveBeenCalledWith('asked', expect.any(Array))
   })
 
-  it('sets a training track session of the moves picked', () => {
+  it('sets a training track session of the reps picked', () => {
     const ride = vi.fn()
     render(<TrackScreen onRide={ride} onBack={() => undefined} />)
-    const list = screen.getByRole('menu', { name: 'Moves to charge' })
-    const rows = list.querySelectorAll('button')
-    expect(screen.getByText('Pick moves to charge').closest('button')!.getAttribute('aria-disabled')).toBe('true')
-    // the ride, then the warm-up, the cool-down and the easy spin, then the moves
-    fireEvent.click(rows[4]!)
-    fireEvent.click(rows[5]!)
-    expect(screen.getByText(/2 of 6 picked/)).toBeTruthy()
+    const go = screen.getByTestId('track-ride') as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    // two moves, one rep of the first and two of the second
+    const more = screen.getAllByRole('button', { name: /One rep more of/ })
+    fireEvent.click(more[0]!)
+    fireEvent.click(more[1]!)
+    fireEvent.click(more[1]!)
+    expect(screen.getByText(/2 of 6 moves/)).toBeTruthy()
     expect(screen.getByTestId('track-preview')).toBeTruthy()
-    // the cool-down off, and the easy spin from 2 minutes to 3
-    fireEvent.click(rows[2]!)
-    fireEvent.click(rows[3]!)
-    fireEvent.click(rows[0]!)
-    expect(ride).toHaveBeenCalledWith([expect.any(String), expect.any(String)], { warmup: true, cooldown: false, restS: 180 })
+    // the cool-down off, and the easy spin at 3 minutes
+    fireEvent.click(screen.getByRole('switch', { name: /Cool down/ }))
+    fireEvent.click(screen.getByRole('radio', { name: '3 min' }))
+    fireEvent.click(go)
+    const [ids, opts] = ride.mock.calls[0]!
+    expect(ids).toHaveLength(2)
+    expect(opts).toMatchObject({ warmup: true, cooldown: false, restS: 180 })
+    expect(opts.reps[ids[0]]).toBe(1)
+    expect(opts.reps[ids[1]]).toBe(2)
   })
 
   it('shows the badge case', () => {

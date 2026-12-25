@@ -3,17 +3,16 @@
 // over the sky: the move and rep (the Hoggeymon whose move is up rides on the road beside you, moving as it trains), its charges filling, and what's
 // holding the rep back. Esc goes back to the town and the ride keeps going; TRAINING in the menu, or Coach Ada, opens it
 // again.
-import { createPortal } from 'react-dom'
 import { moveById } from '@core/battles/moves'
 import { repVerdict } from '@core/battles/track-live'
 import { useTraining } from '../../../battles/training'
-import { useTeam } from '../../../battles/team'
+import { useTeam, type Member } from '../../../battles/team'
 import { useLive } from '../../../stores/live'
 import { ExpandedRide } from '../../ride/ExpandedRide'
 import { Pips } from './TrainingScreen'
-import { knowerOf, nextMove, rpmWords } from './training-words'
+import { knowersOf, nextMove, rpmWords } from './training-words'
 import { useEffect } from 'react'
-import { setRoadCompanion } from '../../pixel-road/companion'
+import { setRoadCompanions } from '../../pixel-road/companion'
 import { PET_DRAWINGS } from '../arena/pets'
 import { TrainingPet, type TrainingMood } from './TrainingPet'
 
@@ -21,23 +20,35 @@ const ROAD_ONLY = ['road'] as const
 
 export function TrainingRide({ onClose }: { onClose: () => void }) {
   return (
-    <>
-      <ExpandedRide view="road" views={[...ROAD_ONLY]} onView={() => undefined} onClose={onClose} />
-      <TrainingCard />
-    </>
+<ExpandedRide view="road" views={[...ROAD_ONLY]} onView={() => undefined} onClose={onClose} aside={<TrainingCard />} />
   )
 }
 
-/** The Hoggeymon training rides on the road a step behind the rider (pixel-road/companion.tsx), for this ride only. */
-function RideAlong({ id, mood, held }: { id: string; mood: TrainingMood; held: number }) {
+/**
+ * The whole team rides on the road behind the rider (pixel-road/companion.tsx), for this ride only: the ones whose move
+ * is up nearest, reacting to the rep, and the rest riding along behind.
+ */
+function RideAlong({ team, lead, mood, held }: { team: readonly Member[]; lead: readonly string[]; mood: TrainingMood; held: number }) {
+  const order = [...team.filter((m) => lead.includes(m.uid)), ...team.filter((m) => !lead.includes(m.uid))]
+  const key = order.map((m) => `${m.uid}:${m.id}:${lead.includes(m.uid)}`).join(',')
   useEffect(() => {
-    setRoadCompanion({ node: <TrainingPet id={id} mood={mood} held={held} size="100%" />, flies: PET_DRAWINGS[id]?.flies ?? false })
-  }, [id, mood, held])
-  useEffect(() => () => setRoadCompanion(null), [])
+    setRoadCompanions(
+      order.map((m) => {
+        const on = lead.includes(m.uid)
+        return {
+          key: m.uid,
+          node: <TrainingPet id={m.id} mood={on ? mood : 'waiting'} held={on ? held : 0} size="100%" />,
+          flies: PET_DRAWINGS[m.id]?.flies ?? false,
+        }
+      }),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, mood, held])
+  useEffect(() => () => setRoadCompanions([]), [])
   return null
 }
 
-/** The session's card in the sky, on the right under the road ahead, clear of the cue banner and the coach's bubble. */
+/** The session's card in the sky, on the right under the road ahead (ExpandedRide's `aside`), so nothing covers it. */
 function TrainingCard() {
   const run = useTraining((r) => r)
   const { team } = useTeam()
@@ -48,7 +59,8 @@ function TrainingCard() {
   const step = t.at === null ? null : (t.steps[t.at] ?? null)
   const working = step?.kind === 'move'
   const focus = working ? step.moveId : nextMove(t)
-  const knower = focus ? knowerOf(team, focus) : undefined
+  const knowers = focus ? knowersOf(team, focus) : []
+  const knower = knowers[0]
   const v = t.rep ? repVerdict(t.rep.tally) : null
   const fill = working && v ? Math.min(1, v.share) : 0
   const part = working ? moveById(step.moveId)?.ask[step.part] : undefined
@@ -76,13 +88,18 @@ function TrainingCard() {
             ? 'Spin faster'
             : null
   const name = focus ? (moveById(focus)?.name ?? '') : ''
-  return createPortal(
+  return (
     <div
-      className="pointer-events-none fixed top-[7.5rem] right-4 z-[60] flex w-[min(21rem,calc(100vw-2rem))] items-center gap-3 rounded-lg border-2 border-ink bg-panel/90 p-2.5 text-ink shadow-lg"
+      className="flex w-[min(21rem,calc(100vw-2rem))] items-center gap-3 rounded-lg border-2 border-ink bg-panel/90 p-2.5 text-ink shadow-lg"
       data-testid="training-card"
       aria-live="polite"
     >
-      {knower && <RideAlong id={knower.id} mood={!working ? 'waiting' : v?.banking ? 'banking' : 'short'} held={focus ? (t.held[focus] ?? 0) : 0} />}
+      <RideAlong
+        team={team}
+        lead={knowers.map((m) => m.uid)}
+        mood={!working ? 'waiting' : v?.banking ? 'banking' : 'short'}
+        held={focus ? (t.held[focus] ?? 0) : 0}
+      />
       <div className="min-w-0 flex-1">
         <div className="eyebrow text-ink-dim">{run.done ? 'Session over' : working ? 'Training now' : focus ? 'Up next' : 'Last stretch'}</div>
         <div className="font-display text-xl leading-tight">
@@ -93,7 +110,7 @@ function TrainingCard() {
             </span>
           )}
         </div>
-        {knower && <div className="text-xs text-ink-dim">{knower.name} trains it</div>}
+        {knower && <div className="text-xs text-ink-dim">{knowers.map((m) => m.name).join(' and ')} train{knowers.length === 1 ? 's' : ''} it</div>}
         {focus && <Pips have={Math.max(0, run.before[focus] ?? 0)} held={t.held[focus] ?? 0} filling={working ? fill : null} banking={!!v?.banking} />}
         {part && (
           <div className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 text-xs">
@@ -114,7 +131,6 @@ function TrainingCard() {
         )}
         {part && <div className={`mt-1 font-display text-base ${holding ? 'text-warn' : 'text-good'}`}>{holding ?? 'Charging'}</div>}
       </div>
-    </div>,
-    document.body,
+    </div>
   )
 }

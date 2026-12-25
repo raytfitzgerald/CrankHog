@@ -5,7 +5,8 @@
 
 import { newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import { wildTurn } from './catching'
-import { playTurns, turnProblem, type TeamPick, type Turn } from './match'
+import { turnProblem, type TeamPick, type Turn } from './match'
+import { GEL_TURN, gelProblem, playFight } from './items'
 import { petDef } from './pets'
 import { clampLevel } from './stats'
 
@@ -333,6 +334,8 @@ export interface Practice {
   readonly trainerId: string
   readonly team: readonly TeamPick[]
   readonly turns: readonly Turn[]
+  /** The rounds a gel was taken in (items.ts): road guards only. */
+  readonly gels?: readonly number[]
 }
 
 /** The trainer's level against a team: the team's average, give or take theirs. */
@@ -361,22 +364,19 @@ export function startPractice(p: Practice): Bout | null {
 }
 
 export function replayPractice(p: Practice): { bout: Bout; logs: BoutEvent[][] } | null {
-  let bout = startPractice(p)
-  if (!bout) return null
-  const logs: BoutEvent[][] = []
-  for (const t of p.turns) {
-    if (bout.winner) break
-    const r = playTurns(bout, t, wildTurn(bout))
-    bout = r.bout
-    logs.push(r.log)
-  }
-  return { bout, logs }
+  const bout = startPractice(p)
+  return bout ? playFight(bout, p.turns, p.gels, wildTurn) : null
 }
 
 /** A turn in a practice fight: no bank, so every move a pet knows can be used while it has the Grit. */
-export function takePracticeTurn(p: Practice, turn: Turn): { practice: Practice; problem: string | null } {
+export function takePracticeTurn(p: Practice, turn: Turn, gel = false): { practice: Practice; problem: string | null } {
   const r = replayPractice(p)
   if (!r) return { practice: p, problem: 'No fight on.' }
-  const problem = turnProblem(r.bout, 'a', turn)
-  return problem ? { practice: p, problem } : { practice: { ...p, turns: [...p.turns, turn] }, problem: null }
+  const tr = trainerById(p.trainerId)
+  const t = gel ? GEL_TURN : turn
+  const problem =
+    turnProblem(r.bout, 'a', t) ?? (gel ? (tr && isGuard(tr) ? gelProblem(r.bout, p.gels) : 'Gels are for road guards, gyms and the wild.') : null)
+  if (problem) return { practice: p, problem }
+  const gels = gel ? [...(p.gels ?? []), p.turns.length] : p.gels
+  return { practice: { ...p, turns: [...p.turns, t], ...(gels ? { gels } : {}) }, problem: null }
 }

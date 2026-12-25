@@ -11,10 +11,11 @@
 
 import { activePet, canUse, costOf, newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import { charges, type Bank } from './bank'
-import { playTurns, readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
+import { readPick as readMatchPick, readTurn, turnProblem, type TeamPick, type Turn } from './match'
 import { moveById } from './moves'
 import { AREAS, reachable } from './areas'
-import { findIn, HABITATS, type Habitat } from './habitats'
+import { BAITED_WEIGHT, findIn, HABITATS, type Habitat } from './habitats'
+import { GEL_TURN, gelProblem, mergeBaits, playFight, playRound, readBaits, readGels, type Baits } from './items'
 import { FEAT_PETS } from './dex/text-feats'
 import { featJoinLevel, HOURS_MILESTONES, hoursJoinLevel, mapJoinLevel } from './power'
 import { ROAMERS } from './roamers'
@@ -69,6 +70,8 @@ export interface Encounter {
   readonly grass?: string
   /** Where on that map it was hiding, when not the long grass. */
   readonly habitat?: Habitat
+  /** The rounds of this fight a gel was taken in (items.ts). */
+  readonly gels?: readonly number[]
 }
 
 export interface Caught {
@@ -99,6 +102,10 @@ export interface Pen {
   readonly earned?: { readonly rides: readonly string[]; readonly wins: readonly string[] }
   /** Kinds the rider has seen (caught, evolved into, fought): a stage not seen is a silhouette. */
   readonly seen?: readonly string[]
+  /** When a shake or a feed bag last woke each pet (items.ts), so a merge with an older copy can't tire it again. */
+  readonly woke?: Readonly<Record<string, number>>
+  /** Scent baits going (items.ts): finds left on each, by the purchase. */
+  readonly baits?: Baits
 }
 
 export const EMPTY_PEN: Pen = { pets: [], encounters: [], rides: [] }
@@ -208,11 +215,13 @@ export function grassEncounter(
   now: number,
   seed: number,
   habitat: Habitat = 'grass',
+  /** A scent bait is going (items.ts): the rarer ones come out more. */
+  baited = false,
 ): Encounter | null {
   const area = AREAS.find((a) => a.map === map)
   if (!area || !reachable(area, beaten)) return null
   const id = habitat === 'grass' ? `grass:${map}:${seed}` : `${habitat}:${map}:${seed}`
-  const found = findIn(ROAMERS, area, habitat, owned, OWNED_WEIGHT, streamOf(id))
+  const found = findIn(ROAMERS, area, habitat, owned, OWNED_WEIGHT, streamOf(id), baited ? BAITED_WEIGHT : undefined)
   if (!found) return null
   return {
     rideId: id,
@@ -261,8 +270,9 @@ export function penAfterRide(
 /**
  * Losing a fight costs something (Ray, 19 December 2026): beyond the charges
  * spent, every pet on the losing team is worn out and sits out every fight
- * until the rider rides for real for this many minutes. Health only ever
- * comes back from riding (Ray), never from Hogbucks or waiting.
+ * until the rider rides for real for this many minutes, or has a recovery
+ * shake or a feed bag (items.ts; Ray, 25 December 2026: health bought with
+ * Hogbucks, without riding). Never by waiting.
  */
 export const TIRED_RIDE_MIN = 20
 
@@ -275,10 +285,21 @@ export function tireTeam(pen: Pen, uids: readonly string[], now: number): Pen {
 /** A real ride of TIRED_RIDE_MIN or more, ended after they tired, rests them. */
 export function restAfterRide(pen: Pen, endedAt: number, movingMin: number): Pen {
   if (!pen.tired || movingMin < TIRED_RIDE_MIN) return pen
-  const left = Object.entries(pen.tired).filter(([, at]) => at >= endedAt)
-  if (left.length) return { ...pen, tired: Object.fromEntries(left) }
+  return wakePets(
+    pen,
+    Object.entries(pen.tired).flatMap(([u, at]) => (at < endedAt ? [u] : [])),
+    endedAt,
+  )
+}
+
+/** These pets awake again (a ride, a shake, a feed bag): out of the tired list, and marked woken so a merge keeps it. */
+export function wakePets(pen: Pen, uids: readonly string[], now: number): Pen {
+  const up = uids.filter((u) => u in (pen.tired ?? {}))
+  if (!up.length) return pen
+  const left = Object.entries(pen.tired ?? {}).filter(([u]) => !up.includes(u))
   const { tired: _gone, ...rest } = pen
-  return rest
+  const woke = { ...(pen.woke ?? {}), ...Object.fromEntries(up.map((u) => [u, Math.max(now, pen.tired?.[u] ?? 0)])) }
+  return { ...rest, ...(left.length ? { tired: Object.fromEntries(left) } : {}), woke }
 }
 
 export const isTired = (pen: Pen, uid: string): boolean => uid in (pen.tired ?? {})
@@ -391,16 +412,8 @@ export function wildTurn(bout: Bout): Turn {
 
 /** The fight as it stands from the rider's turns: each round's log, and the bout now. */
 export function replayWild(e: Encounter): { bout: Bout; logs: BoutEvent[][] } | null {
-  let bout = startWildFight(e, e.team)
-  if (!bout) return null
-  const logs: BoutEvent[][] = []
-  for (const t of e.turns) {
-    if (bout.winner) break
-    const r = playTurns(bout, t, wildTurn(bout))
-    bout = r.bout
-    logs.push(r.log)
-  }
-  return { bout, logs }
+  const bout = startWildFight(e, e.team)
+  return bout ? playFight(bout, e.turns, e.gels, wildTurn) : null
 }
 
 /** Why the rider can't take this turn in the fight now, or null. */
@@ -413,7 +426,8 @@ export function wildTurnProblem(e: Encounter, bout: Bout, turn: Turn, bank: Bank
 
 /** Start (or start again) the fight with a team: an earlier fight's turns are dropped. */
 export function fightWith(e: Encounter, team: readonly TeamPick[]): Encounter {
-  return { ...e, team: team.slice(0, 3), turns: [] }
+  const { gels: _g, ...rest } = e
+  return { ...rest, team: team.slice(0, 3), turns: [] }
 }
 
 /**
@@ -426,16 +440,22 @@ export function takeWildTurn(
   turn: Turn,
   bank: Bank,
   now: number,
+  /** A gel taken this round instead of the turn (items.ts): the caller spends it. */
+  gel = false,
 ): { encounter: Encounter; log: BoutEvent[]; problem: string | null; lost: boolean } {
   const replay = replayWild(e)
   if (!replay) return { encounter: e, log: [], problem: 'This Hoggeymon is from a newer version of CrankHog.', lost: false }
-  const problem = wildTurnProblem(e, replay.bout, turn, bank, now)
+  const t = gel ? GEL_TURN : turn
+  const problem = wildTurnProblem(e, replay.bout, t, bank, now) ?? (gel ? gelProblem(replay.bout, e.gels) : null)
   if (problem) return { encounter: e, log: [], problem, lost: false }
-  const r = playTurns(replay.bout, turn, wildTurn(replay.bout))
-  const turns = [...e.turns, turn]
-  if (r.bout.winner === 'a') return { encounter: { ...e, turns, state: 'won' }, log: r.log, problem: null, lost: false }
+  const r = playRound(replay.bout, t, gel, wildTurn)
+  const turns = [...e.turns, t]
+  const gels = gel ? [...(e.gels ?? []), e.turns.length] : e.gels
+  const next: Encounter = { ...e, turns, ...(gels ? { gels } : {}) }
+  if (r.bout.winner === 'a') return { encounter: { ...next, state: 'won' }, log: r.log, problem: null, lost: false }
   const lost = r.bout.winner === 'b' || r.bout.round > MAX_FIGHT_ROUNDS
-  return { encounter: lost ? { ...e, turns: [] } : { ...e, turns }, log: r.log, problem: null, lost }
+  const { gels: _g, ...fresh } = e
+  return { encounter: lost ? { ...fresh, turns: [] } : next, log: r.log, problem: null, lost }
 }
 
 /** The look a new catch of this kind wears: the first unused by the rider's others of it. */
@@ -585,7 +605,6 @@ function readEncounter(v: unknown): Encounter | null {
       state: e.state === 'won' ? 'open' : (e.state as Encounter['state']),
       ...(typeof e.grass === 'string' ? { grass: e.grass } : {}),
       ...(HABITATS.includes(e.habitat as Habitat) ? { habitat: e.habitat as Habitat } : {}),
-      ...(HABITATS.includes(e.habitat as Habitat) ? { habitat: e.habitat as Habitat } : {}),
     }
   return {
     rideId: e.rideId,
@@ -597,6 +616,8 @@ function readEncounter(v: unknown): Encounter | null {
     team: team as TeamPick[],
     state: e.state as Encounter['state'],
     ...(typeof e.grass === 'string' ? { grass: e.grass } : {}),
+    ...(HABITATS.includes(e.habitat as Habitat) ? { habitat: e.habitat as Habitat } : {}),
+    ...(readGels(e.gels) ? { gels: readGels(e.gels) } : {}),
   }
 }
 
@@ -613,6 +634,8 @@ export function readPen(value: unknown): Pen {
   const strs = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((r): r is string => typeof r === 'string').slice(-n) : [])
   const earned = e ? { rides: strs(e.rides, KEPT_EARNED), wins: strs(e.wins, KEPT_EARNED) } : null
   const seen = Array.isArray(v.seen) ? v.seen.filter((k): k is string => typeof k === 'string') : null
+  const woke = typeof v.woke === 'object' && v.woke !== null ? Object.entries(v.woke).filter(([, at]) => num(at)) : []
+  const baits = readBaits(v.baits)
   return {
     pets,
     encounters,
@@ -621,6 +644,8 @@ export function readPen(value: unknown): Pen {
     ...(bouts ? { bouts } : {}),
     ...(earned ? { earned } : {}),
     ...(seen?.length ? { seen } : {}),
+    ...(woke.length ? { woke: Object.fromEntries(woke) } : {}),
+    ...(baits ? { baits } : {}),
   }
 }
 
@@ -658,8 +683,13 @@ export function mergePens(a: Pen, b: Pen): Pen {
     if (!had || rank[e.state] > rank[had.state] || (rank[e.state] === rank[had.state] && e.turns.length > had.turns.length)) encounters.set(e.rideId, e)
   }
   const rides = [...new Set([...a.rides, ...b.rides])].slice(-PEN_KEPT_RIDES)
-  const tired = { ...(a.tired ?? {}) }
+  const woke: Record<string, number> = { ...(a.woke ?? {}) }
+  for (const [u, at] of Object.entries(b.woke ?? {})) woke[u] = Math.max(at, woke[u] ?? 0)
+  const tired: Record<string, number> = { ...(a.tired ?? {}) }
   for (const [u, at] of Object.entries(b.tired ?? {})) tired[u] = Math.max(at, tired[u] ?? 0)
+  // a pet woken by a shake or a feed bag stays awake unless it tired again after
+  for (const [u, at] of Object.entries(tired)) if ((woke[u] ?? -1) >= at) delete tired[u]
+  const baits = mergeBaits(a.baits, b.baits)
   const out = { pets: [...pets.values()], encounters: [...encounters.values()], rides }
   const bouts = a.bouts || b.bouts ? [...new Set([...(a.bouts ?? []), ...(b.bouts ?? [])])].slice(-KEPT_BOUTS) : null
   const earned =
@@ -670,7 +700,15 @@ export function mergePens(a: Pen, b: Pen): Pen {
         }
       : null
   const seen = a.seen || b.seen ? [...new Set([...(a.seen ?? []), ...(b.seen ?? [])])] : null
-  return { ...out, ...(Object.keys(tired).length ? { tired } : {}), ...(bouts ? { bouts } : {}), ...(earned ? { earned } : {}), ...(seen ? { seen } : {}) }
+  return {
+    ...out,
+    ...(Object.keys(tired).length ? { tired } : {}),
+    ...(bouts ? { bouts } : {}),
+    ...(earned ? { earned } : {}),
+    ...(seen ? { seen } : {}),
+    ...(Object.keys(woke).length ? { woke } : {}),
+    ...(baits ? { baits } : {}),
+  }
 }
 
 /** Charges the rider has for a move in a fight, for the move grid. */
