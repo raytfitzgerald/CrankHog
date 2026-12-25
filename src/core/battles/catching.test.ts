@@ -153,11 +153,11 @@ describe('who turns up', () => {
 })
 
 describe('the fight and the catch', () => {
-  it('is knocked out with banked moves: no catch, and open to fight again', () => {
+  it('is knocked out with banked moves: no catch, and gone (one fight a find)', () => {
     const { knocked, lost } = fight(firstMet(), 1)
     expect(lost).toBe(false)
-    expect(knocked).toMatchObject({ state: 'open', turns: [], knocked: 1 })
-    expect(keepCaught({ ...EMPTY_PEN, encounters: [knocked!] }, knocked!.rideId, 0).problem).toMatch(/Beat it/)
+    expect(knocked).toMatchObject({ state: 'gone', turns: [], knocked: 1, fights: 1 })
+    expect(keepCaught({ ...EMPTY_PEN, encounters: [knocked!] }, knocked!.rideId, 0).problem).toBeTruthy()
   })
 
   it('keeps one beaten under the old rules at half its found level', () => {
@@ -178,10 +178,10 @@ describe('the fight and the catch', () => {
     expect(keepCaught(kept.pen, won.rideId, 0).problem).toBe('Already in your pen.')
   })
 
-  it("can't be won on Push on alone; a loss leaves it open to try again", () => {
+  it("can't be won on Push on alone; a loss and it's gone", () => {
     const { e, lost } = fight(firstMet(), 0)
     expect(lost).toBe(true)
-    expect(e.state).toBe('open')
+    expect(e.state).toBe('gone')
     expect(e.turns).toEqual([])
   })
 

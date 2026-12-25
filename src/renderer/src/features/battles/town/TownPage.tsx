@@ -384,16 +384,29 @@ export function TownPage() {
         }
         setOver({ k: 'wild', rideId })
       })()
-    // a ball can't be bought at the end of the fight (Ray, 25 Dec 2026), so an empty bag is said before it starts
-    if (balls > 0 || e.turns.length) return fight()
+    // a fight already under way picks up where it was (closing the app or going back to town isn't an ending)
+    if (e.turns.length) return fight()
+    // one fight is the one chance (Ray, 25 Dec 2026), and a ball can't be bought once it starts, so both are said first
+    const kn = k?.name ?? 'Hoggeymon'
     say(
       undefined,
-      [`A wild ${k?.name ?? 'Hoggeymon'} jumps out.`, 'You have no Hog balls, so you can’t catch it. Buy them in a town shop or the Trough before you fight.'],
       [
-        { label: 'Fight anyway', run: fight },
+        `A wild ${kn} jumps out. ${leavesIn(e.endsAt)}`,
+        'This fight is your only chance at it: knock it out, lose or run, and it’s gone. Wear it down, then throw a Hog ball.',
+        ...(balls > 0
+          ? [`You have ${balls} Hog ball${balls === 1 ? '' : 's'}.`]
+          : ['You have no Hog balls, so you can’t catch it. Buy them in a town shop or the Trough before you fight.']),
+      ],
+      [
+        { label: balls > 0 ? 'Fight' : 'Fight anyway', run: fight },
         { label: 'Not now', run: close },
       ],
     )
+  }
+  /** How long until a find wanders off, in words: an hour for one found walking, a day for one from a ride. */
+  const leavesIn = (endsAt: number): string => {
+    const min = Math.max(1, Math.round((endsAt - now) / 60_000))
+    return min < 60 ? `It wanders off in ${min} min.` : `It wanders off in ${Math.round(min / 60)} h.`
   }
   /** The wild fight's ribbon, with the Hog balls in the bag, since none can be bought once it's won. */
   const wildRibbon = (kn: string) =>
@@ -1070,8 +1083,8 @@ export function TownPage() {
         if (caught) return afterCatch(rideId, rideId, e.kind, e.level)
         if (thrown.lost)
           say(undefined, [
-            `The ${kn} beat your team. They’re worn out until a 20-minute ride or a recovery shake.`,
-            'It’s still out there. Come back before it wanders off.',
+            `The ${kn} beat your team and got away. They’re worn out until a 20-minute ride or a recovery shake.`,
+            'Others like it still turn up.',
           ])
       },
     }
@@ -1083,19 +1096,19 @@ export function TownPage() {
         if (ended?.bout.winner) setOver({ k: 'wild', rideId, end: { ...ended, ...look, said: WAIT, then: () => undefined } })
         const res = await wildTurn(rideId, t, gel ? () => spendBattleItem(GEL, gels, 'wild') : undefined)
         if (!res.won && !res.lost) return
-        // knocked out, it earns as a trainer's win does (Ray, 25 Dec 2026), but can't be caught: it's fought again
+        // knocked out, it earns as a trainer's win does (Ray, 25 Dec 2026), but can't be caught, and it's gone
         const gains = res.won ? await xpFromWin(`wild:${rideId}`, e.level) : []
         const then = res.won
           ? () =>
               say(undefined, [
-                `The wild ${kn} is knocked out, so it can’t be caught.`,
+                `The wild ${kn} is knocked out, so it can’t be caught, and it’s gone.`,
                 ...levelLines(gains),
-                'It’s still about. Fight it again and throw a Hog ball once it’s worn down, before it’s beaten.',
+                'Others like it still turn up. Next time, throw a Hog ball once it’s worn down, before it’s beaten.',
               ])
           : () =>
               say(undefined, [
-                `The ${kn} beat your team. They’re worn out until a 20-minute ride or a recovery shake.`,
-                'It’s still out there. Come back before it wanders off.',
+                `The ${kn} beat your team and got away. They’re worn out until a 20-minute ride or a recovery shake.`,
+                'Others like it still turn up.',
               ])
         if (!ended) return then()
         setOver({
@@ -1130,7 +1143,7 @@ export function TownPage() {
           {
             label: 'Run away',
             run: () => void act(() => letPetGo(rideId)).then(close),
-            warn: `The ${kn} gets away and you won’t see it again. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`,
+            warn: `This fight is your only chance at the ${kn}: run, and it’s gone for good. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`,
           },
           { label: 'Back to town, keep the fight', run: close },
         ]}

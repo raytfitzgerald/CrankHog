@@ -447,7 +447,7 @@ export function fightWith(e: Encounter, team: readonly TeamPick[]): Encounter {
 /**
  * The encounter after one of the rider's turns. The turn's move costs a
  * banked charge like a bout's (the caller spends it). A win waits for a Hog
- * ball; a loss, or a fight that runs too long, leaves it open to try again.
+ * ball; knocked out, a loss, or a fight that runs too long, and it is gone (one fight a find).
  */
 export function takeWildTurn(
   e: Encounter,
@@ -468,10 +468,13 @@ export function takeWildTurn(
   const next: Encounter = { ...e, turns, ...(gels ? { gels } : {}) }
   const { gels: _g, throws: _t, ...fresh } = e
   // knocked out, it can't be caught (Ray, 25 December 2026, as the games have it), but it's still about to fight again
+  // one fight is the one chance (Ray, 25 December 2026): knocked out or beating the team, it's gone, though others of
+  // its kind still turn up. Knocked out, it can't be caught, as the games have it.
   const fights = (e.fights ?? 0) + 1
-  if (r.bout.winner === 'a') return { encounter: { ...fresh, turns: [], knocked: (e.knocked ?? 0) + 1, fights }, log: r.log, problem: null, lost: false, knocked: true }
+  const gone: Encounter = { ...fresh, turns: [], fights, state: 'gone' }
+  if (r.bout.winner === 'a') return { encounter: { ...gone, knocked: (e.knocked ?? 0) + 1 }, log: r.log, problem: null, lost: false, knocked: true }
   const lost = r.bout.winner === 'b' || r.bout.round > MAX_FIGHT_ROUNDS
-  return { encounter: lost ? { ...fresh, turns: [], fights } : next, log: r.log, problem: null, lost, knocked: false }
+  return { encounter: lost ? gone : next, log: r.log, problem: null, lost, knocked: false }
 }
 
 /** The look a new catch of this kind wears: the first unused by the rider's others of it. */

@@ -3,8 +3,8 @@
 // times better nearly beaten than fresh; its rarity sets how good, from about 90 % for a nearly beaten common one to
 // 40 % for a legendary (never the games' 1 or 2 %, as a ball costs Hogbucks earned riding). Slowed or weakened by the
 // rider's moves, it's a little easier, the nearest the fights have to the games' sleep. A miss spends the ball and the
-// rider's turn: the wild one has its go as if the rider rested. Knocked out, it can't be caught (catching.ts), but it
-// can be fought again while it's still about. Nothing random: the roll comes from the encounter, so every device and
+// rider's turn: the wild one has its go as if the rider rested. Knocked out, it can't be caught, and one fight is the
+// one chance at a find (catching.ts). Nothing random: the roll comes from the encounter, so every device and
 // every retry of the same throw comes out alike.
 import { activePet, type Bout, type BoutEvent } from './bout'
 import { isOpen, keepCaught, penWithCaught, streamOf, takeWildTurn, replayWild, type Caught, type Encounter, type Pen } from './catching'
