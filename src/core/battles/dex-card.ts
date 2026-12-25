@@ -27,6 +27,8 @@ export interface DexCard {
   readonly weightKg: number
   /** Where it's at home, for the card's picture: where it lives, else where its line starts, else by its type. */
   readonly habitat: Habitat
+  /** The picture behind it: its habitat, unless the drawing is of a swimmer or stands in a puddle, which go in water. */
+  readonly scene: Habitat
 }
 
 const TYPE_HOME: Readonly<Record<string, Habitat>> = { sprint: 'grass', climb: 'rock', diesel: 'mud', spin: 'town' }
@@ -37,6 +39,20 @@ function habitatOf(id: string, type: string): Habitat {
     if (r) return r.habitat
   }
   return TYPE_HOME[type] ?? 'grass'
+}
+
+/** Bodies drawn swimming, which look wrong standing on grass or a street. */
+const SWIMMERS: ReadonlySet<string> = new Set(['whale', 'fish', 'serpent', 'jelly', 'squid', 'ray', 'seahorse', 'star', 'clam'])
+
+function drawing(id: string): { body: string; f: readonly string[] } {
+  const p = WILD_PETS.find((x) => x.id === id) ?? GROWN_PETS.find((x) => x.id === id) ?? FEAT_PETS.find((x) => x.id === id) ?? LADDER.find((x) => x.id === id)
+  return { body: p?.body ?? 'quad', f: p?.f ?? [] }
+}
+
+/** Where the card draws it: water for a swimmer or one in a puddle, its habitat otherwise. Never where it's found. */
+function sceneOf(id: string, habitat: Habitat): Habitat {
+  const d = drawing(id)
+  return SWIMMERS.has(d.body) || d.f.includes('puddle') ? 'water' : habitat
 }
 
 /** Height (m) and weight (kg) of an ordinary one of each body the drawings use. */
@@ -210,6 +226,7 @@ export function dexCard(id: string): DexCard | null {
     LOCKER_BLURBS[id]
   const rarity = rarityOf(id)
   const [heightM, weightKg] = sizeOf(id)
+  const habitat = habitatOf(id, k.type)
   return {
     id,
     name: k.name,
@@ -218,7 +235,8 @@ export function dexCard(id: string): DexCard | null {
     found: foundWords(id),
     heightM,
     weightKg,
-    habitat: habitatOf(id, k.type),
+    habitat,
+    scene: sceneOf(id, habitat),
   }
 }
 

@@ -4,7 +4,7 @@
 // the frame grander the rarer it is, its four stats each with an icon and a few plain words. The right has two sides:
 // its moves, each a little card of its own (type, what it does, power, charges and the ride that fills them), and
 // About (size, XP, how it came to you, what it grows into). Everything fits without scrolling.
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { charges, MAX_CHARGES } from '@core/battles/bank'
 import { TIRED_RIDE_MIN, type Caught } from '@core/battles/catching'
 import { dexCard, heightWords, weightWords } from '@core/battles/dex-card'
@@ -96,7 +96,7 @@ function MoveCard({ m, have }: { m: Move; have: number }) {
         {m.power > 0 && (
           <span className="flex shrink-0 items-baseline gap-[0.2em] leading-none" aria-label={`${m.power} power`}>
             <span className="font-display text-[1.15em]">{m.power}</span>
-            <span className="eyebrow text-[0.45em]">power</span>
+            <span className="eyebrow text-[0.5em]">power</span>
           </span>
         )}
       </div>
@@ -127,14 +127,14 @@ function MoveCard({ m, have }: { m: Move; have: number }) {
 }
 
 /** The frame round the card: its type's colour, grander the rarer it is, gold for a legendary. */
-function Frame({ type, rarity, children }: { type: BattleType; rarity: Rarity | undefined; children: ReactNode }) {
+function Frame({ type, rarity, roomy, children }: { type: BattleType; rarity: Rarity | undefined; roomy: boolean; children: ReactNode }) {
   const r = rarity ?? 'e'
   const gold = r === 'l'
   const edge = gold ? 'border-gold' : r === 'c' ? 'border-line' : TYPE_BORDER[type]
   const thick = r === 'c' ? 'border-[0.18em]' : r === 'u' ? 'border-[0.25em]' : 'border-[0.35em] border-double'
   const gem = gold ? 'bg-gold' : TYPE_FILL[type]
   return (
-    <div className={`relative flex h-full min-h-0 min-w-0 flex-col rounded-[0.6em] ${thick} ${edge} bg-panel-2 p-[0.4em]`}>
+    <div className={`relative flex min-w-0 flex-col rounded-[0.6em] ${roomy ? '' : 'h-full min-h-0'} ${thick} ${edge} bg-panel-2 p-[0.4em]`}>
       {(r === 'e' || r === 'l') &&
         ['top-[-0.35em] left-[-0.35em]', 'top-[-0.35em] right-[-0.35em]', 'bottom-[-0.35em] left-[-0.35em]', 'bottom-[-0.35em] right-[-0.35em]'].map((at) => (
           <span key={at} aria-hidden="true" className={`absolute ${at} h-[0.65em] w-[0.65em] rotate-45 border-[0.1em] border-ink ${gem}`} />
@@ -145,8 +145,33 @@ function Frame({ type, rarity, children }: { type: BattleType; rarity: Rarity | 
   )
 }
 
+/** The card's own text size, at least ROOMY_PX: the smallest words on it are about half that. */
+const ROOMY_PX = 22
+
+/**
+ * The text size the card is drawn at, from the game box's own. A small window gets ROOMY_PX instead, with the card
+ * laid out down the page and scrolled, so nothing on it gets too small to read.
+ */
+function useCardSize(): [RefObject<HTMLDivElement | null>, number, boolean] {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [base, setBase] = useState(ROOMY_PX / 0.8)
+  useLayoutEffect(() => {
+    const el = ref.current?.parentElement
+    if (!el) return
+    const read = (): void => setBase(parseFloat(getComputedStyle(el).fontSize) || ROOMY_PX / 0.8)
+    read()
+    if (typeof ResizeObserver !== 'function') return
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const own = base * 0.8
+  return [ref, Math.max(own, ROOMY_PX), own < ROOMY_PX]
+}
+
 export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: Caught; seen: ReadonlySet<string>; onBack: () => void }) {
   const [side, setSide] = useState<'moves' | 'about'>('moves')
+  const [sizeRef, px, roomy] = useCardSize()
   useGameKeys(true, (k) => {
     if (k === 'b') onBack()
     if (k === 'left' || k === 'right') setSide((s) => (s === 'moves' ? 'about' : 'moves'))
@@ -178,9 +203,13 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
   )
   return (
     <Panel title={`${title}, level ${level}`} bare onBack={onBack} hint="← → moves or about · B back">
-      <div className="grid h-full min-h-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-[0.9em] text-[0.8em]">
+      <div
+        ref={sizeRef}
+        style={{ fontSize: px }}
+        className={roomy ? 'grid grid-cols-1 gap-[0.9em]' : 'grid h-full min-h-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-[0.9em]'}
+      >
         {/* the collectible */}
-        <Frame type={member.type} rarity={rarity}>
+        <Frame type={member.type} rarity={rarity} roomy={roomy}>
           <div className="flex items-baseline justify-between gap-[0.4em] px-[0.2em]">
             <span className="min-w-0 truncate font-display text-[1.25em] leading-tight" title={member.name}>{member.name}</span>
             <span className="shrink-0 font-display text-[1em]">
@@ -189,13 +218,16 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
               {level}
             </span>
           </div>
-          <div className="relative mt-[0.25em] shrink-0 overflow-hidden rounded-[0.3em] border-[0.12em] border-ink/40" style={{ aspectRatio: '2.1 / 1' }}>
-            {card && <img src={habitatScene(card.habitat)} alt="" className="absolute inset-0 h-full w-full" style={{ imageRendering: 'pixelated' }} />}
+          <div
+            className={`relative mt-[0.25em] shrink-0 overflow-hidden rounded-[0.3em] border-[0.12em] border-ink/40 ${roomy ? 'mx-auto w-full max-w-[18em]' : ''}`}
+            style={{ aspectRatio: '2.1 / 1' }}
+          >
+            {card && <img src={habitatScene(card.scene)} alt="" className="absolute inset-0 h-full w-full" style={{ imageRendering: 'pixelated' }} />}
             <span className="absolute inset-x-0 bottom-[2%] flex h-[90%] justify-center">
               <PetIcon id={member.id} size="100%" />
             </span>
             {card && (
-              <span className="absolute top-[0.3em] left-[0.3em] rounded-[0.2em] bg-panel/85 px-[0.35em] text-[0.6em] text-ink-dim">{HABITAT_NAME[card.habitat]}</span>
+              <span className="absolute top-[0.3em] left-[0.3em] rounded-[0.2em] bg-panel/85 px-[0.35em] text-[0.6em] text-ink-dim">{HABITAT_NAME[card.scene]}</span>
             )}
             {member.tired && <span className="absolute top-[0.3em] right-[0.3em] rounded-[0.2em] bg-panel/90 px-[0.35em] font-display text-[0.65em]">Tired</span>}
           </div>
@@ -237,14 +269,14 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
         </Frame>
 
         {/* its moves, or the rest about it */}
-        <div className="flex min-h-0 min-w-0 flex-col">
+        <div className={`flex min-w-0 flex-col ${roomy ? '' : 'min-h-0'}`}>
           <div className="flex gap-[0.2em] border-b-[0.12em] border-line">
             {tab('moves', `Moves · ${moves.length}`)}
             {tab('about', 'About')}
           </div>
           {side === 'moves' ? (
-            <div className="flex min-h-0 flex-1 flex-col pt-[0.4em]">
-              <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-3 gap-[0.4em]">
+            <div className={`flex flex-col pt-[0.4em] ${roomy ? '' : 'min-h-0 flex-1'}`}>
+              <div className={`grid gap-[0.4em] ${roomy ? 'grid-cols-2' : 'min-h-0 flex-1 auto-rows-fr grid-cols-3'}`}>
                 {moves.map((m) => (
                   <MoveCard key={m.id} m={m} have={charges(bank, m.id)} />
                 ))}
@@ -254,7 +286,12 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
               </p>
             </div>
           ) : (
-            <div className="min-h-0 flex-1 space-y-[0.5em] overflow-y-auto pt-[0.5em] text-[0.78em]">
+            <div className={`space-y-[0.5em] pt-[0.5em] text-[0.78em] ${roomy ? '' : 'min-h-0 flex-1 overflow-y-auto'}`}>
+              <div>
+                <span className="block font-display text-[1.25em] leading-tight [overflow-wrap:anywhere]">{member.name}</span>
+                {member.name !== member.kindName && <span className="block text-ink-dim">{member.kindName}</span>}
+                {card?.blurb && <p className="mt-[0.2em] italic">{card.blurb}</p>}
+              </div>
               <div>
                 <span className="eyebrow">Level {level}</span>
                 <span className="mt-[0.15em] block h-[0.55em] overflow-hidden rounded-full bg-panel-2" aria-hidden="true">

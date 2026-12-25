@@ -25,3 +25,12 @@ describe('dexCard', () => {
     expect(weightWords(1800)).toBe('1,800 kg')
   })
 })
+
+describe('the card picture', () => {
+  it('puts a swimmer or one in a puddle in water, never changing where it lives', () => {
+    const eel = dexCard('pet.ristrettoeel')!
+    expect(eel.scene).toBe('water')
+    expect(eel.habitat).toBe('grass')
+    expect(dexCard('pet.crab')!.scene).toBe(dexCard('pet.crab')!.habitat)
+  })
+})
