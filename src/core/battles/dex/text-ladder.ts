@@ -153,7 +153,7 @@ export const LADDER: readonly LadderPet[] = [
     name: 'Pothole Frog',
     type: 'climb',
     min: 425,
-    body: 'blob',
+    body: 'frog',
     col: ['#4f9a5a', '#a8f0b8'],
     f: ['puddle'],
     blurb: 'Waits in the one pothole you can never see in the rain.',

@@ -17,7 +17,7 @@ const SETTLE_MS = 900
 type Phase = 'intro' | 'morph' | 'flash' | 'done' | 'stopping' | 'stopped'
 
 function image(id: string): HTMLImageElement | null {
-  const url = pictureOf(id)
+  const url = pictureOf(id, 768)
   if (!url) return null
   const im = new Image()
   im.src = url
