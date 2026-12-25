@@ -43,11 +43,17 @@ function give(pen: Pen, uids: readonly string[], points: (level: number, xp: num
 }
 
 const earnedOf = (pen: Pen) => pen.earned ?? { rides: [], wins: [] }
+/**
+ * Whether anyone on the team can earn: only Hoggeymon in the Pen keep XP (a development build's test ones never do), and
+ * a ride or win nobody could earn from isn't written down as paid, so it neither uses up the day's wins nor blocks the
+ * ride from paying a team that can.
+ */
+const anyEarner = (pen: Pen, uids: readonly string[]): boolean => pen.pets.some((p) => uids.includes(p.uid))
 
 /** A real ride's points for the team, once a ride. */
 export function earnFromRide(pen: Pen, uids: readonly string[], rideId: string, movingS: number, span?: Span): { pen: Pen; gains: Gain[] } {
   const e = earnedOf(pen)
-  if (e.rides.includes(rideId)) return { pen, gains: [] }
+  if (e.rides.includes(rideId) || !anyEarner(pen, uids)) return { pen, gains: [] }
   const minutes = Math.floor(Math.max(0, movingS) / 60)
   // one below the team's average earns double until it catches up (power.ts)
   const { pen: out, gains } = give(pen, uids, (_l, xp) => minutes * rideXpFactor(xp, pen.pets))
@@ -68,7 +74,7 @@ export function winCounts(pen: Pen, key: string, at: number): boolean {
 
 /** A win's points for the team, if it still counts today; written down either way it counted. */
 export function earnFromWin(pen: Pen, uids: readonly string[], key: string, foeLevel: number, at: number): { pen: Pen; gains: Gain[] } {
-  if (!winCounts(pen, key, at)) return { pen, gains: [] }
+  if (!winCounts(pen, key, at) || !anyEarner(pen, uids)) return { pen, gains: [] }
   const e = earnedOf(pen)
   const { pen: out, gains } = give(pen, uids, (level) => winXp(level, foeLevel))
   return { pen: { ...out, earned: { ...e, wins: [...e.wins, `${utcDay(at)}|${key}`].slice(-KEPT_EARNED) } }, gains }

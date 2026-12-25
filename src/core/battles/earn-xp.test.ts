@@ -13,6 +13,14 @@ const pen: Pen = {
 const at = Date.UTC(2026, 11, 24, 12)
 
 describe('earning XP', () => {
+  it('writes nothing down as paid when nobody on the team can earn (a test team)', () => {
+    const ride = earnFromRide(pen, ['dev:pet.dragon'], 'r1', 3600)
+    expect(ride.pen).toBe(pen)
+    expect(earnFromRide(ride.pen, ['a'], 'r1', 3600).gains).toHaveLength(1)
+    const win = earnFromWin(pen, ['dev:pet.dragon'], 'trainer:x', 10, at)
+    expect(win.pen).toBe(pen)
+    expect(earnFromWin(win.pen, ['a'], 'trainer:x', 10, at).gains).toHaveLength(1)
+  })
   it('pays a point a minute of a ride, once a ride, to the team only', () => {
     const one = earnFromRide(pen, ['a'], 'r1', 30 * 60 + 40)
     expect(one.gains).toEqual([{ uid: 'a', name: 'Pip', gained: 30, from: 10, to: 10 }])
