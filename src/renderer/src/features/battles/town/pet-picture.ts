@@ -1,11 +1,14 @@
-// A pet's picture for the town's menus and scenes: the fight's own sharp drawing where it has one, else its Locker
+// A pet's picture for the town's menus and scenes: the fight's own drawing where it has one, else its Locker
 // pixels, sized to the text around it.
 import { arenaPetArt } from '@core/battles/arena-pet'
 import { EDGE, PET_DRAWINGS } from '../arena/pets'
 import { Ink } from '../arena/pets/ink'
 
-/** The canvas the sharp drawing is made on, for an icon: big enough to stay crisp on a retina screen. */
+/** The picture made for an icon, and how many pixels of it make one of the art's: 96 across. */
 const PX = 192
+const PIXEL = 2
+/** One shown large is 128 of them across. */
+const LARGE = 128
 
 function drawn(id: string, px: number): string {
   const d = PET_DRAWINGS[id]
@@ -19,10 +22,11 @@ function drawn(id: string, px: number): string {
   if (px <= PX) ink.withoutHalo()
   // the whole of it in the picture, whatever sticks out
   const [x0, y0, x1, y1] = ink.bounds()
-  const k = px / (Math.max(x1 - x0, y1 - y0) + EDGE * 2)
+  const pixel = px <= PX ? PIXEL : px / LARGE
+  const k = px / (Math.max(x1 - x0, y1 - y0) + EDGE)
   g.translate(px / 2 - ((x0 + x1) / 2) * k, px / 2 - ((y0 + y1) / 2) * k)
   g.scale(k, k)
-  ink.draw(g, 3 / k)
+  ink.draw(g, pixel)
   return c.toDataURL()
 }
 

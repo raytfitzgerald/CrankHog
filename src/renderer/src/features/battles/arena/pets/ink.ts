@@ -1,8 +1,6 @@
-// How the arena's pets are drawn: shapes, not pixels, so they're sharp at any size. A pet lists its shapes back to
-// front; they're all outlined first and filled after, so the outline goes round the whole pet and never between two
-// parts that touch. paint.ts then makes one lit, grained body of them; without WebGL 2, each shape gets a lit edge and a
-// shaded one of its own.
-import { canPaint, type Hide, HIDES, paint } from './paint'
+// How the Hoggeymon are drawn: a list of shapes, back to front, with no size of their own. paint.ts makes pixel art of them,
+// lit as one body, at whatever size it's asked for; without WebGL 2, each shape gets a lit edge and a shaded one instead.
+import { canPaint, CELL, type Hide, HIDES, paint } from './paint'
 
 type Matrix = readonly [number, number, number, number, number, number]
 const ONE: Matrix = [1, 0, 0, 1, 0, 0]
@@ -261,19 +259,35 @@ export class Ink {
     return b
   }
 
-  /** Puts it all down on `g`, whose transform says where and how big. */
-  draw(g: CanvasRenderingContext2D, outline = 1.5): void {
-    if (!canPaint() || !this.painted(g, outline)) this.plain(g, outline)
+  /** Puts it all down on `g`, whose transform says where and how big, as pixel art `pixel` of its pixels to one. */
+  draw(g: CanvasRenderingContext2D, pixel = 1): void {
+    const w = Math.ceil(g.canvas.width / pixel)
+    const h = Math.ceil(g.canvas.height / pixel)
+    const m = new DOMMatrix().scale(1 / pixel).multiply(g.getTransform())
+    const put = (c: HTMLCanvasElement) => {
+      g.save()
+      g.setTransform(1, 0, 0, 1, 0, 0)
+      g.imageSmoothingEnabled = false
+      g.drawImage(c, 0, 0, w, h, 0, 0, w * pixel, h * pixel)
+      g.restore()
+    }
+    const done = canPaint() ? this.painted(g, m, w, h) : null
+    if (done) return put(done)
+    const small = board(0, w, h)
+    if (!small) return
+    small.setTransform(m)
+    this.plain(small, 1 / (Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1))
+    put(small.canvas)
   }
 
-  private painted(g: CanvasRenderingContext2D, outline: number): boolean {
-    const { width: w, height: h } = g.canvas
-    const m = g.getTransform()
-    const [col, part, top] = [board(0, w, h), board(1, w, h), board(2, w, h)]
-    if (!col || !part || !top || !(m.a * m.d - m.b * m.c)) return false
+  /** The finished pixels, or null where they can't be painted. What shines behind it goes straight onto `g`. */
+  private painted(g: CanvasRenderingContext2D, m: DOMMatrix, w: number, h: number): HTMLCanvasElement | null {
+    const [col, part, top] = [board(0, w * CELL, h * CELL), board(1, w * CELL, h * CELL), board(2, w * CELL, h * CELL)]
+    if (!col || !part || !top || !(m.a * m.d - m.b * m.c)) return null
+    const fine = new DOMMatrix().scale(CELL).multiply(m)
     const on = (c: CanvasRenderingContext2D, s: Shape, fn: (p: Path2D) => void) => {
       c.save()
-      c.setTransform(m)
+      c.setTransform(fine)
       c.transform(...s.m)
       c.lineJoin = c.lineCap = 'round'
       fn(path2d(s.path))
@@ -309,21 +323,7 @@ export class Ink {
       g.restore()
     }
     g.restore()
-    if (start < 0) return true
-    const shapes = this.shapes.slice(start)
-    // the contour: in the part's own colour gone dark, and heavier underneath, where the light isn't
-    for (const [dx, dy, k] of [[-0.1, 0.55, 0.85], [0, 0, 0.62]] as const)
-      for (const s of shapes)
-        if (s.outline)
-          on(col, s, (p) => {
-            const f = size(s)
-            const [a, b, c, d] = s.m
-            const det = a * d - b * c
-            col.translate(((d * dx - c * dy) * outline) / det, ((a * dy - b * dx) * outline) / det)
-            col.strokeStyle = mix(s.fill, NIGHT, 0.86)
-            col.lineWidth = (outline * 2 * k) / f
-            col.stroke(p)
-          })
+    const shapes = start < 0 ? [] : this.shapes.slice(start)
     const hues = new Map<string, number>()
     const bodies: { s: Shape; p: Path2D }[] = []
     const lies = (s: Shape): boolean => {
@@ -368,14 +368,7 @@ export class Ink {
       if (solid) bodies.push({ s, p: path2d(s.path) })
     }
     col.globalCompositeOperation = 'source-over'
-    const done = paint(col.canvas, part.canvas, m, w, h)
-    if (!done) return false
-    g.save()
-    g.setTransform(1, 0, 0, 1, 0, 0)
-    g.drawImage(done, 0, 0, w, h, 0, 0, w, h)
-    g.drawImage(top.canvas, 0, 0, w, h, 0, 0, w, h)
-    g.restore()
-    return true
+    return paint(col.canvas, part.canvas, top.canvas, m, w, h)
   }
 
   private plain(g: CanvasRenderingContext2D, outline: number): void {
@@ -483,16 +476,12 @@ function eyeOn(k: Ink, x: number, y: number, r: number, m: Mood, o: EyeOptions):
     return
   }
   const iris = o.iris ?? '#5a3416'
-  k.mark(oval(x + r * 0.04, y + r * 0.06, r * 1.26, r * 1.24), NIGHT, 0.95)
-  k.mark(oval(x, y, r), mix(o.white ?? '#fbfdff', '#6a7894', 0.42))
-  k.mark(oval(x + r * 0.03, y + r * 0.1, r * 0.92, r * 0.86), o.white ?? '#fbfdff')
-  // the iris: dark at its rim, lit from below, as light through it falls
-  k.mark(oval(x + r * 0.26, y + r * 0.08, r * 0.7, r * 0.76), mix(iris, NIGHT, 0.6))
-  k.mark(oval(x + r * 0.27, y + r * 0.12, r * 0.6, r * 0.64), iris)
-  k.mark(oval(x + r * 0.28, y + r * 0.34, r * 0.44, r * 0.38), mix(iris, '#ffc46a', 0.5))
-  k.mark(oval(x + r * 0.32, y + r * 0.1, r * 0.34, r * 0.46), '#05070f')
-  k.mark(oval(x + r * 0.06, y - r * 0.22, r * 0.23), '#ffffff')
-  k.mark(oval(x + r * 0.5, y + r * 0.4, r * 0.11), '#ffffff', 0.75)
+  // few enough pieces, and big enough, that each still has pixels of its own
+  k.mark(oval(x + r * 0.04, y + r * 0.04, r * 1.24), NIGHT)
+  k.mark(oval(x, y + r * 0.06, r * 0.98, r * 0.96), o.white ?? '#fbfdff')
+  k.mark(oval(x + r * 0.34, y + r * 0.1, r * 0.64, r * 0.78), iris)
+  k.mark(oval(x + r * 0.42, y + r * 0.08, r * 0.38, r * 0.6), '#05070f')
+  k.mark(oval(x + r * 0.12, y - r * 0.12, r * 0.28), '#ffffff')
   // the lid comes down over the top of the ball, lower toward the nose when it's cross
   const drop = o.brow ?? (m.tired ? -0.1 : 0.3)
   const [ya, yb] = [-0.62 - drop * 0.6, -0.62 + drop].map((v) => Math.max(-0.98, Math.min(0.6, v))) as [number, number]

@@ -499,7 +499,8 @@ function drawParts(p: PetParts, k: Ink, m: Mood): void {
   if (f.has('bottle') || f.has('bottles'))
     for (let i = 0; i < (f.has('bottles') ? 3 : 1); i++) {
       k.body(`M${9 + i * 4},${top - 5 + bob}h3v6h-3Z`, '#77c3ff', { depth: 0.4 })
-      k.mark(`M${9.5 + i * 4},${top - 6 + bob}h2v1h-2Z`, '#eff4fa')
+      k.body(`M${9.3 + i * 4},${top - 7 + bob}h2.4v2h-2.4Z`, '#eff4fa', { depth: 0.2, hide: 'plain' })
+      k.mark(`M${9 + i * 4},${top - 3 + bob}h3v1.2h-3Z`, '#2f6fe0')
     }
   if (f.has('flag')) {
     const w = Math.sin(t * 5) * 0.6

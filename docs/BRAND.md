@@ -432,24 +432,26 @@ rows of ASCII each, so a change to one is easy to review.
 
 ## The battle arena
 
-Pet battles are drawn as clean shapes, not pixels: the arenas, the pets and the
-moves (`src/renderer/src/features/battles/arena/`). It's the one place the pets
-aren't the Locker's pixel art, as they stand large there and small pixel art
-blown up looks blocky.
+Hoggeymon battles are pixel art, to go with the world they roam and the Pixel
+Road (Ray, December 2026: "it fits the game better"): the arenas, the
+Hoggeymon and the moves (`src/renderer/src/features/battles/arena/`).
 
-- Everything is drawn in code at the screen's own resolution. Never a picture
-  stretched up, and no generated art.
-- A Hoggeymon is one body, never cut paper (Ray, December 2026): its shapes are
-  painted together (`arena/pets/paint.ts`), so parts of one colour melt into
-  each other, the light runs over the whole of it from above, and it has a hide
-  (fur, feathers, scales, stone and so on) that follows the form. Markings stay
-  inside the body; spikes, teeth, fins and beaks curve. The outline is the
-  part's own colour gone dark, uneven, and heavier underneath. Eyes stay sharp.
-- It keeps the shape and colours it has in the Locker. One with no drawing yet
-  falls back to its Locker art, and with no WebGL 2 the shapes are drawn flat.
+- The fight is 640 × 360 art pixels, shown a whole number of times bigger, so
+  every pixel is one size. Names, numbers and words over it are ordinary type at
+  the screen's own resolution.
+- Everything is still drawn in code as shapes, and `arena/pets/paint.ts` makes
+  the pixels. No generated art, no scaled-up pictures.
+- A Hoggeymon is one body, never cut paper: the light runs over the whole of it
+  from above, in a few steps of each part's own colour, dithered where they
+  meet, the shadows leaning to indigo and the lights to warm. A dark line one
+  pixel wide goes round it, and a softer one where a part stands in front of
+  another. No fur or scale texture: that looked like velvet.
+- They move ten times a second, like a sprite's frames.
+- One with no drawing yet falls back to its Locker art, and with no WebGL 2 the
+  shapes are drawn flat, at the same pixel size.
 - Nothing is ever cut off: size a canvas for one from `frameOf`, never from its
   stated width and height.
-- Under Reduce Motion the pets and the arena's own life hold still.
+- Under Reduce Motion the Hoggeymon and the arena's own life hold still.
 
 ## Hogbucks
 
