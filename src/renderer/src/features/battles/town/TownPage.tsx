@@ -497,6 +497,15 @@ export function TownPage() {
         ],
       )
     }
+    if (a.k === 'track' && trainingRun())
+      return say(
+        name,
+        ['Your session is still going. Back to it?'],
+        [
+          { label: 'Back to my session', run: () => setOver({ k: 'training' }) },
+          { label: 'Not now', run: close },
+        ],
+      )
     if (a.k === 'track')
       return say(
         name,
@@ -600,7 +609,7 @@ export function TownPage() {
   const [fitRef, fitStyle] = useFitBelow()
 
   return (
-    <div ref={fitRef} style={fitStyle} className="flex h-full min-h-[320px] flex-col bg-[#05070f]" data-testid="pet-town">
+    <div ref={fitRef} style={fitStyle} className="flex h-full min-h-[320px] flex-col bg-[#05070f]" data-testid="pet-town" data-own-space>
       <div ref={box} className="flex min-h-0 flex-1 items-center justify-center p-[min(1.5vw,12px)]">
         <div
           className="relative overflow-hidden rounded-[6px] bg-black select-none"
@@ -650,6 +659,7 @@ export function TownPage() {
           <StartMenu
             waiting={waitingOnMe}
             badges={Object.keys(gyms.badges).length}
+            training={trainingRun() !== null}
             onPick={(k) => (k === 'exit' ? leave() : k === 'close' ? close() : setOver({ k }))}
             onClose={close}
           />
@@ -982,15 +992,19 @@ function boutWords(r: BoutRow, me: string): string {
 function StartMenu({
   waiting,
   badges,
+  training,
   onPick,
   onClose,
 }: {
   waiting: number
   badges: number
-  onPick: (k: 'pets' | 'post' | 'badges' | 'board' | 'map' | 'close' | 'exit') => void
+  /** A training track session is running: a way back to its screen. */
+  training: boolean
+  onPick: (k: 'training' | 'pets' | 'post' | 'badges' | 'board' | 'map' | 'close' | 'exit') => void
   onClose: () => void
 }) {
   const items = [
+    ...(training ? [{ key: 'training' as const, label: 'TRAINING' }] : []),
     { key: 'pets' as const, label: 'HOGGEYMON' },
     { key: 'post' as const, label: 'BOUTS', right: waiting ? `${waiting}` : undefined },
     { key: 'badges' as const, label: 'BADGES', right: `${badges}` },

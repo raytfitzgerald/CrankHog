@@ -142,14 +142,16 @@ function Stage({
         {done ? 'Session over' : working ? 'Training now' : focus ? 'Up next' : 'Last stretch'}
       </span>
       <div className="relative flex min-h-0 w-full flex-1 items-end justify-center gap-[0.4em]">
-        <div
-          aria-hidden="true"
-          className="absolute bottom-[6%] left-1/2 h-[16%] w-[80%] -translate-x-1/2 rounded-[50%] bg-accent/25 transition-[opacity,transform] duration-700"
-          style={{ opacity: working ? 0.35 + 0.65 * fill : 0.25, transform: `translateX(-50%) scale(${0.8 + 0.4 * fill})` }}
-        />
         <AvatarStage look={look} riding={!done} switcher={false} view="2d" label="You" className="relative w-[46%] max-w-[9em] shrink-0" />
         {knower && (
-          <TrainingPet id={knower.id} mood={!working ? 'waiting' : v?.banking ? 'banking' : 'short'} held={focus ? (t.held[focus] ?? 0) : 0} size="7em" />
+          <div className="relative flex items-end justify-center">
+            <div
+              aria-hidden="true"
+              className="absolute bottom-0 left-1/2 h-[22%] w-[110%] rounded-[50%] bg-accent/25 transition-[opacity,transform] duration-700"
+              style={{ opacity: working ? 0.35 + 0.65 * fill : 0.25, transform: `translateX(-50%) scale(${0.8 + 0.4 * fill})` }}
+            />
+            <TrainingPet id={knower.id} mood={!working ? 'waiting' : v?.banking ? 'banking' : 'short'} held={focus ? (t.held[focus] ?? 0) : 0} size="7em" />
+          </div>
         )}
       </div>
       {focus && (
@@ -196,7 +198,19 @@ function PowerGauge({ training: t, step }: { training: Training; step: TrackStep
   const hi = part && part.hi !== null ? Math.round((part.hi * t.ftp) / 100) : null
   const top = Math.max(hi ?? (lo ?? target ?? 200) * 1.3, power ?? 0, target ?? 0) * 1.15 || 1
   const at = (w: number) => `${Math.min(100, Math.max(0, (w / top) * 100))}%`
+  const cadence = useLive((f) => f.cadence)
   const inBand = power !== null && lo !== null && power >= lo
+  const rpmRule = part && (part.rpmMin !== undefined || part.rpmMax !== undefined) ? part : null
+  const rpmOff =
+    rpmRule && cadence !== null
+      ? rpmRule.rpmMin !== undefined && cadence < rpmRule.rpmMin
+        ? 'low'
+        : rpmRule.rpmMax !== undefined && cadence > rpmRule.rpmMax
+          ? 'high'
+          : null
+      : null
+  // what's holding the rep back, power first: the charge fills only while both are right
+  const holding = !part || power === null ? null : !inBand ? 'More power' : rpmOff === 'high' ? 'Spin slower' : rpmOff === 'low' ? 'Spin faster' : null
   return (
     <div className="rounded-[0.4em] border-[0.15em] border-line px-[0.6em] py-[0.35em]">
       <div className="flex items-baseline justify-between gap-[0.6em]">
@@ -217,8 +231,28 @@ function PowerGauge({ training: t, step }: { training: Training; step: TrackStep
             ? `Target ${target} W`
             : 'Free ride'}
       </div>
+      {rpmRule && (
+        <div className="mt-[0.25em] flex items-baseline justify-between gap-[0.6em] border-t-[0.1em] border-line pt-[0.2em]">
+          <span className="eyebrow text-ink-dim">Cadence</span>
+          <span className="text-[0.62em] text-ink-dim">{rpmWords(rpmRule)}</span>
+          <span className={`ml-auto font-display text-[1.2em] leading-none ${rpmOff ? 'text-warn' : cadence !== null ? 'text-good' : ''}`}>
+            {cadence === null ? '—' : `${Math.round(cadence)} rpm`}
+          </span>
+        </div>
+      )}
+      {part && (
+        <div className={`mt-[0.2em] font-display text-[0.8em] ${holding ? 'text-warn' : 'text-good'}`} aria-live="polite">
+          {power === null ? 'No power reading' : (holding ?? 'Charging')}
+        </div>
+      )}
     </div>
   )
+}
+
+/** A move part's cadence rule in words: "75 rpm or less", "105 rpm or more", "95–100 rpm". */
+function rpmWords(p: { rpmMin?: number; rpmMax?: number }): string {
+  if (p.rpmMin !== undefined && p.rpmMax !== undefined) return `${p.rpmMin}–${p.rpmMax} rpm`
+  return p.rpmMax !== undefined ? `${p.rpmMax} rpm or less` : `${p.rpmMin} rpm or more`
 }
 
 function MoveRow({
