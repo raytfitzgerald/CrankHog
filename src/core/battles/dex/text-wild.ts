@@ -186,7 +186,7 @@ sunskink|Sun Skink|sprint|c|2-28|newt|#e8a04a #d8322f|spots spikes|sailbackrex@3
 sailbackrex|Sailback Rex|sprint|e|41-78|croc|#a83a2a #f2c23a|big sail teeth angry||106|Points the sail at the crosswind and rides away from everybody.
 saltflamingo|Salt Flamingo|diesel|u|8-44|bird|#f08a9a #ffd0d8|tall bigbeak oneleg|||Practises one-leg drills all day. Has never swapped legs.
 oasistoad|Oasis Toad|diesel|r|20-60|frog|#3f9a8a #ffe26a|big bubbles leaf||104|The oasis is real. It is sitting in it. It is not sharing.
-thenoon|The Noon|sprint|l|53-100|wyrm|#ffcf4a #ffffff|big flame halo bigwings embers|||No shade, no breeze, no water, and there it is, right overhead, wanting to race.
+thenoon|The Noon|sprint|l|44-100|wyrm|#ffcf4a #ffffff|big flame halo bigwings embers|||No shade, no breeze, no water, and there it is, right overhead, wanting to race.
 `,
   town: `
 postlet|Postbox Pup|climb|c|2-18|bin|#e0605a #a8201f|sleepy|pillarboxer@18||Gets postcards. Only postcards. Hums while it reads them.
