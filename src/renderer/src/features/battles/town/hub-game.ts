@@ -242,6 +242,11 @@ export class HubGame {
   /** Holds the town still (a bout or a panel up), or lets it go. */
   /** Whether the Quay's lighthouse is lit (its side quest, hub/quests.ts). */
   private lit = false
+  /** Whether Millbrook's waterwheel turns again (its side quest). */
+  private turning = false
+  setTurning(on: boolean): void {
+    this.turning = on
+  }
   setLit(on: boolean): void {
     this.lit = on
   }
@@ -498,7 +503,7 @@ export class HubGame {
     )
     put('you', this.me, 0)
     const lt = this.opts.still ? 0 : this.time
-    for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt, this.lit) })
+    for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt, this.lit, this.turning) })
     for (const pr of propsOf(this.place.map.id)) who.push({ y: propFoot(pr), draw: () => drawProp(g, pr, ox + pr.x * TP, oy + pr.y * TP, S, lt) })
     who.sort((a, b) => a.y - b.y).forEach((q) => q.draw())
     if (!this.place.map.indoors || feelOf(this.place.map.id).tint) drawAir(g, feelOf(this.place.map.id), W, H, camX, camY, this.time, !!this.opts.still)

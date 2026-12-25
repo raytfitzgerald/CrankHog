@@ -22,7 +22,7 @@ function shadow(g: G, x: number, y: number, rx: number, ry: number): void {
 
 const OUT = '#1a1420'
 
-function waterwheel(g: G, w: number, h: number, t: number): void {
+function waterwheel(g: G, w: number, h: number, t: number, turning: boolean): void {
   // the wheel hangs out over the river on the left; its axle post and housing stand on the bank
   const cx = 2
   const cy = h - 20
@@ -34,7 +34,8 @@ function waterwheel(g: G, w: number, h: number, t: number): void {
   box(g, 8, 2, 24, 6, '#8a3a2a')
   box(g, 8, 2, 24, 2, '#b25a3a')
   shadow(g, 20, h - 1, 14, 3)
-  const a = t * 0.9
+  // stuck until its side quest frees it (hub/quests.ts), a split paddle hanging; then the river turns it
+  const a = turning ? t * 0.9 : 0.2
   g.lineWidth = 2
   g.strokeStyle = '#4a2c16'
   g.beginPath()
@@ -62,7 +63,12 @@ function waterwheel(g: G, w: number, h: number, t: number): void {
   }
   disc(g, cx, cy, 3, 3, '#2a1a10')
   box(g, cx, cy - 1, 10, 2, '#2a1a10')
-  // spray where the paddles meet the river
+  // spray where the paddles meet the river, only while it turns
+  if (!turning) {
+    // the split paddle, hanging off its spoke
+    box(g, cx + Math.cos(a + Math.PI / 2) * R - 2, cy + Math.sin(a + Math.PI / 2) * R, 3, 5, '#4a2c16')
+    return
+  }
   for (let i = 0; i < 6; i++) {
     const p = (t * 1.7 + i / 6) % 1
     const sx = cx - 12 + i * 4 + Math.sin(i * 3.1) * 2
@@ -295,13 +301,13 @@ function aurora(g: G, w: number, h: number, t: number): void {
 }
 
 /** Draws `l` with its footprint's top left at `px`, `py` on the screen, `scale` screen pixels to an art pixel. */
-export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: number, t: number, lit = false): void {
+export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: number, t: number, lit = false, turning = false): void {
   const w = l.w * TILE
   const h = l.h * TILE
   g.save()
   g.translate(px, py)
   g.scale(scale, scale)
-  if (l.kind === 'waterwheel') waterwheel(g, w, h, t)
+  if (l.kind === 'waterwheel') waterwheel(g, w, h, t, turning)
   else if (l.kind === 'lighthouse') lighthouse(g, w, h, t, lit)
   else if (l.kind === 'saltheaps') saltheaps(g, w, h)
   else if (l.kind === 'hogstone') hogstone(g, w, h)

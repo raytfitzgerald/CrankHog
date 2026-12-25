@@ -16,7 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
-import { LAMP } from './quests'
+import { LAMP, WHEEL } from './quests'
 import { PROPS, PROP_SIZE } from './props'
 import { WALL_BITS } from './inside'
 import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
@@ -319,28 +319,86 @@ joinNS(lane, 12, town, 23)
 
 /* ---------- Millbrook ---------- */
 
-const mill = outdoors('hub.millbrook', 'Millbrook', 46, 32)
+// A river town over both banks (Ray, 25 December 2026: "some of the cities and towns should be much bigger"): the old
+// village on the west bank, its high street and market by the road from Spoke Lane, Mags's gym looking over the green,
+// cottages and allotments down to the south meadow; three bridges over the river; and the mill quarter on the east bank,
+// Otto's mill and its stopped wheel, the millpond, the orchard and the granary, with the water meadows below.
+const mill = outdoors('hub.millbrook', 'Millbrook', 64, 44)
 {
   const p = mill.p
-  p.rect(30, 1, 2, 30, 'w')
-  p.rect(2, 9, 42, 1, 'p').rect(2, 20, 42, 1, 'p').rect(2, 27, 42, 1, 'p').rect(22, 9, 2, 22, 'p').rect(2, 9, 1, 19, 'p').rect(43, 9, 1, 19, 'p')
-  p.rect(30, 9, 2, 1, '=').rect(30, 20, 2, 1, '=').rect(30, 27, 2, 1, '=')
-  // the village green and its market
-  p.rect(4, 11, 16, 8, 'F').rect(5, 12, 14, 6, 'g').rect(8, 13, 4, 1, 'S').rect(13, 15, 4, 1, 'S')
-  p.set(4, 11, 'O').set(19, 11, 'O').set(4, 18, 'O').set(19, 18, 'O')
-  p.rect(25, 11, 4, 7, ':').rect(33, 22, 9, 3, 'F').rect(36, 28, 7, 3, ':').rect(3, 28, 8, 3, ':')
-  p.set(21, 19, 'L').set(24, 19, 'L').set(29, 2, 'O').set(33, 14, 'O')
+  // the river, its towpath along the west bank, and the bridges over it
+  p.rect(36, 1, 3, 42, 'w').rect(35, 1, 1, 42, 'p')
+  p.rect(36, 12, 3, 2, '=').rect(36, 27, 3, 2, '=').rect(36, 38, 3, 1, '=')
+  // the road from Spoke Lane to Bramble Way, the high street, Green Lane and the south row
+  p.rect(22, 0, 2, 44, 'p')
+  p.rect(2, 12, 34, 2, 'c').rect(39, 12, 23, 2, 'p').rect(2, 27, 34, 2, 'p').rect(39, 27, 23, 2, 'p').rect(2, 38, 34, 1, 'p')
+  p.rect(2, 12, 1, 27, 'p').rect(50, 14, 1, 13, 'p').rect(50, 29, 1, 10, 'p').rect(39, 38, 12, 1, 'p')
+  p.set(8, 11, 'L').set(18, 11, 'L').set(27, 14, 'L').set(33, 14, 'L').set(41, 14, 'L').set(48, 11, 'L')
+  // the north meadow and the lane up to the wheelwright's
+  p.rect(3, 2, 10, 5, ':').rect(24, 6, 5, 1, 'p').set(15, 3, 'O').set(18, 5, 'O').set(2, 7, 'O').set(33, 3, 'O').set(34, 8, 'O')
+  // the village green under Mags's gym: a walk along its top, flowers round its edge, and the old oaks at its corners
+  p.rect(2, 19, 20, 1, 'p').rect(3, 20, 17, 7, 'F').rect(4, 21, 15, 5, 'g')
+  p.set(3, 20, 'O').set(19, 20, 'O').set(3, 26, 'O').set(19, 26, 'O').set(16, 14, 'O').set(4, 15, 'O')
+  // the market square, cobbled, between the high street and Green Lane
+  p.rect(24, 19, 11, 8, 'c').set(24, 19, 'L').set(34, 19, 'L')
+  // the allotments behind the cottages, and the south meadow down to Spoke Lane
+  p.rect(4, 30, 8, 3, 'V').rect(14, 30, 6, 3, 'V').rect(26, 30, 7, 3, ':').rect(3, 40, 17, 2, ':').rect(26, 40, 8, 2, ':')
+  p.set(13, 31, 'f').set(20, 31, 'f').set(34, 41, 'O').set(25, 40, 'O')
+  // the mill yard, cobbled, and the path up to the mill's door
+  p.rect(40, 6, 11, 6, 'c')
+  // the millpond, shallow at its edge, and the ferryman's landing on the river
+  p.rect(52, 2, 10, 5, 'w').rect(52, 7, 10, 1, 'q').set(51, 3, 'q').set(51, 4, 'q')
+  // the orchard: rows of trees with the grass long between them
+  p.rect(40, 15, 9, 10, ':')
+  for (const ty of [15, 18, 21, 24]) for (const tx of [41, 44, 47]) p.set(tx, ty, 'O')
+  // the water meadows, reeds and mud by the river, and the far bank's trees
+  p.rect(40, 30, 9, 7, 'm').rect(52, 30, 10, 7, ':').rect(40, 39, 22, 3, ':').set(61, 33, 'O').set(55, 40, 'O').set(46, 40, 'O')
+  p.rect(39, 15, 1, 11, 'q').rect(39, 30, 1, 7, 'q')
 }
-gym(mill, 'gym.green', house(mill, 6, 3, 6, 2), [11, 7])
-mill.p.rect(8, 7, 1, 2, 'p')
+gymRooms(mill, 'gym.green', house(mill, 8, 15, 7, 3), [15, 18], (out, leader, door) => {
+  // the goose run: pens of wire in rows, coops at the ends, so the way through goes back and forth past the geese
+  const run = room('hub.gym.green.run', 'Mags’s gym: the goose run', 15, 11, 7)
+  run.p.rect(1, 7, 10, 1, 'k').rect(4, 4, 10, 1, 'k').set(1, 9, 'd').set(13, 9, 'd').set(1, 1, 'd').rect(3, 8, 2, 1, 'T')
+  trainer(run, 'tr.guard.gym.green.1', 8, 2, 'left')
+  // the hedge maze: three hedges with a gap at alternate ends, a stub in each lane, and two of Mags's riders in it
+  const maze = room('hub.gym.green.maze', 'Mags’s gym: the hedge maze', 17, 13, 8)
+  maze.p.rect(1, 9, 12, 1, 'k').rect(15, 9, 1, 1, 'k').rect(4, 8, 1, 1, 'k').rect(11, 8, 1, 1, 'k')
+  maze.p.set(1, 6, 'k').rect(4, 6, 12, 1, 'k').set(7, 5, 'k').rect(1, 3, 10, 1, 'k').rect(13, 3, 3, 1, 'k')
+  trainer(maze, 'tr.guard.gym.green.2', 14, 7, 'left')
+  trainer(maze, 'tr.guard.gym.green.3', 2, 2, 'right')
+  enter(out, door[0], door[1], run)
+  upTo(run, 11, maze)
+  upTo(maze, 8, leader)
+  run.gate(maze.id, 'tr.guard.gym.green.1')
+  maze.gate(leader.id, 'tr.guard.gym.green.2').gate(leader.id, 'tr.guard.gym.green.3')
+  run.thing(1, 1, 'A coop, and a note on it: MAGS’S GYM. THROUGH THE GEESE, THROUGH THE MAZE. THREE OF US, THEN MAGS.')
+  maze.thing(4, 8, 'A clipped hedge with a sign stuck in it: YOU ARE HERE. Someone has added: STILL.')
+})
+gymRooms(mill, 'gym.mill', house(mill, 41, 2, 9, 4, true), [42, 7], (out, leader, door) => {
+  // the sack store: stacks of flour sacks in lines across the floor, so the way through goes round them
+  const sacks = room('hub.gym.mill.sacks', 'Otto’s gym: the sack store', 15, 11, 7)
+  sacks.p.rect(4, 3, 1, 7, 'k').rect(7, 1, 1, 7, 'k').rect(10, 3, 1, 7, 'k').set(1, 9, 'T').set(13, 9, 'd')
+  trainer(sacks, 'tr.guard.gym.mill.1', 12, 5, 'left')
+  // the stone floor: the millstones the river used to turn, lying flat, and the hoppers that fed them
+  const stones = room('hub.gym.mill.stones', 'Otto’s gym: the stone floor', 15, 11, 7)
+  stones.p.rect(2, 2, 2, 2, 'T').rect(10, 2, 2, 2, 'T').rect(2, 6, 2, 2, 'T').rect(10, 6, 2, 2, 'T').set(1, 9, 'v').set(13, 9, 'v')
+  trainer(stones, 'tr.guard.gym.mill.2', 7, 4, 'down')
+  // the gear loft: the wheel's shafts and cogs in a row across the loft, with one gap, right at the far end
+  const gears = room('hub.gym.mill.gears', 'Otto’s gym: the gear loft', 15, 9, 7)
+  gears.p.rect(1, 4, 11, 1, 'k').set(1, 1, 'd').set(13, 6, 'd')
+  trainer(gears, 'tr.guard.gym.mill.3', 10, 2, 'left')
+  enter(out, door[0], door[1], sacks)
+  upTo(sacks, 12, stones)
+  upTo(stones, 7, gears)
+  upTo(gears, 3, leader)
+  sacks.gate(stones.id, 'tr.guard.gym.mill.1')
+  stones.gate(gears.id, 'tr.guard.gym.mill.2')
+  gears.gate(leader.id, 'tr.guard.gym.mill.3')
+  sacks.thing(1, 9, 'Otto’s weighing scales, and a slate: OTTO’S GYM. THREE FLOORS, THREE OF US. NO RUNNING. THERE IS NO NEED.')
+})
+mill.p.rect(45, 6, 1, 6, 'p')
 {
-  const door = house(mill, 34, 2, 8, 3, true)
-  mill.p.rect(37, 6, 1, 3, 'p')
-  gym(mill, 'gym.mill', door, [40, 7])
-}
-{
-  const door = house(mill, 14, 3, 7, 3)
-  mill.p.rect(17, 7, 1, 2, 'p')
+  const door = house(mill, 3, 8, 7, 3)
   cafe(
     mill,
     door,
@@ -353,36 +411,30 @@ mill.p.rect(8, 7, 1, 2, 'p')
     ],
   )
 }
-{
-  const door = house(mill, 24, 3, 5, 2)
-  mill.p.rect(26, 7, 1, 2, 'p')
-  home(mill, door, 'hub.house.wick', 'Wick’s house', 'Wick', 'The river’s the only thing in Millbrook faster than Mags. I timed it with a stick.')
-}
-{
-  const door = house(mill, 4, 22, 6, 2)
-  mill.p.rect(6, 26, 1, 1, 'p')
-  home(mill, door, 'hub.house.mb1', 'A cottage', 'Miller’s widow', 'Otto’s mill hasn’t ground a thing in years. Now it grinds riders.')
-}
-{
-  const door = house(mill, 12, 22, 6, 3)
-  mill.p.rect(15, 26, 1, 1, 'p')
-  home(mill, door, 'hub.house.mb2', 'The Tanners’ house', 'Young Tanner', 'I’m saving up for a Hog ball. Fifty Hogbucks, and I’ve got thirty-one.')
-}
-{
-  const door = house(mill, 34, 22, 6, 2)
-  mill.p.rect(36, 26, 1, 1, 'p')
-  home(mill, door, 'hub.house.mb3', 'The ferryman’s house', 'Ferryman', 'Bridges put me out of work. Now I just tell people where the bridges are.')
-}
-{
-  const door = house(mill, 35, 11, 6, 2)
-  mill.p.rect(37, 15, 1, 5, 'p')
-  home(mill, door, 'hub.house.mb4', 'The vet’s house', 'Vet', 'Hoggeymon heal by being ridden with. Not by me. I mostly do paperwork.')
-}
-mapSign(mill, 21, 8, 'MILLBROOK. The green gym west, the old mill east. Spoke Lane south.')
-folk(mill, 'Market seller', 12, 13, 'left', 'Energy bars. Well. Bars. They have energy in the sense that they exist.')
-folk(mill, 'Fisher', 29, 15, 'right', 'Caught nothing all morning. Same as yesterday. Lovely.')
-folk(mill, 'Child', 38, 19, 'left', 'If you beat the green gym AND the mill, my dad says you can go anywhere.', 2)
-folk(mill, 'Goose minder', 9, 16, 'up', 'Mags’s geese got out again. If one stares at you, don’t stare back.', 2)
+home(mill, house(mill, 12, 8, 5, 2), 'hub.house.wick', 'Wick’s house', 'Wick', 'The river’s the only thing in Millbrook faster than Mags. I timed it with a stick.')
+const widow = home(
+  mill,
+  house(mill, 4, 34, 6, 2),
+  'hub.house.mb1',
+  'A cottage',
+  'Miller’s widow',
+  'Otto’s mill hasn’t ground a thing in years. Now it grinds riders.',
+)
+home(mill, house(mill, 12, 34, 6, 3), 'hub.house.mb2', 'The Tanners’ house', 'Young Tanner', 'I’m saving up for a Hog ball. Fifty Hogbucks, and I’ve got thirty-one.')
+const ferryman = home(
+  mill,
+  house(mill, 53, 8, 6, 2),
+  'hub.house.mb3',
+  'The ferryman’s house',
+  'Ferryman',
+  'Bridges put me out of work. Now I just tell people where the bridges are.',
+)
+home(mill, house(mill, 26, 8, 6, 2), 'hub.house.mb4', 'The vet’s house', 'Vet', 'Hoggeymon heal by being ridden with. Not by me. I mostly do paperwork.')
+mapSign(mill, 21, 10, 'MILLBROOK. The green and Mags’s gym west, the market by the road, Otto’s mill over the river. Spoke Lane south, Bramble Way north.')
+folk(mill, 'Market seller', 29, 22, 'down', 'Energy bars. Well. Bars. They have energy in the sense that they exist.')
+folk(mill, 'Fisher', 35, 20, 'right', 'Caught nothing all morning. Same as yesterday. Lovely.')
+folk(mill, 'Child', 45, 13, 'down', 'If you beat the green gym AND the mill, my dad says you can go anywhere.', 2)
+folk(mill, 'Goose minder', 10, 23, 'up', 'Mags’s geese got out again. If one stares at you, don’t stare back.', 2)
 joinNS(mill, 22, lane, 12)
 
 /* ---------- Gravel Run, east to the sea ---------- */
@@ -858,7 +910,7 @@ function shop(out: Draft, tail: string, x: number, y: number, w: number, doorDx:
   enter(out, door[0], door[1], d)
 }
 shop(town, 'town', 18, 2, 5, 2, 'Pip', 'Shakes, gels, bait and Hog balls. And everything the Trough sells. All for Hogbucks.')
-shop(mill, 'mill', 38, 15, 5, 2, 'Agnes', 'Ride far, spend well. What can I get you?')
+shop(mill, 'mill', 25, 15, 5, 2, 'Agnes', 'Ride far, spend well. What can I get you?')
 shop(quay, 'quay', 27, 2, 5, 2, 'Barnacle Bev', 'Fresh in off the boat: energy gels. Don’t ask which boat.')
 shop(salt, 'salt', 10, 10, 6, 2, 'Dusty', 'Last shop before nothing. Stock up.')
 shop(crag, 'crag', 17, 18, 6, 3, 'Flint', 'Recovery shakes. The quarry riders go through crates of them.')
@@ -915,6 +967,63 @@ trainer(quay, 'tr.brin', 38, 7, 'down')
 trainer(quay, 'tr.oona', 52, 40, 'left', 1)
 trainer(quay, 'tr.pell', 3, 35, 'down')
 
+/* ---------- Millbrook's new streets (25 December 2026) ---------- */
+
+inQuest(widow, 'Miller’s widow', WHEEL, 'widow')
+inQuest(ferryman, 'Ferryman', WHEEL, 'grease')
+{
+  const yard = home(
+    mill,
+    house(mill, 25, 2, 7, 3),
+    'hub.house.mb5',
+    'The wheelwright’s',
+    'Wheelwright',
+    'Wheels for carts, wheels for mills, wheels for bikes once, but they wanted them round. Fussy.',
+  )
+  inQuest(yard, 'Wheelwright', WHEEL, 'paddle')
+}
+{
+  const forge = home(
+    mill,
+    house(mill, 26, 34, 6, 2),
+    'hub.house.mb6',
+    'The smithy',
+    'Smith',
+    'Horseshoes, hinges, chainrings. If it’s iron and it’s broken, bring it here and stand well back.',
+  )
+  inQuest(forge, 'Smith', WHEEL, 'pin')
+}
+home(
+  mill,
+  house(mill, 30, 15, 5, 2),
+  'hub.house.mb7',
+  'The bakery',
+  'Baker',
+  'Flour from the next town over, since the mill stopped. It’s fine. It isn’t Millbrook flour, but it’s fine.',
+)
+mill.p.rect(51, 19, 5, 1, 'p')
+home(
+  mill,
+  house(mill, 52, 15, 7, 3),
+  'hub.house.mb8',
+  'The granary',
+  'Granary keeper',
+  'Every sack in here is waiting for the mill to turn again. Some of them have been waiting longer than I have.',
+)
+home(
+  mill,
+  house(mill, 41, 30, 6, 2),
+  'hub.house.mb9',
+  'The boathouse',
+  'Punter',
+  'Punts for hire. Well, punt. The other one sank. Mags says her geese did it. The geese say nothing.',
+)
+folk(mill, 'Miller’s lad', 47, 9, 'left', 'Otto’s at the top of the mill. Three floors of his crew first. He says it builds character. Mostly it builds queues.', 1)
+folk(mill, 'Bunting hanger', 6, 22, 'up', 'Mags wins every race on the green, so the bunting never comes down. Saves me a job.', 1)
+folk(mill, 'Gym fan', 12, 20, 'up', 'Gwen’s geese, then Hob’s maze, then Sal, then Mags. Nobody does it first go. Nobody.')
+folk(mill, 'Towpath walker', 34, 33, 'right', 'Walk the towpath far enough and you’ll see something in the water meadows that isn’t a duck. Probably.', 1)
+folk(mill, 'Apple picker', 50, 22, 'left', 'The orchard grass is full of things that hide. Apples, mostly. Not only apples.')
+
 /* ---------- all of it ---------- */
 
 const OUTDOORS = [town, lane, mill, gravel, quay, flatsRoad, salt, pines, crag, pass, peak, bramble, fern, frost, sky]
@@ -923,7 +1032,12 @@ for (const l of LANDMARKS) {
   const d = OUTDOORS.find((o) => o.id === l.map)
   if (!d) continue
   d.p.rect(l.x, l.y, l.w, l.h, 'X')
-  d.thing(l.x + Math.floor(l.w / 2), l.y + l.h - 1, l.says, l.kind === 'lighthouse' ? { k: 'quest', questId: LAMP, part: 'tower' } : undefined)
+  d.thing(
+    l.x + Math.floor(l.w / 2),
+    l.y + l.h - 1,
+    l.says,
+    l.kind === 'lighthouse' ? { k: 'quest', questId: LAMP, part: 'tower' } : l.kind === 'waterwheel' ? { k: 'quest', questId: WHEEL, part: 'wheel' } : undefined,
+  )
 }
 
 // where Hoggeymon hide besides the long grass: a patch of each habitat the map has

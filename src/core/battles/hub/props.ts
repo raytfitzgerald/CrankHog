@@ -147,6 +147,25 @@ export const PROPS: readonly Prop[] = [
   P('hub.quay', 'deckchair', 52, 44, undefined, 2),
   P('hub.quay', 'deckchair', 54, 44, 'A deckchair with a towel saved on it since dawn.', 0),
   P('hub.quay', 'beachboat', 66, 45, 'A rowing boat pulled up on the sand. Oars in, ready for anyone brave.'),
+  // Millbrook, the river town: the market, the green, the café's tables, the mill yard, washing behind the cottages
+  P('hub.millbrook', 'stall', 26, 23, 'Apples from the orchard, pears from the orchard, and a sign: NOT FROM THE ORCHARD (THE PLUMS).', 0),
+  P('hub.millbrook', 'stall', 31, 23, 'Bread from the bakery, which comes from the next town over, until the mill turns again.', 1),
+  P('hub.millbrook', 'bench', 27, 20, 'A bench with a plaque: FOR GRANDAD, WHO SAID THE MILL WOULD TURN AGAIN.'),
+  P('hub.millbrook', 'well', 14, 22, 'The green’s well. Someone has dropped a bike bell down it. You can hear it ring when the wind blows.'),
+  P('hub.millbrook', 'bench', 6, 25, 'A bench facing the green, worn smooth by everyone who ever sat here to watch Mags win.'),
+  P('hub.millbrook', 'table', 6, 14),
+  P('hub.millbrook', 'table', 9, 14, 'A café table. Soup, half finished, and a note: BACK IN 5, GONE TO BONK.'),
+  P('hub.millbrook', 'barrels', 49, 8),
+  P('hub.millbrook', 'crates', 49, 10, 'Crates of empty flour sacks, folded, waiting for the mill to fill them.'),
+  P('hub.millbrook', 'cart', 41, 9, 'A miller’s cart with a sack still on it. The sack has been there so long it’s grown a mushroom.'),
+  P('hub.millbrook', 'haybale', 43, 10),
+  P('hub.millbrook', 'washing', 4, 33, 'An apron, flour on it, and four tea towels, all with the mill on them.'),
+  P('hub.millbrook', 'washing', 12, 33),
+  P('hub.millbrook', 'cart', 52, 20, 'An empty grain cart. Its wheels are new. The wheelwright says so, often.'),
+  P('hub.millbrook', 'beehive', 60, 15),
+  P('hub.millbrook', 'beehive', 60, 17, 'Beehives by the granary. The bees work the orchard. The granary keeper takes the credit.'),
+  P('hub.millbrook', 'terrace', 53, 22, 'Mill cottages, a terrace of them, built for the millers when there were millers.', 1),
+  P('hub.millbrook', 'milestone', 24, 41, 'A milestone. PEN TOWN 2. BRAMBLE WAY 1. OTTO 0.'),
 ]
 
 export const propsOf = (map: string): readonly Prop[] => PROPS.filter((p) => p.map === map)

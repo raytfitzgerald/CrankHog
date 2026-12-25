@@ -371,6 +371,12 @@ export const GYM_TRAINERS: readonly Trainer[] = [
   gymTrainer('gym.quay', 1, 'Deckhand Tam', ['pet.sogsprat', 'pet.clampet', 'pet.crab'], 'reef', 'Rook says I mind the loft. I mind it with crabs.', 'Back to coiling rope, you.', 'Fine. Up the ladder. Mind the slipway.'),
   gymTrainer('gym.quay', 2, 'Bosun Cleat', ['pet.bollardcrab', 'pet.tubelessturtle', 'pet.puddlepenguin'], 'reef', 'Nobody gets past the slipway without getting wet.', 'Dripping. As promised.', 'You’re still dry. Rook won’t like that.'),
   gymTrainer('gym.quay', 3, 'Pilot Neve', ['pet.clampet', 'pet.potholefrog', 'pet.bollardcrab'], 'reef', 'I bring every boat in past the wall. You’re a small boat.', 'Back out to sea with you.', 'All right. Rook’s through there. Brace.'),
+  gymTrainer('gym.green', 1, 'Gander Gwen', ['pet.larkspurt', 'pet.grassnip', 'pet.goose'], 'velodrome', 'I mind the geese. The geese mind you.', 'Honk. That means go home, in goose.', 'Through you go. Don’t look the big one in the eye.'),
+  gymTrainer('gym.green', 2, 'Hedger Hob', ['pet.bramblefox', 'pet.fawnwheel', 'pet.grassnip'], 'velodrome', 'I clip this maze every morning. Most riders are still in it by lunch.', 'Lost again. They always are.', 'You found the way. Took me a year.'),
+  gymTrainer('gym.green', 3, 'Sprinter Sal', ['pet.courierchimp', 'pet.larkspurt', 'pet.dog'], 'velodrome', 'Mags beat me to the line nine years in a row. You won’t beat me to it once.', 'Too slow. Mags would have seen that coming.', 'Fine. You’re quick. She’s quicker. Go on.'),
+  gymTrainer('gym.mill', 1, 'Sackman Bram', ['pet.balehop', 'pet.muckfoal', 'pet.ducks'], 'scrap', 'I carry sacks. All day. Up and down. You look like a sack.', 'Back on the pile with you.', 'Up the stairs. Mind the flour, it gets everywhere.'),
+  gymTrainer('gym.mill', 2, 'Grinder Gil', ['pet.cowpatbeetle', 'pet.strawman', 'pet.balehop'], 'scrap', 'These stones ground flour for a hundred years. They can grind you for an afternoon.', 'Fine as flour, you are.', 'Coarse, but you got through. Up you go.'),
+  gymTrainer('gym.mill', 3, 'Wheelwright Ivy', ['pet.hootenant', 'pet.tugling', 'pet.ghost'], 'scrap', 'Every cog in this loft I cut by hand. Every one of them turns slower than me.', 'Round and round you go. Out.', 'You kept turning. Otto’s through the gap, at the far end.'),
 ]
 
 function gymTrainer(

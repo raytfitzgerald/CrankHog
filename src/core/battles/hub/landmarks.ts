@@ -20,11 +20,11 @@ export const LANDMARKS: readonly Landmark[] = [
   {
     map: 'hub.millbrook',
     kind: 'waterwheel',
-    x: 32,
-    y: 2,
+    x: 39,
+    y: 3,
     w: 2,
     h: 3,
-    says: 'Otto’s old wheel. The river still turns it, though the mill stopped grinding years ago. It just likes going round.',
+    says: 'Otto’s old wheel, stuck fast. The mill stopped grinding years ago.',
   },
   {
     map: 'hub.quay',

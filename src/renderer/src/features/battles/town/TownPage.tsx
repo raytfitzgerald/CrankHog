@@ -18,7 +18,7 @@ import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
 import { boutView, isLiveBout, LUCK_FROM_RULES, TURN_CLOCKS, type BoutRow, type Turn, type TurnClock } from '@core/battles/match'
 import { kindWords, petKind, plainName } from '@core/battles/pets'
-import { lampFindAgain, lampLit, LAMP, LAMP_FIND, questById, questHints, rodeSinceIn } from '@core/battles/hub/quests'
+import { lampLit, questById, questHints, rodeSinceIn, wheelTurning } from '@core/battles/hub/quests'
 import { gymTrainerPassed, isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import { beatGuard, useGuards } from '../../../battles/guards'
 import { townCard, type TownCard } from '@core/battles/hub/feel'
@@ -221,6 +221,7 @@ export function TownPage() {
     gymsRef.current = gyms
   }, [guards, gyms])
   const lit = lampLit(quests)
+  const turning = wheelTurning(quests)
   const bank = useCharges()
   const { team, members } = useTeam()
   const ready = team.length === 3
@@ -322,6 +323,7 @@ export function TownPage() {
   }, [first.at])
   useEffect(() => game.current?.pause(over !== null), [over])
   useEffect(() => game.current?.setLit(lit), [lit, first.at])
+  useEffect(() => game.current?.setTurning(turning), [turning, first.at])
 
   // friends out in the town walk where they are, in their own looks; friends in the hall on an older build stand on
   // its spots; you walk as yourself
@@ -627,10 +629,10 @@ export function TownPage() {
     if (!q) return say(name, [t.says])
     const now = Date.now()
     let talk = q.talk(quests, part, { now, rodeSince: rodeSinceIn(pen.spans) })
-    if (!talk && questId === LAMP && part === 'keeper') {
-      const waiting = pen.encounters.some((e) => e.rideId.startsWith(`quest:${LAMP}:`) && isOpen(e, now))
-      const caught = pen.pets.some((p) => p.kind === LAMP_FIND.kind)
-      talk = lampFindAgain(quests, now, waiting, caught)
+    if (!talk && q.again?.part === part) {
+      const waiting = pen.encounters.some((e) => e.rideId.startsWith(`quest:${q.id}:`) && isOpen(e, now))
+      const caught = pen.pets.some((p) => p.kind === q.again!.kind)
+      talk = q.again.talk(quests, now, waiting, caught)
     }
     if (!talk) return say(name, [t.says])
     const { lines, find } = talk

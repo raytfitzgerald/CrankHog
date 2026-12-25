@@ -260,6 +260,23 @@ function gymTheme(g: G, gymId: string, w: number): void {
       g.lineTo(x + 2.5, 37)
       g.fill()
     }
+    // a clipped hedge either side of the wall, and two of the geese out front, watching the door
+    for (const hx of [-8, w - 2]) {
+      box(g, hx, 50, 10, 14, OUT)
+      box(g, hx + 1, 51, 8, 12, '#3a7a32')
+      box(g, hx + 1, 51, 8, 2, '#5a9a4a')
+    }
+    for (const [gx, flip] of [
+      [6, 1],
+      [w - 14, -1],
+    ] as const) {
+      box(g, gx, 58, 8, 6, OUT)
+      box(g, gx + 1, 59, 6, 4, '#f4f2ec')
+      const nx = flip > 0 ? gx + 6 : gx
+      box(g, nx, 52, 3, 8, OUT)
+      box(g, nx + 1, 53, 1, 6, '#f4f2ec')
+      box(g, flip > 0 ? nx + 2 : nx - 2, 53, 3, 2, '#e8902e')
+    }
   } else if (gymId === 'gym.mill') {
     // Otto's mill: sails turned on the gable
     for (const a of [0.3, 1.87, 3.44, 5.01]) {
@@ -271,6 +288,20 @@ function gymTheme(g: G, gymId: string, w: number): void {
       g.stroke()
     }
     disc(g, mid, 6, 3, '#8a6a42')
+    // the sack hoist over the loft door, a sack on its rope, and more sacks stacked by the wall
+    box(g, w - 14, 18, 12, 2, OUT)
+    box(g, w - 5, 20, 1, 12, OUT)
+    box(g, w - 8, 31, 7, 7, OUT)
+    box(g, w - 7, 32, 5, 5, '#efe6d2')
+    for (const [sx, sy] of [
+      [-6, 56],
+      [-2, 56],
+      [-4, 50],
+    ] as const) {
+      box(g, sx, sy, 7, 8, OUT)
+      box(g, sx + 1, sy + 1, 5, 6, '#e8dcc4')
+      box(g, sx + 2, sy + 3, 3, 1, '#b07a48')
+    }
   } else if (gymId === 'gym.quarry') {
     // Brannock's quarry: crossed picks over the door's sign
     g.strokeStyle = OUT

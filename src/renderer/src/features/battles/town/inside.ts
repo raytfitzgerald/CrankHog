@@ -847,6 +847,113 @@ const LOOKS: Record<Exclude<InsideKind, 'home'>, Look> = {
   },
 }
 
+/* ---------- Millbrook's gym rooms: Mags's goose run and hedge maze, Otto's sack store, stone floor and gear loft ---------- */
+
+const gooseFence: Piece = (g, x, y, tx, ty, run) => {
+  // a wire pen: posts, two wires, and now and then a goose looking over it
+  box(g, x, y + 5, TILE, 1, '#c8c8c0')
+  box(g, x, y + 10, TILE, 1, '#c8c8c0')
+  if (run.first || run.i % 2 === 0) block(g, x + 1, y + 3, 2, 11, '#8a6a42')
+  if (run.last) block(g, x + 13, y + 3, 2, 11, '#8a6a42')
+  if (hash(tx, ty, 3) < 0.4) {
+    block(g, x + 6, y + 6, 7, 6, '#f4f2ec')
+    block(g, x + 8, y + 1, 2, 6, '#f4f2ec')
+    box(g, x + 7, y + 2, 1, 1, OUT)
+    box(g, x + 5, y + 2, 3, 2, '#e8902e')
+  }
+  box(g, x, y + 14, TILE, 2, 'rgba(0,0,0,.2)')
+}
+const gooseCoop: Piece = (g, x, y) => {
+  block(g, x + 2, y + 5, 12, 10, '#a8603a', '#c8805a')
+  g.fillStyle = OUT
+  g.beginPath()
+  g.moveTo(x, y + 6)
+  g.lineTo(x + 8, y)
+  g.lineTo(x + 16, y + 6)
+  g.fill()
+  box(g, x + 6, y + 9, 4, 6, '#3a2416')
+  box(g, x + 4, y + 12, 3, 2, '#f4ece0')
+}
+const waterTrough: Piece = (g, x, y) => {
+  block(g, x + 1, y + 7, 14, 7, '#7a7a82', '#9a9aa2')
+  box(g, x + 2, y + 8, 12, 3, '#4f86d8')
+  box(g, x + 4, y + 9, 3, 1, '#a8d0f0')
+}
+const hedge: Piece = (g, x, y, tx, ty) => {
+  block(g, x, y + 2, TILE, 13, '#2e6a2a', '#4a8a3a')
+  for (let i = 0; i < 6; i++) disc(g, x + 2 + hash(tx, ty, i) * 12, y + 4 + hash(tx, ty, i + 9) * 9, 2, i % 2 ? '#3a7a32' : '#24561e')
+  box(g, x, y + 14, TILE, 2, 'rgba(0,0,0,.25)')
+}
+const sackStack: Piece = (g, x, y, tx, ty) => {
+  flourSacks(g, x, y, tx, ty, { first: false, last: false, i: 0 })
+  if (hash(tx, ty, 4) < 0.5) block(g, x + 2, y - 2, 6, 5, '#e8dcc4')
+}
+const scales: Piece = (g, x, y) => {
+  block(g, x + 3, y + 10, 10, 5, '#5a4a3a')
+  box(g, x + 7, y + 2, 2, 8, OUT)
+  box(g, x + 2, y + 3, 12, 1, OUT)
+  block(g, x + 1, y + 5, 4, 2, '#c8a040')
+  block(g, x + 11, y + 6, 4, 2, '#c8a040')
+}
+const millstone: Piece = (g, x, y, tx, ty) => {
+  // a quarter of a stone laid flat; four tiles make one, its eye in the middle
+  const cx = x + (tx % 2 ? 0 : TILE)
+  const cy = y + (ty % 2 ? 0 : TILE)
+  g.save()
+  g.beginPath()
+  g.rect(x, y, TILE, TILE)
+  g.clip()
+  disc(g, cx, cy, 15, OUT)
+  disc(g, cx, cy, 14, '#a8a090')
+  g.strokeStyle = '#7a7264'
+  g.lineWidth = 1
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4
+    g.beginPath()
+    g.moveTo(cx + Math.cos(a) * 4, cy + Math.sin(a) * 4)
+    g.lineTo(cx + Math.cos(a + 0.4) * 13, cy + Math.sin(a + 0.4) * 13)
+    g.stroke()
+  }
+  disc(g, cx, cy, 3, '#3a3228')
+  g.restore()
+}
+const hopper: Piece = (g, x, y) => {
+  g.fillStyle = OUT
+  g.beginPath()
+  g.moveTo(x + 1, y + 2)
+  g.lineTo(x + 15, y + 2)
+  g.lineTo(x + 10, y + 12)
+  g.lineTo(x + 6, y + 12)
+  g.fill()
+  g.fillStyle = '#9a7040'
+  g.beginPath()
+  g.moveTo(x + 2, y + 3)
+  g.lineTo(x + 14, y + 3)
+  g.lineTo(x + 9, y + 11)
+  g.lineTo(x + 7, y + 11)
+  g.fill()
+  box(g, x + 3, y + 3, 10, 2, '#efe6d2')
+  box(g, x + 7, y + 12, 2, 4, '#5a3e24')
+}
+const cog: Piece = (g, x, y, tx, ty, run) => {
+  // a shaft along the row, and on it, in turn, a big cog and a small one
+  box(g, x, y + 7, TILE, 3, '#5a4a3a')
+  const big = run.i % 2 === 0
+  const r = big ? 7 : 5
+  const cx = x + 8
+  const cy = y + 8
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4 + (big ? 0 : 0.4)
+    box(g, cx + Math.cos(a) * r - 1, cy + Math.sin(a) * r - 1, 3, 3, OUT)
+  }
+  disc(g, cx, cy, r, OUT)
+  disc(g, cx, cy, r - 1, big ? '#8a6a42' : '#a8884e')
+  disc(g, cx, cy, 2, '#3a2a1a')
+  box(g, x, y + 14, TILE, 2, 'rgba(0,0,0,.2)')
+  void tx
+  void ty
+}
+
 /** Rooms with a look of their own, by map id: a gym's rooms on the way to its leader, each what it is. */
 const ROOM_LOOKS: Readonly<Record<string, Look>> = {
   'hub.gym.quay.loft': {
@@ -864,6 +971,34 @@ const ROOM_LOOKS: Readonly<Record<string, Look>> = {
       box(g, x + 11, y, 2, TILE, '#4a3a2a')
     },
     pieces: { k: slipBarrier, b: slipBoat, d: barrels },
+  },
+  'hub.gym.green.run': {
+    floor: straw,
+    wall: { base: '#3f7a34', kind: 'boards', mark: '#346a2a', skirt: '#1e4218' },
+    pieces: { k: gooseFence, d: gooseCoop, T: waterTrough },
+  },
+  'hub.gym.green.maze': {
+    floor: (g, x, y, tx, ty) => {
+      lawn(g, x, y, tx, ty)
+      if ((tx + ty) % 5 === 0) box(g, x + 5, y + 6, 2, 2, '#f4ece0')
+    },
+    wall: { base: '#3f7a34', kind: 'plaster', mark: '#346a2a', skirt: '#1e4218' },
+    pieces: { k: hedge },
+  },
+  'hub.gym.mill.sacks': {
+    floor: planks('#b8a080', '#98805e', '#c8b494'),
+    wall: { base: '#c8b898', kind: 'stone', mark: '#a89878', skirt: '#5a4a32' },
+    pieces: { k: sackStack, T: scales, d: flourSacks },
+  },
+  'hub.gym.mill.stones': {
+    floor: flags('#a8a090', '#7a7264', '#c0b8a8'),
+    wall: { base: '#c8b898', kind: 'stone', mark: '#a89878', skirt: '#5a4a32' },
+    pieces: { T: millstone, v: hopper },
+  },
+  'hub.gym.mill.gears': {
+    floor: planks('#7a5a3a', '#5a3e24', '#8a6a4a'),
+    wall: { base: '#8a6a4a', kind: 'boards', mark: '#6a4e32', skirt: '#3a2a1a' },
+    pieces: { k: cog, d: barrels },
   },
 }
 

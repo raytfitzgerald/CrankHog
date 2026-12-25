@@ -43,6 +43,15 @@ export interface QuestDef {
   /** What to do next, for the rider's list. Null once it's done. */
   readonly hint: (s: QuestState | undefined) => string | null
   readonly talk: (qs: Quests, part: string, w: QuestWorld) => QuestTalk | null
+  /**
+   * Once it's done, what talking to `part` again says about its find: still waiting, caught (a Hoggeymon of `kind` in the
+   * pen), or neither, when it's put out again for another look. Its finds are ids `quest:<id>:<n>`.
+   */
+  readonly again?: {
+    readonly part: string
+    readonly kind: string
+    readonly talk: (qs: Quests, now: number, waiting: boolean, caught: boolean) => QuestTalk | null
+  }
 }
 
 /* ---------- Saltmarsh Quay: light the old lighthouse ---------- */
@@ -136,6 +145,7 @@ const lamp: QuestDef = {
       quests: set(qs, LAMP, { ...s, got, ...(left.length ? {} : { step: LAMP_STEP.fit, at: w.now }) }),
     }
   },
+  again: { part: 'keeper', kind: LAMP_FIND.kind, talk: (qs, now, waiting, caught) => lampFindAgain(qs, now, waiting, caught) },
 }
 
 /** The lit lamp's find, the nth time it's put out. */
@@ -155,7 +165,120 @@ export function lampFindAgain(qs: Quests, now: number, waiting: boolean, caught:
   }
 }
 
-export const QUESTS: readonly QuestDef[] = [lamp]
+/* ---------- Millbrook: turn the old waterwheel ---------- */
+
+export const WHEEL = 'quest.millbrook.wheel'
+/** The three things the wheel needs, and who has them. */
+export const WHEEL_PARTS = ['paddle', 'grease', 'pin'] as const
+const WHEEL_WORDS: Readonly<Record<(typeof WHEEL_PARTS)[number], string>> = {
+  paddle: 'a new paddle from the wheelwright',
+  grease: 'a pot of grease from the ferryman',
+  pin: 'a sluice pin from the smith',
+}
+/** Moving minutes of riding that turn the stuck wheel over until the river can take it. */
+export const WHEEL_RIDE_MIN = 30
+/** What comes up the millrace once the wheel turns, and at what level. */
+export const WHEEL_FIND = { kind: 'pet.ferryheron', level: 12 } as const
+
+/** The steps: asked, collecting, fitting, turning, turned. */
+export const WHEEL_STEP = { collect: 1, fit: 2, turn: 3, turned: 4 } as const
+
+const wheelMissing = (s: QuestState) => WHEEL_PARTS.filter((p) => !(s.got ?? []).includes(p))
+
+const wheel: QuestDef = {
+  id: WHEEL,
+  name: 'Turn the old wheel',
+  map: 'hub.millbrook',
+  hint: (s) => {
+    if (!s) return null
+    if (s.step === WHEEL_STEP.collect) return `Find ${list(wheelMissing(s).map((p) => WHEEL_WORDS[p]))}.`
+    if (s.step === WHEEL_STEP.fit) return 'Take the parts to the waterwheel by Otto’s mill.'
+    if (s.step === WHEEL_STEP.turn) return `Ride ${WHEEL_RIDE_MIN} minutes, any real ride, to turn the wheel over. Then go back to the wheel.`
+    return null
+  },
+  talk: (qs, part, w) => {
+    const s = qs[WHEEL]
+    if (part === 'widow') {
+      if (!s)
+        return {
+          lines: [
+            'My husband ground every loaf in Millbrook on that wheel. Then a paddle split, the sluice pin rusted through, and it stuck. Otto just lets it sit.',
+            'The wheelwright up the north lane can cut a paddle, the ferryman keeps grease for his winch, and the smith on the south row makes pins.',
+            'Fit them, then put your legs to it. It needs turning over by hand, well, by bike, before the river will take it again.',
+          ],
+          quests: set(qs, WHEEL, { step: WHEEL_STEP.collect, at: w.now, got: [] }),
+        }
+      if (s.step === WHEEL_STEP.collect && !wheelMissing(s).length)
+        return { lines: ['That’s everything. Over the bridge to the wheel with it.'], quests: set(qs, WHEEL, { ...s, step: WHEEL_STEP.fit, at: w.now }) }
+      if (s.step === WHEEL_STEP.collect) return { lines: [`Still need ${list(wheelMissing(s).map((p) => WHEEL_WORDS[p]))}.`], quests: qs }
+      if (s.step === WHEEL_STEP.fit) return { lines: ['Over the bridge to the wheel with it. It’s on the far bank, under Otto’s mill.'], quests: qs }
+      if (s.step === WHEEL_STEP.turn)
+        return { lines: [`The wheel’s hitched to your bike now. ${WHEEL_RIDE_MIN} minutes of real riding, anywhere, and it’ll be turning free. Then go and pull the pin.`], quests: qs }
+      return null
+    }
+    if (part === 'wheel') {
+      if (!s || s.step < WHEEL_STEP.fit) return { lines: ['Otto’s old wheel, stuck fast. A paddle’s split, the axle’s dry and the sluice is jammed shut with a rusted pin.'], quests: qs }
+      if (s.step === WHEEL_STEP.fit)
+        return {
+          lines: [
+            'Out comes the split paddle, in goes the new one. Grease on the axle, the new pin in the sluice.',
+            `It still won’t budge on its own. The widow’s rope runs from the axle to your bike: ride ${WHEEL_RIDE_MIN} minutes, any real ride, then come back and pull the pin.`,
+          ],
+          quests: set(qs, WHEEL, { ...s, step: WHEEL_STEP.turn, at: w.now }),
+        }
+      if (s.step === WHEEL_STEP.turn) {
+        if (!w.rodeSince(s.at, WHEEL_RIDE_MIN))
+          return { lines: [`The wheel creaks but won’t go round. ${WHEEL_RIDE_MIN} minutes of real riding, after you fitted the parts, and it’ll be free.`], quests: qs }
+        return {
+          lines: [
+            'The wheel groans, then gives. You pull the pin, the sluice lifts, and the river takes it: round it goes, faster, splashing, and the old mill shudders awake.',
+            'Down the millrace, where the water runs fast again, something tall and grey wades in to see what all the noise is.',
+          ],
+          quests: set(qs, WHEEL, { ...s, step: WHEEL_STEP.turned, at: w.now, finds: (s.finds ?? 0) + 1 }),
+          find: { ...WHEEL_FIND, id: wheelFindId((s.finds ?? 0) + 1) },
+        }
+      }
+      return { lines: ['Otto’s old wheel, turning again. The mill hums with it. Otto says he never noticed it had stopped.'], quests: qs }
+    }
+    if (s?.step !== WHEEL_STEP.collect || !(WHEEL_PARTS as readonly string[]).includes(part)) return null
+    if ((s.got ?? []).includes(part)) return null
+    const got = [...(s.got ?? []), part]
+    const words: Record<string, string> = {
+      paddle: 'For the old wheel? I cut its paddles when I was an apprentice. Same elm, same size. There. Tell it I said hello.',
+      grease: 'Winch grease. Keeps the old ferry rope running, not that anyone uses the ferry. Take the pot, I’ve another.',
+      pin: 'A sluice pin. Iron, not that soft stuff. It’ll outlast the mill. Mind, it’s still warm.',
+    }
+    const left = WHEEL_PARTS.filter((p) => !got.includes(p))
+    return {
+      lines: [words[part]!, left.length ? `Still to find: ${list(left.map((p) => WHEEL_WORDS[p]))}.` : 'That’s all three. Over the bridge to the wheel.'],
+      quests: set(qs, WHEEL, { ...s, got, ...(left.length ? {} : { step: WHEEL_STEP.fit, at: w.now }) }),
+    }
+  },
+  again: {
+    part: 'widow',
+    kind: WHEEL_FIND.kind,
+    talk: (qs, now, waiting, caught) => {
+      const s = qs[WHEEL]
+      if (!s || s.step !== WHEEL_STEP.turned) return null
+      if (waiting) return { lines: ['Hear that? The wheel. I sit by the window and listen. And the grey thing’s still down by the millrace. Go and look before it wanders off.'], quests: qs }
+      if (caught) return { lines: ['Hear that? The wheel. I sit by the window and listen. The first loaf off the stones was the best I’ve had in years.'], quests: qs }
+      const n = (s.finds ?? 0) + 1
+      return {
+        lines: ['The grey thing came back, you know. Stands in the millrace every morning, as if it’s waiting for the wheel. Go and have another look.'],
+        quests: set(qs, WHEEL, { ...s, at: now, finds: n }),
+        find: { ...WHEEL_FIND, id: wheelFindId(n) },
+      }
+    },
+  },
+}
+
+/** The turned wheel's find, the nth time it's put out. */
+export const wheelFindId = (n: number): string => `quest:${WHEEL}:${n}`
+
+/** Whether Millbrook's wheel turns again. */
+export const wheelTurning = (qs: Quests): boolean => (qs[WHEEL]?.step ?? 0) >= WHEEL_STEP.turned
+
+export const QUESTS: readonly QuestDef[] = [lamp, wheel]
 
 export const questById = (id: string): QuestDef | undefined => QUESTS.find((q) => q.id === id)
 

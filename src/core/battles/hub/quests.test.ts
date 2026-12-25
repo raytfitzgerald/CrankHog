@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { LAMP, LAMP_FIND, LAMP_RIDE_MIN, LAMP_STEP, lampFindAgain, lampLit, mergeQuests, NO_QUESTS, questById, questHints, readQuests, rodeSinceIn, type Quests } from './quests'
+import {
+  LAMP,
+  LAMP_FIND,
+  LAMP_RIDE_MIN,
+  LAMP_STEP,
+  lampFindAgain,
+  lampLit,
+  mergeQuests,
+  NO_QUESTS,
+  QUESTS,
+  questById,
+  questHints,
+  readQuests,
+  rodeSinceIn,
+  WHEEL,
+  WHEEL_FIND,
+  WHEEL_RIDE_MIN,
+  WHEEL_STEP,
+  wheelTurning,
+  type Quests,
+} from './quests'
 import { HUB, safeStart, HUB_START } from './town'
 import { GYM_TRAINERS, gymTrainerPassed } from '../trainers'
 
@@ -43,6 +63,38 @@ describe('the Quay light', () => {
     expect(mergeQuests(a, b)[LAMP]!.got).toEqual(['bulb', 'cloth'])
     expect(mergeQuests(readQuests({ [LAMP]: { step: 4, at: 1 } }), a)[LAMP]!.step).toBe(4)
     expect(Object.keys(b)).toEqual([LAMP])
+  })
+})
+
+describe('Millbrook’s wheel', () => {
+  const wheel = questById(WHEEL)!
+  it('goes from the widow, through the paddle, grease and pin, to the wheel and a ride, then turns and puts a find out', () => {
+    let qs: Quests = NO_QUESTS
+    expect(wheel.talk(qs, 'wheel', world(0))!.quests).toBe(qs)
+    expect(wheel.talk(qs, 'pin', world(0))).toBeNull()
+    qs = wheel.talk(qs, 'widow', world(1))!.quests
+    expect(questHints(qs)[0]!.hint).toContain('paddle')
+    for (const part of ['paddle', 'grease', 'pin']) qs = wheel.talk(qs, part, world(2))!.quests
+    expect(qs[WHEEL]!.step).toBe(WHEEL_STEP.fit)
+    qs = wheel.talk(qs, 'wheel', world(10_000_000))!.quests
+    expect(qs[WHEEL]!.step).toBe(WHEEL_STEP.turn)
+    // the lamp's twenty minutes aren't enough here, and nor is a ride from before the parts went in
+    const short = wheel.talk(qs, 'wheel', world(20_000_000, [{ at: 0, s: 7200 }, { at: 10_000_000, s: 20 * 60 }]))!
+    expect(short.quests).toBe(qs)
+    expect(wheelTurning(qs)).toBe(false)
+    const done = wheel.talk(qs, 'wheel', world(30_000_000, [{ at: 20_000_000, s: WHEEL_RIDE_MIN * 60 }]))!
+    expect(done.find).toEqual({ ...WHEEL_FIND, id: `quest:${WHEEL}:1` })
+    expect(wheelTurning(done.quests)).toBe(true)
+    expect(wheel.again!.talk(done.quests, 1, true, false)!.find).toBeUndefined()
+    expect(wheel.again!.talk(done.quests, 1, false, false)!.find!.id).toBe(`quest:${WHEEL}:2`)
+  })
+  it('has everyone in it standing in Millbrook, and every quest’s find again on a part someone holds', () => {
+    const parts = (id: string) =>
+      Object.values(HUB).flatMap((p) => [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === id ? [{ part: q.action.part, map: p.map.id }] : [])))
+    const here = parts(WHEEL)
+    expect(here.map((h) => h.part).sort()).toEqual(['grease', 'paddle', 'pin', 'wheel', 'widow'])
+    for (const h of here) expect(h.map === 'hub.millbrook' || h.map.startsWith('hub.house.mb')).toBe(true)
+    for (const q of QUESTS) if (q.again) expect(parts(q.id).some((h) => h.part === q.again!.part)).toBe(true)
   })
 })
 

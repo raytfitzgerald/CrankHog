@@ -48,6 +48,19 @@ describe('the town', () => {
     expect(HUB[gymMapId('gym.quay')]!.doors.every((d) => d.to.map === slip.map.id && !d.gate)).toBe(true)
     expect(slip.doors.some((d) => d.to.map === loft.map.id && !d.gate)).toBe(true)
   })
+  it('works through Mags’s goose run and maze, and Otto’s three floors, to each leader', () => {
+    const chain = (rooms: string[], gyms: string, trainers: string[][]) => {
+      const leader = gymMapId(gyms)
+      expect(HUB['hub.millbrook']!.doors.some((d) => d.to.map === rooms[0])).toBe(true)
+      expect(HUB['hub.millbrook']!.doors.some((d) => d.to.map === leader)).toBe(false)
+      rooms.forEach((id, i) => {
+        const next = rooms[i + 1] ?? leader
+        expect(HUB[id]!.doors.find((d) => d.to.map === next)?.gates ?? [], id).toEqual(trainers[i])
+      })
+    }
+    chain(['hub.gym.green.run', 'hub.gym.green.maze'], 'gym.green', [['tr.guard.gym.green.1'], ['tr.guard.gym.green.2', 'tr.guard.gym.green.3']])
+    chain(['hub.gym.mill.sacks', 'hub.gym.mill.stones', 'hub.gym.mill.gears'], 'gym.mill', [['tr.guard.gym.mill.1'], ['tr.guard.gym.mill.2'], ['tr.guard.gym.mill.3']])
+  })
   it('makes every gym trainer one to beat: each door on from their room waits on everyone in it, and no open way gets round them', () => {
     const all = Object.values(HUB)
     for (const g of GYMS) {
