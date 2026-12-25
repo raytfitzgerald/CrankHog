@@ -353,6 +353,14 @@ export const CLOSE_SHARE = 0.5
 /** (Chapter 7 round 4) Under this share of a man's Legs taken in a lost ride, Loin never really had a go: timid. */
 export const TIMID_SHARE = 0.25
 
+/**
+ * (Chapter 8 round 8) Whether Loin went round every round and blew up each time: every ask he rode but a guard a spin strike
+ * (`spins` of `strikes`), and every one of them over its band. Guards (Hedge Line) are left out, so a guard first still
+ * counts; a single sprint among the strikes doesn't.
+ */
+export const wentRoundOver = (o: { spins: number; strikes: number; spinsOver: number }): boolean =>
+  o.spins > 0 && o.spins === o.strikes && o.spinsOver === o.spins
+
 /** Every story pet in a fight's flags, for the join line: `joins` on a won fight. */
 export function joinsOn(f: StoryFight, over: 'won' | 'lost' | 'ended'): readonly string[] {
   return over === 'won' && f.phase === (f.fight.kind === 'boss' ? 2 : f.fight.kind === 'man' ? 2 : 1) ? (f.fight.joins ?? []) : []

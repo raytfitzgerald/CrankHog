@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -2064,8 +2064,9 @@ export class Game {
     for (let i = 0; i < secs; i++) {
       const v = this.autoShare(r, r.samples.length + i)
       r.samples.push(v)
-      if (r.ride.fury && v > r.ride.fury) r.fury++
     }
+    // (Chapter 8 round 8) a drag's asked-for seconds are never Fury
+    if (secs > 0 && r.ride.fury) r.fury = furyOf(r.samples, r.ride)
     // riders on the wheel go by, or come back to it, as a move of a few seconds, never stopping halfway (ride-road.ts);
     // on the haul they come back to Loin's wheel as the bridge comes into view, clear of the people on it
     if (r.ride.ghost && (r.ride.ghostAt ?? 'behind') === 'behind') {
@@ -4764,7 +4765,7 @@ export class Game {
         }
     const rightTiles: Readout[] = [cadence, hr, grade]
     if (ride.fury) {
-      const over = r.samples.filter((x) => x > (ride.fury ?? 2)).length
+      const over = furyOf(r.samples, ride)
       const full = Math.min(1, over / 600)
       // (Chapter 8 round 1) a bar and no number till Isolde gives it one after her drills (`fury.named`)
       const named = this.flags.has('fury.named')

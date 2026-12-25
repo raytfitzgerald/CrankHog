@@ -89,7 +89,10 @@ describe('the Pan', () => {
   it('the bracket ridden too easy says why he only just won; ridden clean or hard, it doesn\u2019t', () => {
     const base = [...C8_PAN.filter((f) => f !== 'c8.bracket'), 'c8.ivo.1']
     // (round 6) the slack line is the drags' own now (`c8.bracket.sat`); the easy minutes too easy get theirs
-    for (const t of ['c8.bracket.under', 'c8.bracket.behind.all', 'c8.bracket.behind.often']) expect(words('c8.bracket.done', [...base, t, 'c8.bracket.sat'])).toContain('nearly found out what')
+    // (round 8) cold easy minutes with only some drags sat up in are the cold line's (c8round8); every drag, the slack line
+    for (const t of ['c8.bracket.under', 'c8.bracket.behind.all', 'c8.bracket.behind.often']) expect(words('c8.bracket.done', [...base, t, 'c8.bracket.sat', 'c8.bracket.sat.all'])).toContain('nearly found out what')
+    expect(words('c8.bracket.done', [...base, 'c8.bracket.behind.often', 'c8.bracket.sat'])).toContain('nearly found out what')
+    for (const t of ['c8.bracket.under', 'c8.bracket.behind.all']) expect(words('c8.bracket.done', [...base, t, 'c8.bracket.sat'])).toContain('went cold')
     expect(words('c8.bracket.done', [...base, 'c8.bracket.over'])).not.toContain('nearly found out what')
     expect(words('c8.bracket.done', [...base, 'c8.bracket.won'])).not.toContain('nearly found out what')
   })

@@ -8,7 +8,7 @@ import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
 import { MOVE_LINE, MoveList } from './MoveList'
-import { roomKept, roomShows } from './phone-room'
+import { rideFitWidth, roomKept, roomShows } from './phone-room'
 import { TouchPad, type Pad } from './TouchPad'
 import { useCoarsePointer } from './use-coarse-pointer'
 
@@ -34,6 +34,10 @@ function shortPhone(view: HTMLCanvasElement | null): boolean {
 /** How far under the scroller's top the picture's top is kept clear (of the devices chip, or on a short phone the bar). */
 function stripFor(view: HTMLCanvasElement | null): number {
   return shortPhone(view) ? SHORT_STRIP : CHIP_STRIP
+}
+/** Whether the app's devices chip floats over the page's top (a window md wide and up; a phone's top bar sits above it). */
+function chipFloats(): boolean {
+  return window.matchMedia('(min-width: 768px)').matches
 }
 /** How long after the player last scrolled the page before a scene's next line or act may bring the picture back. */
 const SCROLL_REST_MS = 1500
@@ -163,6 +167,10 @@ export function CampaignPage() {
   const bringBack = useRef<() => void>(() => {})
   const [shown, setShown] = useState<{ w: number; smooth: boolean }>({ w: W * UI, smooth: false })
   const shownW = shown.w
+  /** A ride's picture's width on a phone held sideways, scaled to fit its height (rideFitWidth), else null. */
+  const [rideW, setRideW] = useState<number | null>(null)
+  const ridingNow = useRef(false)
+  const refit = useRef<() => void>(() => {})
   /** The film's subtitle, shown under the picture on a narrow screen (a phone held upright), where the bar's type is too small. */
   const [sub, setSub] = useState<Game['subtitle']>(null)
   /** A fight's small type, for the room under the picture on a narrow screen. */
@@ -203,7 +211,9 @@ export function CampaignPage() {
       const tall = scroller ? scroller.clientHeight - CHIP_STRIP - 8 : Infinity
       const next = shownWidth(Math.min(el.clientWidth, Math.max(W, (tall * W) / H)))
       setShown((was) => (was.w === next.w && was.smooth === next.smooth ? was : next))
+      setRideW(rideFitWidth({ riding: ridingNow.current, shownW: next.w, port: scroller?.clientHeight ?? Infinity, innerH: window.innerHeight, chipFloats: chipFloats(), short: SHORT_WINDOW, strip: SHORT_STRIP, gridW: W, gridH: H }))
     }
+    refit.current = fit
     fit()
     const watch = new ResizeObserver(fit)
     watch.observe(el)
@@ -469,6 +479,11 @@ export function CampaignPage() {
     return () => cancelAnimationFrame(id)
   }, [])
   const playing = view.riding || view.busy
+  // (Chapter 8 round 8) a ride's picture fits a sideways phone's height as the ride starts, and goes back as it ends
+  useLayoutEffect(() => {
+    ridingNow.current = view.riding
+    refit.current()
+  }, [view.riding])
   useEffect(() => {
     if (!playing) return
     clearChip()
@@ -536,8 +551,8 @@ export function CampaignPage() {
             width={W * UI}
             height={H * UI}
             tabIndex={0}
-            style={{ width: shownW, height: Math.round((shownW * H) / W) }}
-            className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth ? '' : '[image-rendering:pixelated]'}`}
+            style={{ width: rideW ?? shownW, height: Math.round(((rideW ?? shownW) * H) / W) }}
+            className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth || rideW ? '' : '[image-rendering:pixelated]'}`}
           />
           {/* the night's film on a narrow screen: its subtitles under the picture, in the page's own type, in a box of
               one height the whole time the film is up, a line there or not (film round 5: the page under it jumped as

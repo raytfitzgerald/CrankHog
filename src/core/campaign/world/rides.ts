@@ -638,6 +638,16 @@ export function dragFlags(samples: readonly number[], ride: StoryRide): string[]
   return [`${ride.id}.sat`, ...(sat.length === ridden.length ? [`${ride.id}.sat.all`] : []), ...(sat.length >= 2 ? [`${ride.id}.sat.most`] : []), ...sat.map((n) => `${ride.id}.sat.${n}`)]
 }
 
+/**
+ * (Chapter 8 round 8) A Fury ride's seconds over its Fury line, its drags' asked-for seconds left out: the Fury tile's
+ * count, and what goes into the act's Fury total. A drag ridden flat out is what was asked, not Fury.
+ */
+export function furyOf(samples: readonly number[], ride: Pick<StoryRide, 'fury' | 'drags' | 'minutes'>): number {
+  if (!ride.fury) return 0
+  const line = ride.fury
+  return easyPart(samples, ride).filter((x) => x > line).length
+}
+
 /** Whether a flag is one of a ride's `dragFlags`, to clear before the next go. */
 export const isDragFlag = (ride: Pick<StoryRide, 'id'>, flag: string): boolean => flag === `${ride.id}.sat` || flag.startsWith(`${ride.id}.sat.`)
 

@@ -32,3 +32,17 @@ export function roomShows(o: { film: boolean; riding: boolean; fighting?: boolea
 export function objectiveInCanvas(narrow: boolean): boolean {
   return !roomKept(narrow)
 }
+
+/**
+ * (Chapter 8 round 8) The width a ride's picture is shown at on a phone held sideways, so its cockpit along the foot
+ * (power, a drag's ask, Fury) is never under the tab bar: scaled down to the scroller's height (less the strip kept over
+ * it and a little room) where the grid at its own size is taller than that (a 667 x 375 phone's scroller is 267 high),
+ * else null, shown as it is. Never on a short window held upright (the ride says to turn the phone there, `shownW` under
+ * the grid), never where the app's chip floats over the page (a laptop, an 844 wide phone, both of which fit), and never
+ * off a ride (the map's pad goes under the picture, and a scene is read there as before).
+ */
+export function rideFitWidth(o: { riding: boolean; shownW: number; port: number; innerH: number; chipFloats: boolean; short: number; strip: number; gridW: number; gridH: number }): number | null {
+  if (!o.riding || o.chipFloats || o.innerH > o.short || o.shownW < o.gridW) return null
+  const w = Math.floor(((o.port - o.strip - 6) * o.gridW) / o.gridH)
+  return w < o.shownW ? Math.max(1, w) : null
+}

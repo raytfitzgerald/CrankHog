@@ -660,7 +660,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         ] }] }] },
         // (round 4) the heath only where he blew up on it
         { if: ['c8.chase.even'], then: [
-          { say: 'isolde', text: 'You were saving it. For what? Nobody\u2019s going to wait for you on the Pan.', mood: 0 },
+          { say: 'isolde', text: 'You were saving it. For what? Nobody\u2019s going to wait for you where I\u2019m sending you.', mood: 0 },
           { narrate: 'And he can see it, when she shows him: every place she came by him, her line going up the page past his.' },
         ], else: [
           { say: 'isolde', text: 'You were saving it. For what? Look at yesterday. The heath.', mood: 0 },
@@ -955,7 +955,11 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { fade: 'in' },
   ],
   'c8.pan.east': [{ narrate: 'Salt, flat and white, all the way to the hills. Nothing out there but the moon.' }, { back: true }],
-  'c8.lamp': [{ narrate: 'A lamp on a pole, turned up high, its glass black with smoke on one side. Moths round it. Not the friendly kind.' }],
+  'c8.lamp': [
+    { narrate: 'A lamp on a pole, turned up high, its glass black with smoke on one side. Moths round it. Not the friendly kind.' },
+    // (round 8) the lamp moth from the Gloamwood, along in the crate, has a look and thinks better of it
+    { if: ['moth'], then: [{ narrate: 'The lamp moth climbs up out of the crate, looks at them a long while, and goes back in.' }] },
+  ],
   // (round 4) gone with the twins once it's over: the Wardens' evidence, held, or Ivo's to carry home, fined
   'c8.book': [{ if: ['c8.done', 'c8.twins.held'], then: [
     { narrate: 'The trestle. Nothing on it but the rings where Ivo\u2019s cup stood. The Wardens took the book.' },
@@ -989,7 +993,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   // (round 1) after he's had you once
   // (round 5) and calls his brother over, so the rematch is offered from whichever twin he goes to
   'c8.fenn.again': [
-    { say: 'fenn', text: 'Ivo. He wants another go. Don\u2019t look at the fans this time, Lowfield.', mood: 0 },
+    { say: 'fenn', text: 'Ivo. He wants another go. Keep going when the fans come on this time, Lowfield.', mood: 0 },
     { run: 'c8.twins.again' },
   ],
   'c8.ivo': [
@@ -1071,6 +1075,10 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
    */
   'c8.bracket.why': [
     { if: ['c8.bracket.over'], then: [{ run: 'c8.bracket.fury' }], else: [
+      // (round 8) cold easy minutes spoil every round, so with only some drags sat up in the cold line still tells it,
+      // the drags sat up in said besides; every drag sat up in is the slack line's
+      { if: ['c8.bracket.sat', '!c8.bracket.sat.all', 'c8.bracket.under'], then: [{ run: 'c8.bracket.cold' }], else: [
+      { if: ['c8.bracket.sat', '!c8.bracket.sat.all', 'c8.bracket.behind.all'], then: [{ run: 'c8.bracket.cold' }], else: [
       { if: ['c8.bracket.sat'], then: [{ run: 'c8.bracket.slack' }], else: [
         { if: ['c8.bracket.under'], then: [{ run: 'c8.bracket.cold' }], else: [
           { if: ['c8.bracket.ahead.all'], then: [{ run: 'c8.bracket.fury' }], else: [
@@ -1082,6 +1090,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
           ] },
         ] },
       ] },
+      ] }] },
     ] },
   ],
   'c8.bracket.fury': [
@@ -1098,6 +1107,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   // (round 6) the drags sprinted, the easy minutes between ridden too easy: cold legs on the line
   'c8.bracket.cold': [
     { narrate: 'He rode the easy minutes so easy he went cold, and every lamp dropped on dead legs. The sprints came from nowhere, late.' },
+    // (round 8) and the drags he sat up in on top, counted, when only some were
+    { if: ['c8.bracket.sat', '!c8.bracket.sat.all'], then: [{ if: ['c8.bracket.sat.most'], then: [{ narrate: 'And he sat up in two of the drags besides.' }], else: [{ narrate: 'And he sat up in one of them besides.' }] }] },
     { narrate: 'Wren doesn\u2019t look at him. Four minutes easy, Ivo said. Not four minutes asleep.' },
   ],
   'c8.final.ask': [
@@ -1237,9 +1248,11 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     // (round 6) and down past the start line to (7,11), two rows clear of the crab (8,9), behind Isolde along column 7
     // (round 7) and on, two behind Hask along row 10, up to (14,8): east of the line, two tiles clear of everyone and off
     // every walk, above the dialogue box
-    { walk: 'warden.pan2', path: ['up', 'up', 'right', 'right', 'right', 'right', 'down', 'down', ...Array<'right'>(7).fill('right'), 'up', 'up'], facing: 'left', together: true },
-    { walk: 'isolde.pan', path: ['right', 'down', 'down', 'right', 'right', 'right', 'right', 'right', 'up', 'up', 'up'], facing: 'left', together: true },
-    { walk: 'hask.pan', path: ['right', 'right', 'right', 'right', 'down', 'down', ...Array<'right'>(10).fill('right'), 'up', 'up'], facing: 'left', together: true },
+    // (round 8) all three down column 6 and along row 11, a tile clear of the crab (8,9) every step, never brushing its
+    // shell or claws; the same tiles at the end, so the map and old saves agree
+    { walk: 'warden.pan2', path: ['up', 'up', 'right', 'right', 'right', 'down', 'down', 'down', ...Array<'right'>(8).fill('right'), 'up', 'up', 'up'], facing: 'left', together: true },
+    { walk: 'isolde.pan', path: ['down', 'down', 'down', ...Array<'right'>(6).fill('right'), 'up', 'up', 'up', 'up'], facing: 'left', together: true },
+    { walk: 'hask.pan', path: ['right', 'right', 'right', 'down', 'down', 'down', ...Array<'right'>(11).fill('right'), 'up', 'up', 'up'], facing: 'left', together: true },
     { wait: 0, walks: true },
     { set: 'c8.raid.in' },
     { look: 'wren.pan', as: 'wren.sat' },

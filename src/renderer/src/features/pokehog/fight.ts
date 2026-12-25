@@ -5,7 +5,7 @@
 
 import { activePet, canUse, costOf, moveById, swapIn, type BoutEvent, type BoutPet } from '@core/battles'
 import {
-  CLOSE_AT, cleanAt, fansOn, guardFirst, guardedHits, INTO_THE_WIND, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
+  CLOSE_AT, cleanAt, fansOn, guardFirst, guardedHits, INTO_THE_WIND, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, wentRoundOver, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
 import { animalPortrait, ANIMALS, portrait, withGrid } from '../world-art/cast'
@@ -409,6 +409,8 @@ export class FightScreen {
   /** (Chapter 8 round 7) Spin strikes ridden, and how many of them over their band, for "then you blew up doing it". */
   private spins = 0
   private spinsOver = 0
+  /** (Chapter 8 round 8) Asks ridden that weren't guards (strikes, spin or sprint, and the rest), so a guard first never spoils `spun.over`. */
+  private strikes = 0
   /** (Chapter 8 round 4) Hits the man landed on Loin through a guard of his (half blocked), so the line after can say. */
   private guardedHits = 0
   /** Set once the last line of a finished fight has been read. */
@@ -458,7 +460,8 @@ export class FightScreen {
     const spun = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.spun
     const sid = `${f.fight.id}.spun`
     // (Chapter 8 round 7) gone round every round (every ask a spin strike) and over its band every time: `<id>.spun.over`
-    const spunOver = spun && this.spins === this.asks && this.spinsOver === this.spins
+    // (round 8) every strike ridden, that is: a guard first (Hedge Line) is no sprint
+    const spunOver = spun && wentRoundOver({ spins: this.spins, strikes: this.strikes, spinsOver: this.spinsOver })
     const oid = `${f.fight.id}.spun.over`
     return {
       set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : []), ...(guarded ? [gid] : []), ...(spun ? [sid] : []), ...(spunOver ? [oid] : [])],
@@ -721,6 +724,7 @@ export class FightScreen {
     this.asks++
     if (this.offBand === 'under') this.easyAsks++
     const mv = moveById(r.move.moveId)
+    if (mv?.kind !== 'guard') this.strikes++
     if (mv?.type === 'spin' && mv.kind === 'strike') {
       this.spun = true
       this.spins++
