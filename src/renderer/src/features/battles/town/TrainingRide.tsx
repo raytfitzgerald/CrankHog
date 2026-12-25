@@ -1,6 +1,6 @@
 // The training track ridden full screen (Ray, 25 December 2026: "make the actual workout UI more like the pixel road
 // full screen thing"): the ride's own full-window Pixel Road, its cockpit and workout strip, with the session's part
-// over the sky: the Hoggeymon whose move is up, moving as it trains, the move and rep, its charges filling, and what's
+// over the sky: the move and rep (the Hoggeymon whose move is up rides on the road beside you, moving as it trains), its charges filling, and what's
 // holding the rep back. Esc goes back to the town and the ride keeps going; TRAINING in the menu, or Coach Ada, opens it
 // again.
 import { createPortal } from 'react-dom'
@@ -12,7 +12,10 @@ import { useLive } from '../../../stores/live'
 import { ExpandedRide } from '../../ride/ExpandedRide'
 import { Pips } from './TrainingScreen'
 import { knowerOf, nextMove, rpmWords } from './training-words'
-import { TrainingPet } from './TrainingPet'
+import { useEffect } from 'react'
+import { setRoadCompanion } from '../../pixel-road/companion'
+import { PET_DRAWINGS } from '../arena/pets'
+import { TrainingPet, type TrainingMood } from './TrainingPet'
 
 const ROAD_ONLY = ['road'] as const
 
@@ -23,6 +26,15 @@ export function TrainingRide({ onClose }: { onClose: () => void }) {
       <TrainingCard />
     </>
   )
+}
+
+/** The Hoggeymon training rides on the road a step behind the rider (pixel-road/companion.tsx), for this ride only. */
+function RideAlong({ id, mood, held }: { id: string; mood: TrainingMood; held: number }) {
+  useEffect(() => {
+    setRoadCompanion({ node: <TrainingPet id={id} mood={mood} held={held} size="100%" />, flies: PET_DRAWINGS[id]?.flies ?? false })
+  }, [id, mood, held])
+  useEffect(() => () => setRoadCompanion(null), [])
+  return null
 }
 
 /** The session's card in the sky, on the right under the road ahead, clear of the cue banner and the coach's bubble. */
@@ -70,9 +82,7 @@ function TrainingCard() {
       data-testid="training-card"
       aria-live="polite"
     >
-      {knower && (
-        <TrainingPet id={knower.id} mood={!working ? 'waiting' : v?.banking ? 'banking' : 'short'} held={focus ? (t.held[focus] ?? 0) : 0} size="5.5rem" />
-      )}
+      {knower && <RideAlong id={knower.id} mood={!working ? 'waiting' : v?.banking ? 'banking' : 'short'} held={focus ? (t.held[focus] ?? 0) : 0} />}
       <div className="min-w-0 flex-1">
         <div className="eyebrow text-ink-dim">{run.done ? 'Session over' : working ? 'Training now' : focus ? 'Up next' : 'Last stretch'}</div>
         <div className="font-display text-xl leading-tight">
