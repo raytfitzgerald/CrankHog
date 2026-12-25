@@ -64,6 +64,7 @@ import { catchChance, chanceWords } from '@core/battles/throw'
 import { useNow } from '../../../ui/useNow'
 import { useHogbucks } from '../../../hogbucks/store'
 import { FightScreen, type FightName } from './FightScreen'
+import { useRide } from '../../../stores/ride'
 import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
 import { hasPad, pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
@@ -236,6 +237,10 @@ export function TownPage() {
   const balls = useHogbucks((s) => s.owned.find((o) => o.item === HOG_BALL)?.uses ?? 0)
   // subscribed, so the session's end (saved or thrown away) swaps the road for the summary at once
   const trainingDone = useTraining((r) => !!r?.done)
+  // a session followed in the town whose plan is over but whose ride isn't saved yet: said in the town too, so a rider
+  // who walked off from the session view still knows to press Finish (players' test)
+  const training = useTraining((r) => !!r && !r.done)
+  const sessionOver = useRide((s) => s.planFinished) && training
   const gels = useItemCount(GEL)
   const gelPrice = usePriceOf(GEL)
   const gelOffer = (bout: Bout, used: readonly number[] | undefined) => ({ have: gels, price: gelPrice, why: gelProblem(bout, used) })
@@ -734,7 +739,7 @@ export function TownPage() {
     if (a.k === 'track' && trainingRun())
       return say(
         name,
-        ['Your session is still going. Back to it?'],
+        [sessionOver ? 'Your session’s done. Press Finish to save it.' : 'Your session is still going. Back to it?'],
         [
           { label: 'Back to my session', run: () => setOver({ k: 'training' }) },
           { label: 'Not now', run: close },
@@ -891,6 +896,17 @@ export function TownPage() {
               <div className="pointer-events-none absolute top-[2.5%] left-[2%] rounded-[0.3em] bg-black/45 px-[0.5em] py-[0.1em] font-display text-[0.8em] text-white/90">
                 {place}
               </div>
+              {sessionOver && (
+                <button
+                  type="button"
+                  role="status"
+                  onClick={() => setOver({ k: 'training' })}
+                  className="absolute top-[2.5%] left-1/2 -translate-x-1/2 rounded-[0.3em] bg-black/55 px-[0.6em] py-[0.15em] font-display text-[0.8em] text-good hover:bg-black/75"
+                  data-testid="session-over"
+                >
+                  Session done. Press Finish to save it.
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setOver({ k: 'menu' })}

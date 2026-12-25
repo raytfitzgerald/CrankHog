@@ -225,8 +225,8 @@ export function FightScreen(p: FightProps) {
             key: 'ball',
             label: 'BALL',
             disabled: !canAct || p.ball.have <= 0,
-            // the number first, so a narrow window still shows it (players' test: "Not great, 40 …" at 1280 by 800)
-            hint: p.ball.have > 0 ? `${Math.round(p.ball.chance * 100)} % · ${p.ball.words}` : 'None in your bag',
+            // the chance alone, so it fits a third of the box at 1280 by 800 (players' test); its words are on the throw's box
+            hint: p.ball.have > 0 ? `${Math.round(p.ball.chance * 100)} % chance` : 'None left',
             go: () => setMenu('ball'),
           },
         ]
