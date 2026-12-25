@@ -17,7 +17,8 @@ import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
 import { PROPS, PROP_SIZE } from './props'
-import { cave, enter, enterCave, house, joinNS, joinWE, outdoors, room as bareRoom, type Draft, type HubAction, type HubPlace } from './kit'
+import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
+import { cave, enter, enterCave, field, house, joinNS, joinWE, outdoors, room as bareRoom, type Draft, type HubAction, type HubPlace } from './kit'
 import type { Dir } from '../../world/types'
 
 const gymTail = (gymId: string) => gymId.replace(/^gym\./, '')
@@ -816,6 +817,30 @@ for (const pr of PROPS) {
   d.p.rect(pr.x, pr.y, w, h, 'X')
   if (pr.says) d.thing(pr.x + Math.floor(w / 2), pr.y + h - 1, pr.says)
 }
+
+/* ---------- the paddock behind the Pen (paddock.ts): every Hoggeymon you've caught, out at once ---------- */
+
+const paddock = field(PADDOCK_ID, 'The paddock', PADDOCK_W, PADDOCK_H, PADDOCK_IN.x)
+{
+  const p = paddock.p
+  // the gate is a door back into the Pen, first so the paddock belongs to the Pen (and the Pen to the town)
+  paddock.door(PADDOCK_IN.x, PADDOCK_H - 1, 'hub.pen', 5, 1, 'down')
+  penHome.p.set(5, 0, 'D')
+  penHome.door(5, 0, PADDOCK_ID, PADDOCK_IN.x, PADDOCK_IN.y, 'up')
+  penHome.thing(5, 1, 'The back door. The paddock’s out there, and so is everyone you’ve caught.')
+  // the barn they sleep in, its trough and hay, a pond, a few oaks for shade and a path from the gate
+  house(paddock, 3, 2, 7, 3, true)
+  p.rect(PADDOCK_IN.x, PADDOCK_H - 4, 1, 2, 'p').rect(3, 6, 7, 1, 'p')
+  p.rect(11, 3, 3, 1, 'U').rect(11, 5, 2, 1, 'h')
+  p.rect(26, 3, 6, 3, 'w').rect(25, 2, 1, 5, 'F').rect(32, 2, 1, 5, 'F')
+  p.set(4, 12, 'O').set(31, 12, 'O').set(8, 18, 'O').set(29, 19, 'O').set(18, 3, 'O')
+  p.rect(2, 20, 4, 1, 'F').rect(30, 21, 4, 1, 'F')
+  paddock.thing(6, 5, 'The barn. Whoever has no room in the field sleeps in here.')
+  paddock.thing(12, 3, 'The water trough. Somebody has been paddling in it.')
+  p.set(PADDOCK_IN.x + 1, PADDOCK_H - 3, 's')
+  paddock.thing(PADDOCK_IN.x + 1, PADDOCK_H - 3, 'THE PADDOCK. Everyone you’ve caught, out to stretch their legs. Fen asks that you shut the gate.')
+}
+ROOMS.push(paddock)
 
 /** Every place: the towns, the roads, and every room you can walk into. */
 export const PLACES: readonly HubPlace[] = [...OUTDOORS, ...ROOMS].map((d) => d.place())

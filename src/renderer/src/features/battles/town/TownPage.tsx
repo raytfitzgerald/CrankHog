@@ -10,6 +10,7 @@ import type { Dir } from '@core/world/types'
 import { EMPTY_PEN, isOpen, replayWild, type Encounter } from '@core/battles/catching'
 import { gymById, gymOpen, replayGym } from '@core/battles/gyms'
 import { hallGuests } from '@core/battles/hub/hall'
+import { inTheBarn, PADDOCK_ID, PADDOCK_IN, paddockGuests } from '@core/battles/hub/paddock'
 import { roamGuests } from '@core/battles/hub/roam'
 import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
@@ -62,6 +63,7 @@ import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
 import { pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
 import { trackLayout, trackWorkout, type TrackOptions } from '@core/battles/track'
+import { track } from '../../../usage/track'
 import { followTraining, trainingRun, useTraining } from '../../../battles/training'
 import { TrainingRide } from './TrainingRide'
 import { TrainingScreen } from './TrainingScreen'
@@ -90,6 +92,9 @@ interface FightEnd {
 const WAIT = 'One moment…'
 
 /** A fight's record with one more turn on it, as the arena should show it ending (the gel round counted as the core does). */
+/** What a Hoggeymon can stand on in the paddock. */
+const paddockWalk = (ch: string): boolean => HUB[PADDOCK_ID]?.map.legend[ch]?.walk ?? false
+
 function withTurn<T extends { turns: readonly Turn[]; gels?: readonly number[] }>(x: T, t: Turn, gel: boolean): T {
   return { ...x, turns: [...x.turns, gel ? GEL_TURN : t], ...(gel ? { gels: [...(x.gels ?? []), x.turns.length] } : {}) }
 }
@@ -288,13 +293,17 @@ export function TownPage() {
 
   // friends out in the town walk where they are, in their own looks; friends in the hall on an older build stand on
   // its spots; you walk as yourself
-  const guests = [...roaming.map((f) => `${f.userId}@${f.map}:${f.x},${f.y},${f.dir}`), ...here.map((f) => f.userId)].join('|') + `#${everyone.length}`
+  // and in the paddock behind the Pen, every Hoggeymon you've caught (paddock.ts)
+  const penKey = pen.pets.map((p) => `${p.uid}:${p.kind}:${p.name}:${p.xp}:${pen.tired?.[p.uid] ? 1 : 0}`).join(',') + `/${team.map((m) => m.uid).join(',')}`
+  const guests = [...roaming.map((f) => `${f.userId}@${f.map}:${f.x},${f.y},${f.dir}`), ...here.map((f) => f.userId)].join('|') + `#${everyone.length}#${penKey}`
   useEffect(() => {
     const byMap = new Map<string, HubPerson[]>()
     for (const f of roaming) if (!byMap.has(f.map)) byMap.set(f.map, roamGuests(roaming, f.map, knownName))
     const out = new Set(roaming.map((f) => `friend:${f.userId}`))
     const hall = hallGuests(here, nameOf).filter((p) => !out.has(p.id))
     if (hall.length) byMap.set('hub.hall', [...(byMap.get('hub.hall') ?? []), ...hall])
+    const field = HUB[PADDOCK_ID]?.map
+    if (field) byMap.set(PADDOCK_ID, [...(byMap.get(PADDOCK_ID) ?? []), ...paddockGuests(pen, team.map((m) => m.uid), field.rows, paddockWalk, Date.now())])
     game.current?.setGuests(byMap)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guests])
@@ -404,6 +413,20 @@ export function TownPage() {
       ],
     )
   }
+  /** Fen takes you out to the paddock, where everyone you've caught is out at once. */
+  function walkAmongThem(name: string) {
+    const field = HUB[PADDOCK_ID]?.map
+    const barn = field ? inTheBarn(pen, field.rows, paddockWalk) : 0
+    track('battles.paddock', { pets: pen.pets.length })
+    close()
+    game.current?.warp(PADDOCK_IN)
+    say(name, [
+      pen.pets.length === 1 ? 'Out you go. It’s only the one so far, but it’s thrilled.' : `Out you go. All ${pen.pets.length} of them are out there.`,
+      ...(barn ? [`The field holds the rest but ${barn}: they’re asleep in the barn, and come out as the others move up.`] : []),
+      'Walk up to one to say hello. The gate at the bottom brings you back.',
+    ])
+  }
+
   /** How long until a find wanders off, in words: an hour for one found walking, a day for one from a ride. */
   const leavesIn = (endsAt: number): string => {
     const min = Math.max(1, Math.round((endsAt - now) / 60_000))
@@ -631,6 +654,7 @@ export function TownPage() {
         [t.says],
         [
           { label: 'See your Hoggeymon', run: () => setOver({ k: 'pets' }) },
+          { label: 'Walk among them', run: () => walkAmongThem(name ?? 'Fen') },
           { label: 'Not now', run: close },
         ],
       )

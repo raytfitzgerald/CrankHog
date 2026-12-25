@@ -20,6 +20,7 @@ import { drawLandmark } from './landmarks'
 import { drawBuildings } from './buildings'
 import { drawDressing } from './dressing'
 import { drawProp, propFoot } from './props'
+import { petCanvas } from './pet-picture'
 import { propsOf } from '@core/battles/hub/props'
 import { landmarksOf } from '@core/battles/hub/landmarks'
 
@@ -30,6 +31,29 @@ import { landmarksOf } from '@core/battles/hub/landmarks'
 export const TOWN_S = 2.5
 const S = TOWN_S
 const TP = TILE * S
+/** A Hoggeymon out in the paddock is a guest whose look is `pet:<kind>`, drawn from its fight drawing. */
+const PET_WHO = 'pet:'
+/** Guests come and go with setGuests: friends out in the town, and the Hoggeymon in the paddock. */
+const isGuest = (id: string): boolean => id.startsWith('friend:') || id.startsWith(PET_WHO)
+
+/** A Hoggeymon's sprite: its drawing a tile and a quarter across, facing the way it walks, hopping as it steps. */
+function petSprite(kind: string, dir: Dir, frame: number): HTMLCanvasElement {
+  const px = Math.round(TP * 1.25)
+  const c = document.createElement('canvas')
+  c.width = px
+  c.height = px + 4
+  const art = petCanvas(kind, 96)
+  const g = c.getContext('2d')
+  if (!art || !g) return c
+  const hop = frame === 1 || frame === 3 ? 0 : 4
+  g.imageSmoothingEnabled = false
+  if (dir === 'left') {
+    g.translate(px, 0)
+    g.scale(-1, 1)
+  }
+  g.drawImage(art, 0, hop, px, px)
+  return c
+}
 /** The town's picture, art px: 16 by 9 tiles. */
 const W = 640
 const H = 360
@@ -134,7 +158,7 @@ export class HubGame {
   setGuests(byMap: ReadonlyMap<string, readonly HubPerson[]>): void {
     this.guests = new Map(byMap)
     const people = byMap.get(this.place.map.id) ?? []
-    const fixed = this.actors.filter((a) => !a.p.id.startsWith('friend:'))
+    const fixed = this.actors.filter((a) => !isGuest(a.p.id))
     const kept = people.flatMap((p) => {
       const had = this.actors.find((a) => a.p.id === p.id)
       if (had) {
@@ -325,6 +349,10 @@ export class HubGame {
       s = avatarSprite(look, dir, frame)
       this.sprites.set(key, s)
     }
+    if (!s && who.startsWith(PET_WHO)) {
+      s = petSprite(who.slice(PET_WHO.length), dir, frame)
+      this.sprites.set(key, s)
+    }
     if (!s) {
       const base = withGrid(S, () => sprite(LOOKS[who] ?? LOOKS.you!, DIR_INDEX[dir], frame))
       if (dir === 'right') {
@@ -367,6 +395,17 @@ export class HubGame {
     g.fillRect(0, 0, W, H)
     g.drawImage(art, ox, oy)
     const who: { y: number; draw: () => void }[] = []
+    // the paddock is crowded, so only the Hoggeymon nearest you wears its name (within three tiles)
+    let nearestPet: string | null = null
+    let nearestD = 3
+    for (const a of this.actors) {
+      if (!a.p.id.startsWith(PET_WHO)) continue
+      const q = position(a.w)
+      const d = Math.hypot(q.x - p.x, q.y - p.y)
+      if (d > nearestD) continue
+      nearestD = d
+      nearestPet = a.p.id
+    }
     const put = (look: string, wk: Walker, seed: number, name?: string, id = look, player?: 'friend' | 'rider') => {
       const pos = position(wk)
       const s = this.spriteFor(look, wk.dir, this.frameOf(wk, seed), id)
@@ -389,7 +428,7 @@ export class HubGame {
           }
           // other players always wear their names, friends in green; the town's people only when you're near, as a
           // game would; and only inside the picture
-          const near = !!player || (Math.abs(pos.x - p.x) <= 4 && Math.abs(pos.y - p.y) <= 3)
+          const near = !!player || (id.startsWith(PET_WHO) ? id === nearestPet : Math.abs(pos.x - p.x) <= 4 && Math.abs(pos.y - p.y) <= 3)
           if (name && near && y >= 18 && y + s.height <= H + 4) label(g, name, x + s.width / 2, y - 3, player)
         },
       })

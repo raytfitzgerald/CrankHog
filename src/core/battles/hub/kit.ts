@@ -254,6 +254,25 @@ export function cave(id: string, name: string, w: number, h: number, doorX: numb
   return new Draft(id, name, p, true, true)
 }
 
+/**
+ * A fenced field out the back of a building (the Pen's paddock): trees round the edge and a fence inside them, drawn
+ * with the outdoor tiles but belonging to the building it's behind, as a cave does. Its gate is in the bottom fence.
+ */
+export function field(id: string, name: string, w: number, h: number, gateX: number): Draft {
+  const p = new Painter(w, h, 'g')
+    .rect(0, 0, w, 1, 't')
+    .rect(0, h - 1, w, 1, 't')
+    .rect(0, 0, 1, h, 't')
+    .rect(w - 1, 0, 1, h, 't')
+    .rect(1, 1, w - 2, 1, 'f')
+    .rect(1, h - 2, w - 2, 1, 'f')
+    .rect(1, 1, 1, h - 2, 'f')
+    .rect(w - 2, 1, 1, h - 2, 'f')
+    .set(gateX, h - 2, 'p')
+    .set(gateX, h - 1, 'p')
+  return new Draft(id, name, p, true, true)
+}
+
 /** Joins a cave mouth in an outdoor cliff's face at (x, y) to a cave: in at its mouth, out onto the tile below. */
 export function enterCave(out: Draft, x: number, y: number, inside: Draft): void {
   out.p.set(x, y, 'A')

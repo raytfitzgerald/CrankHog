@@ -11,12 +11,16 @@ const PIXEL = 2
 const LARGE = 128
 
 function drawn(id: string, px: number): string {
+  return drawnCanvas(id, px)?.toDataURL() ?? ''
+}
+
+function drawnCanvas(id: string, px: number): HTMLCanvasElement | null {
   const d = PET_DRAWINGS[id]
-  if (!d) return ''
+  if (!d) return null
   const c = document.createElement('canvas')
   c.width = c.height = px
   const g = c.getContext('2d')
-  if (!g) return ''
+  if (!g) return null
   const ink = new Ink()
   d.draw(ink, { t: 0, hurt: false, tired: false })
   if (px <= PX) ink.withoutHalo()
@@ -27,7 +31,37 @@ function drawn(id: string, px: number): string {
   g.translate(px / 2 - ((x0 + x1) / 2) * k, px / 2 - ((y0 + y1) / 2) * k)
   g.scale(k, k)
   ink.draw(g, pixel)
-  return c.toDataURL()
+  return c
+}
+
+const canvases = new Map<string, HTMLCanvasElement | null>()
+
+/** The pet's picture as a canvas, for drawing straight into a scene (the paddock): made once per kind and size. */
+export function petCanvas(id: string, px: number): HTMLCanvasElement | null {
+  const key = `${id} ${px}`
+  if (canvases.has(key)) return canvases.get(key)!
+  if (typeof document === 'undefined') return null
+  let c = drawnCanvas(id, px)
+  if (!c) {
+    const url = pictureOf(id, px)
+    if (url) {
+      // the Locker's pixels: drawn when the image has loaded, so the first frames go without
+      const img = new Image()
+      img.src = url
+      const out = document.createElement('canvas')
+      out.width = out.height = px
+      img.onload = () => {
+        const g = out.getContext('2d')
+        if (!g) return
+        g.imageSmoothingEnabled = false
+        const k = px / Math.max(img.width, img.height)
+        g.drawImage(img, (px - img.width * k) / 2, (px - img.height * k) / 2, img.width * k, img.height * k)
+      }
+      c = out
+    }
+  }
+  canvases.set(key, c)
+  return c
 }
 
 const made = new Map<string, string>()
