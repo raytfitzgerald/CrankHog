@@ -186,6 +186,57 @@ export function askSeconds(move: Move): number {
   return move.ask.reduce((a, p) => a + p.s + (p.restS ?? 0), 0)
 }
 
+const clock = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`)
+
+/** A cadence rule in words: "75 rpm or less", "90–110 rpm", or null with none. */
+export function rpmWords(p: Pick<AskPart, 'rpmMin' | 'rpmMax'>): string | null {
+  if (p.rpmMin && p.rpmMax) return `${p.rpmMin}–${p.rpmMax} rpm`
+  if (p.rpmMin) return `${p.rpmMin} rpm or more`
+  if (p.rpmMax) return `${p.rpmMax} rpm or less`
+  return null
+}
+
+/** A band in words: in watts from the rider's battle FTP ("260–290 W", "375 W or more"), else in % of FTP. */
+export function bandWords(p: Pick<AskPart, 'lo' | 'hi'>, ftp: number | null): string {
+  const w = (pct: number) => Math.round((pct * ftp!) / 100)
+  if (ftp && ftp > 0) return p.hi === null ? `${w(p.lo)} W or more` : `${w(p.lo)}–${w(p.hi)} W`
+  return p.hi === null ? `${p.lo} % of FTP or more` : `${p.lo}–${p.hi} % of FTP`
+}
+
+const partWords = (p: AskPart, ftp: number | null): string => {
+  const rpm = rpmWords(p)
+  return `${clock(p.s)} at ${bandWords(p, ftp)}${rpm ? `, ${rpm}` : ''}`
+}
+const samePart = (a: AskPart, b: AskPart, last: boolean): boolean =>
+  a.s === b.s && a.lo === b.lo && a.hi === b.hi && a.rpmMin === b.rpmMin && a.rpmMax === b.rpmMax && (last || (a.restS ?? 0) === (b.restS ?? 0))
+
+/**
+ * The ride that charges a move, in words (December 2026, the players' ask): how long, how many watts and what cadence,
+ * with the easy spin between parts, and a repeated pattern said once with its count. "40 s at 263–288 W, 75 rpm or
+ * less"; "2 × 8 s at 300 W or more, 20 s easy between"; "3 × (10 s at 300 W or more, then 10 s at 170–190 W)". Watts
+ * from `ftp`, the rider's battle FTP, or % of FTP without one.
+ */
+export function askLine(ask: readonly AskPart[], ftp: number | null): string {
+  const run = (parts: readonly AskPart[]) =>
+    parts.map((p, i) => partWords(p, ftp) + (p.restS && i < parts.length - 1 ? `, then ${clock(p.restS)} easy` : '')).join(', then ')
+  const n = ask.length
+  for (let k = 1; k <= n / 2; k++) {
+    if (n % k) continue
+    if (!ask.every((p, i) => samePart(p, ask[i % k]!, i === n - 1))) continue
+    const unit = ask.slice(0, k)
+    const between = unit[k - 1]!.restS ?? 0
+    const inner = run(unit.map((p, i) => (i === k - 1 ? { ...p, restS: 0 } : p)))
+    return `${n / k} × ${k > 1 ? `(${inner})` : inner}${between ? `, ${clock(between)} easy between` : ''}`
+  }
+  // a ladder: the same length each, no rests, each band a step up from the last
+  const first = ask[0]
+  if (n > 2 && first && ask.every((p, i) => p.s === first.s && !p.restS && p.hi !== null && p.rpmMin === first.rpmMin && p.rpmMax === first.rpmMax && (i === 0 || p.lo > ask[i - 1]!.lo))) {
+    const rpm = rpmWords(first)
+    return `${n} × ${clock(first.s)}, stepping up from ${bandWords(first, ftp)} to ${bandWords(ask[n - 1]!, ftp)}${rpm ? `, ${rpm}` : ''}`
+  }
+  return run(ask)
+}
+
 const EFFECT_WORDS: Partial<Record<Effect, string>> = {
   goesFirst: 'goes first',
   ignoresGuard: 'goes through a guard',

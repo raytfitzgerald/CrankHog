@@ -9,7 +9,7 @@ import { gymMapId, HUB, outdoorOf, TOWNS } from '@core/battles/hub/town'
 import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
 import { liveRow, type HallFriend } from '@core/battles/hub/hall'
 import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_MAX, waitingMoves, type LearnChoice } from '@core/battles/learnset'
-import { askSeconds, effectWords, moveById } from '@core/battles/moves'
+import { askLine, askSeconds, effectWords, moveById } from '@core/battles/moves'
 import { kindWords, petKind } from '@core/battles/pets'
 import { homeOf } from '@core/battles/areas'
 import {
@@ -39,6 +39,7 @@ import { lineFrom, readyToEvolve, seenKinds } from '@core/battles/evolution'
 import { movesOf, setTeam, useTeam, withLoanerPlaces, type Member } from '../../../battles/team'
 import { setMoveMemory } from '../../../battles/move-picks'
 import { useCharges } from '../../../battles/bank'
+import { useBattleFtp } from '../../../battles/rider-ftp'
 import { useNow } from '../../../ui/useNow'
 import { rowWords } from '../bout-rows'
 import { GBox, MenuList, Panel } from './game-ui'
@@ -356,23 +357,19 @@ function EvolveLine({ kind, level, seen }: { kind: string; level: number; seen: 
 
 /* ---------- a pet's moves ---------- */
 
-function askWords(id: string): string {
-  const m = moveById(id)
-  if (!m || !m.ask.length) return 'Charged by riding'
-  const s = askSeconds(m)
-  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} ride` : `${s} s ride`
-}
-
-function moveLine(id: string): string {
+/** What a move does, its cost, and the ride that charges it: time, watts (from `ftp`) and cadence. */
+function moveLine(id: string, ftp: number | null): string {
   const m = moveById(id)
   if (!m) return ''
-  return `${TYPE[m.type]} · ${effectWords(m)} · ${m.grit} grit · ${askWords(id)}${m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S ? ' · off bike' : ''}`
+  const ride = m.ask.length ? `ride ${askLine(m.ask, ftp)}` : 'charged by riding'
+  return `${TYPE[m.type]} · ${effectWords(m)} · ${m.grit} grit · ${ride}${m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S ? ' · off bike' : ''}`
 }
 
 /** A pet's five moves, and the move it wants to learn: forget one to make room, or let it go. */
 export function MovesScreen({ member, onBack }: { member: Member; onBack: () => void }) {
   const mem = member.memory ?? freshMemory(member.type)
   const waiting = waitingMoves(member.id, member.type, member.level, mem)
+  const ftp = useBattleFtp()
   const next = waiting[0]
   const nextMove = next ? moveById(next.moveId) : undefined
   const later = learnset(member.id, member.type).find((l) => l.level > member.level)
@@ -393,7 +390,7 @@ export function MovesScreen({ member, onBack }: { member: Member; onBack: () => 
           <span className="truncate font-sans text-[0.68em] text-ink-dim">{problem ?? m?.does}</span>
         </span>
       ),
-      right: moveLine(id),
+      right: moveLine(id, ftp),
       disabled: !next || mem.moves.length < PICK_MAX || !!problem,
     }
   })
@@ -413,7 +410,7 @@ export function MovesScreen({ member, onBack }: { member: Member; onBack: () => 
             {waiting.length > 1 ? ` (${waiting.length - 1} more after it)` : ''}
           </span>
           <span className="block text-[0.75em] text-ink-dim">
-            {moveLine(nextMove.id)} · {nextMove.does}
+            {moveLine(nextMove.id, ftp)} · {nextMove.does}
           </span>
           <span className="block text-[0.72em] text-ink-dim">
             {mem.moves.length < PICK_MAX ? 'It has room for it.' : 'It holds five already: pick one to forget, or let the new one go.'}
@@ -477,22 +474,10 @@ const minutes = (s: number): string => `${Math.round(s / 60)} min`
  * Pick up to six of the team's moves and ride a session of exactly those: each rep ridden in its band banks a charge
  * once the ride is saved. `onRide` starts the session as a workout.
  */
-/** How hard a move's hardest part is, in plain words. */
-function effortWord(lo: number): string {
-  if (lo < 76) return 'easy'
-  if (lo < 91) return 'steady'
-  if (lo < 106) return 'threshold'
-  if (lo < 121) return 'hard'
-  return 'flat out'
-}
-
-/** A move's rep in plain words: "1:00 hard", "20 s flat out". */
-function repWords(id: string): string {
+/** A rep in words: the ride it asks, its time, watts and cadence ("40 s at 263–288 W, 75 rpm or less"). */
+function repWords(id: string, ftp: number | null): string {
   const m = moveById(id)
-  if (!m || !m.ask.length) return ''
-  const s = askSeconds(m)
-  const time = s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`
-  return `${time} ${effortWord(Math.max(...m.ask.map((p) => p.lo)))}`
+  return m?.ask.length ? askLine(m.ask, ftp) : ''
 }
 
 type TrackFocus = { kind: 'move'; uid: string; id: string } | { kind: 'warmup' } | { kind: 'cooldown' } | { kind: 'rest' } | { kind: 'ride' }
@@ -505,6 +490,7 @@ const focusKey = (f: TrackFocus): string => (f.kind === 'move' ? `move:${f.uid}:
  * move: its count is the same under both, and its charges serve both.
  */
 export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly string[], opts: TrackOptions) => void; onBack: () => void }) {
+  const ftp = useBattleFtp()
   const { team } = useTeam()
   const bank = useCharges()
   const [reps, setReps] = useState<Readonly<Record<string, number>>>({})
@@ -618,6 +604,7 @@ export function TrackScreen({ onRide, onBack }: { onRide: (moveIds: readonly str
                           room={roomOf(id)}
                           canAdd={canAdd(id)}
                           also={others}
+                          ftp={ftp}
                           focused={isFocus(f)}
                           onFocus={() => focusOn(f)}
                           onChange={(by) => (focusOn(f), change(id, by))}
@@ -674,6 +661,7 @@ function TrackMoveRow({
   room,
   canAdd,
   also,
+  ftp,
   focused,
   onFocus,
   onChange,
@@ -684,6 +672,7 @@ function TrackMoveRow({
   room: number
   canAdd: boolean
   also: readonly { id: string; name: string }[]
+  ftp: number | null
   focused: boolean
   onFocus: () => void
   onChange: (by: number) => void
@@ -716,7 +705,9 @@ function TrackMoveRow({
               ))}
             </span>
           ) : null}
-          <span className="truncate">{repWords(id)}</span>
+          <span className="truncate" title={repWords(id, ftp)}>
+            {repWords(id, ftp)}
+          </span>
         </span>
       </span>
       <span className="shrink-0 [&>div]:mt-0 [&>div]:gap-[0.12em] [&_span]:h-[0.4em] [&_span]:w-[0.75em]">

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { activePet, costOf, type Bout, type SideId } from '@core/battles/bout'
 import { bandAt, fitsClock } from '@core/battles/live'
 import { boutView, turnProblem, type BoutRow } from '@core/battles/match'
-import { moveById } from '@core/battles/moves'
+import { askLine, moveById } from '@core/battles/moves'
 import { petBouts } from '../../../battles/bouts'
 import { getOff, getOn, moveOf, notReady, nudgeLevel, phaseNow, pick, readRider } from '../../../battles/live-bout'
 import { boutRidePlan } from '../../../battles/live-ride'
@@ -188,7 +188,7 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
                   </div>
                   <div className="text-xs text-ink-dim">{m.does}</div>
                   <div className="font-display text-xs text-ink-dim">
-                    {askWords(m.ask, ftp)} · {costOf(bout[side], m)} Grit
+                    {askLine(m.ask, ftp)} · {costOf(bout[side], m)} Grit
                   </div>
                 </button>
               )
@@ -248,12 +248,3 @@ function Panel({ children }: { children: React.ReactNode }) {
 
 const rpmWords = (min?: number, max?: number): string => (min && max ? `${min}–${max} rpm` : min ? `${min} rpm or more` : `${max} rpm or less`)
 
-/** The ask in a few words: "8 s at 375 W+", or "40 s at 260–290 W". */
-function askWords(ask: readonly { s: number; lo: number; hi: number | null }[], ftp: number | null): string {
-  const total = ask.reduce((a, p) => a + p.s, 0)
-  const p = ask[0]
-  if (!p) return ''
-  const at = (pct: number) => (ftp ? Math.round((pct * ftp) / 100) : pct)
-  const unit = ftp ? 'W' : '%'
-  return `${total} s at ${at(p.lo)}${p.hi === null ? ` ${unit}+` : `–${at(p.hi)} ${unit}`}${ask.length > 1 ? ' and more' : ''}`
-}

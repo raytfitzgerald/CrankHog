@@ -10,12 +10,13 @@ import { TIRED_RIDE_MIN, type Caught } from '@core/battles/catching'
 import { dexCard, heightWords, weightWords } from '@core/battles/dex-card'
 import { lineFrom } from '@core/battles/evolution'
 import type { Rarity } from '@core/battles/habitats'
-import { askSeconds, effectWords, moveById, PUSH_ON, type Move } from '@core/battles/moves'
+import { askLine, effectWords, moveById, PUSH_ON, type Move } from '@core/battles/moves'
 import { kindWords, petKind } from '@core/battles/pets'
 import { MAX_LEVEL, statsAt } from '@core/battles/stats'
 import type { BattleType } from '@core/battles/types'
 import { levelForXp, xpForLevel } from '@core/battles/xp'
 import { useCharges } from '../../../battles/bank'
+import { useBattleFtp } from '../../../battles/rider-ftp'
 import { STAGES } from '../../../battles/pen'
 import { movesOf, type Member } from '../../../battles/team'
 import { kindIcon, PixelIcon, type IconName } from './card-icons'
@@ -52,22 +53,6 @@ function caughtWords(pet: Caught | undefined, m: Member): string {
 }
 
 /** How hard a move's hardest part is, in plain words. */
-function effortWord(lo: number): string {
-  if (lo < 76) return 'easy'
-  if (lo < 91) return 'steady'
-  if (lo < 106) return 'at threshold'
-  if (lo < 121) return 'hard'
-  return 'flat out'
-}
-
-/** The ride that fills a move's charges: "1:00 hard". */
-function rideWords(m: Move): string {
-  if (!m.ask.length) return ''
-  const s = askSeconds(m)
-  const time = s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`
-  return `${time} ${effortWord(Math.max(...m.ask.map((p) => p.lo)))}`
-}
-
 /** What a move does, said once: its own line, or its effect in figures where it has none of its own. */
 function moveWords(m: Move): string {
   if (m.does) return m.does
@@ -76,10 +61,10 @@ function moveWords(m: Move): string {
 }
 
 /** A move as a little card of its own. */
-function MoveCard({ m, have }: { m: Move; have: number }) {
+function MoveCard({ m, have, ftp }: { m: Move; have: number; ftp: number | null }) {
   const free = m.id === PUSH_ON
   const empty = !free && have === 0
-  const ride = rideWords(m)
+  const ride = m.ask.length ? askLine(m.ask, ftp) : ''
   return (
     <div className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[0.35em] border-[0.15em] ${TYPE_BORDER[m.type]} bg-panel ${empty ? 'opacity-75' : ''}`}>
       <div className={`flex items-center justify-between gap-[0.3em] px-[0.4em] py-[0.1em] ${TYPE_WASH[m.type]}`}>
@@ -222,6 +207,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
     if (by) el.scrollBy({ top: by, behavior: 'smooth' })
   })
   const bank = useCharges()
+  const ftp = useBattleFtp()
   const k = petKind(member.id)
   const card = dexCard(member.id)
   const level = pet ? levelForXp(pet.xp) : member.level
@@ -337,11 +323,12 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
             <div className={`flex flex-col pt-[0.4em] ${roomy ? '' : 'min-h-0 flex-1'}`}>
               <div className={`grid gap-[0.4em] ${roomy ? 'grid-cols-2' : 'min-h-0 flex-1 auto-rows-fr grid-cols-3'}`}>
                 {moves.map((m) => (
-                  <MoveCard key={m.id} m={m} have={charges(bank, m.id)} />
+                  <MoveCard key={m.id} m={m} have={charges(bank, m.id)} ftp={ftp} />
                 ))}
               </div>
               <p className="mt-[0.35em] text-[0.62em] text-ink-faint">
                 Each use spends a charge. Ride a move’s effort to fill it, up to {MAX_CHARGES}. Grit is its cost in a fight.
+                {ftp ? '' : ' Set your FTP in Settings to see the efforts in watts.'}
               </p>
             </div>
           ) : (
