@@ -262,7 +262,17 @@ describe('Chapter 8\u2019s fights: the hint wins', () => {
     const camp = new Set([...flags, 'c8-heath.won', 'c8.form'])
     const more = loinMoves(camp).map((m) => m.moveId)
     expect(ride(setUpFight('c8-wren', 2, camp, 8) as StoryFight, more, 1).rounds).toBeGreaterThan(1)
-    expect(ride(setUpFight('c8-wren', 2, camp, 8) as StoryFight, ['whirl', 'push-on'], 0.7).over).toBe('won')
+    // (Chapter 8 round 3) Wren's own shape: her saved start taken on a guard (Hedge Line, once), then Bean Carry
+    const first = (f: StoryFight, ids: readonly string[], clean: number) => {
+      for (let i = 0; i < 80; i++) {
+        const m = (i === 0 ? ids : ids.slice(1)).find((x) => canUse(f.bout.a, x)) ?? null
+        const out = playStoryRound(f, m ? { moveId: m, clean } : null)
+        f = out.fight
+        if (out.over) return out.over
+      }
+      return 'long'
+    }
+    expect(first(setUpFight('c8-wren', 2, camp, 8) as StoryFight, ['smooth-operator', 'whirl', 'push-on'], 0.7)).toBe('won')
     const pan = new Set([...C8_PAN, 'c8-twins.p1.won', 'c8-twins.down.0', 'c8-twins.down.1'])
     const all = loinMoves(pan).map((m) => m.moveId)
     expect(ride(setUpFight('c8-twins', 2, pan, 8) as StoryFight, all, 1).rounds).toBeGreaterThan(3)

@@ -135,21 +135,30 @@ function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap
   return on
 }
 
+/**
+ * (Chapter 8 round 3) Painting a heath map (`heath.*`): its grass is the rides' olive, not the lawn green, set by
+ * rowPainter for the map it's painting.
+ */
+let HEATH = false
+const GRASS = { base: '#5b8a3c', dark: '#4a7530', lit: '#78a854', tuft: '#3e6a28', tip: '#86b860' }
+const HEATH_GRASS = { base: '#6f7a3a', dark: '#5a6430', lit: '#8c9650', tuft: '#4e5a2a', tip: '#a0a85a' }
+
 function grass(g: G, x: number, y: number, tx: number, ty: number): void {
-  rect(g, x, y, TILE, TILE, '#5b8a3c')
+  const c = HEATH ? HEATH_GRASS : GRASS
+  rect(g, x, y, TILE, TILE, c.base)
   const X = at(x), Y = at(y)
   for (let j = 0; j < TP; j++)
     for (let i = 0; i < TP; i++) {
       const v = hash(tx * TP + i, ty * TP + j, 1)
-      if (v < 0.07) dot(g, X + i, Y + j, '#4a7530')
-      else if (v > 0.95) dot(g, X + i, Y + j, '#78a854')
+      if (v < 0.07) dot(g, X + i, Y + j, c.dark)
+      else if (v > 0.95) dot(g, X + i, Y + j, c.lit)
     }
   // tufts: a blade two pixels tall with a lit tip beside it
   for (let k = 0; k < 5; k++) {
     const i = Math.floor(hash(tx, ty, k + 4) * (TP - 3)), j = Math.floor(hash(tx, ty, k + 9) * (TP - 4))
-    g.fillStyle = '#3e6a28'
+    g.fillStyle = c.tuft
     g.fillRect(X + i, Y + j, 1, 3)
-    dot(g, X + i + 1, Y + j, '#86b860')
+    dot(g, X + i + 1, Y + j, c.tip)
   }
 }
 
@@ -167,7 +176,7 @@ function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
   // (up the Sawtooth the verge is stones, not grass: the scree's colour, and a cut edge against the cliff or the drop)
   const verge = (dx: number, dy: number) => {
     const a = tileAt(map, tx + dx, ty + dy)?.art
-    return a === 'scree' || a === 'rock' || a === 'slab' || a === 'rail' || a === 'pine' ? '#8a8270' : a === 'cliff' ? '#4e4a44' : a === 'drop' ? '#6a645a' : '#5b8a3c'
+    return a === 'scree' || a === 'rock' || a === 'slab' || a === 'rail' || a === 'pine' ? '#8a8270' : a === 'cliff' ? '#4e4a44' : a === 'drop' ? '#6a645a' : HEATH ? HEATH_GRASS.base : '#5b8a3c'
   }
   if (!isPath(-1, 0)) dith(g, x, y, 2, TILE, verge(-1, 0), 0.6)
   if (!isPath(1, 0)) dith(g, x + TILE - 2, y, 2, TILE, verge(1, 0), 0.6)
@@ -983,6 +992,31 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 100) * 15), y + Math.floor(hash(tx, ty, k + 103) * 15), '#ffffff')
       return
     }
+    // (Chapter 8 round 3) the heath's own, as its rides draw it: heather underfoot, purple in low clumps, and gorse in
+    // a thicket, dark green and spiny with its yellow flowers
+    case 'heather': {
+      grass(g, x, y, tx, ty)
+      dith(g, x, y, TILE, TILE, '#4a3a3a', 0.25)
+      for (let k = 0; k < 6; k++) {
+        const bx = x + 1 + Math.floor(hash(tx, ty, k + 140) * 12), by = y + 1 + Math.floor(hash(tx, ty, k + 146) * 12)
+        rect(g, bx, by + 2, 3, 1, '#3e3a26')
+        rect(g, bx, by, 3, 2, '#7a4a7e'); px(g, bx + 1, by, '#a670a8'); px(g, bx + (k % 2) * 2, by + 1, '#5e3660')
+      }
+      return
+    }
+    case 'gorse': {
+      grass(g, x, y, tx, ty)
+      dith(g, x, y + 10, TILE, 6, '#1e2410', 0.45)
+      oval(g, x + 8, y + 9, 7.5, 6, '#24381a')
+      oval(g, x + 7, y + 7, 6.5, 5, '#2e4a20')
+      oval(g, x + 5, y + 5, 3, 2.5, '#3c5e28'); oval(g, x + 11, y + 6, 2.6, 2.2, '#3c5e28')
+      for (let k = 0; k < 9; k++) {
+        const fx = x + 2 + Math.floor(hash(tx, ty, k + 160) * 12), fy = y + 3 + Math.floor(hash(tx, ty, k + 170) * 9)
+        px(g, fx, fy, k % 3 ? '#e8c43a' : '#f0a030')
+      }
+      for (let k = 0; k < 4; k++) px(g, x + 3 + Math.floor(hash(tx, ty, k + 180) * 10), y + 4 + Math.floor(hash(tx, ty, k + 184) * 8), '#1a2a12')
+      return
+    }
     case 'bracken': {
       // undergrowth under the trees: ferns over dark grass
       grass(g, x, y, tx, ty)
@@ -1163,7 +1197,12 @@ function rowPainter(map: GameMap): { canvas: HTMLCanvasElement; step: (rows: num
   const g = c.getContext('2d')!
   g.imageSmoothingEnabled = false
   let row = 0
+  const heath = map.id.startsWith('heath.')
   const step = (rows: number): boolean => {
+    HEATH = heath
+    try { return paintRows(rows) } finally { HEATH = false }
+  }
+  const paintRows = (rows: number): boolean => {
     if (row > h) return true
     for (let n = 0; n < rows && row < h; n++, row++) for (let tx = 0; tx < w; tx++) {
       const t = tileAt(map, tx, row)

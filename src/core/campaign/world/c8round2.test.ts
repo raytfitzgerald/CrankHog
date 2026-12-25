@@ -93,7 +93,8 @@ describe('the raid: people come and go as people do', () => {
     for (const who of ['warden.pan', 'ivo.held', 'lurcher.held', 'fenn.held', 'warden.pan2', 'fenn.bike', 'hask.pan']) {
       const w = steps.find((s): s is Extract<Step, { walk: string }> => 'walk' in s && s.walk === who && !!s.off)
       expect(w, who).toBeDefined()
-      expect(w!.to!.every(([x]) => x === 0), who).toBe(true)
+      // (round 3) by a path of their own along a row, or to the west edge
+      expect(w!.to ? w!.to.every(([x]) => x === 0) : w!.path!.at(-1) === 'left', who).toBe(true)
     }
   })
   it('fined: Hask goes to Ivo to untie him, and the twins and the bike walk off east', () => {
@@ -102,7 +103,7 @@ describe('the raid: people come and go as people do', () => {
     expect(hask.to!.some(([x, y]) => Math.abs(x - 4) + Math.abs(y - 4) === 1)).toBe(true)
     for (const who of ['ivo.held', 'lurcher.held', 'fenn.held', 'fenn.bike']) {
       const w = steps.find((s): s is Extract<Step, { walk: string }> => 'walk' in s && s.walk === who && !!s.off)
-      expect(w!.to!.every(([x]) => x === 27), who).toBe(true)
+      expect(w!.to ? w!.to.every(([x]) => x === 27) : w!.path!.at(-1) === 'right', who).toBe(true)
     }
     const words = said('c8.raid.ask', new Set(RAID_STOP), 1).join(' ')
     expect(words).toContain('Fenn holds out the lead')
@@ -145,15 +146,13 @@ describe('the raid: people come and go as people do', () => {
 
 describe('the hold-up and Wren: the hint wins, losing is fair', () => {
   const heath = new Set([...C7_DONE, 'c8'])
-  const camp = new Set([...heath, 'c8-heath.won', 'c8.isolde', 'c8.form'])
   it('Bean Carry, the hint, wins both, ridden clean and ridden at 70 %', () => {
     expect(spam('c8-heath', heath, 'whirl', 1)).toBe('won')
     expect(spam('c8-heath', heath, 'whirl', 0.7)).toBe('won')
-    expect(spam('c8-wren', camp, 'whirl', 1)).toBe('won')
-    expect(spam('c8-wren', camp, 'whirl', 0.7)).toBe('won')
+    // (round 3) Wren has her own shape now, her start saved for the line: c8round3.test.ts holds her hint
   })
   it('no other one strike picked every round wins either: not Keep going, not a sprint, not a diesel', () => {
-    for (const [id, fl] of [['c8-heath', heath], ['c8-wren', camp]] as const) {
+    for (const [id, fl] of [['c8-heath', heath]] as const) {
       for (const m of new Set(loinMoves(fl).map((x) => x.moveId))) {
         if (m === 'whirl') continue
         expect(spam(id, fl, m, 1), `${id} ${m}`).not.toBe('won')
@@ -162,7 +161,8 @@ describe('the hold-up and Wren: the hint wins, losing is fair', () => {
   })
   it('the numbers', () => {
     expect(fightById('c8-heath')!.man!.legs).toBe(235)
-    expect(fightById('c8-wren')!.man!.legs).toBe(235)
+    // (round 3) 180, with her Grit saved for the line
+    expect(fightById('c8-wren')!.man!.legs).toBe(180)
   })
 })
 
@@ -218,10 +218,11 @@ describe('the lines move on', () => {
   })
   it('the fined line has no dangling too, and the little book says what he rode', () => {
     expect(said('c8.isolde.after', new Set([...C8_PAN, 'c8.done', 'c8.twins.fined'])).join(' ')).not.toContain('that too')
-    const easy = said('c8.drills.done', new Set([...C8_PAN, 'c8.form.easy', 'c8.drills.held'])).join(' ')
+    // (round 3) by the ride's own counts: the line with one surge in it, the drills held
+    const easy = said('c8.drills.done', new Set([...C8_PAN, 'c8.form.easy', 'c8.form.ahead.once', 'c8.drills.held'])).join(' ')
     expect(easy).toContain('Once')
     expect(easy).not.toContain('every time he went over')
-    expect(said('c8.table', new Set([...C8_PAN, 'c8.form.easy', 'c8.drills.held'])).join(' ')).toContain('Surges: one')
+    expect(said('c8.table', new Set([...C8_PAN, 'c8.form.easy', 'c8.form.ahead.once', 'c8.drills.held'])).join(' ')).toContain('one surge')
     expect(said('c8.table', new Set([...C8_PAN, 'c8.done', 'c8.twins.held'])).join(' ')).toContain('THE PAN. Held.')
   })
   it('the chase stopped early is a blow-up, not the whole heath', () => {

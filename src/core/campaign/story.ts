@@ -141,7 +141,7 @@ export function cleanAt(move: Pick<LoinMove, 'lo' | 'hi'>, share: number): numbe
 /* ---------- the people Loin fights ---------- */
 
 /** The moves and type of each man, by the name in the fight list. */
-const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['type']; who: string }>> = {
+const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['type']; who: string; saved?: number }>> = {
   Hester: { moves: ['snap', 'jump', 'rattle', PUSH_ON], type: 'sprint', who: 'hester' },
   Barnaby: { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'barnaby' },
   'Family toll-rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'tollrider' },
@@ -158,7 +158,10 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   // the heath's hold-up: Family road riders, sprinters, as the toll-riders are, and three of them
   'Family rider': { moves: ['snap', 'jump', 'rattle', PUSH_ON], type: 'sprint', who: 'tollrider' },
   // a courier's sprint, all of it at once off the line, and nothing she'll let you have back
-  Wren: { moves: ['snap', 'jump', 'double-kick', PUSH_ON], type: 'sprint', who: 'wren' },
+  // (Chapter 8 round 3) her own shape, not the hold-up's again: she comes to the line with all her Grit saved, so her
+  // first hit is a Breakaway before Loin's moved (a standing start: the move she teaches), and she's lighter after it.
+  // Take that one on a guard, then go round her
+  Wren: { moves: ['breakaway', 'snap', PUSH_ON], type: 'sprint', who: 'wren', saved: 8 },
   // nine years unbeaten on the Pan: the best sprinter in the valley, and in heat two his brother's fans at his back
   'Fenn Dacre': { moves: ['snap', 'jump', 'breakaway', 'rattle', PUSH_ON], type: 'sprint', who: 'fenn' },
 }
@@ -216,7 +219,9 @@ export function setUpFight(id: string, phase: 1 | 2, flags: ReadonlySet<string>,
   const known = loinMoves(flags)
   const man = MEN[fight.man.name]
   const joined = (fight.beasts ?? []).map((b, i) => (flags.has(`${id}.down.${i}`) ? null : beastPet(b, i))).filter((p): p is BoutPet => !!p)
-  const bout = newBout([loinPet(known.map((m) => m.moveId))], [manPet(fight.man, man?.moves ?? [PUSH_ON], man?.type ?? 'diesel')])
+  const fresh = newBout([loinPet(known.map((m) => m.moveId))], [manPet(fight.man, man?.moves ?? [PUSH_ON], man?.type ?? 'diesel')])
+  // (Chapter 8 round 3) a man who comes to the line with his Grit saved up
+  const bout = man?.saved ? { ...fresh, b: { ...fresh.b, grit: man.saved } } : fresh
   return { fight, phase, bout, moves: known, dealt: 0, joined }
 }
 

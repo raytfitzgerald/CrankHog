@@ -572,7 +572,22 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
     : trike({ bits: id === 'trike.bits' }))
   const [c, g] = canvas(36, 30, u)
   if (dir === 1) { g.translate(c.width, 0); g.scale(-1, 1) }
-  if (id === 'bike.rider.down' || id === 'bike.dark.down' || id === 'bike.loin.down') {
+  if (id === 'bike.loin.down') {
+    // (Chapter 8 round 3) a crash, not a parked bike: tipped over, its front wheel up off the heather, on its shadow,
+    // and what was in the crate spilled out past the bars
+    const px = (v: number) => Math.round(v * u)
+    g.fillStyle = 'rgba(10,20,10,.35)'
+    for (let y = px(22); y < px(29.6); y++) g.fillRect(px(3), y, px(30), 1)
+    g.save()
+    g.translate(px(18), px(26))
+    g.rotate(-0.38)
+    g.drawImage(art, 0, 0, art.width, art.height, -art.width / 2, -art.height * 0.62, art.width, Math.round(art.height * 0.62))
+    g.restore()
+    const bit = (x: number, y: number, w: number, h: number, col: string) => { g.fillStyle = col; g.fillRect(px(x), px(y), Math.max(1, px(w)), Math.max(1, px(h))) }
+    bit(30, 25, 3, 2, '#8a6a42'); bit(30, 25, 3, 0.6, '#a8885a'); bit(33.4, 27, 1.2, 1, '#c8a040'); bit(28, 28, 1.4, 1, '#e8dcc0')
+    return c
+  }
+  if (id === 'bike.rider.down' || id === 'bike.dark.down') {
     // on its side in the grass where it went down: squashed flat, as a thing lying down is from up here, on its shadow
     const px = (v: number) => Math.round(v * u)
     g.fillStyle = 'rgba(10,20,10,.35)'
@@ -729,7 +744,7 @@ function big(id: string, u: number): HTMLCanvasElement {
     return c
   }
   if (id === 'fan.side' || id === 'fan.side.1' || id === 'fan.side.2') {
-    // (Chapter 8 round 2) a big round sail anyone reads as a fan at once: six blades of wooden slats in a ring, seen
+    // (Chapter 8 round 2) a big round sail anyone reads as a fan at once: six blades of wooden slats, seen
     // three-quarter on so the circle shows, up on a short A-frame with the crank handle at the back. Two tiles tall
     // (the canvas 46 high, its foot at row 44); `.1` and `.2` are the sail turned a third and two thirds of a blade on
     const turn = id === 'fan.side.1' ? 1 : id === 'fan.side.2' ? 2 : 0
@@ -743,18 +758,16 @@ function big(id: string, u: number): HTMLCanvasElement {
     r(5.6, 33, 12, 1.2, '#6a4a2a'); r(3, 42.4, 18, 1.6, '#4a3018'); r(3, 42.4, 18, 0.6, '#6a4a2a')
     // the crank behind it, to the east: an arm off the axle and a handle sticking out for whoever's paid to turn it
     r(cx + 1, cy - 0.5, 8, 1.2, '#3a3a46'); r(cx + 8.4, cy - 0.5, 1.2, 5, '#3a3a46'); r(cx + 7.6, cy + 4, 3, 1.6, '#7a5434')
-    // the ring round the blade tips, drawn first so the blades lie over it
-    const ring = (rx: number, ry: number, col: string) => { for (let k = 0; k < 64; k++) { const a = (k / 64) * Math.PI * 2; r(cx + Math.cos(a) * rx - 0.6, cy + Math.sin(a) * ry - 0.6, 1.3, 1.3, col) } }
-    ring(RX + 0.6, RY + 0.6, '#5a3a20'); ring(RX, RY, '#8a6a42')
-    // six blades, each a run of slats across a spar, light and dark slats in turn
+    // six blades, each a run of slats across a spar, light and dark slats in turn; (Chapter 8 round 3) no ring round
+    // them and each blade narrow, so the salt shows between them and it reads as a fan turning, not a cart wheel
     for (let b = 0; b < 6; b++) {
       const a = (b / 6) * Math.PI * 2 + (turn / 3) * (Math.PI / 3)
       const ca = Math.cos(a), sa = Math.sin(a)
       for (let k = 0; k <= 7; k++) {
-        const d = 2 + k * 0.85, w = 0.8 + k * 0.32
+        const d = 2 + k * 0.85, w = 0.5 + k * 0.2
         const x = cx + ca * d * (RX / RY), y = cy + sa * d
         // a slat across the spar: a short bar at right angles to the blade
-        for (let j = -2; j <= 2; j++) r(x - sa * j * w * 0.5 * (RX / RY) - 0.5, y + ca * j * w * 0.5 - 0.5, 1.1, 1.1, k % 2 ? '#d8b884' : '#a8885a')
+        for (let j = -1; j <= 1; j++) r(x - sa * j * w * (RX / RY) - 0.5, y + ca * j * w - 0.5, 1.1, 1.1, k % 2 ? '#d8b884' : '#a8885a')
       }
       for (let k = 0; k <= 8; k++) r(cx + ca * (1.5 + k) * (RX / RY) - 0.4, cy + sa * (1.5 + k) - 0.4, 0.9, 0.9, '#6a4a2a')
     }

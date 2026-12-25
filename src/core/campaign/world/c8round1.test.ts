@@ -66,11 +66,11 @@ describe('Fenn and the fans', () => {
     expect(moveById('dx.starting-block')!.effects).toContain('goesFirst')
     expect(loinMoves(new Set([...C8_PAN, 'c8-wren.won'])).map((m) => m.id)).toContain('standing-start')
   })
-  it('the tip before the final says what the fans do, and names Standing Start only once he has it', () => {
+  it('the tip before the final says what the fans do, and (round 3) names no hitting first, with Standing Start or not', () => {
     const tip = (fl: string[]) => said('c8.fenn.tip', new Set([...C8_PAN, ...fl])).join(' ')
     expect(tip([])).toContain('into Ivo\u2019s fans')
     expect(tip([])).not.toContain('Standing Start')
-    expect(tip(['c8-wren.won'])).toContain('Standing Start')
+    expect(tip(['c8-wren.won'])).not.toContain('Standing Start')
   })
   it('the numbers the round settled on', () => {
     expect(fightById('c8-twins')!.man!.legs).toBe(280)
@@ -110,8 +110,9 @@ describe('the questions and the raid', () => {
     said('c8.raid.ask', fined, 1)
     expect(fined.has('c8.twins.fined') && fined.has('c8.fans.gone') && fined.has('c8.done')).toBe(true)
     const fans = MAPS['pan.flats']!.decor!.filter((d) => d.who === 'fan.side')
-    expect(fans.length).toBe(2)
-    for (const d of fans) expect(d.when).toContain('!c8.fans.gone')
+    // (round 3) the held one in two entries, gone under the fade that takes the twins
+    expect(new Set(fans.map((d) => `${d.x},${d.y}`)).size).toBe(2)
+    for (const d of fans) expect(d.when?.includes('!c8.fans.gone') || d.when?.includes('!c8.twins.gone')).toBe(true)
     const held = new Set([...C8_PAN, 'c8-twins.won', 'squall', 'c8.raid', 'c8.raid.in', 'c8.raid.ask'])
     const lines = said('c8.raid.ask', held, 0).join(' ')
     expect(lines).toContain('She\u2019s no good in a cell')

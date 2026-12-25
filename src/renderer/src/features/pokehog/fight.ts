@@ -249,10 +249,11 @@ function panBack(g: CanvasRenderingContext2D, t: number, fans = false, reduced =
   g.fillRect(0, Math.round(S * 90), W, H - Math.round(S * 90))
   g.fillStyle = '#a4a4a0'
   for (let y = Math.round(S * 86); y < H; y += Math.round(S * 4)) for (let x = (y * 13) % 37; x < W; x += Math.round(S * 26)) g.fillRect(x, y, Math.round(S * 9), 1)
-  // (Chapter 8 round 2) Fenn's final, in a heat into the fans: Ivo's two fans up on the horizon left of the middle,
-  // clear of both riders and the moon, big round sails of slats turning, and the wind's streaks blowing across the salt
+  // (Chapter 8 round 2) Fenn's final, in a heat into the fans: Ivo's two fans up on the horizon, big round sails of
+  // slats turning, and the wind's streaks blowing across the salt; (round 3) left of the moon, between the riders over
+  // the dark hills, where nobody stands (at 206 and 232 they were behind Fenn and his bike)
   if (fans) {
-    for (const fx of [206, 232]) {
+    for (const fx of [122, 146]) {
       const cx = S * fx, cy = S * 70, R = S * 7
       g.fillStyle = '#3a2a1a'
       g.fillRect(Math.round(cx - S * 4), Math.round(S * 77), Math.round(S * 1.4), Math.round(S * 8))
