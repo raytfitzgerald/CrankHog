@@ -105,7 +105,7 @@ describe('the raid: people come and go as people do', () => {
       expect(w!.to!.every(([x]) => x === 27), who).toBe(true)
     }
     const words = said('c8.raid.ask', new Set(RAID_STOP), 1).join(' ')
-    expect(words).toContain('Fenn holds out her lead')
+    expect(words).toContain('Fenn holds out the lead')
     expect(words).not.toContain('Loin holds the lead')
   })
   it('after it, the Pan is empty but for the crab: Isolde, Wren, Hask and the Wardens gone under the last fade, never in two places', () => {
