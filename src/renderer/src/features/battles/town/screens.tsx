@@ -215,19 +215,22 @@ export function PetsScreen({
         {[0, 1, 2].map((i) => {
           const t = team[i]
           return (
-            <div
+            <button
+              type="button"
               key={i}
-              className={`flex-1 rounded-[0.35em] border-[0.12em] px-[0.5em] py-[0.25em] ${t ? 'cursor-pointer border-accent bg-accent/10' : 'border-dashed border-line'}`}
+              disabled={!t}
+              data-own-keys
+              className={`min-w-0 flex-1 rounded-[0.35em] border-[0.12em] px-[0.5em] py-[0.25em] text-left ${t ? 'cursor-pointer border-accent bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent' : 'border-dashed border-line'}`}
               onClick={t ? () => setCarded(t.uid) : undefined}
-              title={t ? `${t.name}'s card` : undefined}
+              aria-label={t ? `${t.name}'s card` : 'Empty team place'}
             >
               {t ? (
                 <div className="flex items-center gap-[0.4em]">
                   <PetIcon id={t.id} size="3.2em" />
                   <div className="min-w-0">
-                    <span className="flex items-center gap-[0.3em] font-display">
-                      <span className={`inline-block h-[0.6em] w-[0.6em] rounded-full ${TYPE_CLASS[t.type]}`} />
-                      {t.name}
+                    <span className="flex min-w-0 items-center gap-[0.3em] font-display">
+                      <span className={`inline-block h-[0.6em] w-[0.6em] shrink-0 rounded-full ${TYPE_CLASS[t.type]}`} />
+                      <span className="truncate">{t.name}</span>
                     </span>
                     <span className="block text-[0.7em] text-ink-dim">
                       {TYPE[t.type]} · Lv {t.level}
@@ -237,7 +240,7 @@ export function PetsScreen({
               ) : (
                 <span className="text-[0.8em] text-ink-faint">Empty</span>
               )}
-            </div>
+            </button>
           )
         })}
       </div>

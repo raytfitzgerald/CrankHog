@@ -101,6 +101,8 @@ function withTurn<T extends { turns: readonly Turn[]; gels?: readonly number[] }
   return { ...x, turns: [...x.turns, gel ? GEL_TURN : t], ...(gel ? { gels: [...(x.gels ?? []), x.turns.length] } : {}) }
 }
 
+const NO_EARNERS = 'No XP: test and loaned Hoggeymon don’t earn any. Put one of your own on the team.'
+
 type Over =
   | { k: 'talk'; name?: string; lines: readonly string[]; choices?: readonly Choice[]; then?: () => void }
   | { k: 'menu' }
@@ -523,15 +525,19 @@ export function TownPage() {
     )
   }
 
+  // only Hoggeymon in the Pen earn: a team of test or loaned ones gets none, and the win isn't counted as paid
+  const earners = team.some((m) => pen.pets.some((p) => p.uid === m.uid))
   /** What a win brought each pet, a line each, and a level gone up in a line of its own. */
   const xpLines = (gains: readonly Gain[]): string[] =>
     gains.length
       ? gains.flatMap((g) => [`${g.name} gained ${g.gained} XP.`, ...(g.to > g.from ? [`${g.name} grew to level ${g.to}.`] : [])])
-      : ['Your Hoggeymon have had all the XP wins give today. Riding with them still counts.']
+      : earners
+        ? ['Your Hoggeymon have had all the XP wins give today. Riding with them still counts.']
+        : [NO_EARNERS]
 
   /** A win's XP in a few words for the fight's last box: " Pip +12 XP, Bun +8 XP." */
   const xpWords = (gains: readonly Gain[]): string =>
-    gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : ' No XP: today’s five paid wins are used.'
+    gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : earners ? ' No XP: today’s five paid wins are used.' : ` ${NO_EARNERS}`
   /** Only the levels gone up, for after a box that already said the XP. */
   const levelLines = (gains: readonly Gain[]): string[] => gains.filter((g) => g.to > g.from).map((g) => `${g.name} grew to level ${g.to}.`)
   // caught while the app closed before it was named: asked when the town is next free

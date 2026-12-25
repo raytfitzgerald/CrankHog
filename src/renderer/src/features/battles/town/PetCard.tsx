@@ -68,15 +68,15 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
   const name = plainName(member.name)
   const tag = member.test ? 'Test, not caught' : member.loan ? 'On loan' : null
   return (
-    <Panel title={member.name} right={`Lv ${level}${tag ? ` · ${tag}` : ''}`} onBack={onBack} hint="↑↓ scroll · B back">
+    <Panel title={member.name.length > 24 ? `${member.name.slice(0, 23)}…` : member.name} right={`Lv ${level}${tag ? ` · ${tag}` : ''}`} onBack={onBack} hint="↑↓ scroll · B back">
       <div ref={body} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-[1em]">
         <div className="min-w-0">
-          <div className="flex items-end gap-[0.6em]">
+          <div className="flex min-w-0 items-end gap-[0.6em]">
             <div className="rounded-[0.4em] border-[0.12em] border-line bg-panel-2 p-[0.3em]">
               <PetIcon id={member.id} size="6.5em" />
             </div>
             <div className="min-w-0 pb-[0.2em]">
-              <span className="block font-display text-[1.1em]">{member.name}</span>
+              <span className="block font-display text-[1.1em] [overflow-wrap:anywhere]">{member.name}</span>
               {member.name !== member.kindName && <span className="block text-[0.75em] text-ink-dim">{member.kindName}</span>}
               <span className="mt-[0.2em] flex flex-wrap items-center gap-[0.35em] text-[0.72em]">
                 <span className="flex items-center gap-[0.25em]">

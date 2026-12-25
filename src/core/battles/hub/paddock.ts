@@ -14,11 +14,14 @@ export const PADDOCK_IN = { map: PADDOCK_ID, x: 17, y: 21, dir: 'up' as const }
 export const PADDOCK_W = 36
 export const PADDOCK_H = 24
 
-/** Each Hoggeymon's own spot: every other tile of open grass, so none stands on another and each can wander. */
+/**
+ * Each Hoggeymon's own spot: every fourth tile of open grass across and every third down, the rows staggered, so even
+ * wandering a tile toward each other two side by side stay a clear tile apart (a drawing is a tile and a quarter across).
+ */
 export function paddockSpots(rows: readonly string[], walk: (ch: string) => boolean): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = []
-  for (let y = 2; y < rows.length - 3; y += 2)
-    for (let x = 2 + ((y / 2) % 2); x < (rows[0]?.length ?? 0) - 2; x += 2) {
+  for (let y = 2; y < rows.length - 3; y += 3)
+    for (let x = ((y - 2) / 3) % 2 ? 4 : 2; x < (rows[0]?.length ?? 0) - 2; x += 4) {
       const ch = rows[y]?.[x]
       if (ch === 'g' && walk(ch)) out.push({ x, y })
     }

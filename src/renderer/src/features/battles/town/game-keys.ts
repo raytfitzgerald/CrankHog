@@ -70,6 +70,8 @@ export function useGameKeys(active: boolean, onKey: (k: GameKey) => void): void 
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) {
         if (e.key !== 'Escape') return
       }
+      // a button reached with Tab (data-own-keys) takes its own Enter and Space
+      if (t?.closest('[data-own-keys]') && (e.key === 'Enter' || e.key === ' ')) return
       const k = KEY_OF[e.key]
       if (!k || !top()) return
       e.preventDefault()
