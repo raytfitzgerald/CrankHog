@@ -19,6 +19,7 @@ import { drawAir } from './air'
 import { drawLandmark } from './landmarks'
 import { drawBuildings } from './buildings'
 import { drawDressing } from './dressing'
+import { drawInside } from './inside'
 import { drawProp, propFoot } from './props'
 import { petCanvas } from './pet-picture'
 import { propsOf } from '@core/battles/hub/props'
@@ -381,6 +382,8 @@ export class HubGame {
       art = drawMap(this.place.map, S)
       // the small things that make it lived in, under the buildings' own roofs and signs
       drawDressing(art.getContext('2d')!, this.place, S)
+      // inside, each kind of building as what it is: its floor, walls, furniture and what's on the walls
+      drawInside(art.getContext('2d')!, this.place, S)
       // what each building is, plain from outside
       drawBuildings(art.getContext('2d')!, this.place.buildings ?? [], S)
       this.maps.set(this.place.map.id, art)

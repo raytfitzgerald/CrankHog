@@ -17,8 +17,9 @@ import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
 import { PROPS, PROP_SIZE } from './props'
+import { WALL_BITS } from './inside'
 import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
-import { cave, enter, enterCave, field, house, joinNS, joinWE, outdoors, room as bareRoom, type Draft, type HubAction, type HubPlace } from './kit'
+import { cave, enter, INSIDE, enterCave, field, house, joinNS, joinWE, outdoors, room as bareRoom, type Draft, type HubAction, type HubPlace } from './kit'
 import type { Dir } from '../../world/types'
 
 const gymTail = (gymId: string) => gymId.replace(/^gym\./, '')
@@ -816,6 +817,13 @@ for (const pr of PROPS) {
   if (!fits) continue
   d.p.rect(pr.x, pr.y, w, h, 'X')
   if (pr.says) d.thing(pr.x + Math.floor(w / 2), pr.y + h - 1, pr.says)
+}
+
+// what hangs on the rooms' walls (inside.ts) says its piece when you face it from the floor under it
+for (const bit of WALL_BITS) {
+  const d = ROOMS.find((r) => r.id === bit.map)
+  if (!d || !bit.says) continue
+  if (INSIDE[d.p.rows()[1]?.[bit.x] ?? '#']?.walk) d.thing(bit.x, 0, bit.says)
 }
 
 /* ---------- the paddock behind the Pen (paddock.ts): every Hoggeymon you've caught, out at once ---------- */
