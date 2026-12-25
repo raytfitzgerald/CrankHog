@@ -29,8 +29,8 @@ describe('Hoggeymon progress never goes back between two devices', () => {
   })
   it('keeps a charge spent on the other device spent', () => {
     const m = BANKABLE[0]!
-    const local = { charges: { [m]: 2 }, base: { [m]: 3 }, baseAt: 0, log: [{ id: 'spend:a', at: 5, take: m }], rides: {}, ridesAt: {} }
-    const remote = { charges: { [m]: 2 }, base: { [m]: 3 }, baseAt: 0, log: [{ id: 'spend:b', at: 6, take: m }], rides: {}, ridesAt: {} }
+    const local = { charges: { [m]: 2 }, base: { [m]: 3 }, baseAt: 0, log: [{ id: 'spend:a', at: 5, take: m }], }
+    const remote = { charges: { [m]: 2 }, base: { [m]: 3 }, baseAt: 0, log: [{ id: 'spend:b', at: 6, take: m }], }
     expect((merge('battles.bank', local, remote) as { charges: Record<string, number> }).charges[m]).toBe(1)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BANKABLE, bankRide, bankSavedRide, charges, EMPTY_BANK_RECORD, KEPT_RIDES, readBankRecord, effortsIn, MAX_CHARGES, samplesOf, spend } from './bank'
+import { BANKABLE, bankRide, bankSavedRide, charges, rideBanked, EMPTY_BANK_RECORD, readBankRecord, effortsIn, MAX_CHARGES, samplesOf, spend } from './bank'
 import { canUse, drainFloor, newBout, petForBout, playRound, strikeDamage, swapIn, type PetDef } from './bout'
 import { battleFtp, cleanFromInBand, judgeAsk, type Sample } from './clean'
 import { askSeconds, CORE_MOVES, moveById, MOVES } from './moves'
@@ -132,23 +132,22 @@ describe('bank', () => {
   })
   it('banks a saved ride once, notes it, and keeps the last rides', () => {
     const ride = [...flat(150, 60), ...flat(400, 8), ...flat(150, 60)]
-    const first = bankSavedRide(EMPTY_BANK_RECORD, 'r1', ride, 250, 1000)
+    const first = bankSavedRide(EMPTY_BANK_RECORD, 'r1', ride, 250, 1000, 1000)
     expect(first.banked?.some((b) => b.moveId === 'snap')).toBe(true)
     expect(charges(first.record.charges, 'snap')).toBe(1)
-    const again = bankSavedRide(first.record, 'r1', ride, 250, 2000)
+    const again = bankSavedRide(first.record, 'r1', ride, 250, 1000, 2000)
     expect(again.banked).toBeNull()
     expect(again.record).toBe(first.record)
     let rec = first.record
-    for (let i = 0; i < KEPT_RIDES + 5; i++) rec = bankSavedRide(rec, `easy${i}`, flat(150, 120), 250, 3000 + i).record
-    expect(Object.keys(rec.rides)).toHaveLength(KEPT_RIDES)
-    expect(rec.rides['r1']).toBeUndefined()
+    for (let i = 0; i < 65; i++) rec = bankSavedRide(rec, `easy${i}`, flat(150, 120), 250, 3000 + i, 3000 + i).record
+    expect(rideBanked(rec, 'r1')?.snap).toBe(1)
     expect(charges(rec.charges, 'snap')).toBe(1)
   })
   it('reads a kept bank back, leaving out what it cannot read', () => {
     expect(readBankRecord(null)).toEqual(EMPTY_BANK_RECORD)
     const r = readBankRecord({ charges: { snap: 9, nope: 2, root: 'x' }, rides: { a: [{ moveId: 'snap', atS: 1, clean: 0.9 }, { bad: 1 }], b: 'x' } })
-    // a bank from before the log: its charges carried over as the base, from time 0
-    expect(r).toEqual({ charges: { snap: MAX_CHARGES }, base: { snap: MAX_CHARGES }, baseAt: 0, log: [], rides: { a: [{ moveId: 'snap', atS: 1, clean: 0.9 }] }, ridesAt: { a: 0 } })
+    // a bank from before the log: its charges carried over as the base, from time 0, its rides kept as banked
+    expect(r).toEqual({ charges: { snap: MAX_CHARGES }, base: { snap: MAX_CHARGES }, baseAt: 0, log: [{ id: 'ride:a', at: 1, got: {} }, { id: 'ride:b', at: 1, got: {} }] })
   })
   it('spends one at a time', () => {
     expect(spend({ snap: 1 }, 'snap')).toEqual({ snap: 0 })

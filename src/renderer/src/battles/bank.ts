@@ -5,7 +5,7 @@
 // bank), with what each of the last rides banked, so a ride banks once
 // whichever device saved it and its card can say what it gave.
 import { useLiveQuery } from 'dexie-react-hooks'
-import { bankSavedRide, payFor, readBankRecord, samplesOf, spendFrom, type Bank, type BankRecord, type Banked } from '@core/battles/bank'
+import { bankSavedRide, payFor, readBankRecord, rideBanked, samplesOf, spendFrom, type Bank, type BankRecord, type Banked } from '@core/battles/bank'
 import { battleFtp } from '@core/battles/clean'
 import type { AthleteSnapshot } from '@core/ride/types'
 import type { RideRecord } from '@core/ride/recorder'
@@ -29,6 +29,8 @@ export async function readBank(): Promise<BankRecord> {
  */
 export async function bankFinishedRide(ride: {
   rideId: string
+  /** When the ride started (ms): where its charges fall among the spending. */
+  startedAt: number
   simulated: boolean
   athlete: AthleteSnapshot
   records: readonly RideRecord[]
@@ -39,7 +41,7 @@ export async function bankFinishedRide(ride: {
     if (!ftp) return []
     const samples = samplesOf(ride.records)
     return await db().transaction('rw', db().kv, async () => {
-      const { record, banked } = bankSavedRide(await readBank(), ride.rideId, samples, ftp)
+      const { record, banked } = bankSavedRide(await readBank(), ride.rideId, samples, ftp, ride.startedAt)
       if (banked === null) return []
       await db().kv.put({ key: BANK_KEY, value: record })
       return banked
@@ -49,9 +51,9 @@ export async function bankFinishedRide(ride: {
   }
 }
 
-/** What a ride banked, once read: null until then or when it banked nothing. */
-export function useRideBanked(rideId: string): readonly Banked[] | null {
-  return useLiveQuery(async () => (await readBank()).rides[rideId] ?? null, [rideId], null)
+/** What a ride banked, by move, once read: null until then, or when it wasn't banked. */
+export function useRideBanked(rideId: string): Readonly<Record<string, number>> | null {
+  return useLiveQuery(async () => rideBanked(await readBank(), rideId), [rideId], null)
 }
 
 /** Spend one charge of a move for a fight against the app (a wild pet, a gym). False when there's none to spend (a free move always goes). */

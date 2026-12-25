@@ -21,12 +21,12 @@ const athlete = { ftpW: 250, weightKg: 75 }
 
 describe('the charge bank at runtime', () => {
   it('banks a real ride once, and never a simulated one or a stand-in FTP', async () => {
-    expect(await bankFinishedRide({ rideId: 'sim', simulated: true, athlete, records: ride })).toEqual([])
-    expect(await bankFinishedRide({ rideId: 'guess', simulated: false, athlete: { ...athlete, ftpDefault: true }, records: ride })).toEqual([])
+    expect(await bankFinishedRide({ rideId: 'sim', startedAt: Date.now(), simulated: true, athlete, records: ride })).toEqual([])
+    expect(await bankFinishedRide({ rideId: 'guess', startedAt: Date.now(), simulated: false, athlete: { ...athlete, ftpDefault: true }, records: ride })).toEqual([])
     expect(kv.has(BANK_KEY)).toBe(false)
-    const banked = await bankFinishedRide({ rideId: 'r1', simulated: false, athlete, records: ride })
+    const banked = await bankFinishedRide({ rideId: 'r1', startedAt: Date.now(), simulated: false, athlete, records: ride })
     expect(banked.some((b) => b.moveId === 'snap')).toBe(true)
-    expect(await bankFinishedRide({ rideId: 'r1', simulated: false, athlete, records: ride })).toEqual([])
+    expect(await bankFinishedRide({ rideId: 'r1', startedAt: Date.now(), simulated: false, athlete, records: ride })).toEqual([])
     expect((await readBank()).charges['snap']).toBe(1)
   })
   it('pays for a turn once, however often it’s asked, and never for a free move', async () => {
@@ -39,7 +39,7 @@ describe('the charge bank at runtime', () => {
     expect((await readBank()).charges['snap'] ?? 0).toBe(0)
     await payForTurn('push-on', 'bout:4')
     // a ride banking later keeps what's been paid
-    await bankFinishedRide({ rideId: 'r2', simulated: false, athlete, records: ride })
+    await bankFinishedRide({ rideId: 'r2', startedAt: Date.now(), simulated: false, athlete, records: ride })
     await payForTurn('snap', 'bout:2')
     expect((await readBank()).charges['snap']).toBe(1)
   })

@@ -78,7 +78,7 @@ async function bankGarminRides(activities: readonly OtherActivity[], now: number
         reads++
         const detail = await loadGarminDetail(row)
         if (detail.problem) charges = null
-        else if (detail.streams?.power) charges = await bank(n.id, samplesFromStreams(detail.streams), ftp)
+        else if (detail.streams?.power) charges = await bank(n.id, n.startedAt, samplesFromStreams(detail.streams), ftp)
       }
     }
     if (charges === null) continue
@@ -90,10 +90,10 @@ async function bankGarminRides(activities: readonly OtherActivity[], now: number
   }
 }
 
-async function bank(rideId: string, samples: ReturnType<typeof samplesFromStreams>, ftp: number): Promise<number> {
+async function bank(rideId: string, startedAt: number, samples: ReturnType<typeof samplesFromStreams>, ftp: number): Promise<number> {
   if (!samples.length) return 0
   return db().transaction('rw', db().kv, async () => {
-    const { record, banked } = bankSavedRide(readBankRecord((await db().kv.get(BANK_KEY))?.value), rideId, samples, ftp)
+    const { record, banked } = bankSavedRide(readBankRecord((await db().kv.get(BANK_KEY))?.value), rideId, samples, ftp, startedAt)
     if (banked === null) return 0
     await db().kv.put({ key: BANK_KEY, value: record })
     return banked.filter((b) => BANKABLE.includes(b.moveId)).length

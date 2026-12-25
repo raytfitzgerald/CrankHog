@@ -315,7 +315,7 @@ export class RideRunner {
         ...(this.mission ? { lapLabels: [...this.mission.lapLabels], mission: { id: this.mission.id, complete: this.mission.complete() } } : {}),
       })
       await recordTestOnRide(session.rideId)
-      await bankFinishedRide({ rideId: session.rideId, simulated: session.options.simulated, athlete: session.options.athlete, records })
+      await bankFinishedRide({ rideId: session.rideId, startedAt: saved.summary.startedAt, simulated: session.options.simulated, athlete: session.options.athlete, records })
       noteTrainingXp(await xpFromRide({ rideId: session.rideId, simulated: session.options.simulated, movingS: saved.summary.movingS, startedAt: saved.summary.startedAt }))
       await catchFromRide({ rideId: session.rideId, simulated: session.options.simulated, distanceM: saved.summary.distanceM, movingS: saved.summary.movingS, endedAt, marks: finishRideMarks(this.flatCourse) })
       const moments = await saveMoments(session.rideId, (saved.summary.fit?.fileName ?? saved.summary.name).replace(/\.fit$/i, ''))
