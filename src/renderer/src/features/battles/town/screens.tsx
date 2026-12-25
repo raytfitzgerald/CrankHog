@@ -660,17 +660,20 @@ function TrackMoveRow({
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate font-display text-[0.8em] leading-tight">{m?.name ?? id}</span>
-        <span className="block truncate text-[0.56em] leading-tight text-ink-dim">{repWords(id)}</span>
-      </span>
-      {also.length ? (
-        <span className="flex shrink-0 items-center" aria-label={`Also known by ${also.map((a) => a.name).join(' and ')}`}>
-          {also.map((a) => (
-            <span key={a.id} title={`${a.name} knows it too`} className="-ml-[0.3em] first:ml-0">
-              <PetIcon id={a.id} size="1.3em" />
+        {/* who else knows it sits on the second line, so the name keeps the whole width (cut off at 1480 wide before) */}
+        <span className="flex min-w-0 items-center gap-[0.3em] text-[0.56em] leading-tight text-ink-dim">
+          {also.length ? (
+            <span className="flex shrink-0 items-center" aria-label={`Also known by ${also.map((a) => a.name).join(' and ')}`}>
+              {also.map((a) => (
+                <span key={a.id} title={`${a.name} knows it too`} className="-ml-[0.3em] first:ml-0">
+                  <PetIcon id={a.id} size="1.6em" />
+                </span>
+              ))}
             </span>
-          ))}
+          ) : null}
+          <span className="truncate">{repWords(id)}</span>
         </span>
-      ) : null}
+      </span>
       <span className="shrink-0 [&>div]:mt-0 [&>div]:gap-[0.12em] [&_span]:h-[0.4em] [&_span]:w-[0.75em]">
         <Pips have={have} held={count} filling={null} banking={false} />
       </span>

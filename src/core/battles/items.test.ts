@@ -45,7 +45,7 @@ describe('the energy gel', () => {
 
   it('does nothing for a fresh Hoggeymon, so none is spent', () => {
     const gyms = enterGym(NO_GYMS, GYMS[0]!.id, team).gyms
-    expect(gelProblem(replayGym(gyms.run!)!.bout, undefined)).toMatch(/fresh/)
+    expect(gelProblem(replayGym(gyms.run!)!.bout, undefined)).toMatch(/Fresh/)
   })
 
   it('is for road guards only among trainers', () => {

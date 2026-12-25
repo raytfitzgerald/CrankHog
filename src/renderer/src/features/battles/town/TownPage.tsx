@@ -417,6 +417,20 @@ export function TownPage() {
       })
     })()
 
+  /** Letting one go is for good, so it's asked again, with keeping it first. */
+  const confirmLetGo = (rideId: string, kn: string) =>
+    say(
+      undefined,
+      [`Let the ${kn} go? It’s gone for good, and you won’t see it again.`],
+      [
+        { label: 'Keep it here', run: () => offerBall(rideId) },
+        {
+          label: 'Let it go',
+          run: () => void act(() => letPetGo(rideId)).then((ok) => ok && say(undefined, [`The ${kn} wanders back into the grass and is gone.`])),
+        },
+      ],
+    )
+
   /** One beaten before throws came in (its state kept as `won`): a ball keeps it for certain, as it did then. */
   const offerBall = (rideId: string) => {
     const e = pen.encounters.find((x) => x.rideId === rideId)
@@ -430,6 +444,8 @@ export function TownPage() {
           : 'You have no Hog balls. Buy one in a town shop or the Trough, then come back: it stays here until it wanders off.',
       ],
       [
+        // keeping it comes first: Enter through the words never lets one go (Mac playtest, 25 Dec 2026)
+        { label: 'Not now', run: close },
         ...(balls > 0
           ? [
               {
@@ -442,11 +458,7 @@ export function TownPage() {
               },
             ]
           : []),
-        {
-          label: 'Let it go',
-          run: () => void act(() => letPetGo(rideId)).then((ok) => ok && say(undefined, [`The ${kn} wanders back into the grass and is gone.`])),
-        },
-        { label: 'Not now', run: close },
+        { label: 'Let it go', run: () => confirmLetGo(rideId, kn) },
       ],
     )
   }
@@ -474,7 +486,10 @@ export function TownPage() {
       : ['Your Hoggeymon have had all the XP wins give today. Riding with them still counts.']
 
   /** A win's XP in a few words for the fight's last box: " Pip +12 XP, Bun +8 XP." */
-  const xpWords = (gains: readonly Gain[]): string => (gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : '')
+  const xpWords = (gains: readonly Gain[]): string =>
+    gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : ' No XP: today’s five paid wins are used.'
+  /** Only the levels gone up, for after a box that already said the XP. */
+  const levelLines = (gains: readonly Gain[]): string[] => gains.filter((g) => g.to > g.from).map((g) => `${g.name} grew to level ${g.to}.`)
 
   // a win ends on the town: the fight closes, whoever lost says their piece, then what the team earned
   const finishWin = (key: string, foeLevel: number, who: string | undefined, quip: string) => {
@@ -988,7 +1003,7 @@ export function TownPage() {
         const gains = res === 'won' ? await xpFromWin(`gym:${g.id}`, g.level) : []
         const then =
           res === 'won'
-            ? async () => say(g.leader, [`That’s it. You beat me.`, `You get the ${g.place.replace(/^The /, '').toLowerCase()} badge.`, ...xpLines(gains)])
+            ? async () => say(g.leader, [`That’s it. You beat me.`, `You get the ${g.place.replace(/^The /, '').toLowerCase()} badge.`, ...levelLines(gains)])
             : async () => say(g.leader, ['Not today.', 'Your Hoggeymon are worn out. Ride 20 minutes, or give them a recovery shake, and come back.'])
         if (!ended) return void (await then())
         setOver({
@@ -1074,7 +1089,7 @@ export function TownPage() {
           ? () =>
               say(undefined, [
                 `The wild ${kn} is knocked out, so it can’t be caught.`,
-                ...xpLines(gains),
+                ...levelLines(gains),
                 'It’s still about. Fight it again and throw a Hog ball once it’s worn down, before it’s beaten.',
               ])
           : () =>

@@ -73,7 +73,7 @@ export function FightScreen(p: FightProps) {
   const menu: Menu = opened.round === logs.length ? opened.menu : 'main'
   const setMenu = (m: Menu) => setOpened({ menu: m, round: logs.length })
   const [tip, setTip] = useState(0)
-  const lines = useMemo(() => {
+  const shownLines = useMemo(() => {
     const last = logs[logs.length - 1] ?? []
     const threw = !!p.throws?.includes(logs.length - 1)
     return last.map((e) => (threw && e.k === 'rest' && e.side === side ? 'The Hog ball missed.' : eventWords(e, side, p.them))).filter((w): w is string => !!w)
@@ -81,12 +81,15 @@ export function FightScreen(p: FightProps) {
   // what's said once it's over waits for the last round to play out in the arena, so the winning move is seen first
   // (opened already over, the arena says so as it first draws)
   const [played, setPlayed] = useState(p.over ? logs.length - 1 : logs.length)
-  const over = p.over && played >= logs.length ? p.over : undefined
+  // a round's words wait for the arena too, so the box never tells the end before the picture shows it
+  const playing = played < logs.length
+  const lines = playing ? [] : shownLines
+  const over = p.over && !playing ? p.over : undefined
   const ending = !!p.over && !over
-  const canAct = !!p.onTurn && !bout.winner && !p.busy && !p.over && !throwing
+  const canAct = !!p.onTurn && !bout.winner && !p.busy && !p.over && !throwing && !playing
   const kn = petKind(activePet(bout[side === 'a' ? 'b' : 'a'])?.id ?? '')?.name ?? 'Hoggeymon'
   const throwWords = throwing && throwSays(throwing, kn)
-  const prompt = throwWords || (over ?? (ending ? '' : canAct ? `What will ${pet.name} do?` : (p.status ?? '')))
+  const prompt = throwWords || (over ?? (ending || playing ? '' : canAct ? `What will ${pet.name} do?` : (p.status ?? '')))
   const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
   const throwBall = async () => {
@@ -132,7 +135,7 @@ export function FightScreen(p: FightProps) {
             key: 'ball',
             label: 'BALL',
             disabled: !canAct || p.ball.have <= 0,
-            hint: p.ball.have > 0 ? `${p.ball.have} in your bag · ${p.ball.words}` : 'None in your bag',
+            hint: p.ball.have > 0 ? `${p.ball.words}, ${Math.round(p.ball.chance * 100)} %` : 'None in your bag',
             go: () => setMenu('ball'),
           },
         ]
@@ -164,6 +167,12 @@ export function FightScreen(p: FightProps) {
         onPlayed={setPlayed}
       />
       {throwing && <ThrownBall throwing={throwing} reduce={reduce} />}
+      {p.ball && (
+        // the bag's Hog balls in every arena (the ribbon only shows in some)
+        <span className="absolute top-2 left-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80" data-testid="balls-in-bag">
+          {p.ball.have ? `${p.ball.have} Hog ball${p.ball.have === 1 ? '' : 's'}` : 'No Hog balls'}
+        </span>
+      )}
       <GBox className="absolute inset-x-[2%] bottom-[2%] flex h-[18%] gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
           <span className="block text-[0.95em] leading-snug font-semibold">{prompt}</span>

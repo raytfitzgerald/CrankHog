@@ -175,6 +175,21 @@ describe('cloud data sync between two devices', () => {
     expect((await phone.db.plans.get('p1'))?.name).toBe('Base (phone)')
   })
 
+  it('merges the Hoggeymon pen when both devices change it, so neither loses a catch', async () => {
+    const pet = (uid: string) => ({ uid, kind: 'pet.pigeon', name: uid, look: 'plain', xp: 0, caughtAt: 1 })
+    await mac.db.kv.put({ key: 'battles.pen', value: { pets: [pet('starter')], encounters: [], rides: [] } })
+    await mac.sync.pass()
+    await phone.sync.pass()
+    await mac.db.kv.put({ key: 'battles.pen', value: { pets: [pet('starter'), pet('mac-catch')], encounters: [], rides: [] } })
+    await phone.db.kv.put({ key: 'battles.pen', value: { pets: [pet('starter'), pet('phone-catch')], encounters: [], rides: [] } })
+    await mac.sync.pass()
+    await phone.sync.pass()
+    await mac.sync.pass()
+    const uids = async (d: Device) => ((await d.db.kv.get('battles.pen'))!.value as { pets: { uid: string }[] }).pets.map((p) => p.uid).sort()
+    expect(await uids(phone)).toEqual(['mac-catch', 'phone-catch', 'starter'])
+    expect(await uids(mac)).toEqual(['mac-catch', 'phone-catch', 'starter'])
+  })
+
   // Garmin's agreement: no build from before Garmin may hand Garmin data to its coach or to Claude, so Garmin's rows go
   // up as a kind of their own, which an older build leaves out
   it('carries Garmin rows as a kind of their own, which an older build never applies', async () => {

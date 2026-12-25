@@ -40,10 +40,11 @@ export function gelBout(bout: Bout, side: SideId): { bout: Bout; log: BoutEvent[
 /** Why a gel can't be taken now, or null. `gels` are the rounds one was taken in this fight. */
 export function gelProblem(bout: Bout, gels: readonly number[] | undefined): string | null {
   if (bout.winner) return 'The fight is over.'
-  if ((gels?.length ?? 0) >= GELS_A_FIGHT) return 'One gel a fight. That’s it.'
+  // short: it's the hint under GEL in the fight menu
+  if ((gels?.length ?? 0) >= GELS_A_FIGHT) return 'One gel a fight.'
   const p = activePet(bout.a)
-  if (p.legs <= 0) return `${p.name} has bonked.`
-  if (p.legs >= p.stats.legs) return `${p.name} is fresh. Save it.`
+  if (p.legs <= 0) return 'It has bonked.'
+  if (p.legs >= p.stats.legs) return 'Fresh. Save it.'
   return null
 }
 
@@ -55,7 +56,12 @@ export const GEL_TURN: Turn = { kind: 'rest' }
  * with a gel first in the rounds listed in `gels`. Every replay of a fight with items goes through here, so every
  * device comes to the same fight.
  */
-export function playFight(start: Bout, turns: readonly Turn[], gels: readonly number[] | undefined, foe: (b: Bout) => Turn): { bout: Bout; logs: BoutEvent[][] } {
+export function playFight(
+  start: Bout,
+  turns: readonly Turn[],
+  gels: readonly number[] | undefined,
+  foe: (b: Bout) => Turn,
+): { bout: Bout; logs: BoutEvent[][] } {
   let bout = start
   const logs: BoutEvent[][] = []
   for (let i = 0; i < turns.length; i++) {
@@ -91,7 +97,9 @@ export const baitLeft = (baits: Baits | undefined): number => Object.values(bait
 /** The baits after one find: the oldest still going loses one, and an empty one is let go. */
 export function baitAfterFind(baits: Baits | undefined): Baits | undefined {
   if (!baits) return undefined
-  const keys = Object.keys(baits).filter((k) => (baits[k] ?? 0) > 0).sort()
+  const keys = Object.keys(baits)
+    .filter((k) => (baits[k] ?? 0) > 0)
+    .sort()
   if (!keys.length) return undefined
   const out: Record<string, number> = {}
   for (const k of keys) out[k] = baits[k]!
