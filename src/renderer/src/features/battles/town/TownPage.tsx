@@ -440,7 +440,7 @@ export function TownPage() {
    * Caught: a name for it, then what it earned (the catch saved both the pet, under its kind's name, and its XP:
    * pen.ts throwAtWild). One caught while the app was closed is asked its name at the next open.
    */
-  const afterCatch = (uid: string, kind: string, gains: readonly Gain[] = []) => {
+  const afterCatch = (uid: string, kind: string, gains?: readonly Gain[]) => {
     const kn = kindWords(kind)
     setOver({
       k: 'name',
@@ -449,7 +449,7 @@ export function TownPage() {
       done: (name) =>
         void (async () => {
           await act(() => nameCaught(uid, name))
-          say(undefined, [`Gotcha. ${name.trim() || kn} is yours, and gone to the Pen.`, ...xpLines(gains)])
+          say(undefined, [`Gotcha. ${name.trim() || kn} is yours, and gone to the Pen.`, ...(gains ? xpLines(gains) : [])])
         })(),
     })
   }
@@ -536,6 +536,7 @@ export function TownPage() {
     if (over || !owed) return
     askedName.current.add(owed)
     const [uid, kind] = owed.split('|') as [string, string]
+    // its XP was given when it was caught, and said then or never: nothing about XP here
     afterCatch(uid, kind)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over, unnamed])
