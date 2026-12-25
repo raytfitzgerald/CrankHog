@@ -33,16 +33,16 @@ export const MAP_HABITATS: Readonly<Record<string, readonly Habitat[]>> = {
   'hub.route2': ['grass', 'sand', 'rock', 'mud', 'wood', 'water'],
   'hub.quay': ['water', 'mud', 'sand', 'grass'],
   'hub.millbrook': ['grass', 'water', 'mud', 'wood', 'town'],
-  'hub.route3': ['wood', 'grass', 'rock', 'water'],
-  'hub.crag': ['rock', 'cave', 'grass'],
+  'hub.route3': ['wood', 'grass', 'rock', 'water', 'snow'],
+  'hub.crag': ['rock', 'cave', 'grass', 'town'],
   'hub.route5': ['grass', 'sand', 'mud', 'water'],
   'hub.saltpan': ['sand', 'water', 'rock'],
   'hub.route4': ['rock', 'snow', 'cave'],
   'hub.peak': ['snow', 'rock', 'cave'],
   'hub.route6': ['wood', 'grass', 'mud', 'water'],
   'hub.fern': ['wood', 'water', 'mud', 'cave', 'grass'],
-  'hub.route7': ['snow', 'rock', 'cave', 'water'],
-  'hub.sky': ['snow', 'rock', 'cave', 'grass'],
+  'hub.route7': ['snow', 'rock', 'cave', 'water', 'wood', 'mud'],
+  'hub.sky': ['snow', 'rock', 'cave', 'grass', 'town'],
 }
 
 /** A find at its spot: which Hoggeymon and at what level. */

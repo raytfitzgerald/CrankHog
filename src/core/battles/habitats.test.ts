@@ -12,6 +12,11 @@ describe('habitats', () => {
     expect(ROAMERS.map((r) => r.id).sort()).toEqual([...ALL_KINDS, ...WILD_KINDS].map((k) => k.id).sort())
   })
 
+  it('gives every roaming Hoggeymon somewhere it can be found', () => {
+    const found = new Set(AREAS.flatMap((a) => (MAP_HABITATS[a.map] ?? []).flatMap((h) => livingAt(ROAMERS, a, h).map((x) => x.r.id))))
+    expect(ROAMERS.filter((r) => !found.has(r.id)).map((r) => r.id)).toEqual([])
+  })
+
   it('has something living in every habitat of every map', () => {
     for (const a of AREAS) for (const h of MAP_HABITATS[a.map] ?? []) expect(livingAt(ROAMERS, a, h).length, `${a.name} ${h}`).toBeGreaterThanOrEqual(1)
     for (const a of AREAS) expect(MAP_HABITATS[a.map], a.name).toBeTruthy()
