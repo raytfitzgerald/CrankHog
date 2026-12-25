@@ -98,7 +98,7 @@ export function MenuList({
             move(n)
             if (!it.disabled) onPick(n)
           }}
-          className={`flex ${it.icon ? 'items-center' : 'items-start'} gap-[0.4em] rounded-[0.3em] px-[0.4em] py-[0.1em] text-left ${n === i ? 'bg-accent/15' : ''} ${it.disabled ? (it.pinned ? 'text-ink-dim' : 'opacity-45') : ''} ${it.pinned ? 'sticky top-0 z-10 bg-panel shadow-[0_0.15em_0_var(--color-line)]' : ''}`}
+          className={`flex ${it.icon ? 'items-center' : 'items-start'} gap-[0.4em] rounded-[0.3em] px-[0.4em] py-[0.1em] text-left ${n === i ? 'bg-accent/15' : ''} ${it.disabled ? (it.pinned ? 'text-ink-dim' : 'opacity-45') : ''} ${it.pinned ? 'sticky -top-[0.4em] z-10 bg-panel pt-[0.5em] shadow-[0_0.15em_0_var(--color-line)]' : ''}`}
         >
           <span className={`w-[0.8em] shrink-0 font-display ${n === i ? 'text-accent' : 'text-transparent'}`} aria-hidden="true">
             ▶

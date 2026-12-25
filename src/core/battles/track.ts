@@ -58,22 +58,35 @@ export function trackProblem(moveIds: readonly string[]): string | null {
   return null
 }
 
-/** The session for these moves: warm up, each move's reps with easy spinning between, cool down. Null for a bad pick. */
-export function trackWorkout(moveIds: readonly string[], bank: Bank): Workout | null {
+/** What a step of the session is for: the warm-up, easy spinning, the cool-down, or one part of one rep of a move. */
+export type TrackStep =
+  | { readonly kind: 'warmup' | 'easy' | 'cooldown' }
+  | { readonly kind: 'move'; readonly moveId: string; readonly rep: number; readonly reps: number; readonly part: number }
+
+/** The session's steps and what each is for, side by side (one TrackStep a segment). Null for a bad pick. */
+export function trackLayout(moveIds: readonly string[], bank: Bank): { segments: Segment[]; steps: TrackStep[] } | null {
   if (trackProblem(moveIds)) return null
   const segments: Segment[] = [
     { kind: 'ramp', role: 'warmup', durationS: TRACK_WARMUP_S, label: 'Warm up', from: { unit: 'ftp', value: 0.45 }, to: { unit: 'ftp', value: 0.7 } },
   ]
+  const steps: TrackStep[] = [{ kind: 'warmup' }]
   moveIds.forEach((id, i) => {
     const m = moveById(id)!
     const reps = repsFor(bank, id)
     for (let r = 1; r <= reps; r++) {
       m.ask.forEach((p, j) => {
         segments.push(partSegment(m, p, r, reps))
-        if (p.restS && j < m.ask.length - 1) segments.push(easy(p.restS, 'Easy'))
+        steps.push({ kind: 'move', moveId: id, rep: r, reps, part: j })
+        if (p.restS && j < m.ask.length - 1) {
+          segments.push(easy(p.restS, 'Easy'))
+          steps.push({ kind: 'easy' })
+        }
       })
       const last = i === moveIds.length - 1 && r === reps
-      if (!last) segments.push(easy(TRACK_REST_S, 'Easy'))
+      if (!last) {
+        segments.push(easy(TRACK_REST_S, 'Easy'))
+        steps.push({ kind: 'easy' })
+      }
     }
   })
   segments.push({
@@ -84,14 +97,25 @@ export function trackWorkout(moveIds: readonly string[], bank: Bank): Workout | 
     from: { unit: 'ftp', value: 0.6 },
     to: { unit: 'ftp', value: 0.4 },
   })
+  steps.push({ kind: 'cooldown' })
+  return { segments, steps }
+}
+
+/** The id every training track session's workout starts with. */
+export const TRACK_ID_PREFIX = 'track-'
+
+/** The session for these moves: warm up, each move's reps with easy spinning between, cool down. Null for a bad pick. */
+export function trackWorkout(moveIds: readonly string[], bank: Bank): Workout | null {
+  const layout = trackLayout(moveIds, bank)
+  if (!layout) return null
   const names = moveIds.map((id) => moveById(id)!.name)
   return {
-    id: `track-${moveIds.join('.')}`.slice(0, 120),
+    id: `${TRACK_ID_PREFIX}${moveIds.join('.')}`.slice(0, 120),
     name: `Training track: ${names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ')}`,
     description: `Ride each effort in its band and the move banks a charge for Hoggeymon fights. ${names.join(', ')}.`,
     tags: ['pet-battles'],
     sportType: 'bike',
-    segments,
+    segments: layout.segments,
     source: 'builtin',
   }
 }

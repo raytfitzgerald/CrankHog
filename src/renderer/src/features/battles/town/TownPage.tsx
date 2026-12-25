@@ -41,7 +41,9 @@ import { FightScreen } from './FightScreen'
 import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
 import { pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
-import { trackWorkout } from '@core/battles/track'
+import { trackLayout, trackWorkout } from '@core/battles/track'
+import { followTraining, trainingRun } from '../../../battles/training'
+import { TrainingScreen } from './TrainingScreen'
 import { homeOf } from '@core/battles/areas'
 import { startWorkout } from '../../workouts/start'
 import { LiveBout } from './LiveBout'
@@ -62,6 +64,7 @@ type Over =
   | { k: 'wild'; rideId: string }
   | { k: 'starter' }
   | { k: 'track' }
+  | { k: 'training' }
   | { k: 'name'; title: string; placeholder: string; done: (name: string) => void }
   | { k: 'evolve'; uid: string; name: string; from: string; into: string }
 
@@ -111,7 +114,8 @@ export function TownPage() {
   const game = useRef<HubGame | null>(null)
   const [first] = useState(readKept)
   const kept = useRef<Kept>(first)
-  const [over, setOver] = useState<Over | null>(null)
+  // back in town with a training session still on (or just over): straight to its screen
+  const [over, setOver] = useState<Over | null>(() => (trainingRun() ? { k: 'training' } : null))
   // a step in the grass looking for a pet, and whether anything's open over the town by the time one turns up
   const finding = useRef(false)
   const overRef = useRef(over)
@@ -404,10 +408,13 @@ export function TownPage() {
   // the session goes as a normal workout: the ride banks the moves itself once it's saved
   const rideTrack = (ids: readonly string[]) => {
     const w = trackWorkout(ids, bank)
-    if (!w) return
+    const layout = trackLayout(ids, bank)
+    if (!w || !layout) return
     void act(async () => {
+      await followTraining(layout.steps, bank)
       await startWorkout(w)
-      await navigate({ to: '/ride' })
+      // the session plays in the game: the training screen follows the ride (the full ride screen is a button away)
+      setOver({ k: 'training' })
     })
   }
 
@@ -737,6 +744,8 @@ export function TownPage() {
         )
       case 'track':
         return <TrackScreen onBack={close} onRide={rideTrack} />
+      case 'training':
+        return <TrainingScreen onClose={close} />
       case 'name':
         return <NameBox title={over.title} placeholder={over.placeholder} onDone={over.done} onBack={close} />
     }
