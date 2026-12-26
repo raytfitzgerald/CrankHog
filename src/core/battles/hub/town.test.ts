@@ -12,7 +12,7 @@ describe('the town', () => {
     expect(marks.get('Miller’s widow')).toBe('turning')
     expect(marks.get('Baker')).toBe('turning')
     expect(marks.get('Granary keeper')).toBe('turning')
-    for (const [who, mark] of [['Lighthouse keeper', 'lit'], ['Nell’s farmhand', 'geese'], ['Commodore Pell', 'yacht'], ['Lampman', 'caves'], ['Bothy keeper', 'warm'], ['Bell keeper', 'aurora']])
+    for (const [who, mark] of [['Lighthouse keeper', 'lit'], ['Nell’s farmhand', 'geese'], ['Commodore Pell', 'yacht'], ['Lampman', 'caves'], ['Bothy keeper', 'warm'], ['Bell keeper', 'aurora']] as const)
       expect(marks.get(who), who).toBe(mark)
   })
 
