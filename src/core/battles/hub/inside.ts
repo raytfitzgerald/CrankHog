@@ -133,7 +133,7 @@ export const WALL_BITS: readonly WallBit[] = [
   W('hub.gym.quarry.wall', 'board', 3, 'A slate of routes by grade. The hardest, at the top, is called JUST CARRY THE ROCK.'),
   W('hub.gym.quarry.wall', 'medals', 11, 'Climbing medals on nails, and one bike bell. Nobody will say what the bell was for.'),
   W('hub.gym.peak.boots', 'board', 3, 'A slate: BOOTS OFF. CRAMPONS OFF. EXCUSES OFF.'),
-  W('hub.gym.peak.boots', 'tools', 9, 'Ice axes on hooks, each with a name burnt in. One just says SPARE. It looks the most used.'),
+  W('hub.gym.peak.boots', 'tools', 6, 'Ice axes on hooks, each with a name burnt in. One just says SPARE. It looks the most used.'),
   W('hub.gym.peak.bunks', 'chart', 4, 'A weather chart for the week. Every day says WIND. Someone has added: AND THEN SOME.'),
   W('hub.gym.peak.lookout', 'map', 3, 'A map of everything you can see from up here, which is everything. Every road ends at the Summit.'),
   W('hub.gym.peak.lookout', 'medals', 10, 'Pennants from every rider who reached the top. There aren’t many. The Warden has dusted them all.'),

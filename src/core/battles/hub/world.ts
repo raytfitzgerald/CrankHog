@@ -851,7 +851,7 @@ const peak = outdoors('hub.peak', 'The Summit', 34, 30, 'z', 'k')
   p.rect(7, 21, 26, 2, 'C').rect(1, 15, 26, 2, 'C')
   // tussock grass in the lee of the rocks, snow drifting into the corners, and ice where the spring froze
   p.rect(18, 25, 8, 3, ':').rect(26, 26, 2, 1, ':').set(17, 26, ':').set(25, 25, 'z').set(18, 27, 'z')
-  p.rect(1, 1, 2, 5, 'y').rect(30, 1, 3, 3, 'y').rect(29, 23, 4, 4, 'I')
+  p.rect(29, 23, 4, 4, 'I').set(29, 23, 'z').set(32, 26, 'z').set(28, 24, 'I').set(30, 27, 'I').set(33, 24, 'I')
   p.set(9, 2, 'k').set(31, 14, 'k').set(2, 22, 'Z').set(12, 26, 'k').set(22, 17, 'k').set(8, 13, 'Z').set(9, 13, 'Z')
 }
 gymRooms(peak, 'gym.peak', house(peak, 11, 3, 8, 3), [17, 7], (out, leader, door) => {
@@ -1029,6 +1029,26 @@ const track = room('hub.track', 'The training track', 13, 9, 6)
 }
 
 /** A town's shop: a counter, shelves, and the shopkeeper who sells Hoggeymon items and everything in the Trough. */
+/** Drifts of `ch` over the bare `onto` tiles, as thick as `thick(y)` says row by row, smoothed so they lie in drifts
+ * with ragged edges rather than squares or salt and pepper. The same every time (a hash, never Math.random). */
+function drifts(d: Draft, onto: string, ch: string, thick: (y: number) => number): void {
+  const rows = d.p.rows()
+  const noise = (x: number, y: number) => {
+    let h = Math.imul(x * 374761393 + y * 668265263, 1274126177) >>> 0
+    h = Math.imul(h ^ (h >>> 13), 1103515245) >>> 0
+    return (h % 1000) / 1000
+  }
+  const smooth = (x: number, y: number) =>
+    (noise(x, y) * 2 + noise(x - 1, y) + noise(x + 1, y) + noise(x, y - 1) + noise(x, y + 1)) / 6
+  rows.forEach((row, y) =>
+    [...row].forEach((c, x) => {
+      if (c !== onto) return
+      // smoothed noise bunches near 0.5, so stretch it back out before comparing
+      if (Math.min(1, Math.max(0, (smooth(x, y) - 0.5) * 2.4 + 0.5)) < thick(y)) d.p.set(x, y, ch)
+    }),
+  )
+}
+
 function shop(out: Draft, tail: string, x: number, y: number, w: number, doorDx: number, keeper: string, says: string): void {
   const d = room(`hub.shop.${tail}`, 'Shop', 11, 8, 5)
   d.p.rect(1, 1, 9, 1, 's').rect(3, 3, 5, 1, 'T').set(1, 4, 'k').set(9, 4, 'k')
@@ -1252,9 +1272,14 @@ folk(crag, 'Pool watcher', 20, 40, 'up', 'The rain fills the pit every spring. S
 inQuest(peak, 'Summit hiker', STOVE, 'kettle')
 peak.p.set(2, 20, 'Z')
 peak.thing(2, 20, 'An old supply cache, its lid frozen shut. A label: SUMMIT RESCUE. DO NOT EAT THE TINS.', { k: 'quest', questId: STOVE, part: 'coil' })
-peak.p.set(5, 7, 'p')
 folk(peak, 'Windblown rider', 20, 25, 'right', 'Three switchbacks, they said. It’s three switchbacks the way a hog is three pigs.', 1)
 folk(peak, 'Cairn builder', 26, 3, 'down', 'Everyone who rides up adds a stone. I add two. One for the rider who said they would and didn’t.')
+
+// snow lying thick on the plateau and thinning down the switchbacks, in drifts with ragged edges (only over bare
+// scree, after every building and path is down, so never a path, a wall or a doorstep)
+// the shop's step down to the path (set after the shop is built)
+peak.p.set(5, 7, 'p')
+drifts(peak, 'z', 'y', (y) => (y < 4 ? 0.85 : y < 8 ? 0.5 : y < 15 ? 0.22 : y < 21 ? 0.1 : 0))
 
 /* ---------- all of it ---------- */
 

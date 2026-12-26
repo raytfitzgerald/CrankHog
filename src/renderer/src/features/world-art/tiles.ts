@@ -135,6 +135,39 @@ function sandy(map: GameMap): boolean {
   return v
 }
 
+/** On a town map, a patch of snow or ice ends in a ragged edge rather than the tile's square one: where a side meets
+ * something else, a wavy strip of the ground beside it (scree in the mountains, else grass) is drawn back over it, and
+ * deeper where two open sides meet, so the corners round off. The same every time, from the tile's place. */
+function fray(g: G, x: number, y: number, tx: number, ty: number, map: GameMap, same: readonly string[]): void {
+  if (!map.id.startsWith('hub.')) return
+  const open = (dx: number, dy: number) => {
+    const t = tileAt(map, tx + dx, ty + dy)
+    // the map's edge and walls of rock carry on the patch rather than cutting it
+    return !!t && !same.includes(t.art) && t.art !== 'rock' && t.art !== 'cliff'
+  }
+  const n = open(0, -1), so = open(0, 1), w = open(-1, 0), e = open(1, 0)
+  if (!n && !so && !w && !e) return
+  // how deep the cut goes at a point along a side: 1 to 4 pixels, in a wave that lines up with the next tile's
+  const depth = (along: number, line: number, k: number) =>
+    1 + Math.round(1.5 + Math.sin((along + line * 7) / 2.3 + k) * 1.2 + Math.sin(along / 1.1 + line * 3) * 0.6)
+  g.save()
+  g.beginPath()
+  for (let i = 0; i < TILE; i++)
+    for (let j = 0; j < TILE; j++) {
+      const ax = tx * TILE + i, ay = ty * TILE + j
+      let cut = (n && j < depth(ax, ty, 0)) || (so && TILE - 1 - j < depth(ax, ty + 1, 0)) || (w && i < depth(ay, tx, 2)) || (e && TILE - 1 - i < depth(ay, tx + 1, 2))
+      // round the corners where two open sides meet
+      const cx = w && i < 6 ? 6 - i : e && i > TILE - 7 ? i - (TILE - 7) : 0
+      const cy = n && j < 6 ? 6 - j : so && j > TILE - 7 ? j - (TILE - 7) : 0
+      if (cx && cy && cx * cx + cy * cy > 26) cut = true
+      if (cut) { const X = at(x + i), Y = at(y + j); g.rect(X, Y, Math.max(1, at(x + i + 1) - X), Math.max(1, at(y + j + 1) - Y)) }
+    }
+  g.clip()
+  if (stony(map)) scree(g, x, y, tx, ty, map)
+  else grass(g, x, y, tx, ty)
+  g.restore()
+}
+
 function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): boolean {
   if (onSalt(map, tx, ty)) { salt(g, x, y, tx, ty); return true }
   const beside = (art: string) => [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === art).length
@@ -970,6 +1003,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         let cx = x + 2 + Math.floor(hash(tx, ty, 96) * 8), cy = y + 2 + Math.floor(hash(tx, ty, 97) * 8)
         for (let k = 0; k < 6; k++) { px(g, cx, cy, '#8ab4d0'); cx += 1; cy += hash(tx, ty, k + 98) > 0.5 ? 1 : 0 }
       }
+      fray(g, x, y, tx, ty, map, ['ice', 'water', 'drift'])
       return
     }
     case 'cavestone': {
@@ -1020,6 +1054,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       dith(g, x, y, TILE, TILE, '#c8d4e2', 0.25)
       for (let i = 0; i < TILE; i++) px(g, x + i, y + 6 + Math.round(Math.sin((tx * TILE + i) / 4) * 1.5), '#b0c0d4')
       for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 100) * 15), y + Math.floor(hash(tx, ty, k + 103) * 15), '#ffffff')
+      fray(g, x, y, tx, ty, map, ['drift', 'ice', 'snow'])
       return
     }
     case 'bracken': {
