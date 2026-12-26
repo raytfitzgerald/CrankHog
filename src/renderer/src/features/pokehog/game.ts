@@ -2571,10 +2571,15 @@ export class Game {
     // (round 14) and all through a step along their row onto or off that tile, so the order never swaps at either end of it
     // (round 15) and through any step onto or off that tile, up or down too (onto it from the tile below, or off it down),
     // drawn in front of him the whole step however far down he is, so neither end swaps
+    // (round 18) and stood still on a tile diagonally below them too, facing up or down as the step up or down beside
+    // them leaves him (their hand is out over his head), so that step and the rest either end of it draw in one order.
+    // Facing along the row, as a step along it leaves him, keeps the plain order that step draws in, so the order only
+    // ever changes as he turns. Never straight under them, where their head alone is drawn again over him (coveredFromBelow)
     const besideSat = (a: Actor) => {
       if (sitsUp(a) === 0) return false
       const nextTo = (x: number | undefined, y: number | undefined) => y === a.w.y && x !== undefined && Math.abs(x - a.w.x) === 1
-      return nextTo(me.x, me.y) || (isWalking(me) && nextTo(me.fromX, me.fromY))
+      const below = (x: number, y: number) => y === a.w.y + 1 && Math.abs(x - a.w.x) === 1 && (me.dir === 'up' || me.dir === 'down')
+      return nextTo(me.x, me.y) || (isWalking(me) ? nextTo(me.fromX, me.fromY) : below(me.x, me.y))
     }
     // (round 17) and from the row below, a tile either side or straight under (or a step onto or off it), Loin's head,
     // Pip on his shoulder or head, and Gristle following along that row would cover their mouth and jaw: their head, down
