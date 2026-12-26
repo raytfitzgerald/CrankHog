@@ -16,7 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
-import { GEESE, LAMP, LAMPS, RING, STOVE, WHEEL, YACHT } from './quests'
+import { BELL, GEESE, LAMP, LAMPS, RING, STOVE, WHEEL, YACHT } from './quests'
 import { PROPS, PROP_SIZE } from './props'
 import { WALL_BITS } from './inside'
 import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
@@ -1001,20 +1001,46 @@ trainer(frost, 'tr.halvard', 20, 5, 'down')
 trainer(frost, 'tr.sigrun', 33, 10, 'left')
 joinWE(peak, 9, frost, 9, 2, 'z')
 
-const sky = outdoors('hub.sky', 'Skyhold', 36, 26, 'z', 'k')
+const sky = outdoors('hub.sky', 'Skyhold', 46, 34, 'Q', 'Q')
+let skyHut: Draft | undefined
 {
+  // Skyhold: four crags standing up out of a sea of cloud, joined by rope bridges. The gate crag where the Frostfall
+  // comes in, the citadel in the middle with its square and the shop, the arch crag up in the north-east where the
+  // bell hangs under the aurora, and the low crag in the south-east with its grotto
   const p = sky.p
-  p.rect(0, 15, 27, 2, 'p').rect(16, 7, 2, 10, 'p')
-  p.rect(3, 4, 8, 6, ':').rect(22, 19, 10, 4, ':').rect(28, 2, 6, 5, 'C').rect(4, 19, 6, 4, 'C').set(12, 21, 'k').set(31, 10, 'k')
+  // the gate crag
+  p.rect(0, 9, 11, 13, 'z').rect(1, 7, 7, 2, 'z').rect(2, 22, 7, 2, 'z').set(11, 12, 'z').set(11, 13, 'z').set(0, 9, 'Q').set(0, 21, 'Q')
+  // the citadel crag
+  p.rect(16, 5, 15, 23, 'z').rect(18, 3, 10, 2, 'z').rect(15, 9, 1, 12, 'z').rect(31, 8, 1, 15, 'z').rect(19, 28, 9, 2, 'z')
+  p.set(16, 5, 'Q').set(30, 5, 'Q').set(16, 27, 'Q').set(30, 27, 'Q').set(18, 3, 'Q').set(27, 3, 'Q')
+  // the arch crag
+  p.rect(35, 1, 10, 13, 'z').rect(33, 3, 2, 8, 'z').set(35, 1, 'Q').set(44, 13, 'Q').set(33, 3, 'Q')
+  // the low crag
+  p.rect(36, 18, 9, 14, 'z').rect(34, 20, 2, 9, 'z').set(36, 18, 'Q').set(44, 31, 'Q').set(34, 28, 'Q')
+  // rope bridges over the cloud
+  p.rect(11, 15, 5, 2, '=').rect(31, 8, 4, 2, '=').rect(32, 22, 4, 2, '=')
+  // roads: in from the Frostfall, across the citadel's square, up to the arch, down to the grotto
+  p.rect(0, 15, 11, 2, 'p').rect(16, 15, 15, 2, 'c').rect(20, 13, 8, 6, 'c').rect(23, 6, 2, 7, 'c').rect(25, 8, 6, 2, 'c')
+  p.rect(35, 8, 4, 2, 'z').rect(38, 5, 2, 5, 'p').rect(28, 17, 2, 6, 'c').rect(30, 22, 2, 2, 'c').rect(36, 22, 4, 2, 'p').rect(39, 22, 1, 6, 'p')
+  // crumbling stone, long grass in the lee of the walls, drifts, ice, the grotto's rock
+  p.rect(17, 20, 4, 4, ':').set(21, 21, ':').rect(26, 24, 4, 2, ':').rect(3, 18, 4, 3, ':').rect(41, 9, 3, 3, ':')
+  p.rect(38, 27, 5, 3, 'C').set(37, 29, 'k').set(43, 26, 'k').set(17, 7, 'k').set(2, 11, 'k').set(36, 3, 'k')
+  p.rect(33, 4, 2, 2, 'y').rect(42, 2, 2, 3, 'y').rect(18, 25, 3, 2, 'y').set(9, 20, 'y').rect(40, 19, 3, 2, 'I')
+  p.set(20, 13, 'Z').set(27, 13, 'Z').set(20, 18, 'Z').set(27, 18, 'Z')
+  // what's left of the old walls and the gate's two pillars
+  p.rect(22, 26, 4, 1, 'G').rect(17, 25, 1, 2, 'G').rect(30, 12, 1, 3, 'G').rect(30, 18, 1, 2, 'G').rect(41, 6, 3, 1, 'G')
+  p.set(9, 14, 'Z').set(9, 17, 'Z').set(21, 5, 'Z').set(26, 5, 'Z').set(37, 12, 'Z').set(43, 21, 'Z')
 }
 {
-  const door = house(sky, 24, 10, 6, 2)
-  sky.p.rect(26, 14, 1, 1, 'p')
-  home(sky, door, 'hub.house.sky', 'The last hut', 'Hut keeper', 'Nobody lives up here. I just keep the kettle on in case.')
+  const door = house(sky, 2, 10, 6, 3)
+  sky.p.rect(5, 14, 1, 1, 'p')
+  skyHut = home(sky, door, 'hub.house.sky', 'The last hut', 'Hut keeper', 'Nobody lives up here. I just keep the kettle on in case.')
 }
-mapSign(sky, 2, 14, 'SKYHOLD. The top of the world. The Frostfall back west.')
-trainer(sky, 'tr.vesper', 8, 12, 'right')
-trainer(sky, 'tr.aldous', 20, 8, 'down')
+mapSign(sky, 2, 17, 'SKYHOLD. The top of the world. The Frostfall back west.')
+sky.thing(41, 26, 'A bell clapper, as long as your arm, half buried in the drift by the grotto. It must have fallen years ago.', { k: 'quest', questId: BELL, part: 'clapper' })
+sky.p.set(41, 26, 'k')
+trainer(sky, 'tr.vesper', 17, 16, 'right')
+trainer(sky, 'tr.aldous', 38, 6, 'down')
 joinWE(frost, 15, sky, 15)
 
 guard(mill, 'tr.guard.bramble', 24, 1, 'left', bramble)
@@ -1030,7 +1056,7 @@ folk(bramble, 'Blackberry picker', 22, 18, 'left', 'Best blackberries in the cou
 folk(fern, 'Mist watcher', 18, 8, 'down', 'The mist lifted once, in 1962. Everybody panicked.', 1)
 folk(fern, 'Forager', 32, 9, 'left', 'The glowcaps light up when something strong walks past. They’ve been bright all week.')
 folk(frost, 'Frozen cyclist', 8, 5, 'down', 'I stopped for a photo. That was in March.')
-folk(sky, 'Cloud reader', 30, 18, 'left', 'Everything up here is the strongest of its kind. The Warden sends riders up to be humbled.', 1)
+folk(sky, 'Cloud reader', 27, 11, 'left', 'Everything up here is the strongest of its kind. The Warden sends riders up to be humbled.', 1)
 
 /* ---------- the training track and the shops (December 2026) ---------- */
 // Added after everything else, with people of their own ids, so no one's id above moves (folk ids are numbered in
@@ -1097,7 +1123,7 @@ shop(salt, 'salt', 11, 7, 6, 2, 'Dusty', 'Last shop before nothing. Stock up.')
 shop(crag, 'crag', 17, 18, 6, 3, 'Flint', 'Recovery shakes. The quarry riders go through crates of them.')
 shop(peak, 'peak', 3, 3, 6, 2, 'Hollis', 'Everything’s dearer up here. It isn’t, actually. Same prices as everywhere.')
 shop(fern, 'fern', 29, 26, 6, 2, 'Moss', 'Scent bait works wonders in the hollow. Things here like the smell.')
-shop(sky, 'sky', 14, 18, 6, 2, 'Rime', 'You made it up here. You’ve earned a feed bag.')
+shop(sky, 'sky', 17, 9, 5, 2, 'Rime', 'You made it up here. You’ve earned a feed bag.')
 
 /* ---------- Saltmarsh Quay's new streets (25 December 2026) ----------
    Everyone added to a town goes down here, after everyone already in the world, so nobody's id moves. */
@@ -1305,6 +1331,16 @@ peak.thing(2, 20, 'An old supply cache, its lid frozen shut. A label: SUMMIT RES
 folk(peak, 'Windblown rider', 20, 25, 'right', 'Three switchbacks, they said. It’s three switchbacks the way a hog is three pigs.', 1)
 folk(peak, 'Cairn builder', 26, 3, 'down', 'Everyone who rides up adds a stone. I add two. One for the rider who said they would and didn’t.')
 
+// Skyhold's bell (quests.ts BELL): the bell keeper by the arch asks, the hut keeper has rope
+folk(sky, 'Bell keeper', 36, 9, 'right', 'The bell under the arch hasn’t rung in years. The lights only come when it rings.', 0, { k: 'quest', questId: BELL, part: 'keeper' })
+inQuest(skyHut!, 'Hut keeper', BELL, 'rope')
+
+// Skyhold's keepers' hall, on the citadel below the square
+{
+  const door = house(sky, 21, 20, 6, 3)
+  sky.p.rect(24, 24, 5, 1, 'c').rect(28, 23, 1, 2, 'c')
+  home(sky, door, 'hub.house.sky2', 'The keepers’ hall', 'Hall steward', 'Every keeper of Skyhold is painted on these walls. There are eleven. The twelfth frame is empty. It has your size written on it.')
+}
 // Fernhollow's woodcutter, up the west path from the ring
 {
   const door = house(fern, 7, 6, 6, 3)
@@ -1345,7 +1381,9 @@ for (const l of LANDMARKS) {
             ? { k: 'quest', questId: LAMPS, part: 'dynamo' }
             : l.kind === 'glowcaps'
               ? { k: 'quest', questId: RING, part: 'ring' }
-              : undefined,
+              : l.kind === 'aurora'
+                ? { k: 'quest', questId: BELL, part: 'bell' }
+                : undefined,
   )
 }
 
@@ -1412,5 +1450,5 @@ export const TOWNS: readonly { readonly map: string; readonly x: number; readonl
   { map: 'hub.crag', x: 21, y: 16 },
   { map: 'hub.peak', x: 14, y: 11 },
   { map: 'hub.fern', x: 25, y: 25 },
-  { map: 'hub.sky', x: 17, y: 12 },
+  { map: 'hub.sky', x: 23, y: 16 },
 ]

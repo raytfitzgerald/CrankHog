@@ -78,7 +78,7 @@ export const TOWN_CARDS: readonly TownCard[] = [
     map: 'hub.sky',
     name: 'Skyhold',
     tagline: 'The last place on the map, above the clouds, where the strongest Hoggeymon live.',
-    here: ['The aurora arch', 'Aldous, who held the badge first', 'Epic and legendary Hoggeymon only'],
+    here: ['The bell under the aurora arch', 'Rope bridges over the clouds', 'Epic and legendary Hoggeymon only'],
   },
 ]
 

@@ -8,6 +8,11 @@ import {
   LAMPS_FIND,
   LAMPS_RIDE_MIN,
   LAMPS_STEP,
+  BELL,
+  BELL_FIND,
+  BELL_RIDE_MIN,
+  BELL_STEP,
+  bellRung,
   RING,
   RING_FIND,
   RING_RIDE_MIN,
@@ -160,7 +165,7 @@ describe('Saltpan’s land yacht', () => {
     const done = yacht.talk(qs, 'yacht', world(20_000_000, [{ at: 6_000_000, s: YACHT_RIDE_MIN * 60 }]))!
     expect(done.find).toEqual({ ...YACHT_FIND, id: `quest:${YACHT}:1` })
     expect(yacht.habitat).toBe('sand')
-    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true, caves: false, warm: false, glow: false })
+    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true, caves: false, warm: false, glow: false, aurora: false })
   })
   it('has the commodore, the salt raker, the hermit, the rope and the yacht in Saltpan', () => {
     const parts = Object.values(HUB).flatMap((p) =>
@@ -251,6 +256,31 @@ describe('Fernhollow’s Glowcap Ring', () => {
       [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === RING ? [`${outdoorOf(p.map.id)}:${q.action.part}`] : [])),
     )
     expect(where.sort()).toEqual(['dew', 'herbalist', 'moss', 'ring', 'spores'].map((p) => `hub.fern:${p}`))
+  })
+})
+
+describe('Skyhold’s bell', () => {
+  const bell = questById(BELL)!
+  it('collects the clapper and the rope, waits on a ride, and the bell brings the lights and a find', () => {
+    let qs: Quests = NO_QUESTS
+    expect(bell.talk(qs, 'clapper', world(0))).toBeNull()
+    expect(bell.talk(qs, 'bell', world(0))).toBeNull()
+    qs = bell.talk(qs, 'keeper', world(1))!.quests
+    qs = bell.talk(qs, 'rope', world(2))!.quests
+    expect(qs[BELL]!.step).toBe(BELL_STEP.collect)
+    qs = bell.talk(qs, 'clapper', world(5_000_000))!.quests
+    expect(qs[BELL]!.step).toBe(BELL_STEP.ride)
+    expect(bell.talk(qs, 'bell', world(10_000_000, [{ at: 0, s: 3600 }]))!.quests).toBe(qs)
+    const done = bell.talk(qs, 'bell', world(20_000_000, [{ at: 6_000_000, s: BELL_RIDE_MIN * 60 }]))!
+    expect(done.find).toEqual({ ...BELL_FIND, id: `quest:${BELL}:1` })
+    expect(bellRung(qs)).toBe(false)
+    expect(landmarkState(done.quests).aurora).toBe(true)
+  })
+  it('has the bell keeper, the hut keeper, the clapper and the bell at Skyhold', () => {
+    const where = Object.values(HUB).flatMap((p) =>
+      [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === BELL ? [`${outdoorOf(p.map.id)}:${q.action.part}`] : [])),
+    )
+    expect(where.sort()).toEqual(['bell', 'clapper', 'keeper', 'rope'].map((p) => `hub.sky:${p}`))
   })
 })
 

@@ -150,6 +150,8 @@ export const OUTSIDE: Record<string, TileDef> = {
   a: T('cavestone', true),
   /** A frozen lake you can walk across. */
   I: T('ice', true),
+  /** The sea of clouds round Skyhold's crags: nobody walks on it. */
+  Q: T('cloud', false),
 }
 export const INSIDE: Record<string, TileDef> = {
   '#': T('wall', false),

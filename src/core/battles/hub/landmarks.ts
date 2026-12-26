@@ -95,8 +95,8 @@ export const LANDMARKS: readonly Landmark[] = [
   {
     map: 'hub.sky',
     kind: 'aurora',
-    x: 15,
-    y: 4,
+    x: 37,
+    y: 2,
     w: 4,
     h: 3,
     says: 'An arch of old ice, and the northern lights pouring through it. Every rider who gets this far rings the bell under it. It hasn’t rung in years.',

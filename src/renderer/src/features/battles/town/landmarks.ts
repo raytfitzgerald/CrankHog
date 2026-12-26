@@ -433,9 +433,10 @@ function glowcaps(g: G, w: number, h: number, t: number, lit: boolean): void {
   }
 }
 
-function aurora(g: G, w: number, h: number, t: number): void {
-  // northern lights pouring down through an arch of old ice, a bell hanging under it; the light drifts slowly
-  for (let i = 0; i < 6; i++) {
+function aurora(g: G, w: number, h: number, t: number, lit: boolean): void {
+  // northern lights pouring down through an arch of old ice, a bell hanging under it; the light drifts slowly. Only
+  // once a rider rings the bell (quests.ts BELL): until then the arch stands dark
+  for (let i = 0; i < (lit ? 6 : 0); i++) {
     const x = 8 + (i * (w - 16)) / 5 + Math.sin(t * 0.4 + i) * 2
     const c = i % 2 ? 'rgba(140,255,190,0.18)' : 'rgba(170,140,255,0.16)'
     g.fillStyle = c
@@ -474,7 +475,7 @@ export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: n
   else if (l.kind === 'dynamo') dynamo(g, w, h, t, marks.caves)
   else if (l.kind === 'hogstone') hogstone(g, w, h)
   else if (l.kind === 'glowcaps') glowcaps(g, w, h, t, marks.glow)
-  else if (l.kind === 'aurora') aurora(g, w, h, t)
+  else if (l.kind === 'aurora') aurora(g, w, h, t, marks.aurora)
   else cairn(g, w, h, t)
   g.restore()
 }

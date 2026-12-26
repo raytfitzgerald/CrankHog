@@ -1028,6 +1028,29 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       }
       return
     }
+    case 'cloud': {
+      // the sea of cloud round Skyhold's crags: pale and lilac, billows lit from the top left, the odd wisp
+      rect(g, x, y, TILE, TILE, '#dcdcf2')
+      dith(g, x, y, TILE, TILE, '#c4c4e4', 0.3)
+      for (let k = 0; k < 3; k++) {
+        const bx = x + Math.floor(hash(tx, ty, k + 120) * 12), by = y + Math.floor(hash(tx, ty, k + 123) * 12)
+        rect(g, bx, by + 2, 6, 2, '#b4b4d8')
+        rect(g, bx + 1, by, 4, 2, '#f4f4ff')
+        rect(g, bx, by + 1, 6, 1, '#ececfa')
+      }
+      if ((tx + ty * 3) % 5 === 0) rect(g, x + 2, y + 9, 9, 1, '#f8f8ff')
+      // a crag's edge: its rock goes down into the cloud under it, and the cloud is cut back round it in a wave
+      fray(g, x, y, tx, ty, map, ['cloud', 'bridge'], { rim: '#6a6458' })
+      if (tileAt(map, tx, ty - 1)?.art !== 'cloud' && tileAt(map, tx, ty - 1)?.art !== 'bridge' && ty > 0) {
+        for (let i = 0; i < TILE; i++) {
+          const d = 4 + Math.round(Math.sin((tx * TILE + i) / 2.1) * 1.5 + hash(tx * TILE + i, ty, 130) * 2)
+          rect(g, x + i, y, 1, d, i % 4 === 0 ? '#5a554c' : '#7a7466')
+          px(g, x + i, y + d, '#b4b4d8')
+        }
+        rect(g, x, y, TILE, 1, '#9a9484')
+      }
+      return
+    }
     case 'ice': {
       // a frozen lake: pale blue, a sheen across it and a few hairline cracks
       rect(g, x, y, TILE, TILE, '#c4e0f2')

@@ -880,6 +880,107 @@ export const ringFindId = (n: number): string => `quest:${RING}:${n}`
 /** Whether Fernhollow's Glowcap Ring is glowing. */
 export const ringGlowing = (qs: Quests): boolean => (qs[RING]?.step ?? 0) >= RING_STEP.glow
 
+/* ---------- Skyhold: ring the bell under the aurora arch ---------- */
+
+export const BELL = 'quest.sky.bell'
+/** What the bell needs: its clapper back from the grotto, and new rope from the hut keeper. */
+export const BELL_PARTS = ['clapper', 'rope'] as const
+const BELL_PART_WORDS: Readonly<Record<(typeof BELL_PARTS)[number], string>> = {
+  clapper: 'the bell’s clapper, fallen somewhere on the low crag',
+  rope: 'new rope from the hut keeper at the gate',
+}
+/** Moving minutes of riding before the windlass will swing the bell. */
+export const BELL_RIDE_MIN = 30
+/** What comes down with the lights once the bell rings, and at what level. */
+export const BELL_FIND = { kind: 'pet.glaciersaint', level: 74 } as const
+
+/** The steps: asked, collecting, riding, rung. */
+export const BELL_STEP = { collect: 1, ride: 2, rung: 3 } as const
+
+const bellPartsMissing = (s: QuestState) => BELL_PARTS.filter((p) => !(s.got ?? []).includes(p))
+
+const bell: QuestDef = {
+  id: BELL,
+  name: 'Ring the sky bell',
+  map: 'hub.sky',
+  habitat: 'snow',
+  hint: (s) => {
+    if (!s) return null
+    if (s.step === BELL_STEP.collect) return `Find ${list(bellPartsMissing(s).map((p) => BELL_PART_WORDS[p]))}.`
+    if (s.step === BELL_STEP.ride) return `Ride ${BELL_RIDE_MIN} minutes, any real ride, then ring the bell under the arch.`
+    return null
+  },
+  talk: (qs, part, w) => {
+    const s = qs[BELL]
+    if (part === 'keeper') {
+      if (!s)
+        return {
+          lines: [
+            'Every rider who got this far used to ring the bell, and the lights would come pouring through the arch.',
+            'Then the clapper fell, and the rope rotted, and nobody’s rung it since. The clapper’s down on the low crag somewhere. The hut keeper at the gate has rope.',
+            'It’s rung by a windlass, and the windlass is pedalled. It takes legs. Strong ones. Ride, then come and ring it.',
+          ],
+          quests: set(qs, BELL, { step: BELL_STEP.collect, at: w.now, got: [] }),
+        }
+      if (s.step === BELL_STEP.collect) return { lines: [`Still need ${list(bellPartsMissing(s).map((p) => BELL_PART_WORDS[p]))}.`], quests: qs }
+      if (s.step === BELL_STEP.ride)
+        return { lines: [`Clapper hung, rope on. Now ${BELL_RIDE_MIN} minutes of real riding, anywhere, and the windlass is yours.`], quests: qs }
+      if (s.step === BELL_STEP.rung) return { lines: ['You rang it. I heard it from here. Everyone heard it. Possibly everyone everywhere.'], quests: qs }
+      return null
+    }
+    if (part === 'bell') {
+      if (!s || s.step < BELL_STEP.ride) return null
+      if (s.step === BELL_STEP.ride) {
+        if (!w.rodeSince(s.at, BELL_RIDE_MIN))
+          return { lines: [`You lean on the windlass pedals. The bell tips, and settles back. ${BELL_RIDE_MIN} minutes of real riding first.`], quests: qs }
+        return {
+          lines: [
+            'You pedal the windlass and the bell swings, once, twice, and rings. The note goes out over the clouds and doesn’t stop.',
+            'The lights come pouring down through the arch, green and violet. Something white and shining walks down out of them onto the crag.',
+          ],
+          quests: set(qs, BELL, { ...s, step: BELL_STEP.rung, at: w.now, finds: (s.finds ?? 0) + 1 }),
+          find: { ...BELL_FIND, id: bellFindId((s.finds ?? 0) + 1) },
+        }
+      }
+      return { lines: ['The bell hangs under the arch, the lights pouring round it. The windlass pedals are worn shiny.'], quests: qs }
+    }
+    if (s?.step !== BELL_STEP.collect || !(BELL_PARTS as readonly string[]).includes(part)) return null
+    if ((s.got ?? []).includes(part)) return null
+    const got = [...(s.got ?? []), part]
+    const words: Record<string, string> = {
+      clapper: 'You dig the clapper out of the drift. It weighs as much as a small bike. You carry it anyway.',
+      rope: 'Rope for the bell? I’ve been saving this for thirty years. I was beginning to think nobody would ask.',
+    }
+    const left = BELL_PARTS.filter((p) => !got.includes(p))
+    return {
+      lines: [words[part]!, left.length ? `Still to find: ${list(left.map((p) => BELL_PART_WORDS[p]))}.` : 'That’s everything. Take it up to the bell keeper by the arch.'],
+      quests: set(qs, BELL, { ...s, got, ...(left.length ? {} : { step: BELL_STEP.ride, at: w.now }) }),
+    }
+  },
+  again: {
+    part: 'keeper',
+    kind: BELL_FIND.kind,
+    talk: (qs, now, waiting, caught) => {
+      const s = qs[BELL]
+      if (!s || s.step !== BELL_STEP.rung) return null
+      if (waiting) return { lines: ['The lights are still pouring down, and that shining one is still standing out on the crag. Go and see it.'], quests: qs }
+      if (caught) return { lines: ['Riders come up just to ring it now. Most of them can’t turn the windlass. You make it look easy.'], quests: qs }
+      const n = (s.finds ?? 0) + 1
+      return {
+        lines: ['The bell rang by itself in the wind last night, and another shining one walked down out of the lights. Go and look.'],
+        quests: set(qs, BELL, { ...s, at: now, finds: n }),
+        find: { ...BELL_FIND, id: bellFindId(n) },
+      }
+    },
+  },
+}
+
+/** The rung bell's find, the nth time it's put out. */
+export const bellFindId = (n: number): string => `quest:${BELL}:${n}`
+
+/** Whether Skyhold's bell has been rung, the aurora pouring through the arch. */
+export const bellRung = (qs: Quests): boolean => (qs[BELL]?.step ?? 0) >= BELL_STEP.rung
+
 /** What side quests have changed about the towns' landmarks, for drawing them. */
 export interface LandmarkState {
   /** The Quay's lighthouse lit. */
@@ -894,11 +995,13 @@ export interface LandmarkState {
   readonly warm: boolean
   /** Fernhollow's Glowcap Ring glowing. */
   readonly glow: boolean
+  /** Skyhold's bell rung, the lights pouring through the arch. */
+  readonly aurora: boolean
 }
-export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false, caves: false, warm: false, glow: false }
-export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs), caves: cavesLit(qs), warm: bothyWarm(qs), glow: ringGlowing(qs) })
+export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false, caves: false, warm: false, glow: false, aurora: false }
+export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs), caves: cavesLit(qs), warm: bothyWarm(qs), glow: ringGlowing(qs), aurora: bellRung(qs) })
 
-export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht, lamps, stove, ring]
+export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht, lamps, stove, ring, bell]
 
 export const questById = (id: string): QuestDef | undefined => QUESTS.find((q) => q.id === id)
 
