@@ -323,7 +323,11 @@ import { frameOf, Ink } from './pets'
     /* ---------- drawing ---------- */
     let ribText = opts.ribbon || 'CRANKHOG PEN  ·  CLEAN WINS  ·  ', rib = ribbon(ribText, Q)
     /** A pet, drawn on a layer of its own, so a flash or the arena's light only falls on the pet. */
-    const drawPet = (p) => {
+    // a drawing that fails leaves that one out, said once, and never the whole fight black
+    let failed = false
+    const oops = (e) => { if (!failed) { failed = true; console.error('battle arena: a drawing failed', e) } }
+    const drawPet = (p) => { try { drawPetNow(p) } catch (e) { oops(e); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' } }
+    const drawPetNow = (p) => {
       const cx = p.at.x + p.ox, cy = p.at.y - p.lift + p.oy, half = p.reach, px = Math.ceil(half * S * Math.max(1, p.sc)) * 2, up = p.at.h * 0.5
       const at = Math.floor(T * FPS) / FPS, still = p.layer.height === px && !p.flash && !p.flashed && !p.rot && p.sc === 1 && at === p.painted
       if (!still) {
@@ -387,7 +391,8 @@ import { frameOf, Ink } from './pets'
     function resize() { if (T - checked < 0.4) return; checked = T; const want = fit(); if (want === shown) return
       shown = want; cv.width = AW * shown; cv.height = AH * shown }
     let last = performance.now(), T = 0
-    const frame = (now) => { if (stopped) { running = false; return } if (!me || !foe) { last = now; requestAnimationFrame(frame); return } const real = Math.min(0.05, (now - last) / 1000); last = now; const dt = real * speed; clock += dt; T += real
+    const frame = (now) => { try { frameNow(now) } catch (e) { oops(e); if (visible && !stopped) requestAnimationFrame(frame); else running = false } }
+    const frameNow = (now) => { if (stopped) { running = false; return } if (!me || !foe) { last = now; requestAnimationFrame(frame); return } const real = Math.min(0.05, (now - last) / 1000); last = now; const dt = real * speed; clock += dt; T += real
       for (let i = waits.length - 1; i >= 0; i--) if (clock >= waits[i][0]) { const r = waits[i][1]; waits.splice(i, 1); r() }
       for (let i = tws.length - 1; i >= 0; i--) { const w = tws[i], k = Math.min(1, (clock - w.t0) / w.d); w.o[w.k] = w.from + (w.to - w.from) * w.ease(k); if (k >= 1) { tws.splice(i, 1); w.res() } }
       ;[me, foe].forEach((p) => { p.shown += (p.legs - p.shown) * Math.min(1, dt * 10); p.lag += (p.shown - p.lag) * Math.min(1, dt * (p.lag > p.shown + 1 ? 1.6 : 20)) })

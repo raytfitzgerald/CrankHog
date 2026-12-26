@@ -47,6 +47,11 @@ export function BattleArena({
   const seen = useRef<{ bout: Bout; rounds: number } | null>(null)
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1)
   const foe: SideId = side === 'a' ? 'b' : 'a'
+  // the fight as it stands, for a stage made afresh (a new arena with the same rounds): it starts with the pets on it
+  const current = useRef({ bout, side, foe, rounds: logs.length })
+  useEffect(() => {
+    current.current = { bout, side, foe, rounds: logs.length }
+  })
 
   useEffect(() => {
     const cv = canvas.current
@@ -60,7 +65,11 @@ export function BattleArena({
       moveName: (id) => moveById(id)?.name,
     })
     stage.current = s
-    seen.current = null
+    // a stage made again with nothing new to play (its arena changed, say) would otherwise wait for pets forever: black
+    const c = current.current
+    s.setPets(stagePet(arenaPet(c.bout, c.side)), stagePet(arenaPet(c.bout, c.foe)))
+    s.setGrit(c.bout[c.side].grit, c.bout[c.foe].grit, MAX_GRIT)
+    seen.current = { bout: c.bout, rounds: c.rounds }
     return () => {
       s.destroy()
       stage.current = null
