@@ -24,7 +24,7 @@ import { beatGuard, useGuards } from '../../../battles/guards'
 import { townCard, type TownCard } from '@core/battles/hub/feel'
 import { profileKey } from '../../../platform/web-profiles'
 import { useCloud } from '../../../cloud/runtime'
-import { refreshCommunity, useCommunity } from '../../../community/runtime'
+import { communityStore, refreshCommunity, useCommunity } from '../../../community/runtime'
 import { community } from '../../../community/client'
 import { useWardrobe } from '../../../wardrobe/store'
 import { friendLook } from '../../../wardrobe/friend-look'
@@ -725,6 +725,7 @@ export function TownPage() {
     }, name)
   }
 
+  const riderRead = useRef(false)
   const onAction = (t: HubTalk, a: HubAction) => {
     const name = t.name || undefined
     if (a.k === 'pet')
@@ -737,8 +738,19 @@ export function TownPage() {
         ],
       )
     if (a.k === 'rider' || a.k === 'friend') {
-      // by where things stand now, not when they came into view: just friended, or a request either way since
-      const row = everyone.find((f) => f.userId === a.userId)
+      // by where things stand now, not when they came into view: just friended, or a request either way since, read
+      // afresh as the box opens (the players' test: a request sent 12 s before still offered Ask to be friends)
+      if (signedIn && !riderRead.current) {
+        riderRead.current = true
+        void refreshCommunity()
+          .catch(() => undefined)
+          .finally(() => {
+            onAction(t, a)
+            riderRead.current = false
+          })
+        return
+      }
+      const row = communityStore.getState().friends.find((f) => f.userId === a.userId)
       const them = row?.name || (a.k === 'rider' ? a.name : t.name) || 'This rider'
       if (row?.direction === 'friend') return friendHere(a.userId, them)
       if (row?.direction === 'outgoing') return say(them, [`${them} is out here too.`, `You’ve asked ${them} to be friends. It’s up to them now.`])

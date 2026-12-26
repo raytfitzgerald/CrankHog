@@ -19,8 +19,8 @@ import { Segmented } from '../../../ui/Segmented'
 import { useNow } from '../../../ui/useNow'
 import { RecordingBar } from '../../ride/RecordingBar'
 import { BattleArena } from '../arena/BattleArena'
-import { Arena, GiveUp, Log, NewestInView } from '../bout-words'
-import { roundLines } from '../bout-lines'
+import { Arena, GiveUp, Log } from '../bout-words'
+import { roundSummary } from '../bout-lines'
 import { errorWords, rowWords } from '../bout-rows'
 import { named, namesByKind, type FightName } from './fight-names'
 
@@ -88,6 +88,9 @@ export function LiveBout({
     // During a bout the fight and the moves both stay in view with no scrolling (the Mac's check, December 2026): the
     // arena fills what the round's panel leaves, beside it on a wide window and over it on a narrow one, and the
     // panel is kept short (one line of words per move, what it does on hover)
+    // the last round in a line while the next move is picked: on a short screen it takes the Grit line's place in the
+    // footer (the arena's plates show Grit), so the moves keep their room
+    const lastRound = view.logs.length ? roundSummary(view.logs[view.logs.length - 1]!, side) : null
     const footer = (
       <>
         {/* what a rider mid-pedal reaches for (easier, harder, getting off) stays in view at every size: the round's
@@ -97,7 +100,13 @@ export function LiveBout({
             {riding && <WatchCheers />}
             <div className={`flex flex-wrap items-center ${short ? 'gap-1' : 'gap-2'}`}>
               <p className={`font-display text-xs text-ink-dim ${short ? 'w-full' : ''}`}>
-                <span className={short ? 'hidden' : 'max-md:hidden'}>Your </span>Grit {bout[side].grit}/{MAX_GRIT} · {them}’s {bout[foe].grit}/{MAX_GRIT}
+                {tiny && lastRound && on ? (
+                  <span data-testid="live-last-round">Last round: {lastRound}</span>
+                ) : (
+                  <>
+                    <span className={short ? 'hidden' : 'max-md:hidden'}>Your </span>Grit {bout[side].grit}/{MAX_GRIT} · {them}’s {bout[foe].grit}/{MAX_GRIT}
+                  </>
+                )}
               </p>
               {on && holds === 'me' && (
                 <>
@@ -191,7 +200,7 @@ export function LiveBout({
           </>
           )}
           <div className={`flex min-h-0 shrink flex-col gap-2 overflow-y-auto ${short ? 'w-[64%] shrink-0' : 'md:w-[23em] md:shrink-0'}`}>
-            {on ? <Round row={row} bout={bout} side={side} them={them} short={tiny} last={view.logs.length ? roundLines(view.logs[view.logs.length - 1]!, side, them, namesByKind(bout, side, names, byKind)) : []} /> : <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
+            {on ? <Round row={row} bout={bout} side={side} them={them} short={tiny} last={tiny ? null : lastRound} /> : <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
           </div>
         </div>
         {!short && footer}
@@ -297,7 +306,7 @@ function GetOn({ row, them, left }: { row: BoutRow; them: string; left: number }
 }
 
 /** One round as it's ridden. */
-function Round({ row, bout, side, them, short = false, last = [] }: { row: BoutRow; bout: Bout; side: SideId; them: string; short?: boolean; last?: readonly string[] }) {
+function Round({ row, bout, side, them, short = false, last = null }: { row: BoutRow; bout: Bout; side: SideId; them: string; short?: boolean; last?: string | null }) {
   // what a move does: one line under the buttons for the one pointed at or focused, or every one with "What they do"
   // (touch riders can't hover, and a tap picks), so the buttons stay a line each and nothing scrolls by default
   const [hint, setHint] = useState<string | null>(null)
@@ -334,12 +343,10 @@ function Round({ row, bout, side, them, short = false, last = [] }: { row: BoutR
       {phase.k === 'pick' && (
         <div className={short ? 'space-y-1' : 'space-y-1.5'}>
           {/* what the last round did, the ridden-too-soft words too, while the next move is picked */}
-          {last.length > 0 && (
-            <NewestInView
-              className={`${short ? 'max-h-[3em]' : 'max-h-[4.5em]'} overflow-y-auto rounded-md bg-panel px-1.5 py-0.5 text-xs leading-snug text-ink-dim`}
-              lines={last}
-              testId="live-last-round"
-            />
+          {last && (
+            <p className="text-xs leading-snug text-ink-dim" data-testid="live-last-round">
+              Last round: {last}
+            </p>
           )}
           {/* kept short so every move, Swap and Rest fit on a phone with the recording bar under them (the Mac's
               check with the longest rides): the clock and the What they do switch on one line, what a move does only

@@ -49,6 +49,8 @@ const cloudNow = { status: { signedIn: true, available: true }, lastSyncAt: 1 as
 vi.mock('../../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: typeof cloudNow) => T) => pick(cloudNow) }))
 vi.mock('../../../community/runtime', () => ({
   useCommunity: <T,>(pick: (s: unknown) => T) => pick({ profile: { userId: 'me' }, friends: [{ userId: 'sam', name: 'Sam', direction: 'friend' }] }),
+  communityStore: { getState: () => ({ profile: { userId: 'me' }, friends: [{ userId: 'sam', name: 'Sam', direction: 'friend' }] }) },
+  refreshCommunity: async () => undefined,
 }))
 vi.mock('../../../community/client', () => ({ community: { riderAvatar: async () => null } }))
 vi.mock('../../../wardrobe/store', () => ({ useWardrobe: <T,>(pick: (s: { look: null }) => T) => pick({ look: null }) }))
