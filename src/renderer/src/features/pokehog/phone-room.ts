@@ -67,3 +67,71 @@ export function phoneFitWidth(o: { shownW: number; port: number; rise?: number; 
 export function besidePicture(fitW: number | null): boolean {
   return fitW !== null
 }
+
+/**
+ * (Chapter 8 round 11) What the touch pad keeps in the column beside the picture: all of it while Loin can walk; only A
+ * and B under a plain line or the film's subtitle (a tap goes on as well); nothing while a choice, a fight or a ride is
+ * up, whose rows and picture take the taps and the arrows aren't wanted, so their copy has the whole column and no row
+ * of it ever lies hidden under a key.
+ */
+export type SidePad = 'full' | 'keys' | 'none'
+export function sidePad(shows: RoomShows, options: boolean): SidePad {
+  if (shows === 'next' || shows === 'empty') return 'full'
+  if (shows === 'subtitle' || (shows === 'line' && !options)) return 'keys'
+  return 'none'
+}
+
+/** (Chapter 8 round 11) How wide the pad's own column beside the picture is on a bigger phone held sideways (32 px keys). */
+export const PAD_COLUMN = 100
+
+/**
+ * (Chapter 8 round 11) Whether the pad goes in a column of its own beside the picture: a bigger phone held sideways
+ * (812 x 375, 844 x 390, 896 x 414), whose picture isn't fitted (no copy column beside it: its own type is big enough
+ * to read there) and fills the height, so a pad under it was off the bottom of the screen. Never upright, on a laptop
+ * (no touch) or a tall tablet, which keep their layout.
+ */
+export function padColumn(o: { coarse: boolean; fitted: boolean; shownW: number; gridW: number; innerH: number; short: number }): boolean {
+  return o.coarse && !o.fitted && o.shownW >= o.gridW && o.innerH <= o.short
+}
+
+/**
+ * (Chapter 8 round 11) The picture's width beside the pad's column: as wide as the room leaves (less the column and a
+ * gap) and no taller than the window lets it be, kept sharp where that is one of the grid's own steps.
+ */
+export function besidePadWidth(o: { room: number; tall: number; gridW: number; gridH: number; steps: readonly number[] }): { w: number; smooth: boolean } {
+  const w = Math.max(1, Math.floor(Math.min(o.room - PAD_COLUMN - 8, (o.tall * o.gridW) / o.gridH)))
+  return { w, smooth: !o.steps.includes(w) }
+}
+
+/** A line of a story ride in the column beside the picture: the power first, the rest dimmer, a voice's line named. */
+export interface RideCopyLine {
+  readonly kind: 'lead' | 'dim' | 'say'
+  readonly name?: string
+  readonly text: string
+}
+
+/**
+ * (Chapter 8 round 11) A story ride in words, for the column beside the picture: the power and its band, the ride and
+ * its clock ("The heath: after them · 4:32 ridden", never two colons running), the speed, the fury once it has a number
+ * (before Isolde names it the picture's bar says "?", which reads as a stray mark in words, so it's left out), and the
+ * line from the road with its speaker, or while it shows the ride's brief: in the picture they come out a few pixels high.
+ */
+export function rideCopy(o: {
+  power: string
+  title: string
+  clock: string
+  speed: string
+  fury: { named: boolean; value: string } | null
+  say: { name: string; text: string } | null
+  brief: { label: string; text: string } | null
+}): RideCopyLine[] {
+  const out: RideCopyLine[] = [
+    { kind: 'lead', text: o.power },
+    { kind: 'dim', text: `${o.title.replace(/[\s:]+$/, '')} \u00b7 ${o.clock}` },
+    { kind: 'dim', text: o.speed },
+  ]
+  if (o.fury?.named) out.push({ kind: 'dim', text: `Fury ${o.fury.value}` })
+  if (o.say) out.push({ kind: 'say', name: o.say.name, text: o.say.text })
+  else if (o.brief) out.push({ kind: 'say', name: o.brief.label, text: o.brief.text })
+  return out
+}

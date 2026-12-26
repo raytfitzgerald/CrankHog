@@ -249,7 +249,10 @@ export const PAN_FLATS: GameMap = {
     { id: 'wren.pan', who: 'wren.cap', x: 5, y: 9, dir: 'right', when: ['c8.pan', '!c8.raid'], talk: [{ when: ['c8.bracket'], script: 'c8.wren.pan.final' }, { script: 'c8.wren.pan' }] },
     // (round 2) at the raid: sat on the salt with her cap off, writing on the back of a letter
     // (round 9) a tile west and down, (4,10), so the Wardens coming along row 8 and down column 6 pass a clear tile off her
-    { id: 'wren.raid', who: 'wren.sat', x: 4, y: 10, dir: 'right', when: ['c8.raid', '!c8.done'], talk: [{ script: 'c8.wren.raid' }] },
+    // (round 11) standing in her cap through the raid's first lines (`c8.raid.up`), walked to her spot and sat down on her
+    // own line; she's this one from the scene's end (an old save, never `c8.raid.up`, has her sat as before)
+    { id: 'wren.up', who: 'wren.cap', x: 5, y: 9, dir: 'right', when: ['c8.raid.up'], talk: [{ script: 'c8.wren.raid' }] },
+    { id: 'wren.raid', who: 'wren.sat', x: 4, y: 10, dir: 'right', when: ['c8.raid', '!c8.raid.up', '!c8.done'], talk: [{ script: 'c8.wren.raid' }] },
     // the Family's crowd, here for the money, till the Wardens come in
     { id: 'pan.rider', who: 'tollrider', x: 15, y: 3, dir: 'down', when: ['c8.pan', '!c8.raid.in'], talk: [{ script: 'c8.crowd.1' }] },
     { id: 'pan.rider2', who: 'tollrider', x: 17, y: 12, dir: 'up', when: ['c8.pan', '!c8.raid.in'], talk: [{ script: 'c8.crowd.2' }] },
@@ -300,7 +303,10 @@ export const PAN_FLATS: GameMap = {
       { x: 0, y, script: 'c8.pan.west', when: ['!c8.done'] },
       { x: 0, y, script: 'c8.back.camp', when: ['c8.done'] },
       // (round 10) a tile in from the edge, so the line's picture has all of Loin in it
-      { x: 26, y, script: 'c8.east.later', when: ['c8.done'] },
+      // (round 11) only stepped onto going east, so coming back west off the edge never sends him back onto it
+      { x: 26, y, script: 'c8.east.later', when: ['c8.done'], going: 'right' as const },
+      // (round 11) and the very edge says it too, from above or below, sending him back the way he came
+      { x: 27, y, script: 'c8.east.edge', when: ['c8.done'] },
       { x: 27, y, script: 'c8.pan.east', when: ['!c8.done'] },
     ]),
   ],
@@ -362,7 +368,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { fade: 'in' },
     { narrate: 'The heath, in the morning: bracken and long grass, and a road across it straight as a rule toward Halden.' },
     { narrate: 'Up the road, two Warden carts stopped nose to tail, the blue and gold banner on the first one hanging limp.' },
-    { camera: 'heath.rider' },
+    // (round 11) a tile short of the toll-rider, so the pan stops with all of Loin still in the picture
+    { camera: '9,6' },
     { narrate: 'And Family riders all round them, black and gold, in no hurry. A hold-up.' },
     { camera: null },
   ],
@@ -1256,6 +1263,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   'c8.raid': [
     { fade: 'out' },
     { set: 'c8.raid' },
+    // (round 11) Wren still stood in her cap as the Wardens come in
+    { set: 'c8.raid.up' },
     { warp: { map: 'pan.flats', x: 9, y: 7, dir: 'right' } },
     { checkpoint: true },
     { fade: 'in' },
@@ -1276,6 +1285,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { walk: 'pan.rider', to: [[27, 3], [27, 4]], off: true, together: true },
     { walk: 'pan.rider2', to: [[27, 12], [27, 11]], off: true, together: true },
     { walk: 'pan.rider3', to: [[0, 12], [0, 11]], off: true, together: true },
+    // (round 11) Wren a tile back out of the Wardens' way, still on her feet in the cap
+    { walk: 'wren.up', path: ['left', 'down'], facing: 'right', together: true },
     // (round 4) by their own ways: Isolde along row 10, two rows clear of Loin, never across the tile under him; Hask
     // after her; the Wardens behind them round the banner and Wren
     // (round 5) the first a row further up, out from behind Gristle
@@ -1295,7 +1306,6 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { walk: 'hask.pan', path: ['right', 'right', 'right', 'down', 'down', 'down', ...Array<'right'>(11).fill('right'), 'up', 'up', 'up'], facing: 'left', together: true },
     { wait: 0, walks: true },
     { set: 'c8.raid.in' },
-    { look: 'wren.pan', as: 'wren.sat' },
     { camera: 'ivo.held' },
     { narrate: 'The twins don\u2019t run. Ivo sits down on the salt and puts his hands out to be tied as if he\u2019s done it before. His lurcher sits down beside him to be tied too. Fenn won\u2019t leave his bike.' },
     { say: 'ivo', text: 'You! Pig! Look at you.', mood: 0 },
@@ -1303,6 +1313,9 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'ivo', text: 'You know what the race money paid for? The Pan road. That road you came in on. Every stone of it. The Wardens haven\u2019t paid for a road in this valley since before you were born, and they never will.', mood: 0 },
     { say: 'ivo', text: 'It\u2019ll be gone by spring. Remember I said so.', mood: 0 },
     { camera: null },
+    // (round 11) and she sits down on her own line, cap off, never before it
+    { look: 'wren.up', as: 'wren.sat' },
+    { unset: 'c8.raid.up' },
     { narrate: 'Wren has sat down on the salt with her cap off and is writing it down, every word, in the back of a letter she was meant to deliver.' },
     { camera: 'isolde.pan' },
     { say: 'isolde', text: 'Your race, Lowfield. Your call. A test.', mood: 0 },
@@ -1425,7 +1438,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { run: 'c8.raid.ask' },
   ],
   // (round 2) while the call waits, the crab knows better
-  'c8.crab.raid': [{ narrate: 'The crab\u2019s keeping its head down while the Wardens are here. Sensible.' }],
+  // (round 11) met now, so after the raid it isn't found for the first time all over again
+  'c8.crab.raid': [{ narrate: 'The crab\u2019s keeping its head down while the Wardens are here. Sensible.' }, { set: 'c8.crab.1' }],
   'c8.isolde.pan': [{ say: 'isolde', text: 'Your race.', mood: 0 }],
   // (no longer said on the Pan: she goes back to camp with the company; kept for any save mid-scene)
   'c8.isolde.pan.after': [{ say: 'isolde', text: 'Back to camp. Don\u2019t be long. Bridgewater next. Wren\u2019s from there. She\u2019ll show you the bridges.', mood: 0 }],
@@ -1467,7 +1481,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Fenn has a hand on his bike\u2019s saddle and doesn\u2019t take it off. Squall is sat against his wheel.' },
     { say: 'fenn', text: 'Ivo talks. I race. Whatever she does with us, it\u2019s your race. You won it.', mood: 0 },
   ],
-  'c8.lurcher.held': [{ narrate: 'Ivo\u2019s lurcher has sat down next to Ivo to be tied too, much better at waiting than its owner.' }],
+  // (round 11) its own line here: Ivo is the one waiting quietly now, so the waiting joke is kept for the Pan and the cart
+  'c8.lurcher.held': [{ narrate: 'Ivo\u2019s lurcher sits beside Ivo with its paws together, the only one of the pair not talking.' }],
   'c8.hask.pan': [{ say: 'squire', text: 'Captain says nobody touches the fans. They\u2019re evidence. I don\u2019t know of what.', mood: 0 }],
   'c8.warden.pan': [{ say: 'company', text: 'Nobody moves. That means you as well, Lowfield. Captain\u2019s waiting on you.', mood: 0 }],
   // (round 3) the half-day crossings said, under the fade
@@ -1484,6 +1499,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { fade: 'in' },
   ],
   'c8.east.later': [{ narrate: 'Bridgewater is past the hills. Chapter 9 isn\u2019t built yet; this is as far as the story goes for now.' }, { back: true }],
+  'c8.east.edge': [{ run: 'c8.east.later' }],
 
   /* the salt crab */
   'c8.crab': [

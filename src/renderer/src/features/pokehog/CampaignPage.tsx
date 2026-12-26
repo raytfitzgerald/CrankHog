@@ -8,7 +8,7 @@ import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
 import { MOVE_LINE, MoveList } from './MoveList'
-import { besidePicture, phoneFitWidth, roomKept, roomShows, shortPhone as isShortPhone } from './phone-room'
+import { besidePadWidth, besidePicture, PAD_COLUMN, padColumn, phoneFitWidth, roomKept, roomShows, shortPhone as isShortPhone, sidePad, type RideCopyLine } from './phone-room'
 import { TouchPad, type Pad } from './TouchPad'
 import { useCoarsePointer } from './use-coarse-pointer'
 
@@ -204,7 +204,9 @@ export function CampaignPage() {
   const sideRef = useRef(false)
   useEffect(() => { subOutside.current = shownW < W || side; sideRef.current = side }, [shownW, side])
   /** A story ride's numbers in words, for the column beside the picture. */
-  const [rideNote, setRideNote] = useState<readonly string[] | null>(null)
+  const [rideNote, setRideNote] = useState<readonly RideCopyLine[] | null>(null)
+  /** (Chapter 8 round 11) A bigger phone held sideways: the pad in a narrow column of its own beside the picture. */
+  const [padCol, setPadCol] = useState(false)
   // (Chapter 6 round 3) the copy box under the picture keeps one height, so nothing under it moves; when what's in it
   // is longer (a choice with many options, a fight's move list), it scrolls, back to the top for a new line and to the
   // option picked whenever the pick moves, so the picked option is never cut off
@@ -212,6 +214,9 @@ export function CampaignPage() {
   useEffect(() => { if (subBox.current) subBox.current.scrollTop = 0 }, [lineText])
   useEffect(() => {
     const box = subBox.current
+    // (Chapter 8 round 11) a fight's moves scroll in their own list; the box round them stays at its top, so the Legs
+    // lines are never opened scrolled away
+    if (box && fightNote) { box.scrollTop = 0; return }
     const el = box?.querySelector<HTMLElement>('[data-picked]')
     if (!box || !el) return
     const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop, bottom = top + el.offsetHeight
@@ -229,8 +234,13 @@ export function CampaignPage() {
     const fit = () => {
       const tall = scroller ? scroller.clientHeight - CHIP_STRIP - 8 : Infinity
       const next = shownWidth(Math.min(el.clientWidth, Math.max(W, (tall * W) / H)))
-      setShown((was) => (was.w === next.w && was.smooth === next.smooth ? was : next))
-      setRideW(phoneFitWidth({ shownW: next.w, port: scroller?.clientHeight ?? Infinity, rise: tabRise(), innerH: window.innerHeight, chipFloats: chipFloats(), short: SHORT_WINDOW, strip: SHORT_STRIP, gridW: W, gridH: H }))
+      const fitted = phoneFitWidth({ shownW: next.w, port: scroller?.clientHeight ?? Infinity, rise: tabRise(), innerH: window.innerHeight, chipFloats: chipFloats(), short: SHORT_WINDOW, strip: SHORT_STRIP, gridW: W, gridH: H })
+      // (Chapter 8 round 11) a bigger phone held sideways: the picture as large as fits beside the pad's own column
+      const col = fitted === null && padColumn({ coarse: !!window.matchMedia?.('(pointer: coarse)').matches, fitted: false, shownW: next.w, gridW: W, innerH: window.innerHeight, short: SHORT_WINDOW })
+      const shownNow = col ? besidePadWidth({ room: el.clientWidth, tall, gridW: W, gridH: H, steps: [W, (W * UI * 3) / 4, W * UI] }) : next
+      setShown((was) => (was.w === shownNow.w && was.smooth === shownNow.smooth ? was : shownNow))
+      setPadCol(col)
+      setRideW(fitted)
     }
     fit()
     const watch = new ResizeObserver(fit)
@@ -441,7 +451,7 @@ export function CampaignPage() {
       const note = gm.subOutside && gm.fight ? gm.fight.phoneNote().join('\n') : ''
       if (note !== lastNote) { lastNote = note; setFightNote(note ? note.split('\n') : null) }
       const rn = sideRef.current ? gm.phoneRide : null
-      const rideKey = rn ? rn.join('\n') : ''
+      const rideKey = rn ? JSON.stringify(rn) : ''
       if (rideKey !== lastRide) { lastRide = rideKey; setRideNote(rn) }
       const film = !!gm.stage
       if (film !== lastFilm) { lastFilm = film; setFilmUp(film) }
@@ -560,20 +570,37 @@ export function CampaignPage() {
   const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
 
   const shows = roomShows({ film: filmUp, riding: view.riding, fighting: !!fightNote, talking: !!phoneLine, today: view.today })
+  const sidePadNow = sidePad(shows, !!phoneLine?.options)
+  // (round 11) the shortest phones held sideways (568 x 320, a picture under 200 high): smaller keys, tighter type
+  const tight = side && Math.round(((rideW ?? 0) * H) / W) < 200
   // the copy of what's on the picture, in the page's own type: under it upright, beside it sideways on a short phone
   const copy = (
     <>
               {shows === 'ride' && !rideNote && <p className="text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>}
               {/* (Chapter 8 round 10) beside the picture on a short phone held sideways: the ride's power, band and time */}
-              {shows === 'ride' && rideNote && rideNote.map((l, i) => <p key={i} className={i === 0 ? 'font-display text-ink' : 'text-ink-dim'}>{keepPercent(l)}</p>)}
+              {/* (round 11) and the line from the road with its speaker, or the brief while it's up */}
+              {shows === 'ride' && rideNote && rideNote.map((l, i) => (
+                <p key={i} className={l.kind === 'lead' ? 'font-display text-ink' : l.kind === 'say' ? 'mt-1 text-ink' : 'text-ink-dim'}>
+                  {l.name && <span className="font-semibold text-accent">{l.name}: </span>}
+                  {keepPercent(l.text)}
+                </p>
+              ))}
               {shows === 'fight' && fightNote && (
                 // (Chapter 6 round 4) the box doesn't scroll in a fight: Legs, the picked move's help and the foe's tell stay
                 // at the top, and the moves under them scroll by themselves, one column as the canvas and the pad have them
-                <div className={`flex h-full flex-col ${side ? 'text-xs' : 'text-sm'}`}>
-                  {fightNote.filter((l) => !MOVE_LINE.test(l)).slice(0, 2).map((l, i) => <p key={i} className="shrink-0 font-display text-ink">{l}</p>)}
+                <div className={`flex h-full flex-col ${side ? 'overflow-hidden text-xs' : 'text-sm'}`}>
+                  {/* (Chapter 8 round 11) beside the picture each side's Legs and Grit on one line where it fits, the
+                      numbers to the right, so the moves under them get the room */}
+                  {fightNote.filter((l) => !MOVE_LINE.test(l)).slice(0, 2).map((l, i) => {
+                    const at = l.indexOf(': ')
+                    return side && at > 0
+                      ? <p key={i} className="flex shrink-0 flex-wrap gap-x-2 font-display leading-tight text-ink"><span>{l.slice(0, at)}</span><span className="ml-auto">{l.slice(at + 2)}</span></p>
+                      : <p key={i} className="shrink-0 font-display text-ink">{l}</p>
+                  })}
                   {/* (round 5) the picked move's help keeps room for three lines whatever its length, so the list under it never hops */}
                   {fightNote.some((l) => MOVE_LINE.test(l))
-                    ? fightNote.filter((l) => !MOVE_LINE.test(l)).slice(2).map((l, i) => <p key={i} className={`mt-0.5 shrink-0 text-xs text-ink-dim ${i === 0 ? 'min-h-[3lh]' : ''}`}>{l}</p>)
+                    // (round 11) beside the picture, set tighter, the help kept two lines high
+                    ? fightNote.filter((l) => !MOVE_LINE.test(l)).slice(2).map((l, i) => <p key={i} className={`mt-0.5 shrink-0 text-xs text-ink-dim ${side ? `leading-tight ${i === 0 ? 'min-h-[2lh]' : ''}` : i === 0 ? 'min-h-[3lh]' : ''}`}>{l}</p>)
                     // (round 5) no menu: the round's telling (or the effort being ridden) in the copy's own type
                     : fightNote.slice(2).map((l, i) => <p key={i} className="mt-1 shrink-0 text-ink">{l}</p>)}
                   {fightNote.some((l) => MOVE_LINE.test(l)) && <MoveList lines={fightNote.filter((l) => MOVE_LINE.test(l))} />}
@@ -600,8 +627,8 @@ export function CampaignPage() {
               )}
               {shows === 'next' && (
                 <div>
-                  <div className="eyebrow mb-1">Next</div>
-                  <p className={`${side ? 'text-xs' : 'text-sm'} text-ink-dim`}>{view.today}</p>
+                  <div className={`eyebrow ${tight ? 'mb-0.5' : 'mb-1'}`}>Next</div>
+                  <p className={`${tight ? 'text-[11px] leading-tight' : side ? 'text-xs' : 'text-sm'} text-ink-dim`}>{view.today}</p>
                 </div>
               )}
               {shows === 'subtitle' && sub && (
@@ -614,7 +641,7 @@ export function CampaignPage() {
     </>
   )
   return (
-    <div className={`mx-auto max-w-[1008px] ${side ? 'px-2' : 'px-6'} pb-16`}>
+    <div className={`mx-auto max-w-[1008px] ${side || padCol ? 'px-2' : 'px-6'} pb-16`}>
       <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 to 8 of Act II. Work in progress." />
       {/* (Chapter 6 round 6) a little closer on a short phone, so the pad under the picture clears the app's bottom bar */}
       <div className="flex flex-col gap-4 [@media(max-height:740px)]:gap-1">
@@ -624,7 +651,7 @@ export function CampaignPage() {
           {/* (Chapter 8 round 10) on a short phone held sideways, the fitted picture with a column beside it: the copy
               (a scene's line, a fight's note, a ride's numbers) in the page's own type, and the touch pad under it, so
               walking is never blind and nothing is read at a few pixels */}
-          <div className={side ? 'flex items-start gap-2' : ''}>
+          <div className={side ? 'flex items-start gap-2' : padCol ? 'flex items-end gap-2' : ''}>
             <canvas
               ref={canvas}
               width={W * UI}
@@ -633,12 +660,18 @@ export function CampaignPage() {
               style={{ width: rideW ?? shownW, height: Math.round(((rideW ?? shownW) * H) / W) }}
               className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth || rideW ? '' : '[image-rendering:pixelated]'}`}
             />
+            {/* (Chapter 8 round 11) a bigger phone held sideways: the pad in a narrow column of its own beside the picture,
+                at its foot, never under it off the bottom of the screen */}
+            {padCol && coarse && <div className="shrink-0 pb-1" style={{ width: PAD_COLUMN }}><TouchPad pad={pad} column /></div>}
             {side && (
               <div className="flex min-w-0 flex-1 flex-col justify-between gap-1" style={{ height: Math.round(((rideW ?? 0) * H) / W) }}>
                 <div ref={subBox} className="min-h-0 flex-1 cursor-pointer select-none overflow-y-auto text-xs leading-snug text-ink" aria-live="polite">
                   {copy}
                 </div>
-                {coarse && <TouchPad pad={pad} beside />}
+                {/* (round 11) the arrows give way while a line, a choice, a fight or a ride is up: A and B under a plain
+                    line, nothing under a list (its rows take taps) */}
+                {coarse && sidePadNow === 'full' && <TouchPad pad={pad} beside small={tight} />}
+                {coarse && sidePadNow === 'keys' && <TouchPad pad={pad} beside keys small={tight} />}
               </div>
             )}
           </div>
@@ -656,7 +689,7 @@ export function CampaignPage() {
             </div>
           )}
         </div>
-        {coarse && !side && <TouchPad pad={pad} />}
+        {coarse && !side && !padCol && <TouchPad pad={pad} />}
         <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <div className="eyebrow mb-2">Game</div>

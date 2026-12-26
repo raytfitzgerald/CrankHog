@@ -78,6 +78,11 @@ export interface Trigger {
   readonly script: string
   readonly when?: readonly string[]
   readonly once?: boolean
+  /**
+   * (Chapter 8 round 11) Only stepped onto going this way (the Pan's east line, said on the way out east and never to
+   * someone walking back west off the edge).
+   */
+  readonly going?: Dir
 }
 
 /** Something to look at or use: facing it and pressing the action key runs its script. */

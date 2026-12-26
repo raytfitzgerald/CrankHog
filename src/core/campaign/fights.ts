@@ -90,7 +90,7 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c8-wren', chapter: 8, kind: 'man', name: 'Wren\u2019s bet', man: { name: 'Wren', legs: 180, grade: 4 } },
   // (Chapter 8 round 1) slow and stubborn, and a spinner's strikes skate off its claws as off Gristle's hide: Gristle on
   // it wins it; spinners sent at it one after another, or the top move every round, lose it
-  { id: 'c8-crab', chapter: 8, kind: 'wild', name: 'Pan crab under the start line', beasts: [{ ...b('Salt crab', 'climb', 17), glances: 'spin', extraLegs: 10, softer: -0.2 }] },
+  { id: 'c8-crab', chapter: 8, kind: 'wild', name: 'The salt crab', beasts: [{ ...b('Salt crab', 'climb', 17), glances: 'spin', extraLegs: 10, softer: -0.2 }] },
   { id: 'c8-twins', chapter: 8, kind: 'boss', name: 'The Dacre twins', beasts: [b('Ivo\u2019s lurcher', 'sprint', 16), b('Squall', 'sprint', 16)], man: { name: 'Fenn Dacre', legs: 280, grade: 4, tss: 45 }, joins: ['squall'] },
   { id: 'c9-vey', chapter: 9, kind: 'boss', name: 'Baron Lucan Vey', beasts: [b('Pride', 'diesel', 24), b('Vanity', 'diesel', 24)], man: { name: 'Baron Lucan Vey', legs: 420, grade: 5, tss: 85 } },
   // Act III

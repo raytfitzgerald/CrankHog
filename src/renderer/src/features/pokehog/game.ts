@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerSoon, namedFirst, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -16,7 +16,7 @@ import { prop, PROPS } from './art/props'
 import { ACT_ORDER, BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, palPastHandoff, palSettles, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
 import { drawMap, mapPainter, tileOnly } from '../world-art/tiles'
-import { objectiveInCanvas } from './phone-room'
+import { objectiveInCanvas, rideCopy, type RideCopyLine } from './phone-room'
 import { FightScreen } from './fight'
 import { ART_K, PICTURE_H, RIDER_ART_X, RideView } from './ride-view'
 import { chip, cockpit, eyebrow, glass, gradeTok, gradeWords, roadAhead, tok, type PowerPod, type Progress, type Readout } from './ride-hud'
@@ -1137,11 +1137,18 @@ export class Game {
     this.carryOn(out.after)
   }
 
+  /** (Chapter 8 round 11) Which way Loin stepped onto this tile: from the tile he came from, else the way he faces. */
+  private cameGoing(x: number, y: number): Dir {
+    const c = this.cameFrom
+    if (c && Math.abs(c.x - x) + Math.abs(c.y - y) === 1) return c.x < x ? 'right' : c.x > x ? 'left' : c.y < y ? 'down' : 'up'
+    return this.player.dir
+  }
+
   private checkTriggers(): void {
     if (this.skipTrigger) { this.skipTrigger = false; return }
     const { x, y } = this.player
     const wp = this.map.warps.find((w) => w.x === x && w.y === y)
-    const trig = (this.map.triggers ?? []).find((t) => t.x === x && t.y === y && holds(this.flags, t.when) && !(t.once && this.flags.has(`seen:${this.map.id}:${x},${y}`)))
+    const trig = (this.map.triggers ?? []).find((t) => t.x === x && t.y === y && holds(this.flags, t.when) && !(t.once && this.flags.has(`seen:${this.map.id}:${x},${y}`)) && (!t.going || this.cameGoing(x, y) === t.going))
     if (trig) {
       if (trig.once) this.flags.add(`seen:${this.map.id}:${x},${y}`)
       if (!this.run && SCRIPTS[trig.script]) this.keepSceneStart(trig.script)
@@ -2281,8 +2288,8 @@ export class Game {
     // all that moves)
     const box = !!this.beat && (this.beat.kind === 'fade' ? this.fadeBox : this.beat.kind === 'say' || this.beat.kind === 'narrate' || this.beat.kind === 'choice' || ((this.beat.kind === 'walk' || this.beat.kind === 'wait') && this.holdBox))
     // (Chapter 7 round 2) under a choice, clear above the choice's own box, however tall its options make it
-    const view = box ? (this.beat?.kind === 'choice' && this.choiceTop !== null ? Math.min(H - 90, this.choiceTop - 2) : H - 90) : H
-    const tx = Math.max(0, Math.min(w * TP - W, p.x * TP + TP / 2 - W / 2))
+    let view = box ? (this.beat?.kind === 'choice' && this.choiceTop !== null ? Math.min(H - 90, this.choiceTop - 2) : H - 90) : H
+    let tx = Math.max(0, Math.min(w * TP - W, p.x * TP + TP / 2 - W / 2))
     // (Chapter 7 round 3) and never so low in a short view that a head goes off the top: the topmost of whoever the
     // camera's on, and Loin with Pip on his shoulder when he's in the picture, stays HEAD_CLEAR below it; the box may
     // cover feet instead
@@ -2291,15 +2298,40 @@ export class Game {
     // (Chapter 8 round 9) and whoever's speaking, stood north of whoever the camera's on (Isolde over the line's debrief,
     // Ivo at the final and the raid): their head kept in frame too, never their legs and the table alone
     // (round 10) and a narrated line just before someone's own line framed as theirs ("Ivo sits down on the salt")
-    if (this.beat !== this.aheadFor) { this.aheadFor = this.beat; this.aheadSayer = this.beat?.kind === 'narrate' && this.run ? sayerAhead(this.run, SCRIPTS) : null }
+    // (round 11) a narrated line opening on someone in the picture by name framed for them ("Wren doesn't look at him",
+    // never Ivo's frame for it, which dropped her under the box), else for whoever speaks next in this stretch of the
+    // scene, past other narrated lines ("He went at every easy minute" before Ivo's "A final!")
+    if (this.beat !== this.aheadFor) {
+      this.aheadFor = this.beat
+      const b = this.beat
+      this.aheadSayer = b?.kind === 'narrate' && this.run ? (namedFirst(b.text, this.actors.filter((a) => !a.off).map((a) => ({ id: a.as ?? a.npc.who, name: this.nameOf(a.as ?? a.npc.who) }))) ?? sayerSoon(this.run, SCRIPTS)) : null
+    }
     const sayer = this.beat?.kind === 'say' ? this.beat.who : this.beat?.kind === 'choice' && this.asked?.kind === 'say' ? this.asked.who : this.aheadSayer
-    const speaking = sayer ? this.actors.filter((a) => !a.off && (a.as ?? a.npc.who) === sayer).map((a) => position(a.w)).filter((q) => inShot(q) && q.y < p.y && p.y - q.y < 6) : []
+    // (round 11) the speaker in another look of theirs counts (Ivo sat on the salt, `ivo.sat`, for "Nobody! You heard her!")
+    const rootOf = (who: string) => who.split('.')[0]
+    const sayers = sayer ? this.actors.filter((a) => !a.off && (a.as ?? a.npc.who) === sayer) : []
+    const sayersAny = sayer && !sayers.length ? this.actors.filter((a) => !a.off && rootOf(a.as ?? a.npc.who) === rootOf(sayer)) : sayers
+    const speaking = sayersAny.map((a) => position(a.w)).filter((q) => inShot(q) && q.y < p.y && p.y - q.y < 6)
     const heads = [...held, ...(inShot(me0) && Math.abs(me0.y - p.y) < 5 ? [me0] : []), ...speaking.slice(0, 1)]
     const top0 = heads.length ? Math.min(...heads.map((q) => q.y)) : p.y
     // (anyone else standing in the shot a row over them: the toll-rider at the bridge's end)
     const topY = Math.min(top0, ...this.actors.map((a) => position(a.w)).filter((q) => inShot(q) && q.y >= top0 - 1 && q.y < top0).map((q) => q.y))
     const headTop = topY * TP + TP - this.spriteFor('loin', 'down', 0).height - PERCH_HEAD
-    const ty = Math.max(0, Math.min(h * TP - view, p.y * TP + TP / 2 - view / 2, headTop - HEAD_CLEAR))
+    const tyFor = (v: number) => Math.max(0, Math.min(h * TP - v, p.y * TP + TP / 2 - v / 2, headTop - HEAD_CLEAR))
+    let ty = tyFor(view)
+    // (Chapter 8 round 11) a choice box over the people it's asked of (Isolde's "Well, Lowfield?", four options lifting
+    // the box onto her and Loin): where the box leaves the picture's left free, the frame slides so whoever it's on, Loin
+    // and the speaker stand left of it at the height a line has (the Chapter 7 rule: the box beside them, their heads in
+    // the picture). Only where the box would cover one of them, so every other choice frames as it did.
+    if (box && this.beat?.kind === 'choice' && this.choiceLeft !== null && this.choiceTop !== null && this.choiceLeft >= 150 && w * TP >= W) {
+      // (the one asking, too, on whichever row: Isolde stands level with Loin)
+      const who = [p, ...heads, ...sayersAny.map((a) => position(a.w)).filter(inShot).slice(0, 1)]
+      const tall = this.spriteFor('loin', 'down', 0).height + PERCH_HEAD
+      const covered = who.some((q) => (q.x + 1) * TP - tx > this.choiceLeft! && q.y * TP + TP - ty > this.choiceTop! + 6 && q.y * TP + TP - tall - ty < H - 84)
+      const lo = Math.min(...who.map((q) => q.x)) * TP - 4, hi = (Math.max(...who.map((q) => q.x)) + 1) * TP + 4
+      const side = Math.max(0, Math.min(w * TP - W, Math.round((lo + hi) / 2 - this.choiceLeft / 2)))
+      if (covered && lo - side >= 0 && hi - side <= this.choiceLeft - 4) { tx = side; view = H - 90; ty = tyFor(view) }
+    }
     if (!this.cam) this.cam = { x: tx, y: ty }
     else {
       const k = Math.min(1, this.lastDt * 7)
@@ -4518,10 +4550,10 @@ export class Game {
    * the question with its answers and the one picked. Null in the film (its subtitle does this), a ride or a fight.
    */
   /** (Chapter 8 round 10) A story ride's power, band and time in words, while one is being ridden, else null. */
-  get phoneRide(): readonly string[] | null {
+  get phoneRide(): readonly RideCopyLine[] | null {
     return this.ride ? this.rideNote : null
   }
-  private rideNote: readonly string[] = []
+  private rideNote: readonly RideCopyLine[] = []
 
   get phoneLine(): { name: string; text: string; italic: boolean; options: readonly string[] | null; picked: number } | null {
     // (Chapter 6 round 6) the title's menu too, so it gets the copy's big rows: the save it would go on with, or the
@@ -4546,6 +4578,10 @@ export class Game {
   private subText(b: Extract<Beat, { kind: 'say' | 'narrate' }>, text = b.text): string {
     if (b.kind !== 'say') return text
     return `${this.subName(b.who)}: ${text}`
+  }
+  /** (Chapter 8 round 11) The name someone on the map goes by, in any look of theirs ('wren.cap' is Wren). */
+  private nameOf(who: string): string {
+    return (ANIMAL_IDS.has(who) ? ANIMALS[who]?.name : C[who]?.name ?? C[who.split('.')[0] ?? '']?.name) ?? ''
   }
   private subName(who: string): string {
     return who === 'leader' ? (this.chapter >= 7 ? 'The masked rider' : 'The leader') : ((ANIMAL_IDS.has(who) ? ANIMALS[who]?.name : C[who]?.name) ?? who)
@@ -4600,7 +4636,7 @@ export class Game {
 
   private drawBeat(g: CanvasRenderingContext2D): void {
     const b = this.beat!
-    if (b.kind !== 'choice') this.choiceTop = null
+    if (b.kind !== 'choice') { this.choiceTop = null; this.choiceLeft = null }
     if (b.kind === 'say' || b.kind === 'narrate') this.drawLine(g, b, this.shown, this.shown >= b.text.length)
     if (b.kind === 'choice') {
       // the question stays up under its answers
@@ -4636,6 +4672,8 @@ export class Game {
 
   /** Where the choice box's top was drawn, last frame (null while no choice is up). */
   private choiceTop: number | null = null
+  /** (Chapter 8 round 11) The choice box's left edge, so the camera can stand the people left of it. */
+  private choiceLeft: number | null = null
 
   private drawChoice(g: CanvasRenderingContext2D, b: Extract<Beat, { kind: 'choice' }>): void {
     const bx = 18, by = H - 84, bw = W - 36
@@ -4663,6 +4701,7 @@ export class Game {
       const y = by - h - lift
       // (the camera keeps whoever it's on clear above it)
       this.choiceTop = y
+      this.choiceLeft = x
       this.panel(g, x, y, w, h)
       let oy = y + 9
       b.options.forEach((o, i) => {
@@ -4823,13 +4862,18 @@ export class Game {
       : { share: r.done / total, left: ride.title, right: `${clock(total - r.done)} to go` }
     cockpit(g, PICTURE_H, W, H, [speed, dist, climbed], pod, rightTiles, progress)
     // (Chapter 8 round 10) the same, in words, for the column beside the picture on a short phone held sideways
+    // (round 11) with the line from the road (or the brief while it's up), and no "Fury ?" before it has a number
     const fury = rightTiles.find((t) => t.label === 'Fury')
-    this.rideNote = [
-      `${pod.value} ${pod.unit}: ${pod.words}${pod.band ? ` (band ${pod.band})` : ''}`,
-      `${progress.left}: ${progress.right}`,
-      `${speed.value} ${speed.unit}${v.cadence ? ` \u00b7 ${v.cadence} rpm` : ''}${hasGrade ? ` \u00b7 grade ${gradeWords(gNow)} %` : ''}`,
-      ...(fury ? [`Fury ${fury.value}${fury.unit ? ` ${fury.unit}` : ''}`] : []),
-    ]
+    const sayer = r.line ? ((ANIMAL_IDS.has(r.line.who) ? ANIMALS[r.line.who]?.name : C[r.line.who]?.name) ?? r.line.who) : ''
+    this.rideNote = rideCopy({
+      power: `${pod.value} ${pod.unit}: ${pod.words}${pod.band ? ` (band ${pod.band})` : ''}`,
+      title: progress.left,
+      clock: progress.right,
+      speed: `${speed.value} ${speed.unit}${v.cadence ? ` \u00b7 ${v.cadence} rpm` : ''}${hasGrade ? ` \u00b7 grade ${gradeWords(gNow)} %` : ''}`,
+      fury: fury ? { named: this.flags.has('fury.named'), value: `${fury.value}${fury.unit ? ` ${fury.unit}` : ''}` } : null,
+      say: r.line ? { name: sayer, text: r.line.text } : null,
+      brief: this.countdown > 0 || r.shownFor < BRIEF_FOR ? { label: ride.open ? 'The ride' : 'The workout', text: ride.brief } : null,
+    })
     // (Chapter 8 round 7) a drag's seconds counting down, where the 3, 2, 1 goes: the lamp's down till it ends
     if (drag && this.countdown <= 0) {
       const cx = 414, cy = 112

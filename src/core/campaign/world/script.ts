@@ -208,6 +208,38 @@ export function sayerAhead(run: Run, scripts: Readonly<Record<string, Script>>):
 }
 
 /**
+ * (Chapter 8 round 11) Who speaks next in this stretch of the scene, past other narrated lines too ("Ivo is delighted",
+ * then "He went at every easy minute", then Ivo's "A final!"): the next say, or null at anything else (a choice, a fade,
+ * a walk, the scene's end), so a narration is never framed for someone a scene away.
+ */
+export function sayerSoon(run: Run, scripts: Readonly<Record<string, Script>>): string | null {
+  let r = run
+  for (let guard = 0; guard < 200; guard++) {
+    const { run: on, beat } = next(r)
+    r = on
+    if (beat.kind === 'say') return beat.who
+    if (beat.kind === 'run') { const sc = scripts[beat.script]; if (!sc) return null; r = call(r, sc); continue }
+    if (['narrate', 'face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup', 'still', 'stage'].includes(beat.kind)) continue
+    return null
+  }
+  return null
+}
+
+/**
+ * (Chapter 8 round 11) Whoever a narrated line opens on by name ("Wren doesn\u2019t look at him", "Ivo is delighted"), of
+ * those given (the people in the picture, by id and the name they go by), else null: the line is about them, so it's
+ * framed for them rather than for whoever speaks after it.
+ */
+export function namedFirst(text: string, people: readonly { id: string; name: string }[]): string | null {
+  for (const p of people) {
+    if (!p.name) continue
+    const rest = text.slice(p.name.length)
+    if (text.startsWith(p.name) && /^(\s|\u2019s\b|,)/.test(rest)) return p.id
+  }
+  return null
+}
+
+/**
  * Whether the line just shown ends a section: past the beats nobody sees (turns, warps, the stage put back, a still
  * coming or going), the script runs into a checkpoint, fades, ends or asks something. The night's film plays its lines
  * on by themselves and stops for Z only there, so the player keeps the pace at each break; `runsOn` names checkpoints
