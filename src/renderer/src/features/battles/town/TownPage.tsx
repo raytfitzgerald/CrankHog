@@ -562,7 +562,7 @@ export function TownPage() {
         { label: 'Keep it here', run: () => offerBall(rideId) },
         {
           label: 'Let it go',
-          run: () => void act(() => letPetGo(rideId)).then((ok) => ok && say(undefined, [`The ${kn} wanders back into the grass and is gone.`])),
+          run: () => void act(() => leaveBehind(rideId)).then((ok) => ok && say(undefined, [`The ${kn} wanders back into the grass and is gone.`])),
         },
       ],
     )
@@ -673,7 +673,18 @@ export function TownPage() {
   }, [pen.pets.length, signedIn])
   // a fight with one met out walking is there and then (Ray): it isn't in the menu to put off, and a page left or an
   // app closed mid-fight comes back straight into it, so nothing is lost and nothing waits
-  const walkingFight = pen.encounters.find((e) => meetsNow(e, now))?.rideId ?? null
+  // one run from or let go stays shut while the save that says so lands, or the fight would open again behind the Run
+  const [leftBehind, setLeftBehind] = useState<readonly string[]>([])
+  const leaveBehind = async (rideId: string) => {
+    setLeftBehind((l) => [...l, rideId])
+    try {
+      return await letPetGo(rideId)
+    } catch (e) {
+      setLeftBehind((l) => l.filter((x) => x !== rideId))
+      throw e
+    }
+  }
+  const walkingFight = pen.encounters.find((e) => meetsNow(e, now) && !leftBehind.includes(e.rideId))?.rideId ?? null
   useEffect(() => {
     if (over || !walkingFight || !ready) return
     const t = setTimeout(() => openWild(walkingFight), 0)
@@ -1546,7 +1557,7 @@ export function TownPage() {
         run={[
           {
             label: 'Run away',
-            run: () => void act(() => letPetGo(rideId)).then(close),
+            run: () => void act(() => leaveBehind(rideId)).then(close),
             // met out walking, Run just runs, as in the games (the Mac's test of Ray's ask); one a ride brought could
             // wait for later, so leaving it behind for good gets one line first
             ...(e.grass ? {} : { warn: `Run, and the ${kn} is gone for good.` }),
