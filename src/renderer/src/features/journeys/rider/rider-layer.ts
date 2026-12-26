@@ -31,6 +31,7 @@ import { RoadPacks3D, type PacksFrame, type PacksRoad } from './road-packs-3d'
 import { GoldenStatues3D } from './golden-statue-3d'
 import { statueOn } from '../../../hogbucks/big-hog-unlocks'
 import { Moments3D, PEEL_X } from './moments-3d'
+import { ShadeLift } from './shade-lift'
 import { Silly3D, type SillyCourse } from './silly-3d'
 import type { PetAct } from '@core/pixel-road/extras'
 import type { ToonHead } from '../../../coach/toon/heads'
@@ -456,6 +457,9 @@ export function riderLayer(
   }
   const grounds = [new GroundDetail(groundSource, NEAR_GROUND), new GroundDetail(groundSource, FAR_GROUND), new GroundDetail(waterSource, NEAR_WATER), new GroundDetail(waterSource, FAR_WATER)]
   for (const g of grounds) groundScene.add(g.mesh)
+  // under that detail, the photo's near-black shade brought up on land, near and far
+  const lifts = [new ShadeLift(grounds[0]!), new ShadeLift(grounds[1]!)]
+  for (const l of lifts) groundScene.add(l.mesh)
   // behind it all, the clouds; and over the ground near the rider, the shadows on it
   groundScene.add(clouds.mesh)
   const catcher = new ShadowCatcher(grounds[0]!)
@@ -1001,6 +1005,7 @@ export function riderLayer(
       removed = true
       map?.off('sourcedata', onTile)
       catcher.dispose()
+      for (const l of lifts) l.dispose()
       sun.shadow.dispose()
       clouds.dispose()
       for (const g of grounds) g.dispose()
@@ -1236,6 +1241,7 @@ export function riderLayer(
       // under the snow pack the grass is under the snow, and the herds are in
       const snow = lightFor === 'snow'
       herds.group.visible = !snow
+      for (const l of lifts) l.update(!snow, camAt, at)
       const o = anchor!
       groundK ??= Math.cos((o.lat * Math.PI) / 180)
       trees.update(camAt, wind, treesNearM(shadowPx), sky.color, sunAt)
