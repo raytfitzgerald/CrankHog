@@ -536,7 +536,25 @@ gymRooms(quay, 'gym.quay', house(quay, 44, 18, 7, 3), [49, 22], (out, leader, do
   slip.gate(leader.id, 'tr.guard.gym.quay.2').gate(leader.id, 'tr.guard.gym.quay.3')
   loft.thing(1, 1, 'A heap of net, and a note pinned to it: ROOK’S GYM. THREE TO BEAT ON THE WAY UP. THEN ROOK.')
 })
-gym(quay, 'gym.mast', house(quay, 63, 2, 5, 2), [68, 6])
+gymRooms(quay, 'gym.mast', house(quay, 63, 2, 5, 2), [68, 6], (out, leader, door) => {
+  // up Iris's mast floor by floor, each narrower than the one under it. The cable room at its foot: drums of cable
+  // laid in rows so the way across winds between them, and her rigger in the middle
+  const cable = room('hub.gym.mast.cable', 'Iris’s mast: the cable room', 15, 9, 7)
+  cable.p.rect(1, 5, 9, 1, 'k').rect(5, 3, 9, 1, 'k').set(1, 1, 'k').set(13, 6, 'k').set(13, 7, 'k')
+  trainer(cable, 'tr.guard.gym.mast.1', 11, 4, 'left')
+  cable.thing(1, 1, 'A drum of cable as tall as you, and a note taped to it: IRIS’S MAST. THREE OF US ON THE WAY UP. SHE’S WATCHING, SO SMILE.')
+  // the relay deck: racks of humming relays in two rows, and two of her crew on the way up past them
+  const relay = room('hub.gym.mast.relay', 'Iris’s mast: the relay deck', 11, 11, 5)
+  relay.p.rect(1, 7, 6, 1, 's').rect(4, 4, 6, 1, 's').set(9, 8, 'k').set(1, 1, 'k')
+  trainer(relay, 'tr.guard.gym.mast.2', 8, 7, 'left')
+  trainer(relay, 'tr.guard.gym.mast.3', 2, 3, 'right')
+  relay.thing(1, 1, 'A spare relay in a box, marked SIGNAL BOOST. Iris has written underneath: NOT FOR CHEATING. MOSTLY.')
+  enter(out, door[0], door[1], cable)
+  upTo(cable, 3, relay)
+  upTo(relay, 7, leader)
+  cable.gate(relay.id, 'tr.guard.gym.mast.1')
+  relay.gate(leader.id, 'tr.guard.gym.mast.2').gate(leader.id, 'tr.guard.gym.mast.3')
+})
 {
   const door = house(quay, 3, 2, 6, 2)
   home(quay, door, 'hub.house.fish', 'The fishmonger’s', 'Fishmonger', 'Crabs that are Hoggeymon are off the menu. Rook was very clear about that.')

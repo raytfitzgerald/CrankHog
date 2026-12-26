@@ -64,6 +64,7 @@ describe('the town', () => {
     chain(['hub.gym.flats.tunnel', 'hub.gym.flats.sails'], 'gym.flats', [['tr.guard.gym.flats.1'], ['tr.guard.gym.flats.2', 'tr.guard.gym.flats.3']], 'hub.saltpan')
     chain(['hub.gym.peak.boots', 'hub.gym.peak.bunks', 'hub.gym.peak.lookout'], 'gym.peak', [['tr.guard.gym.peak.1'], ['tr.guard.gym.peak.2'], ['tr.guard.gym.peak.3', 'tr.guard.gym.peak.4']], 'hub.peak')
     chain(['hub.gym.quarry.shed', 'hub.gym.quarry.wall'], 'gym.quarry', [['tr.guard.gym.quarry.1'], ['tr.guard.gym.quarry.2', 'tr.guard.gym.quarry.3']], 'hub.crag')
+    chain(['hub.gym.mast.cable', 'hub.gym.mast.relay'], 'gym.mast', [['tr.guard.gym.mast.1'], ['tr.guard.gym.mast.2', 'tr.guard.gym.mast.3']], 'hub.quay')
     chain(['hub.gym.mill.sacks', 'hub.gym.mill.stones', 'hub.gym.mill.gears'], 'gym.mill', [['tr.guard.gym.mill.1'], ['tr.guard.gym.mill.2'], ['tr.guard.gym.mill.3']])
   })
   it('makes every gym trainer one to beat: each door on from their room waits on everyone in it, and no open way gets round them', () => {

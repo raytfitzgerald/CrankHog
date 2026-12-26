@@ -467,6 +467,27 @@ const rockPile: Piece = (g, x, y) => {
   block(g, x + 8, y + 10, 6, 5, '#7a5a4a', '#9a7a6a')
   block(g, x + 4, y + 4, 6, 5, '#9a7a6a', '#b89a8a')
 }
+const cableDrum: Piece = (g, x, y, tx, ty) => {
+  // a wooden drum of cable on its side, the cable wound round it in black and orange, one end trailing off
+  box(g, x + 1, y + 13, 14, 2, 'rgba(0,0,0,0.3)')
+  box(g, x + 2, y + 2, 12, 11, '#8a6a46')
+  box(g, x + 2, y + 2, 2, 11, '#a8865a')
+  box(g, x + 12, y + 2, 2, 11, '#6a5034')
+  for (let k = 0; k < 4; k++) box(g, x + 4, y + 3 + k * 2.5, 8, 2, (tx + ty + k) % 2 ? '#e8602e' : '#22242a')
+  disc(g, x + 8, y + 7.5, 1.5, '#4a3424')
+  if ((tx + ty) % 3 === 0) box(g, x + 13, y + 11, 3, 1, '#22242a')
+}
+const relayRack: Piece = (g, x, y, tx, ty, run) => {
+  // a steel rack of relays, joined along its row, each with a row of little lights
+  box(g, x, y + 1, TILE, 14, '#3a404c')
+  box(g, x, y + 1, TILE, 1, '#5a6270')
+  if (run.first) box(g, x, y + 1, 1, 14, '#5a6270')
+  if (run.last) box(g, x + TILE - 1, y + 1, 1, 14, '#22262e')
+  for (let r = 0; r < 3; r++) {
+    box(g, x + 2, y + 3 + r * 4, 12, 3, '#22262e')
+    for (let k = 0; k < 3; k++) box(g, x + 3 + k * 4, y + 4 + r * 4, 1, 1, (tx * 7 + ty + r * 3 + k) % 4 === 0 ? '#e8602e' : '#7ad8a0')
+  }
+}
 const iceBlock: Piece = (g, x, y) => {
   block(g, x + 2, y + 5, 12, 10, '#c8e8f8', '#ffffff')
   box(g, x + 4, y + 7, 2, 5, '#ffffff')
@@ -1113,6 +1134,16 @@ const ROOM_LOOKS: Readonly<Record<string, Look>> = {
       box(g, x + 11, y, 2, TILE, '#4a3a2a')
     },
     pieces: { k: slipBarrier, b: slipBoat, d: barrels },
+  },
+  'hub.gym.mast.cable': {
+    floor: squares('#5a606c', '#4a505c'),
+    wall: { base: '#3a4050', kind: 'metal', mark: '#2c3240', skirt: '#e8602e' },
+    pieces: { k: cableDrum },
+  },
+  'hub.gym.mast.relay': {
+    floor: squares('#4a505c', '#3c424e'),
+    wall: { base: '#2e3442', kind: 'metal', mark: '#222836', skirt: '#7ad8a0' },
+    pieces: { s: relayRack, k: cableDrum },
   },
   'hub.gym.flats.tunnel': {
     floor: squares('#dfe2e6', '#c8ccd2'),
