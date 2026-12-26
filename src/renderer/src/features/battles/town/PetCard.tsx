@@ -161,14 +161,15 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
   const [sizeRef, px, roomy] = useCardSize()
   const tabsRef = useRef<HTMLDivElement | null>(null)
   const aboutRef = useRef<HTMLDivElement | null>(null)
+  const movesRef = useRef<HTMLDivElement | null>(null)
   const nameRef = useRef<HTMLSpanElement | null>(null)
   const blurbRef = useRef<HTMLParagraphElement | null>(null)
   const [cut, setCut] = useState({ name: false, blurb: false })
   const [scroll, setScroll] = useState({ can: false, more: false })
-  /** Whichever part scrolls now: About's own list at full size, or the whole card in a small window. */
+  /** Whichever part scrolls now: About's own list or the moves' own grid at full size, or the whole card in a small
+   * window. (The moves were left out, so a grid a few pixels too tall had no cue and the down arrow did nothing.) */
   const scroller = (): HTMLElement | null => {
-    const about = aboutRef.current
-    if (about && about.scrollHeight > about.clientHeight + 1) return about
+    for (const own of [aboutRef.current, movesRef.current]) if (own && own.scrollHeight > own.clientHeight + 1) return own
     return sizeRef.current?.parentElement ?? null
   }
   const readScroll = (): void => {
@@ -187,7 +188,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
     readScroll()
   })
   useLayoutEffect(() => {
-    const els = [sizeRef.current?.parentElement, aboutRef.current].filter((e): e is HTMLElement => !!e)
+    const els = [sizeRef.current?.parentElement, aboutRef.current, movesRef.current].filter((e): e is HTMLElement => !!e)
     for (const e of els) e.addEventListener('scroll', readScroll, { passive: true })
     return () => els.forEach((e) => e.removeEventListener('scroll', readScroll))
   })
@@ -324,6 +325,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
               {/* rows grow to fit their move's whole ride (75 characters for the longest), and the moves scroll if that's more
                   than the card has room for: nothing is ever cut off */}
               <div
+                ref={movesRef}
                 className={`grid gap-[0.4em] ${roomy ? 'grid-cols-2' : 'min-h-0 flex-1 auto-rows-[minmax(min-content,1fr)] grid-cols-3 overflow-y-auto'}`}
               >
                 {moves.map((m) => (

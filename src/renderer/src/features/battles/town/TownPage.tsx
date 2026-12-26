@@ -862,12 +862,15 @@ export function TownPage() {
 
   const leave = () => void navigate({ to: '/pokehog' })
   const [fitRef, fitStyle] = useFitBelow()
+  // A bout on the bike takes the whole page rather than the 16 by 9 window, which on a phone held upright is a strip a
+  // couple of hundred pixels tall: the fight and the moves both have to be in view while riding (the Mac's check)
+  const liveRow = over?.k === 'bout' && mine ? (bouts.rows?.find((r) => r.id === over.id && isLiveBout(r)) ?? null) : null
 
   return (
     <div
       ref={fitRef}
       style={fitStyle}
-      className="flex h-full min-h-[320px] flex-col bg-[#05070f]"
+      className="relative flex h-full min-h-[320px] flex-col bg-[#05070f]"
       data-testid="pet-town"
       data-own-space={over?.k === 'training' ? undefined : true}
     >
@@ -918,11 +921,12 @@ export function TownPage() {
               <p className="sr-only">Walk with the arrow keys, talk with Space or Enter, and open the menu with Esc or M.</p>
             </>
           )}
-          {over && renderOver()}
+          {over && !liveRow && renderOver()}
           <Pad game={game} paused={over !== null} />
         </div>
         {upright && <p className="max-w-[20em] text-center text-sm text-white/70">Turn your phone sideways to play with a bigger picture.</p>}
       </div>
+      {liveRow && liveBoutBox(liveRow)}
     </div>
   )
 
@@ -1307,6 +1311,16 @@ export function TownPage() {
     )
   }
 
+  function liveBoutBox(row: BoutRow) {
+    if (!mine) return null
+    const them = nameOf(row.a === mine ? row.b : row.a)
+    return (
+      <GBox className="absolute inset-[min(1.5vw,12px)] z-10 overflow-y-auto px-3 py-2 text-sm" label={`On the bike with ${them}`}>
+        <LiveBout row={row} me={mine} them={them} onClose={close} run={async (f) => void (await act(async () => (await f(), await bouts.refresh())))} />
+      </GBox>
+    )
+  }
+
   function boutOver(id: string) {
     const row = bouts.rows?.find((r) => r.id === id) ?? null
     if (!row || !mine) return <TalkBox lines={[bouts.rows === null ? 'Reading your post…' : 'That bout isn’t there any more.']} onDone={close} />
@@ -1345,12 +1359,6 @@ export function TownPage() {
           ]}
           onDone={close}
         />
-      )
-    if (isLiveBout(row))
-      return (
-        <GBox className="absolute inset-[3%] overflow-y-auto px-[0.8em] py-[0.5em] text-[0.8em]" label={`On the bike with ${them}`}>
-          <LiveBout row={row} me={mine} them={them} onClose={close} run={async (f) => void (await act(async () => (await f(), await bouts.refresh())))} />
-        </GBox>
       )
     if (!view.bout) return <TalkBox name={them} lines={[sentence(boutWords(row, mine))]} onDone={close} />
     const done = row.status === 'over' || row.status === 'disputed' || view.next === 'settling' || view.next === 'report'

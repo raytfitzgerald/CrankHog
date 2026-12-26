@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { activePet, costOf, type Bout, type SideId } from '@core/battles/bout'
+import { activePet, costOf, MAX_GRIT, type Bout, type SideId } from '@core/battles/bout'
 import { bandAt, fitsClock } from '@core/battles/live'
 import { boutView, turnProblem, type BoutRow } from '@core/battles/match'
 import { askLine, moveById } from '@core/battles/moves'
@@ -15,6 +15,7 @@ import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { Segmented } from '../../../ui/Segmented'
 import { useNow } from '../../../ui/useNow'
 import { RecordingBar } from '../../ride/RecordingBar'
+import { BattleArena } from '../arena/BattleArena'
 import { Arena, GiveUp, Log } from '../bout-words'
 import { rowWords } from '../bout-rows'
 
@@ -49,6 +50,49 @@ export function LiveBout({
   if (!view) return null
   const { bout, side } = view
   const fighting = row.status === 'on' && (view.next === 'go' || view.next === 'wait')
+  const foe: SideId = side === 'a' ? 'b' : 'a'
+  if (fighting && bout)
+    // During a bout the fight and the moves both stay in view with no scrolling (the Mac's check, December 2026): the
+    // arena fills what the round's panel leaves, beside it on a wide window and over it on a narrow one, and the
+    // panel is kept short (one line of words per move, what it does on hover)
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-2" data-testid="live-bout">
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <p className="font-display text-lg leading-tight">{`You vs ${them}, on the bike · round ${row.round}`}</p>
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
+          <div className="relative min-h-[8em] flex-1 overflow-hidden rounded-xl" data-testid="live-arena">
+            <BattleArena
+              fill
+              bout={bout}
+              logs={view.logs}
+              side={side}
+              theirs={`${them}’s`}
+              theme="pen"
+              ribbon={`LIVE HALL  ·  ON THE BIKE  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${row.round}  ·  `}
+            />
+          </div>
+          <div className="flex shrink-0 flex-col gap-2 md:w-[23em] md:overflow-y-auto">
+            {on ? <Round row={row} bout={bout} side={side} them={them} /> : <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
+            <p className="font-display text-xs text-ink-dim">
+              Your Grit {bout[side].grit} / {MAX_GRIT} · {them}’s Grit {bout[foe].grit} / {MAX_GRIT}
+            </p>
+            {on && riding && <RecordingBar />}
+            <div className="flex flex-wrap items-center gap-2">
+              {on && (
+                <Button size="sm" variant="ghost" onClick={() => getOff()}>
+                  Get off the bike
+                </Button>
+              )}
+              <GiveUp them={them} onGiveUp={() => void run(() => petBouts.resign(row.id))} />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
   return (
     <Card data-testid="live-bout">
       <CardHeader
@@ -167,11 +211,11 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
         </p>
       )}
       {phase.k === 'pick' && (
-        <div className="space-y-2">
-          <p className="font-display text-2xl">
+        <div className="space-y-1.5">
+          <p className="font-display text-xl">
             Pick a move <span className="text-ink-dim">· {phase.left} s</span>
           </p>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-1.5">
             {activePet(bout[side]).moves.map((id) => {
               const m = moveById(id)
               if (!m) return null
@@ -181,14 +225,13 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
                   key={id}
                   type="button"
                   disabled={!!no}
-                  title={no ?? undefined}
+                  title={no ?? m.does}
                   onClick={() => pick({ kind: 'move', moveId: id })}
-                  className="min-h-11 rounded-xl border border-line-strong bg-panel px-3 py-2 text-left text-sm hover:bg-panel-3 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="min-h-11 rounded-xl border border-line-strong bg-panel px-2.5 py-1.5 text-left text-sm leading-tight hover:bg-panel-3 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <div className="font-semibold">
                     {m.name} <span className="eyebrow text-ink-faint">{TYPE_NAME[m.type]}</span>
                   </div>
-                  <div className="text-xs text-ink-dim">{m.does}</div>
                   <div className="font-display text-xs text-ink-dim">
                     {askLine(m.ask, ftp)} · {costOf(bout[side], m)} Grit
                   </div>
@@ -213,8 +256,8 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
       {(phase.k === 'ride' || phase.k === 'ready') && move && (
         <div className="space-y-1">
           <p className="eyebrow text-ink-faint">{phase.k === 'ready' ? `${move.name} in ${phase.left}` : move.name}</p>
-          <p className="font-display text-5xl">{band?.rest ? 'Ease off' : band ? `${band.lo}${band.hi === null ? '+' : `–${band.hi}`} W` : '…'}</p>
-          <p className={`font-display text-3xl ${phase.k === 'ready' || band?.rest ? 'text-ink-dim' : scoring ? 'text-good' : 'text-warn'}`}>
+          <p className="font-display text-4xl">{band?.rest ? 'Ease off' : band ? `${band.lo}${band.hi === null ? '+' : `–${band.hi}`} W` : '…'}</p>
+          <p className={`font-display text-2xl ${phase.k === 'ready' || band?.rest ? 'text-ink-dim' : scoring ? 'text-good' : 'text-warn'}`}>
             {watts === null ? 'No power' : `${Math.round(watts)} W`}
             {phase.k === 'ride' && !band?.rest && watts !== null && (
               <span className="ml-3 text-base">{inBand ? (spin ?? 'in the band') : band && watts < band.lo ? 'more' : 'less'}</span>
@@ -245,7 +288,7 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
 }
 
 function Panel({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-xl border border-line-strong bg-panel-2 p-4">{children}</div>
+  return <div className="rounded-xl border border-line-strong bg-panel-2 p-3">{children}</div>
 }
 
 const rpmWords = (min?: number, max?: number): string => (min && max ? `${min}–${max} rpm` : min ? `${min} rpm or more` : `${max} rpm or less`)
