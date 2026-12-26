@@ -83,7 +83,7 @@ import { homeOf } from '@core/battles/areas'
 import { startWorkout } from '../../workouts/start'
 import { LiveBout } from './LiveBout'
 import { BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
-import { errorWords } from '../bout-rows'
+import { crossedAsk, crossedAsks, errorWords } from '../bout-rows'
 
 /**
  * How a fight that just ended stands, held on screen: the round that ended it plays out in the arena, then what it
@@ -576,6 +576,13 @@ export function TownPage() {
 
   const askFriend = (userId: string, clock: TurnClock, ranked: boolean) => {
     if (!ready) return say(undefined, [notReady])
+    // they've challenged us already: answer theirs rather than cross it with a second bout (the players' test: two fights)
+    const theirs = crossedAsk(bouts.rows, userId, mine ?? '', Date.now())
+    if (theirs)
+      return say(undefined, [`${nameOf(userId)} has already challenged you. Answer theirs and it’s one bout.`], [
+        { label: 'Answer it', run: () => setOver({ k: 'bout', id: theirs.id }) },
+        { label: 'Not now', run: close },
+      ])
     void act(async () => {
       await petBouts.ask(userId, picksOf(team), clock, ranked)
       await bouts.refresh()
@@ -1448,7 +1455,16 @@ export function TownPage() {
             ready ? `You’d bring ${namesWords(team.map((m) => plainName(m.name)))}${team.some((m) => m.loan) ? ', some of them lent by the Pen' : ''}.` : notReady,
           ]}
           choices={[
-            { label: 'Take it', disabled: !ready, run: () => doit(() => petBouts.answer(row.id, picksOf(team), row.rules)) },
+            {
+              label: 'Take it',
+              disabled: !ready,
+              run: () =>
+                doit(async () => {
+                  await petBouts.answer(row.id, picksOf(team), row.rules)
+                  // our own challenge to them, sent as theirs came, goes: one bout between two riders, not two
+                  for (const r of crossedAsks(bouts.rows, row.a, mine)) await petBouts.cancel(r.id).catch(() => undefined)
+                }),
+            },
             { label: 'Turn it down', run: () => doit(() => petBouts.answer(row.id, null, row.rules)) },
             { label: 'Not now', run: close },
           ]}

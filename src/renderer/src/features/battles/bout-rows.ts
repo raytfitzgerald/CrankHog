@@ -46,3 +46,13 @@ export function errorWords(e: unknown, fallback = 'That didn’t go. Try again i
   if (e instanceof TypeError || /failed to fetch|networkerror|load failed|network request failed|fetch failed|timed? ?out/i.test(m)) return 'Can’t reach CrankHog right now. Try again in a moment.'
   return m
 }
+
+/** A challenge from this friend still waiting on our answer, if there is one: asking them now would cross it. */
+export function crossedAsk(rows: readonly BoutRow[] | null, friend: string, me: string, now: number): BoutRow | null {
+  return rows?.find((r) => r.status === 'asked' && r.a === friend && r.b === me && r.dueAt > now) ?? null
+}
+
+/** Our own challenges to this friend still waiting on them: taken back once we take theirs. */
+export function crossedAsks(rows: readonly BoutRow[] | null, friend: string, me: string): BoutRow[] {
+  return rows?.filter((r) => r.status === 'asked' && r.a === me && r.b === friend) ?? []
+}

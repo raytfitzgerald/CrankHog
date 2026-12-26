@@ -19,6 +19,15 @@ const row = (over: Record<string, unknown> = {}) => readBoutRows([{ ...base, ...
 const due = Date.parse(base.due_at)
 
 describe('pet bouts at runtime', () => {
+  it('finds a challenge crossing ours, and ours to take back once theirs is taken', async () => {
+    const { crossedAsk, crossedAsks } = await import('../features/battles/bout-rows')
+    const theirs = row({ id: 'theirs', status: 'asked', a: 'sam', b: 'me', b_team: null })
+    const ours = row({ id: 'ours', status: 'asked', a: 'me', b: 'sam', b_team: null })
+    expect(crossedAsk([theirs, ours], 'sam', 'me', due - 1000)?.id).toBe('theirs')
+    expect(crossedAsk([theirs], 'sam', 'me', due + 1000)).toBeNull()
+    expect(crossedAsk([ours], 'sam', 'me', due - 1000)).toBeNull()
+    expect(crossedAsks([theirs, ours], 'sam', 'me').map((r) => r.id)).toEqual(['ours'])
+  })
   it('reads faster while a Quick bout is on', () => {
     expect(pollMs([row()])).toBe(15_000)
     expect(pollMs([row({ turn_s: 60 })])).toBe(3_000)
