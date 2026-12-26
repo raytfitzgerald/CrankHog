@@ -14,6 +14,7 @@ import { addDays } from '../../src/core/workout/schedule'
 import { launchApp, type Launched } from '../e2e/launch'
 import { codeFor, signIn, stack, type LocalStack } from '../e2e/local-supabase'
 import { clip, CLIPPING } from './clip'
+import { avatarPhoto } from './avatar-photo'
 import { activityRow, seedRider, type Rider, type Seeded } from './community-seed'
 
 /**
@@ -92,6 +93,9 @@ const SAM: Rider = {
   grand: { from: '2026-09-05', courses: ['danube'] },
   drops: ['golden-gate', 'central-park', 'tower-bridge'],
 }
+/** The site's Home is Ray's own (his ask), with made-up friends round him. */
+const SITE_RIDER = 'Ray Fitzgerald'
+
 /** For the site's Home (CRANKHOG_CLIPS=1): a regular, out every day, so the week and the streak look like one. */
 const SAM_DAILY: Rider = {
   ...SAM,
@@ -147,7 +151,7 @@ async function befriend(pairs: [string, string][]): Promise<void> {
 // --- An app profile with a history -----------------------------------------------------
 
 /** Writes a seeded history into a fresh profile's database, then reloads so every store reads it. */
-async function seedProfile(page: Page, seeded: Seeded, extra: { name: string; weightKg: number; sex: 'female' | 'male'; lthr: number; race?: { date: string; name: string } }): Promise<void> {
+async function seedProfile(page: Page, seeded: Seeded, extra: { name: string; weightKg: number; sex: 'female' | 'male'; lthr: number; race?: { date: string; name: string }; photo?: string }): Promise<void> {
   const streams = [...seeded.streams].map(([rideId, st]) => ({ rideId, startedAt: seeded.rides.find((r) => r.id === rideId)!.startedAt, ...st }))
   await page.evaluate(
     ({ rides, streams, ftp, journeys, extra }) =>
@@ -190,7 +194,7 @@ async function seedProfile(page: Page, seeded: Seeded, extra: { name: string; we
           for (const f of ftp) tx.objectStore('ftpHistory').add(f)
           tx.objectStore('profile').clear()
           tx.objectStore('profile').add({ from: ftp[0]!.date - 86_400_000, weightKg: extra.weightKg, lthr: extra.lthr, sex: extra.sex })
-          tx.objectStore('kv').put({ key: 'rider.identity', value: { name: extra.name, photo: null } })
+          tx.objectStore('kv').put({ key: 'rider.identity', value: { name: extra.name, photo: extra.photo ?? null } })
           for (const j of journeys) tx.objectStore('journeys').put(j)
           if (extra.race) tx.objectStore('dayMarks').put({ id: 'shots-race', date: extra.race.date, kind: 'event', name: extra.race.name, priority: 'A' })
           tx.oncomplete = () => {
@@ -369,7 +373,7 @@ test('you: a year of rides, signed in, and friends with all of them', async () =
   seeded.rides = seeded.rides.filter((r) => r.startedAt < today.getTime())
   you = await launchRider()
   const email = `sam-${run}@crankhog.test`
-  await seedProfile(you.page, seeded, { name: 'Sam Carter', weightKg: SAM.weightKg, sex: 'male', lthr: SAM.lthr })
+  await seedProfile(you.page, seeded, { name: CLIPPING ? SITE_RIDER : 'Sam Carter', weightKg: SAM.weightKg, sex: 'male', lthr: SAM.lthr, ...(CLIPPING ? { photo: avatarPhoto(null) } : {}) })
   await signIn(you.page, s.mail, email)
   ids.sam = await userIdOf(email)
   await published(ids.sam, recent(seeded))
@@ -741,9 +745,20 @@ test('Home, a regular’s week with friends on the track, for crankhog.app', asy
     const [p] = await admin<{ card: Record<string, unknown> | null }[]>(`/rest/v1/profiles?user_id=eq.${user}&select=card`)
     await admin(`/rest/v1/profiles?user_id=eq.${user}`, { method: 'PATCH', body: { card: { ...(p?.card ?? {}), meter: true } } })
   }
+  // faces for the friends who only exist in the database, as their apps would put them up, so none is a pair of initials
+  const looks: Record<string, Record<string, unknown>> = {
+    kofi: { v: 1, outfit: { helmet: 'helmet.aero', jersey: 'jersey.hoops', eyewear: 'eyewear.classic' }, sex: 'male', skin: 'deep', hair: 'black' },
+    ines: { v: 1, outfit: { helmet: 'helmet.climber', jersey: 'jersey.dots' }, sex: 'female', skin: 'olive', hair: 'auburn' },
+    tom: { v: 1, outfit: { helmet: 'helmet.road-white', jersey: 'jersey.band', eyewear: 'eyewear.classic' }, sex: 'male', skin: 'fair', hair: 'blonde' },
+  }
+  // and their head and shoulders as their photo, for the round faces in Riding now
+  for (const [k, avatar] of Object.entries(looks)) await admin(`/rest/v1/profiles?user_id=eq.${ids[k]}`, { method: 'PATCH', body: { avatar, photo: avatarPhoto(avatar) } })
+  // two of them out on the bike now, under the countdown with the green dot
+  for (const k of ['kofi', 'ines']) await admin(`/rest/v1/profiles?user_id=eq.${ids[k]}`, { method: 'PATCH', body: { riding_at: new Date().toISOString() } })
   await page.reload()
   await page.waitForLoadState('domcontentloaded')
   await nav(page, 'Home')
+  await expect(page.getByTestId('hero-riding-now')).toBeVisible({ timeout: 90_000 })
   await page.waitForTimeout(6_000)
   await clearToasts(page)
   await page.mouse.move(WIDTH - 10, HEIGHT - 10)
