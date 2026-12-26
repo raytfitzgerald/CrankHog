@@ -877,7 +877,7 @@ export function TownPage() {
   const [fitRef, fitStyle] = useFitBelow()
   // A bout on the bike takes the whole page rather than the 16 by 9 window, which on a phone held upright is a strip a
   // couple of hundred pixels tall: the fight and the moves both have to be in view while riding (the Mac's check)
-  const liveRow = over?.k === 'bout' && mine ? (bouts.rows?.find((r) => r.id === over.id && isLiveBout(r)) ?? null) : null
+  const liveRow = over?.k === 'bout' && mine ? (bouts.rows?.find((r) => r.id === over.id && isLiveBout(r) && r.status !== 'asked') ?? null) : null
 
   return (
     <div

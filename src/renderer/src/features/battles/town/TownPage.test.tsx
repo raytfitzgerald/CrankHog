@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BATTLE_RULES, readBoutRows } from '@core/battles/match'
+import { BATTLE_RULES, LIVE_TURN_S, readBoutRows } from '@core/battles/match'
 import { freshMemory } from '@core/battles/learnset'
 
 // The town drawn without a canvas (jsdom): the world can't be walked, but everything over it opens from the menu, in
@@ -33,6 +33,12 @@ const rows = readBoutRows([
   { ...base, id: 'on', status: 'on' },
   { ...base, id: 'asked', a: 'sam', b: 'me', b_team: null, status: 'asked' },
 ])
+// challenges to fight on the bike, still being asked: one to me, one from me (opened by a link, as the Inbox does)
+const liveAsked = readBoutRows([
+  { ...base, id: 'live-to-me', a: 'sam', b: 'me', b_team: null, status: 'asked', turn_s: LIVE_TURN_S },
+  { ...base, id: 'live-from-me', b_team: null, status: 'asked', turn_s: LIVE_TURN_S },
+])
+const searchNow: { bout?: string } = {}
 const turn = vi.fn(async () => undefined)
 const resign = vi.fn(async () => undefined)
 const answer = vi.fn(async () => undefined)
@@ -53,7 +59,7 @@ vi.mock('../../../battles/team', () => ({
 }))
 vi.mock('../../../battles/bank', () => ({ useCharges: () => ({ root: 1 }) }))
 vi.mock('../../../battles/bouts', () => ({
-  useBouts: () => ({ rows, error: null, refresh: async () => undefined }),
+  useBouts: () => ({ rows: [...rows, ...liveAsked], error: null, refresh: async () => undefined }),
   useHall: () => [],
   useRoam: () => [],
   petBouts: {
@@ -91,7 +97,7 @@ vi.mock('../../../hogbucks/shop', () => ({ buyItem: vi.fn(), tapKey: () => 'k', 
 vi.mock('../../../hogbucks/store', () => ({ useHogbucks: <T,>(pick: (s: { owned: never[] }) => T) => pick({ owned: [] }) }))
 vi.mock('../arena/BattleArena', () => ({ BattleArena: () => <div data-testid="arena" /> }))
 vi.mock('./LiveBout', () => ({ LiveBout: () => null }))
-vi.mock('@tanstack/react-router', () => ({ useSearch: () => ({}), useNavigate: () => vi.fn() }))
+vi.mock('@tanstack/react-router', () => ({ useSearch: () => searchNow, useNavigate: () => vi.fn() }))
 
 const { TownPage } = await import('./TownPage')
 const { TrackScreen } = await import('./screens')
@@ -104,8 +110,8 @@ describe('the town', () => {
     expect(screen.getByTestId('pet-town')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('menu', { name: 'Menu' })).toBeTruthy()
-    // a bout waits on me (Sam's challenge, and my turn in the other)
-    expect(screen.getByText('BOUTS').closest('button')!.textContent).toContain('2')
+    // bouts wait on me (Sam's two challenges, one on the bike, and my turn in the other)
+    expect(screen.getByText('BOUTS').closest('button')!.textContent).toContain('3')
   })
 
   it('opens the post office from the menu, a bout from it, and takes a turn in the arena', async () => {
@@ -216,6 +222,29 @@ describe('the town', () => {
       penNow.pets = was
       cloudNow.lastSyncAt = 1
       vi.useRealTimers()
+    }
+  })
+  it('lets both sides answer a challenge to fight on the bike: take it or turn it down, or take it back', async () => {
+    const cancel = (await import('../../../battles/bouts')).petBouts.cancel as ReturnType<typeof vi.fn>
+    try {
+      searchNow.bout = 'live-to-me'
+      render(<TownPage />)
+      fireEvent.keyDown(window, { key: 'Enter' })
+      expect(screen.getByText('Turn it down')).toBeTruthy()
+      await act(async () => {
+        fireEvent.click(screen.getByText('Take it'))
+      })
+      expect(answer).toHaveBeenCalledWith('live-to-me', expect.any(Array), BATTLE_RULES)
+      cleanup()
+      searchNow.bout = 'live-from-me'
+      render(<TownPage />)
+      fireEvent.keyDown(window, { key: 'Enter' })
+      await act(async () => {
+        fireEvent.click(screen.getByText('Take it back'))
+      })
+      expect(cancel).toHaveBeenCalledWith('live-from-me')
+    } finally {
+      delete searchNow.bout
     }
   })
 })
