@@ -1,10 +1,9 @@
 // Words and pieces a bout needs wherever it's shown: how a bout stands in a line, the arena, giving up, and the log.
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { BoutEvent, SideId, Bout } from '@core/battles/bout'
-import { moveById } from '@core/battles/moves'
-import { kindWords } from '@core/battles/pets'
 import { Button } from '../../ui/Button'
 import { BattleArena } from './arena/BattleArena'
+import { roundLines } from './bout-lines'
 
 /** Give up a bout, asked twice. */
 export function GiveUp({
@@ -61,39 +60,33 @@ export function Arena({
   return <BattleArena bout={bout} logs={logs} side={side} theirs={theirs} theme={theme} ribbon={ribbon} />
 }
 
-export function Log({ logs, side, them }: { logs: BoutEvent[][]; side: SideId; them: string }) {
-  const lines = logs.flatMap((l, i) => [`Round ${i + 1}`, ...l.map((e) => eventWords(e, side, them)).filter((w): w is string => !!w)])
+/** `names`: the rider's own names by kind (fight-names.ts namesByKind), so the log says what the header does. */
+export function Log({ logs, side, them, names }: { logs: BoutEvent[][]; side: SideId; them: string; names?: Readonly<Record<string, string>> }) {
+  const lines = logs.flatMap((l, i) => [`Round ${i + 1}`, ...roundLines(l, side, them, names)])
   return <div className="max-h-56 overflow-auto rounded-xl bg-panel-2 px-3 py-2 text-sm whitespace-pre-wrap">{lines.slice(-40).join('\n')}</div>
 }
 
-function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
-  const who = (s: SideId) => (s === side ? 'Your' : them === 'The wild' ? 'The wild' : `${them}’s`)
-  const nm = (id: string) => kindWords(id, id)
-  switch (e.k) {
-    case 'move':
-      return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.${softWords(e.clean, e.side === side)}`
-    case 'rest':
-      return `${who(e.side)} ${nm(e.pet)} rested.`
-    case 'hit':
-      return `  ${e.damage} damage${e.crit ? ', a critical hit' : ''}${e.eff > 1 ? ', very effective' : e.eff < 1 ? ', not very effective' : ''}.`
-    case 'reflect':
-      return `  A quarter came back: ${e.damage}.`
-    case 'bonk':
-      return `${who(e.side)} ${nm(e.pet)} bonked.`
-    case 'in':
-      return `${who(e.side)} ${nm(e.pet)} comes in.`
-    case 'win':
-      return e.side === side ? 'You won the bout.' : them === 'The wild' ? 'It beat your team. Try again.' : `${them} won the bout.`
-    default:
-      return null
-  }
-}
 
 /**
  * A move ridden under what it asked hits softer (only on the bike: off it a move is always clean), and says so with how
  * hard it landed (the players' test: "used Switchback." said nothing of the miss).
  */
-function softWords(clean: number, mine: boolean): string {
-  if (clean >= 0.995) return ''
-  return ` ${mine ? 'Ridden' : 'They rode it'} under what it asked, so it hit at ${Math.round(clean * 100)} %.`
+
+/** A box of lines that keeps its newest in view: it scrolls to the bottom whenever what it holds changes. */
+export function NewestInView({ className, lines, testId }: { className: string; lines: readonly string[]; testId?: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const key = lines.join('\n')
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [key])
+  return (
+    <div ref={box} className={className} data-testid={testId}>
+      {lines.map((l, i) => (
+        <span key={i} className="block">
+          {l}
+        </span>
+      ))}
+    </div>
+  )
 }

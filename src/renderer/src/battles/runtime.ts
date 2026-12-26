@@ -5,6 +5,7 @@
 // or a ride records, so a friend's challenge is seen while it still stands (a
 // live one lasts 15 minutes). A new one says so in a note. Signed in only, and
 // never in the iPhone app, which leaves PokéHog out.
+import type { Gain } from '@core/battles/earn-xp'
 import { boutView, isLiveBout, type BoutRow } from '@core/battles/match'
 import { afterEachSync, cloudStore } from '../cloud/runtime'
 import { communityStore } from '../community/runtime'
@@ -113,6 +114,23 @@ function foeLevel(r: BoutRow, me: string): number {
   return Math.max(1, ...(v?.bout?.[foe].pets.map((p) => p.level) ?? [1]))
 }
 
+/** What a win paid, a few words: " Pip +12 XP, Bun +8 XP." (nothing for none). */
+export function gainWords(gains: readonly Gain[]): string {
+  return gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : ''
+}
+
+/** News that's no longer true as the bouts read now. */
+export function staleNews(news: readonly BoutNews[], rows: readonly BoutRow[], onBike: string | null): BoutNews[] {
+  return news.filter((n) => {
+    const r = rows.find((x) => x.id === n.id)
+    if (!r) return n.kind !== 'away'
+    if (n.kind === 'liveOn') return r.status !== 'on' || onBike === r.id
+    if (n.kind === 'asked') return r.status !== 'asked'
+    if (n.kind === 'taken') return r.status !== 'on'
+    return false
+  })
+}
+
 /** A bout's news in words, with the friend's name. */
 export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string, me = ''): { title: string; body: string } {
   const quick = !!r && r.turnS <= 60
@@ -168,7 +186,14 @@ export function startPetBattles(): void {
     const seen = prev.rows ? null : readEnded()
     // a win is paid as it's read, by the same rules as Continue and once a bout (its key), so one closed on its result
     // or never opened again still pays: only bouts seen ending now or since the last opening, never older ones
-    for (const r of winsToPay(prev.rows, s.rows, profile.userId, seen)) void xpFromWin(`bout:${r.id}`, foeLevel(r, profile.userId))
+    const paying = new Map<string, Promise<unknown>>()
+    for (const r of winsToPay(prev.rows, s.rows, profile.userId, seen)) {
+      const key = `bout:${r.id}`
+      paying.set(
+        r.id,
+        xpFromWin(key, foeLevel(r, profile.userId)).then((gains) => boutsStore.setState((x) => ({ paid: { ...x.paid, [key]: gains } }))),
+      )
+    }
     // the first read since opening says what ended while the app was closed, once
     if (!prev.rows) {
       const away = endedAway(s.rows, profile.userId, seen)
@@ -178,19 +203,29 @@ export function startPetBattles(): void {
         for (const r of s.rows) if (isLiveBout(r) && r.status === 'on' && r.dueAt > Date.now()) news.push({ id: r.id, kind: 'liveOn' })
     }
     keepEnded(s.rows)
+    // news no longer true goes unread: a bout on the bike over (or got back on), a challenge answered, a bout over
+    const stale = staleNews(boutsStore.getState().news, s.rows, liveBoutStore.getState().boutId)
+    if (stale.length) boutsStore.setState((x) => ({ news: x.news.filter((n) => !stale.includes(n)) }))
     if (!news.length) return
     if (s.watching > 0) {
       boutsStore.setState((x) => ({ news: [...x.news, ...news].slice(-8) }))
       return
     }
-    for (const n of news) {
+    for (const n of news) void toastNews(n, paying.get(n.id))
+    async function toastNews(n: BoutNews, paid: Promise<unknown> | undefined) {
+      // a win's note says what it paid, once that's in
+      if (paid) await paid.catch(() => undefined)
+      if (!s.rows || !profile) return
       const r = s.rows.find((x) => x.id === n.id)
       const them = r ? (r.a === profile.userId ? r.b : r.a) : ''
       // a challenge taken, sent, or a bout on the bike still on: Open, held up while its turn can still be made
       const act = r && (n.kind === 'taken' || n.kind === 'asked' || n.kind === 'liveOn')
+      const words = newsWords(n, r, friends.find((f) => f.userId === them)?.name ?? 'A friend', profile.userId)
+      const gains = boutsStore.getState().paid[`bout:${n.id}`]
       pushToast({
         tone: 'info',
-        ...newsWords(n, r, friends.find((f) => f.userId === them)?.name ?? 'A friend', profile.userId),
+        ...words,
+        ...(gains?.length ? { body: `${words.body}${gainWords(gains)}` } : {}),
         ...(act ? { action: { label: 'Open', to: '/pokehog/town', search: { bout: r.id } }, holdMs: Math.max(8_000, r.dueAt - Date.now()) } : {}),
       })
     }

@@ -12,6 +12,7 @@ import { BattleArena } from '../arena/BattleArena'
 import { GBox, MenuList, type Choice } from './game-ui'
 import { useNow } from '../../../ui/useNow'
 import { named, namesByKind, type FightName } from './fight-names'
+import { NewestInView } from '../bout-words'
 export type { FightName } from './fight-names'
 
 const TYPE: Record<BattleType, string> = {
@@ -266,13 +267,8 @@ export function FightScreen(p: FightProps) {
           {/* the turn's clock in the box, on a line of its own, never over the arena's names and Legs */}
           {p.dueAt !== undefined && !p.over && !bout.winner && <TurnClock dueAt={p.dueAt} mine={!!p.onTurn} them={p.them} />}
           {/* everything the last round said, both sides' hits named, scrolling where it runs long */}
-          <div className="max-h-[3.2em] overflow-y-auto">
-          {lines.map((l, i) => (
-            <span key={i} className="block text-[0.78em] leading-snug text-ink-dim">
-              {l}
-            </span>
-          ))}
-          </div>
+          {/* the newest kept in view: the last hit's damage never waits behind a scroll (the players' test) */}
+          <NewestInView className="max-h-[3.2em] overflow-y-auto text-[0.78em] leading-snug text-ink-dim" lines={lines} />
         </div>
         {!p.over && menu === 'main' && (
           // up to six choices (FIGHT, BALL, SWAP over REST, GEL, RUN), each with room for its small line under it

@@ -31,7 +31,7 @@ import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
 import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
 import { boutsStore, useBoutsState } from '../../../battles/bouts-store'
-import { newsWords } from '../../../battles/runtime'
+import { gainWords, newsWords } from '../../../battles/runtime'
 import { sendWave } from '../../../community/waves'
 import { whyNoWinXp, type Gain } from '@core/battles/earn-xp'
 import type { Bout, BoutEvent, SideId } from '@core/battles/bout'
@@ -237,6 +237,7 @@ export function TownPage() {
   }, [here])
   const bouts = useBouts(mine)
   const boutNewsNow = useBoutsState((s) => s.news)
+  const paidNow = useBoutsState((s) => s.paid)
   const pen = usePen()
   const gyms = useGyms()
   const guards = useGuards()
@@ -650,6 +651,9 @@ export function TownPage() {
     setOver(null)
     // why it might pay nothing, read before it's paid (once paid, every win looks paid)
     const why = whyNoWinXp(pen, key, Date.now())
+    // paid as it was read (battles/runtime.ts): what it paid then, rather than only that it was
+    const before = why === 'paid' ? boutsStore.getState().paid[key] : undefined
+    if (before?.length) return say(who, [quip, ...xpLines(before)])
     void xpFromWin(key, foeLevel).then((gains) => say(who, [quip, ...xpLines(gains, why)]))
   }
 
@@ -967,11 +971,16 @@ export function TownPage() {
   const news =
     firstNews && mine
       ? {
-          words: newsWords(firstNews, newsRow, newsRow ? nameOf(newsRow.a === mine ? newsRow.b : newsRow.a) : 'A friend', mine),
+          words: withGains(newsWords(firstNews, newsRow, newsRow ? nameOf(newsRow.a === mine ? newsRow.b : newsRow.a) : 'A friend', mine), paidNow[`bout:${firstNews.id}`]),
           open: !!newsRow && (firstNews.kind === 'asked' || firstNews.kind === 'taken' || firstNews.kind === 'liveOn'),
           urgent: firstNews.kind === 'taken' || firstNews.kind === 'liveOn',
         }
       : null
+  // a bout opened any way (BOUTS, a link) has nothing left to tell: its news goes unread
+  const openBout = over?.k === 'bout' ? over.id : null
+  useEffect(() => {
+    if (openBout) boutsStore.setState((x) => (x.news.some((n) => n.id === openBout) ? { news: x.news.filter((n) => n.id !== openBout) } : x))
+  }, [openBout])
   const readNews = (open: boolean) => {
     boutsStore.setState((x) => ({ news: x.news.slice(1) }))
     if (open && firstNews) setOver({ k: 'bout', id: firstNews.id })
@@ -1709,4 +1718,9 @@ function useFitBelow(): [(el: HTMLDivElement | null) => void, CSSProperties | un
     }
   }, [el])
   return [setEl, above > 0 ? { height: `calc(100% - ${above}px)` } : undefined]
+}
+
+/** A win's banner with what it paid, once that's in. */
+function withGains(words: { title: string; body: string }, gains: readonly Gain[] | undefined): { title: string; body: string } {
+  return gains?.length ? { ...words, body: `${words.body}${gainWords(gains)}` } : words
 }

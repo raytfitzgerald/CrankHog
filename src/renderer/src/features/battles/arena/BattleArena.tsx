@@ -109,7 +109,12 @@ export function BattleArena({
         onPlayed?.(told)
       })
       // the same rounds again (the fight shown afresh as it ended): told once what's playing has played
-    } else void s.busy().then(() => onPlayed?.(told))
+    } else
+      void s.busy().then(() => {
+        // the same rounds with new names (the rider's own, read after the fight opened from a link): the plates say them
+        if (bout !== was.bout) s.sync(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
+        onPlayed?.(told)
+      })
   }, [bout, logs, side, foe]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = arenaPet(bout, side)

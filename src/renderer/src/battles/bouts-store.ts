@@ -1,6 +1,7 @@
 // Pet bouts with friends as last read (battles/bouts.ts reads them), kept apart
 // from the reading so Community's badges can count them.
 import { createStore, useStore } from 'zustand'
+import type { Gain } from '@core/battles/earn-xp'
 import { boutView, type BoutRow } from '@core/battles/match'
 
 /** The bouts waiting on me: a friend's challenge to answer, or my turn to take. */
@@ -27,7 +28,9 @@ export interface BoutsState {
   readonly watching: number
   /** What the town still has to tell the rider about their bouts (battles/runtime.ts boutNews), oldest first. */
   readonly news: readonly BoutNews[]
+  /** What each win paid as it was read this session, by its key (`bout:<id>`), so its result can still say it. */
+  readonly paid: Readonly<Record<string, readonly Gain[]>>
 }
 
-export const boutsStore = createStore<BoutsState>(() => ({ rows: null, error: null, watching: 0, news: [] }))
+export const boutsStore = createStore<BoutsState>(() => ({ rows: null, error: null, watching: 0, news: [], paid: {} }))
 export const useBoutsState = <T,>(pick: (s: BoutsState) => T): T => useStore(boutsStore, pick)

@@ -318,7 +318,7 @@ import { frameOf, Ink } from './pets'
     let grit = { me: null, foe: null }
     function setGrit(mine, theirs, max) { grit = { me: mine == null ? null : { n: mine, max }, foe: theirs == null ? null : { n: theirs, max } } }
     /** Sets the bars to the bout as it stands, once a round has played. */
-    function sync(mine, theirs) { for (const [p, v] of [[me, mine], [foe, theirs]]) if (p && v && p.k === v.id) { p.legs = v.pct; p.alpha = v.pct > 0 ? 1 : p.alpha; p.rot = 0; p.oy = 0 } }
+    function sync(mine, theirs) { for (const [p, v] of [[me, mine], [foe, theirs]]) if (p && v && p.k === v.id) { p.legs = v.pct; if (v.name) p.n = v.name; p.alpha = v.pct > 0 ? 1 : p.alpha; p.rot = 0; p.oy = 0 } }
 
     /* ---------- drawing ---------- */
     let ribText = opts.ribbon || 'CRANKHOG PEN  ·  CLEAN WINS  ·  ', rib = ribbon(ribText, Q)

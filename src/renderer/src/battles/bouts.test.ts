@@ -7,7 +7,7 @@ vi.mock('../cloud/runtime', () => ({ cloudStore: {}, afterEachSync: vi.fn() }))
 vi.mock('../community/runtime', () => ({ communityStore: {} }))
 const { pollMs, settleDue } = await import('./bouts')
 const { waitingOnMe } = await import('./bouts-store')
-const { askWords, boutNews, endedAway, newAsks, newsWords, readEvery, winsToPay } = await import('./runtime')
+const { askWords, boutNews, endedAway, gainWords, newAsks, newsWords, readEvery, staleNews, winsToPay } = await import('./runtime')
 const { readTeam, membersOf, teamOf, withLoaners, withLoanerPlaces } = await import('./team')
 
 const base = {
@@ -92,6 +92,16 @@ describe('pet bouts at runtime', () => {
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'timeout', winner: 'a' }], 'me', due - 1)).toEqual([{ id: 'on', kind: 'wonOnTime' }])
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'won', winner: 'b' }], 'me', due - 1)).toEqual([])
     expect(newsWords({ id: 'mine', kind: 'taken' }, mine, 'Sam')).toEqual({ title: 'Sam took your challenge', body: 'The bout is on, a minute a turn: a turn missed loses it.' })
+  })
+  it('drops news no longer true, and says what a win paid', () => {
+    const live = row({ id: 'l', turn_s: 210 })
+    const over = { ...live, status: 'over' as const }
+    expect(staleNews([{ id: 'l', kind: 'liveOn' }], [live], null)).toEqual([])
+    expect(staleNews([{ id: 'l', kind: 'liveOn' }], [over], null)).toHaveLength(1)
+    expect(staleNews([{ id: 'l', kind: 'liveOn' }], [live], 'l')).toHaveLength(1)
+    expect(staleNews([{ id: 'l', kind: 'away' }], [over], null)).toEqual([])
+    expect(gainWords([{ uid: 'u', name: 'Pip', gained: 12, from: 3, to: 3 } as never])).toBe(' Pip +12 XP.')
+    expect(gainWords([])).toBe('')
   })
   it('pays a win as it’s read: one seen ending, or at opening one over since the last look, never an older one', () => {
     const on = row({ id: 'b1' })
