@@ -99,9 +99,21 @@ const NPCS=[
  ['carter','Warden carter','The heath','Drives a supply cart for the Wardens. Oats, rope, Halden stores. Has been held up before.','"It\'s oats."',{hide:'#bc9884',sh:'#987460',dk:'#72544a',snout:'#ccaa94',shirt:'#3e5a7a',shirt2:'#2a3e58',pants:'#4a4030',tusk:2,hat:'brim',hatC:'#5a4a30',band:'#2a5080',heavy:true}],
  ['ivo','Ivo Dacre','The Pan','Runs the drag races on the Pan every full moon, takes the bets, writes everything in his book and never stops talking. Fenn\'s twin.','"Nobody remembers the names."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#7a2a4a',shirt2:'#5a1a34',pants:'#24242c',tusk:2,whisk:true,hat:'flat',hatC:'#2a2a30',band:'#d8b84a',stripe:'#d8b84a',item:'book',heavy:true}],
  ['fenn','Fenn Dacre','The Pan','Ivo\'s twin, and nothing like him. Nine years unbeaten in the Pan\'s final. Doesn\'t talk.','"I don\'t do the talking."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#24242c',shirt2:'#14141a',pants:'#2a2a30',tusk:2,band:'#d8b84a',hair:'short',hairC:'#2a2220',thin:true,tall:true,oil:true}],
+ /* (Chapter 9) Bridgewater */
+ ['vey','Baron Lucan Vey','Bridgewater','Owns all eleven bridges of Bridgewater, and rides every one of them himself. Sixty-one, tall, gold and crimson to the shoes, and the best rider in the city on a short bridge for forty years.','"How lovely."',{hide:'#d0b4a4',sh:'#ac9080',dk:'#866c5e',snout:'#dcc2b2',shirt:'#8a1e2a',shirt2:'#5e1220',pants:'#2a1a20',tusk:2,whisk:true,brows:'#e8e4dc',hair:'short',hairC:'#e8e4dc',tabard:'#d8b84a',stripe:'#d8b84a',tall:true,thin:true,size:1.1}],
+ ['vey.rider','The Baron\'s toll-rider','Bridgewater','Keeps the toll-house at Bridge One. Gold where the Family\'s riders are black, and very polite about it.','"It\'s an honour."',{hide:'#c8a490',sh:'#a48270',dk:'#7e6252',snout:'#d8b4a0',shirt:'#8a1e2a',shirt2:'#5e1220',pants:'#2a2a30',tusk:1,band:'#d8b84a',hat:'cap',hatC:'#d8b84a',capBand:'#8a1e2a',hair:'tuft',hairC:'#4a3020'}],
+ ['painter','Abel Tarrant','Bridgewater','Paints the bridges gold, all eleven, one after another, for forty years. By the time he gets to the last the first wants doing again.','"Mind the rail."',{hide:'#d8bca8',sh:'#b49884',dk:'#8e7464',snout:'#e4ccb8',shirt:'#e8e2d2',shirt2:'#c8bfa8',pants:'#5a4a3a',tusk:1,whisk:true,hat:'flat',hatC:'#d8b84a',apron:true,apronC:'#d8b84a',item:'hammer',hunch:true}],
+ ['edda','Edda','Bridgewater','The apothecary on the east bank. Fevers and boils. Nothing for the legs.','"Not for the legs."',{hide:'#c8a8a0',sh:'#a4847c',dk:'#7e625c',snout:'#d8b8b0',shirt:'#4a6a5a',shirt2:'#344e40',pants:'#3a3a32',tusk:0,hair:'bun',hairC:'#a8a4a0',glasses:true,apron:true,apronC:'#e8e2d2',item:'jar'}],
+ ['bw.woman','A Bridgewater woman','Bridgewater','Has a shilling on the race, and a husband with a shilling on the other side.','"Oh, love."',{hide:'#e0b0a0',sh:'#bc8c7c',dk:'#966a5c',snout:'#ecc2b2',shirt:'#5a3a7a',shirt2:'#3e2858',pants:'#3a3040',tusk:0,hair:'bun',hairC:'#6a3a2a',kerchief:'#d8b84a',item:'bread'}],
+ ['bw.woman.2','A Bridgewater woman','Bridgewater','Saw the Baron ride the bridges in forty years ago.','"Forty years."',{hide:'#c8a490',sh:'#a48270',dk:'#7e6252',snout:'#d8b4a0',shirt:'#3a6a7a',shirt2:'#2a4e5a',pants:'#3a3a44',tusk:0,hair:'tails',hairC:'#d8d0c8',hunch:true}],
+ ['bw.man','A Bridgewater man','Bridgewater','Has paid the Baron a penny a wheel every day for thirty years.','"A lot of pennies."',{hide:'#bc9480',sh:'#98705e',dk:'#72544a',snout:'#cca490',shirt:'#6a5a3a',shirt2:'#4a3e26',pants:'#3a3a44',tusk:2,hat:'flat',hatC:'#3a3a44',heavy:true}],
+ ['bw.man.2','A carter','Bridgewater','Needs four bridges to get to work.','"Eight pennies."',{hide:'#d0a890',sh:'#ac846e',dk:'#86644e',snout:'#dcb8a0',shirt:'#7a4a2a',shirt2:'#5a321a',pants:'#4a4030',tusk:3,whisk:true,hat:'brim',hatC:'#5a4a30',band:'#3a2a1a'}],
+ ['bw.boy','A Bridgewater boy','Bridgewater','Wants to be a squire. Wants to be a pig.','"Is that the pig?"',{hide:'#ecb8a4',sh:'#c8947e',dk:'#a07260',snout:'#f6c8b4',shirt:'#d8b84a',shirt2:'#b0942e',pants:'#5a4a3a',tusk:0,hair:'tuft',hairC:'#3a2a1a',freckles:true,size:.8,legs:true}],
 ];
 C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
+/* (Chapter 9) the Baron and his painter talk in more than one mood */
+MOODS.vey=['Gracious','Showman','Low'];MOODS.painter=['Busy','Pleased','Fed up']
 /* (Chapter 8 round 1) the road company's other Wardens, so the camp and the raid have people in them; and Wren on the
    Pan in a black-and-gold cap she got from somewhere (the toll-riders' black cap with its gold band) */
 C.company=Object.assign({},C.squire,{name:'A Warden',role:'The heath. One of Isolde\'s road company: blue and gold, a clean chain, and opinions about Lowfield.',hide:'#c49c88',sh:'#a07a68',dk:'#7a5a4c',snout:'#d4ac98',hair:'short',hairC:'#4a3020',stripe:null,tabard:'#d8b84a',tusk:2});MOODS.company=['"Lowfield."']
@@ -166,6 +178,9 @@ const ANIMALS={
  lurcher:{name:'Ivo\'s lurcher',role:'The Pan. Long, rough and grey, and much better at waiting than its owner.'},
  squall:{name:'Squall',role:'The Pan. Fenn Dacre\'s whippet, white with a fawn ear. Shivers on the line, then goes like the wind she\'s named for.'},
  crab:{name:'A salt crab',role:'The Pan. White as the salt and soft: it\'s lost its shell, and it\'s furious about it. Waves its claws at everybody.'},
+ peacock:{name:'Pride',role:'Bridgewater. The Baron\'s blue peacock. Turns round slowly so you can see all of it. A diesel: all show, all day.'},
+ 'peacock.white':{name:'Vanity',role:'Bridgewater. The Baron\'s white peacock. Looks at itself in puddles. A diesel, like its master.'},
+ gull:{name:'A bridge gull',role:'Bridgewater. Big as a goose, gold paint on its feet, and a stolen brush in its beak. Round and round and in at you.'},
  moth:{name:'The lamp moth',role:'Gloamwood. A moth the size of your hand that glows like a lantern turned down low. Likes Pip. Not Loin.'},
 };
 
@@ -414,6 +429,28 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   r(6+sx,18-wave,1.2,4,W2);e(5.6+sx,16-wave,2.4,2,W1);r(4+sx,13.6-wave,1.2,2.4,W1);r(6.4+sx,13.6-wave+wave,1.2,2,W1);
   r(17+sx,18-(1-wave),1.4,4,W2);e(17.8+sx,15.4-(1-wave),3,2.6,W1);r(16+sx,12-(1-wave),1.6,3,W1);r(19+sx,12.4,1.4,2.4+(1-wave),W1);
   outline(c);return c}
+ /* (Chapter 9) the Baron's peacocks: Pride blue and green, Vanity all white; a small body on long legs and the train,
+    fanned up behind it from the front and the back, trailed out behind it side on; Bridgewater's gull, white with grey
+    wings, gold paint on its feet and a paintbrush in its beak */
+ if(id==='peacock'||id==='peacock.white'){const wh=id==='peacock.white',B1=wh?'#f4f0e8':'#2a5ab0',B2=wh?'#d0c8bc':'#1e4080',N1=wh?'#ffffff':'#2a8ac8',T1=wh?'#ece6da':'#2a7a4a',T2=wh?'#d4ccbe':'#1e5a36',EY=wh?'#e4dccc':'#d8b84a',EC=wh?'#c8bfae':'#1e3a80',hb=bob*.5;
+  if(dir===1){for(let i=0;i<5;i++)e(16+i*1.4,22+i*.6,4.4-i*.4,1.6,i%2?T2:T1);for(let i=0;i<3;i++){e(15+i*2.4,22+i*.5,.9,.7,EY);p(15+i*2.4,22+i*.5,EC)}
+   r(9.4+st*.3,24,.8,4,'#8a8a90');r(11.4-st*.3,24,.8,4,'#8a8a90');K.s(10.4,21+hb,4,3.4,B1,B2,null,.3);r(8,13+hb,1.6,7,N1);e(8.4,12+hb,2,1.8,N1);r(5.6,12+hb,1.6,.8,'#c8c0a0');if(!blink)p(7.8,11.6+hb,NIGHT);
+   for(let i=0;i<3;i++)r(7.6+i*.8,8.6+hb-i*.3,.5,2.4,N1);outline(c);return c}
+  /* the fan: a half round of feathers behind, an eye on each */
+  const fy=17;for(let i=0;i<9;i++){const a=Math.PI*(.06+.88*i/8),fx=12-Math.cos(a)*9,fyy=fy-Math.sin(a)*8.4;t([[12,fy+2],[fx-1.6,fyy],[fx+1.6,fyy]],i%2?T2:T1);e(fx,fyy+.8,1.2,1,EY);p(fx,fyy+.8,EC)}
+  r(10.6+st*.3,24,.8,4,'#8a8a90');r(12.6-st*.3,24,.8,4,'#8a8a90');K.s(12,21+hb,3.6,4,B1,B2,null,.3);
+  if(dir===2){r(11.2,13+hb,1.6,6,B2);e(12,12.6+hb,1.8,1.8,B2);outline(c);return c}
+  r(11.2,13.6+hb,1.6,6,N1);e(12,12.6+hb,1.9,1.8,N1);for(let i=0;i<3;i++)r(11+i*.8,8.8+hb-(i%2)*.4,.5,2.6,N1);
+  if(!blink){p(11,12.4+hb,NIGHT);p(12.8,12.4+hb,NIGHT)}r(11.6,13.6+hb,.8,1,'#c8c0a0');outline(c);return c}
+ if(id==='gull'){const W1='#f4f2ec',W2='#d4d0c8',G1='#9aa0aa',G2='#6e7480',fl=fr%2,hb=bob*.4;
+  r(9.6+st*.3,24.6,1,3,'#e8b84a');r(13-st*.3,24.6,1,3,'#e8b84a');r(8.6,27,2.6,1,'#d8b84a');r(12.4,27,2.6,1,'#d8b84a');
+  if(dir===1){K.s(13,21+hb,6,4,W1,W2,null,.3);K.s(15,19.6+hb,5,2.4,G1,G2,null,.3);r(18,18.4+hb,3,1.6,'#2a2a30');e(8.4,15.4+hb,3,2.8,W1);
+   r(3.4,15.6+hb,2.8,1,'#e8c040');p(4.6,16.4+hb,'#c82a2a');if(!blink)p(7.4,14.6+hb,NIGHT);
+   /* the brush, crosswise in its beak, gold to the handle */r(1,16.6+hb,6,.8,'#8a5a2a');r(.4,16.2+hb,1.6,1.6,'#d8b84a');outline(c);return c}
+  K.s(12,21+hb,5.4,5,W1,W2,null,.3);const wu=fl?-1.4:0;K.s(7,19.6+hb+wu,2.6,4,G1,G2,null,.3);K.s(17,19.6+hb+wu,2.6,4,G1,G2,null,.3);
+  if(dir===2){e(12,14.4+hb,3.4,3,W1);r(10,24.6,4,1.6,'#2a2a30');outline(c);return c}
+  e(12,14.4+hb,3.4,3.2,W1);if(!blink){p(10.6,13.8+hb,NIGHT);p(13.2,13.8+hb,NIGHT)}r(11,16+hb,2,1.8,'#e8c040');p(12.4,17.4+hb,'#c82a2a');
+  r(6.4,16.6+hb,11,.8,'#8a5a2a');r(5.8,16.2+hb,1.8,1.6,'#d8b84a');outline(c);return c}
  if(id==='moth'){const fy=fr%2?-1:0,open=fr%4<2,cy=18+fy,W1='#d8c48a',W2='#b8a060',GL='#fff0b0';
   for(const [a,rr] of [[.22,10],[.14,8]]){g.fillStyle=`rgba(255,226,140,${a})`;const u=K.px(1);g.beginPath();g.ellipse(12*u,cy*u,rr*u,rr*.8*u,0,0,Math.PI*2);g.fill()}
   const ww=open?8:6;
@@ -714,6 +751,21 @@ function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2
   r(9,17-up,2,8,W2);e(8.4,12-up,4,3.4,W1);K.t([[5,10-up],[6,4-up],[8.4,9-up]],W1);K.t([[9,9-up],[11,5-up],[11,10-up]],W1);
   r(29,16-up,2.4,9,W2);e(31,10.4-up,5,4.4,W1);K.t([[27,8-up],[28,1-up],[31,7-up]],W1);K.t([[32,7-up],[36,2-up],[35.4,9-up]],W1);
   if(m===2){r(17.6,21,4.8,.8,NIGHT)}else{r(18,21,4,.8,NIGHT);r(17.6,21.8,.8,.8,NIGHT);r(21.6,21.8,.8,.8,NIGHT)}
+  frame(g,n);return c}
+ /* (Chapter 9) the Baron's peacocks in full fan, in the lamplight of the square; the gull with its brush */
+ if(id==='peacock'||id==='peacock.white'){const wh=id==='peacock.white';r(0,0,40,40,wh?'#3a2a34':'#2a2030');d(20,34,36,10,'#4a3a2a',.6);
+  const B1=wh?'#f4f0e8':'#2a5ab0',B2=wh?'#d0c8bc':'#1e4080',N1=wh?'#ffffff':'#2a8ac8',T1=wh?'#ece6da':'#2a7a4a',T2=wh?'#d4ccbe':'#1e5a36',EY=wh?'#e4dccc':'#d8b84a',EC=wh?'#c8bfae':'#1e3a80',up=m===1?2:0;
+  for(let i=0;i<13;i++){const a=Math.PI*(.02+.96*i/12),fx=20-Math.cos(a)*18,fy=30-Math.sin(a)*(17+up);K.t([[20,30],[fx-3,fy],[fx+3,fy]],i%2?T2:T1);e(fx,fy+2,2.2,1.8,EY);e(fx,fy+2,1.1,.9,EC)}
+  K.s(20,32,6,7,B1,B2,null,.3);r(18.6,14,2.8,14,N1);e(20,13,3.6,3.2,N1);for(let i=0;i<4;i++)r(18+i*1.3,6-(i%2),.8,4,N1);for(let i=0;i<4;i++)e(18.4+i*1.3,5.6-(i%2),.8,.8,EY);
+  if(blink){r(17,12.6,2.4,.6,NIGHT);r(20.8,12.6,2.4,.6,NIGHT)}else{e(18.2,12.6,.9,.9,NIGHT);e(21.8,12.6,.9,.9,NIGHT);if(!wh){r(16.4,13.6,2,.6,'#f4efe4');r(21.6,13.6,2,.6,'#f4efe4')}}
+  K.t([[19,15],[21,15],[20,17.4]],'#c8c0a0');if(m===2)r(18,18,4,.6,B2);
+  light(g,K,30,6,30,'rgba(255,220,140,.14)');frame(g,n);return c}
+ if(id==='gull'){r(0,0,40,40,'#6a8aa8');d(20,34,40,10,'#8a6a2a',.7);r(0,33,40,2,'#d8b84a');
+  K.s(20,32,13,9,'#f4f2ec','#d4d0c8',null,.3);K.s(9,28,6,8,'#9aa0aa','#6e7480',null,.3);K.s(31,28,6,8,'#9aa0aa','#6e7480',null,.3);
+  K.s(20,16,9,8,'#f4f2ec','#d4d0c8',null,.3);const sq=m===2;
+  if(blink){r(13,14,4,.8,NIGHT);r(23,14,4,.8,NIGHT)}else{e(15,14,1.4,1.4,'#e8d040');e(25,14,1.4,1.4,'#e8d040');r(14.4,13.4,1.2,1.4,NIGHT);r(24.4,13.4,1.2,1.4,NIGHT);r(12,11.4+(sq?1:0),5,1,'#d4d0c8');r(23,11.4+(sq?1:0),5,1,'#d4d0c8')}
+  K.t([[16,19],[24,19],[22,25],[18,25]],'#e8c040');e(22,23,1.2,1.2,'#c82a2a');
+  if(m!==1){r(4,21,32,1.6,'#8a5a2a');r(2,20,4,3.6,'#d8b84a');r(1,19.4,2,4.8,'#c8a83a')}else{r(18,24.6,4,.8,NIGHT)}
   frame(g,n);return c}
  if(id==='moth'){r(0,0,40,40,'#101624');const u=K.px(1);for(const [a,rr] of [[.18,22],[.12,16]]){g.fillStyle=`rgba(255,226,140,${a})`;g.beginPath();g.ellipse(20*u,21*u,rr*u,rr*.85*u,0,0,Math.PI*2);g.fill()}
   const W1='#d8c48a',W2='#b8a060',GL='#fff0b0';

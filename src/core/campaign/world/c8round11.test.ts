@@ -62,7 +62,8 @@ describe('p2-3: the Pan\u2019s east line on the way out east only, and the edge 
     for (const y of [7, 8]) {
       const t = (pan.triggers ?? []).find((q) => q.x === 27 && q.y === y && q.when?.includes('c8.done'))
       expect(t?.script).toBe('c8.east.edge')
-      expect(play('c8.east.edge', [...RAID, 'c8.done']).lines.join(' ')).toContain('Chapter 9 isn\u2019t built yet')
+      // (Chapter 9) it goes on to Bridgewater now
+      expect(play('c8.east.edge', [...RAID, 'c8.done']).flags.has('c9')).toBe(true)
     }
   })
 })

@@ -92,7 +92,9 @@ export const FIGHTS: readonly Fight[] = [
   // it wins it; spinners sent at it one after another, or the top move every round, lose it
   { id: 'c8-crab', chapter: 8, kind: 'wild', name: 'The salt crab', beasts: [{ ...b('Salt crab', 'climb', 17), glances: 'spin', extraLegs: 10, softer: -0.2 }] },
   { id: 'c8-twins', chapter: 8, kind: 'boss', name: 'The Dacre twins', beasts: [b('Ivo\u2019s lurcher', 'sprint', 16), b('Squall', 'sprint', 16)], man: { name: 'Fenn Dacre', legs: 280, grade: 4, tss: 45 }, joins: ['squall'] },
-  { id: 'c9-vey', chapter: 9, kind: 'boss', name: 'Baron Lucan Vey', beasts: [b('Pride', 'diesel', 24), b('Vanity', 'diesel', 24)], man: { name: 'Baron Lucan Vey', legs: 420, grade: 5, tss: 85 } },
+  // (Chapter 9) the banner painter's gull, off the rail: optional, a level each
+  { id: 'c9-gulls', chapter: 9, kind: 'wild', name: 'The bridge gull', beasts: [b('Bridge gull', 'spin', 18)] },
+  { id: 'c9-vey', chapter: 9, kind: 'boss', name: 'Baron Lucan Vey', beasts: [b('Pride', 'diesel', 22), b('Vanity', 'spin', 22)], man: { name: 'Baron Lucan Vey', legs: 260, grade: 5, tss: 85 } },
   // Act III
   { id: 'c10-fans', chapter: 10, kind: 'man', name: 'Fans on the road', man: { name: 'A fan', legs: 90, grade: 2 } },
   { id: 'c11-raid', chapter: 11, kind: 'set', name: 'The dawn raid' },

@@ -33,8 +33,10 @@ const KIDLET = ['c6-kidlet.won', 'c6-kidlet.won']
 const HOOTLET = 'c7-hootlet.won'
 /** The Pan's salt crab (Chapter 8): a level each for whoever fights it, Squall too if it's after the final. */
 const CRAB = 'c8-crab.won'
+/** (Chapter 9) Bridgewater's gull, off the painter's rail: a level each for everyone in the crate by then. */
+const GULL = 'c9-gulls.won'
 const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = {
-  pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET, HOOTLET, CRAB], mouse: ['c5-toll-dogs.won', ...KIDLET, HOOTLET, CRAB], gristle: [...KIDLET, HOOTLET, CRAB], moth: ['c7.hootlet.moth', 'c8.crab.moth'], squall: ['c8.crab.squall'],
+  pip: ['c2-badger.won', 'c5-toll-dogs.won', ...KIDLET, HOOTLET, CRAB, GULL], mouse: ['c5-toll-dogs.won', ...KIDLET, HOOTLET, CRAB, GULL], gristle: [...KIDLET, HOOTLET, CRAB, GULL], moth: ['c7.hootlet.moth', 'c8.crab.moth', GULL], squall: ['c8.crab.squall', GULL],
 }
 
 /** How many pets fight at once (boss.ts teamFor). */
@@ -130,6 +132,10 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   { id: 'standing-start', name: 'Standing Start', moveId: 'dx.starting-block', ask: '12 s all out, from a standstill', lo: 1.5, hi: null, seconds: 12, from: 'c8-wren.won' },
   { id: 'drag-race', name: 'Drag Race', moveId: 'dx.launch-code', ask: '25 s at 150 %', lo: 1.45, hi: null, seconds: 25, from: 'c8.choice' },
   { id: 'into-the-wind', name: 'Into the Wind', moveId: 'dx.headwind', ask: '3:00 at 95 %, into it', lo: 0.92, hi: 0.98, seconds: 180, from: 'c8.choice' },
+  // (Chapter 9) Bridgewater: the Baron's two, from beating him on his bridges, and the one Wren's cart taught him
+  { id: 'bridge-kick', name: 'Bridge Kick', moveId: 'dx.kick-for-the-line', ask: '3:00 at 108 %, the last 30 s at 125 %', lo: 1.05, hi: 1.12, seconds: 180, from: 'c9-vey.won' },
+  { id: 'eleven-bridges', name: 'Eleven Bridges', moveId: 'dx.triple-crown', ask: '11 \u00d7 40 s at 115 %', lo: 1.1, hi: 1.2, seconds: 440, from: 'c9-vey.won' },
+  { id: 'pull-her-out', name: 'Pull Her Out', moveId: 'dx.torque-setting', ask: '2:00 at 60 %', lo: 0.55, hi: 0.65, seconds: 120, from: 'c9.wren.stopped' },
 ]
 
 /** The far rows picked fast: Bean Carry's band is wider either side, so it rides clean more often. */
@@ -174,6 +180,9 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   Wren: { moves: ['breakaway', 'snap', PUSH_ON], type: 'sprint', who: 'wren', saved: 8 },
   // nine years unbeaten on the Pan: the best sprinter in the valley, and in heat two his brother's fans at his back
   'Fenn Dacre': { moves: ['snap', 'jump', 'breakaway', 'rattle', PUSH_ON], type: 'sprint', who: 'fenn' },
+  // (Chapter 9) forty years on his own bridges: a diesel who never stops, a Long pull on every long bridge, and he still
+  // goes on a short one
+  'Baron Lucan Vey': { moves: ['long-pull', 'steady-drip', 'breakaway', PUSH_ON], type: 'diesel', who: 'vey' },
 }
 
 /** The cast id that draws a man. */

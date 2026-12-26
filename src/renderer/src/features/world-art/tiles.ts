@@ -503,14 +503,14 @@ function water(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
     const i = Math.floor(hash(tx, ty, k + 90) * 12), j = Math.floor(hash(tx, ty, k + 95) * 15)
     rect(g, x + i, y + j, 4, 1, '#8ac0e8')
   }
-  const wet = (dx: number) => ['water', 'bridge', 'bridgerail', 'shallows'].includes(tileAt(map, tx + dx, ty)?.art ?? 'water')
+  const wet = (dx: number) => ['water', 'bridge', 'bridgerail', 'ironbridge', 'ironrail', 'shallows'].includes(tileAt(map, tx + dx, ty)?.art ?? 'water')
   // in a town, a natural bank (grass, sand, ferns) wanders in a wave with a muddy rim, like the snow's and the mud's
   // edges; beside a path, a quay, a wall or a house the edge stays straight, and so do the salt pans
   const wanders = map.id.startsWith('hub.') && !STRAIGHT_WATER.has(map.id)
   const natural = (dx: number) => wanders && NATURAL_BANK.includes(tileAt(map, tx + dx, ty)?.art ?? '')
   if (!wet(-1) && !natural(-1)) { rect(g, x, y, 2, TILE, '#6a5034'); dith(g, x + 2, y, 1, TILE, '#6a5034', 0.5) }
   if (!wet(1) && !natural(1)) { rect(g, x + 14, y, 2, TILE, '#6a5034'); dith(g, x + 13, y, 1, TILE, '#6a5034', 0.5) }
-  if (wanders) fray(g, x, y, tx, ty, map, ['water', 'bridge', 'bridgerail', 'shallows'], { only: NATURAL_BANK, rim: '#6a5034' })
+  if (wanders) fray(g, x, y, tx, ty, map, ['water', 'bridge', 'bridgerail', 'ironbridge', 'ironrail', 'shallows'], { only: NATURAL_BANK, rim: '#6a5034' })
 }
 /** What a town's natural water meets on a bank that wanders. */
 const NATURAL_BANK: readonly string[] = ['grass', 'tallgrass', 'flowers', 'sand', 'dunes', 'bracken', 'mud', 'scree', 'oak', 'pine', 'tree', 'ice', 'drift']
@@ -1004,6 +1004,37 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       }
       for (let j = 0; j < TILE; j += 4) { rect(g, x, y + j, TILE, 3, '#9a7048'); rect(g, x, y + j, TILE, 1, '#b88a5a'); rect(g, x, y + j + 3, TILE, 1, '#5a3a20') }
       px(g, x + 3, y + 1, '#3a2416'); px(g, x + 12, y + 9, '#3a2416')
+      return
+    }
+    // (Chapter 9) Bridgewater's bridges: wrought iron painted gold over the water, a dark iron deck with a rivet line
+    // across it, and the gold rails either side, along the bridge whichever way it runs
+    case 'ironbridge': case 'ironrail': {
+      water(g, x, y, tx, ty, map)
+      const across = at(-1, 0) === 'ironbridge' || at(1, 0) === 'ironbridge'
+      if (art === 'ironrail') {
+        if (across && at(0, -1) !== 'ironbridge' && at(0, 1) !== 'ironbridge') {
+          // a rail along a bridge running up the map: on the bridge's side of the tile
+          const side = at(1, 0) === 'ironbridge' ? TILE - 4 : 1
+          dith(g, x + (side > 4 ? TILE - 4 : 0), y, 4, TILE, '#0a1a2a', 0.4)
+          rect(g, x + side, y, 3, TILE, '#b8983a'); rect(g, x + side, y, 1, TILE, '#ecd27a')
+          if (ty % 2 === 0) { rect(g, x + side - 1, y + 3, 5, 2, '#8a6a22'); px(g, x + side + 1, y + 3, '#f8e8a0') }
+          return
+        }
+        const below = at(0, 1) === 'ironbridge'
+        dith(g, x, y + (below ? 12 : 0), TILE, 4, '#0a1a2a', 0.4)
+        rect(g, x, y + (below ? 9 : 2), TILE, 3, '#b8983a'); rect(g, x, y + (below ? 9 : 2), TILE, 1, '#ecd27a')
+        if (tx % 2 === 0) { rect(g, x + 2, y + (below ? 9 : 2), 2, below ? 7 : 6, '#8a6a22'); px(g, x + 2, y + (below ? 9 : 2), '#f8e8a0') }
+        return
+      }
+      rect(g, x, y, TILE, TILE, '#4a4a54')
+      const vertical = at(0, -1) === 'ironbridge' || at(0, 1) === 'ironbridge' || at(-1, 0) === 'ironrail' || at(1, 0) === 'ironrail'
+      for (let j = 0; j < TILE; j += 4) {
+        if (vertical) { rect(g, x, y + j, TILE, 1, '#5a5a66'); rect(g, x, y + j + 3, TILE, 1, '#3a3a44') }
+        else { rect(g, x + j, y, 1, TILE, '#5a5a66'); rect(g, x + j + 3, y, 1, TILE, '#3a3a44') }
+      }
+      // a rivet line in gold, and a little gold worn bright down the middle where the wheels go
+      for (let k = 2; k < TILE; k += 5) px(g, vertical ? x + 1 : x + k, vertical ? y + k : y + 1, '#d8b84a')
+      dith(g, vertical ? x + 6 : x, vertical ? y : y + 6, vertical ? 4 : TILE, vertical ? TILE : 4, '#6a6470', 0.3)
       return
     }
     case 'stall': {
