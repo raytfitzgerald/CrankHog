@@ -11,6 +11,8 @@ import type { BattleType } from '@core/battles/types'
 import { BattleArena } from '../arena/BattleArena'
 import { GBox, MenuList, type Choice } from './game-ui'
 import { useNow } from '../../../ui/useNow'
+import { named, namesByKind, type FightName } from './fight-names'
+export type { FightName } from './fight-names'
 
 const TYPE: Record<BattleType, string> = {
   sprint: 'Sprint',
@@ -71,30 +73,8 @@ export interface FightProps {
    * lends nothing).
    */
   names?: readonly FightName[]
-}
-
-/** The name the rider gave the Hoggeymon in one place on the team (none: it goes by its kind). */
-export interface FightName {
-  readonly id: string
-  readonly name?: string
-}
-
-/** The bout with the rider's side under the rider's own names. */
-function named(bout: Bout, side: SideId, names: readonly FightName[] | undefined): Bout {
-  if (!names?.some((n) => n.name)) return bout
-  const own = bout[side]
-  return { ...bout, [side]: { ...own, pets: own.pets.map((q, i) => (names[i]?.id === q.id && names[i].name ? { ...q, name: names[i].name } : q)) } }
-}
-
-/** Names for what a round says, by kind: only a kind the rider has one of in the fight (two Crabs are each "Your Crab"). */
-function namesByKind(bout: Bout, side: SideId, names: readonly FightName[] | undefined): Readonly<Record<string, string>> {
-  const out: Record<string, string> = {}
-  const pets = bout[side].pets
-  pets.forEach((q, i) => {
-    const n = names?.[i]
-    if (n?.id === q.id && n.name && pets.filter((x) => x.id === q.id).length === 1) out[q.id] = n.name
-  })
-  return out
+  /** The rider's own names by kind, for a kind they have one of: what a place no longer matching falls back on. */
+  byKind?: Readonly<Record<string, string>>
 }
 
 /** A throw on screen: flying, wobbling (n of 3), then how it came out. */
@@ -113,7 +93,7 @@ export function FightScreen(p: FightProps) {
     bout: Bout
     logs: readonly BoutEvent[][]
   } | null>(null)
-  const bout = useMemo(() => named(held?.bout ?? p.bout, p.side, p.names), [held, p.bout, p.side, p.names])
+  const bout = useMemo(() => named(held?.bout ?? p.bout, p.side, p.names, p.byKind), [held, p.bout, p.side, p.names, p.byKind])
   const logs = held?.logs ?? p.logs
   const { side } = p
   const [sure, setSure] = useState<Choice | null>(null)
@@ -138,9 +118,9 @@ export function FightScreen(p: FightProps) {
   const shownLines = useMemo(() => {
     const last = logs[logs.length - 1] ?? []
     const threw = !!p.throws?.includes(logs.length - 1)
-    const byKind = namesByKind(bout, side, p.names)
+    const byKind = namesByKind(bout, side, p.names, p.byKind)
     return last.map((e) => (threw && e.k === 'rest' && e.side === side ? 'The Hog ball missed.' : eventWords(e, side, p.them, byKind))).filter((w): w is string => !!w)
-  }, [logs, side, p.them, p.throws, p.names, bout])
+  }, [logs, side, p.them, p.throws, p.names, p.byKind, bout])
   // what's said once it's over waits for the last round to play out in the arena, so the winning move is seen first
   // (opened already over, the arena says so as it first draws)
   const [played, setPlayed] = useState(p.over ? logs.length - 1 : logs.length)
@@ -524,7 +504,7 @@ function eventWords(e: BoutEvent, side: SideId, them: string, names?: Readonly<R
   const nm = (id: string, s: SideId = 'side' in e ? e.side : side) => (s === side && names?.[id]) || kindWords(id, id)
   switch (e.k) {
     case 'move':
-      return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.`
+      return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.${softWords(e.clean, e.side === side)}`
     case 'rest':
       return `${who(e.side)} ${nm(e.pet)} rested.`
     case 'heal':
@@ -559,4 +539,13 @@ function TurnClock({ dueAt, mine, them }: { dueAt: number; mine: boolean; them: 
       {words}
     </span>
   )
+}
+
+/**
+ * A move ridden under what it asked hits softer (only on the bike: off it a move is always clean), and says so with how
+ * hard it landed (the players' test: "used Switchback." said nothing of the miss).
+ */
+function softWords(clean: number, mine: boolean): string {
+  if (clean >= 0.995) return ''
+  return ` ${mine ? 'Ridden' : 'They rode it'} under what it asked, so it hit at ${Math.round(clean * 100)} %.`
 }

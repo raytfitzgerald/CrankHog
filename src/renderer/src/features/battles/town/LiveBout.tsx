@@ -18,6 +18,7 @@ import { RecordingBar } from '../../ride/RecordingBar'
 import { BattleArena } from '../arena/BattleArena'
 import { Arena, GiveUp, Log } from '../bout-words'
 import { rowWords } from '../bout-rows'
+import { named, type FightName } from './fight-names'
 
 const TYPE_NAME = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' } as const
 const HOLD_OPTIONS = [
@@ -36,6 +37,8 @@ export function LiveBout({
   them,
   onClose,
   onWon,
+  names,
+  byKind,
   run,
 }: {
   row: BoutRow
@@ -44,6 +47,9 @@ export function LiveBout({
   onClose: () => void
   /** The bout won: the way on, which pays its XP (Close does too). */
   onWon?: () => void
+  /** The rider's own names for their Hoggeymon (fight-names.ts). */
+  names?: readonly FightName[]
+  byKind?: Readonly<Record<string, string>>
   run: (f: () => Promise<unknown>) => Promise<void>
 }) {
   const on = useLiveBout((s) => s.boutId === row.id)
@@ -53,7 +59,8 @@ export function LiveBout({
   const [quitting, setQuitting] = useState(false)
   const view = boutView(row, me)
   if (!view) return null
-  const { bout, side } = view
+  const { side } = view
+  const bout = view.bout ? named(view.bout, side, names, byKind) : view.bout
   const fighting = row.status === 'on' && (view.next === 'go' || view.next === 'wait')
   const foe: SideId = side === 'a' ? 'b' : 'a'
   if (fighting && bout)

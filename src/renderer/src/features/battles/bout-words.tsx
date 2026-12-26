@@ -71,7 +71,7 @@ function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
   const nm = (id: string) => kindWords(id, id)
   switch (e.k) {
     case 'move':
-      return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.`
+      return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.${softWords(e.clean, e.side === side)}`
     case 'rest':
       return `${who(e.side)} ${nm(e.pet)} rested.`
     case 'hit':
@@ -87,4 +87,13 @@ function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
     default:
       return null
   }
+}
+
+/**
+ * A move ridden under what it asked hits softer (only on the bike: off it a move is always clean), and says so with how
+ * hard it landed (the players' test: "used Switchback." said nothing of the miss).
+ */
+function softWords(clean: number, mine: boolean): string {
+  if (clean >= 0.995) return ''
+  return ` ${mine ? 'Ridden' : 'They rode it'} under what it asked, so it hit at ${Math.round(clean * 100)} %.`
 }

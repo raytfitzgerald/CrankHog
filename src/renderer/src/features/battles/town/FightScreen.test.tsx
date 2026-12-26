@@ -143,3 +143,23 @@ describe('a fight against another rider', () => {
     expect(screen.queryByRole('menu', { name: 'Moves' })).toBeNull()
   })
 })
+
+describe('the rider’s own names when the team has changed', () => {
+  it('falls back on the name of the one Hoggeymon of that kind the rider has', () => {
+    const fresh = startMatch({ a: team, b: team, ranked: false })
+    render(
+      <FightScreen
+        bout={fresh}
+        logs={[]}
+        side="a"
+        them="Sam"
+        bank={{}}
+        names={[{ id: 'pet.goose' }, { id: 'pet.ufo' }, { id: 'pet.dog' }]}
+        byKind={{ 'pet.dragon': 'Zippy' }}
+        onTurn={() => undefined}
+        run={[{ label: 'Back to town', run: () => undefined }]}
+      />,
+    )
+    expect(screen.getByText('What will Zippy do?')).toBeTruthy()
+  })
+})

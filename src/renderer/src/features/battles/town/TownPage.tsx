@@ -244,6 +244,16 @@ export function TownPage() {
   const ready = team.length === 3
   // the team's own names for the fight screen, place by place (by the Hoggeymon itself, never another of its kind)
   const fightNames = useMemo<FightName[]>(() => team.map((m) => ({ id: m.id, ...(!m.loan && m.name !== m.kindName ? { name: m.name } : {}) })), [team])
+  // and by kind, for a kind the rider has one of named: a place that no longer matches (the team changed, or one tired
+  // and sat out) still fights under its name, and so does a fight on the bike
+  const namesOfKinds = useMemo(() => {
+    const out: Record<string, string> = {}
+    for (const m of members) {
+      if (m.loan || m.test || m.name === m.kindName) continue
+      out[m.id] = members.filter((x) => x.id === m.id && !x.loan && !x.test).length === 1 ? m.name : ''
+    }
+    return Object.fromEntries(Object.entries(out).filter(([, n]) => n))
+  }, [members])
   // why a fight can't start yet: tired Hoggeymon are their own reason, not a missing pick (players' test). Counted
   // among the rider's own when they have any: a development build's test ones are never tired
   const own = members.some((m) => !m.test) ? members.filter((m) => !m.test) : members
@@ -1147,6 +1157,7 @@ export function TownPage() {
     return (
       <FightScreen
         names={fightNames}
+        byKind={namesOfKinds}
         bout={r.bout}
         logs={r.logs}
         side="a"
@@ -1213,6 +1224,7 @@ export function TownPage() {
     return (
       <FightScreen
         names={fightNames}
+        byKind={namesOfKinds}
         bout={end.bout}
         logs={end.logs}
         side="a"
@@ -1260,6 +1272,7 @@ export function TownPage() {
     return (
       <FightScreen
         names={fightNames}
+        byKind={namesOfKinds}
         bout={r.bout}
         logs={r.logs}
         side="a"
@@ -1358,6 +1371,7 @@ export function TownPage() {
     return (
       <FightScreen
         names={fightNames}
+        byKind={namesOfKinds}
         bout={r.bout}
         logs={r.logs}
         side="a"
@@ -1402,6 +1416,8 @@ export function TownPage() {
           them={them}
           onClose={won ? payWin : close}
           onWon={won ? payWin : undefined}
+          names={fightNames}
+          byKind={namesOfKinds}
           run={async (f) => void (await act(async () => (await f(), await bouts.refresh())))}
         />
       </GBox>
@@ -1455,6 +1471,7 @@ export function TownPage() {
     return (
       <FightScreen
         names={fightNames}
+        byKind={namesOfKinds}
         bout={view.bout}
         logs={view.logs}
         side={view.side}
