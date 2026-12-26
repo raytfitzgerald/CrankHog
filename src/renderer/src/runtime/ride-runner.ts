@@ -301,7 +301,7 @@ export class RideRunner {
       const rj = this.journey ? await finishRideJourney(this.journey, { rideId: session.rideId, endedAt, simulated: session.options.simulated }).catch(() => null) : null
       const saved = await saveFinishedRide({
         rideId: session.rideId,
-        name: rideName({ name: session.options.name, kind: session.kind, ...(rj ? { journeyTitle: rj.title } : {}) }),
+        name: rideName({ name: plan?.finalName?.() ?? session.options.name, kind: session.kind, ...(rj ? { journeyTitle: rj.title } : {}) }),
         ...(rj ? { descriptionExtra: rj.description } : {}),
         kind: session.kind,
         simulated: session.options.simulated,

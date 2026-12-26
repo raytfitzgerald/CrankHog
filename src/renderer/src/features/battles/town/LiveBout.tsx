@@ -8,7 +8,7 @@ import { boutView, turnProblem, type BoutRow } from '@core/battles/match'
 import { askLine, moveById } from '@core/battles/moves'
 import { petBouts } from '../../../battles/bouts'
 import { getOff, getOn, moveOf, notReady, nudgeLevel, phaseNow, pick, readRider } from '../../../battles/live-bout'
-import { boutRidePlan } from '../../../battles/live-ride'
+import { boutRidePlan, noteBoutFriend } from '../../../battles/live-ride'
 import { useLiveBout, type LiveRider } from '../../../battles/live-bout-store'
 import { getRuntime } from '../../../runtime/composition'
 import { useLive } from '../../../stores/live'
@@ -78,6 +78,10 @@ export function LiveBout({
     o.observe(rootEl)
     return () => o.disconnect()
   }, [rootEl])
+  // a second friend fought on the same ride: the saved ride is named for both
+  useEffect(() => {
+    if (on) noteBoutFriend(them)
+  }, [on, them])
   const view = boutView(row, me)
   if (!view) return null
   const { side } = view
@@ -287,7 +291,7 @@ function GetOn({ row, them, left }: { row: BoutRow; them: string; left: number }
         <p className="text-sm text-ink-dim">You’re already riding, so your trainer stays as that ride has it. The bout judges your power as it comes.</p>
       )}
       {trainer && !other && <Segmented ariaLabel="Who holds the watts" size="sm" value={holds} onChange={setHolds} options={HOLD_OPTIONS} />}
-      <RecordingBar plan={() => boutRidePlan(`Live bout with ${them}`)} startLabel="Start riding" />
+      <RecordingBar plan={() => boutRidePlan(them)} startLabel="Start riding" />
       {/* why Ready is gray, right over it (players' test: it read as gray with no reason) */}
       {missing && <p className="text-sm text-ink-dim">{missing}</p>}
       {said && <p className="text-sm text-bad">{said}</p>}
