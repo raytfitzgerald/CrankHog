@@ -138,12 +138,22 @@ function sandy(map: GameMap): boolean {
 /** On a town map, a patch of snow or ice ends in a ragged edge rather than the tile's square one: where a side meets
  * something else, a wavy strip of the ground beside it (scree in the mountains, else grass) is drawn back over it, and
  * deeper where two open sides meet, so the corners round off. The same every time, from the tile's place. */
-function fray(g: G, x: number, y: number, tx: number, ty: number, map: GameMap, same: readonly string[]): void {
+function fray(
+  g: G,
+  x: number,
+  y: number,
+  tx: number,
+  ty: number,
+  map: GameMap,
+  same: readonly string[],
+  /** Only sides meeting these are cut (natural banks, for water), and the edge left gets a rim of this colour. */
+  opts: { readonly only?: readonly string[]; readonly rim?: string } = {},
+): void {
   if (!map.id.startsWith('hub.')) return
   const open = (dx: number, dy: number) => {
     const t = tileAt(map, tx + dx, ty + dy)
     // the map's edge and walls of rock carry on the patch rather than cutting it
-    return !!t && !same.includes(t.art) && t.art !== 'rock' && t.art !== 'cliff'
+    return !!t && !same.includes(t.art) && t.art !== 'rock' && t.art !== 'cliff' && (!opts.only || opts.only.includes(t.art))
   }
   const n = open(0, -1), so = open(0, 1), w = open(-1, 0), e = open(1, 0)
   if (!n && !so && !w && !e) return
@@ -162,8 +172,21 @@ function fray(g: G, x: number, y: number, tx: number, ty: number, map: GameMap, 
       if (cx && cy && cx * cx + cy * cy > 26) cut = true
       if (cut) { const X = at(x + i), Y = at(y + j); g.rect(X, Y, Math.max(1, at(x + i + 1) - X), Math.max(1, at(y + j + 1) - Y)) }
     }
+  if (opts.rim) {
+    // the rim: the first pixel in from the cut, all round
+    g.fillStyle = opts.rim
+    for (let i = 0; i < TILE; i++)
+      for (let j = 0; j < TILE; j++) {
+        const ax = tx * TILE + i, ay = ty * TILE + j
+        const rimmed =
+          (n && j === depth(ax, ty, 0)) || (so && TILE - 1 - j === depth(ax, ty + 1, 0)) || (w && i === depth(ay, tx, 2)) || (e && TILE - 1 - i === depth(ay, tx + 1, 2))
+        if (rimmed) { const X = at(x + i), Y = at(y + j); g.fillRect(X, Y, Math.max(1, at(x + i + 1) - X), Math.max(1, at(y + j + 1) - Y)) }
+      }
+  }
   g.clip()
-  if (stony(map)) scree(g, x, y, tx, ty, map)
+  const beside = [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art)
+  if (beside.includes('sand') || beside.includes('dunes')) sand(g, x, y, tx, ty)
+  else if (stony(map)) scree(g, x, y, tx, ty, map)
   else grass(g, x, y, tx, ty)
   g.restore()
 }
@@ -311,9 +334,18 @@ function water(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
     rect(g, x + i, y + j, 4, 1, '#8ac0e8')
   }
   const wet = (dx: number) => ['water', 'bridge', 'bridgerail'].includes(tileAt(map, tx + dx, ty)?.art ?? 'water')
-  if (!wet(-1)) { rect(g, x, y, 2, TILE, '#6a5034'); dith(g, x + 2, y, 1, TILE, '#6a5034', 0.5) }
-  if (!wet(1)) { rect(g, x + 14, y, 2, TILE, '#6a5034'); dith(g, x + 13, y, 1, TILE, '#6a5034', 0.5) }
+  // in a town, a natural bank (grass, sand, ferns) wanders in a wave with a muddy rim, like the snow's and the mud's
+  // edges; beside a path, a quay, a wall or a house the edge stays straight, and so do the salt pans
+  const wanders = map.id.startsWith('hub.') && !STRAIGHT_WATER.has(map.id)
+  const natural = (dx: number) => wanders && NATURAL_BANK.includes(tileAt(map, tx + dx, ty)?.art ?? '')
+  if (!wet(-1) && !natural(-1)) { rect(g, x, y, 2, TILE, '#6a5034'); dith(g, x + 2, y, 1, TILE, '#6a5034', 0.5) }
+  if (!wet(1) && !natural(1)) { rect(g, x + 14, y, 2, TILE, '#6a5034'); dith(g, x + 13, y, 1, TILE, '#6a5034', 0.5) }
+  if (wanders) fray(g, x, y, tx, ty, map, ['water', 'bridge', 'bridgerail', 'shallows'], { only: NATURAL_BANK, rim: '#6a5034' })
 }
+/** What a town's natural water meets on a bank that wanders. */
+const NATURAL_BANK: readonly string[] = ['grass', 'tallgrass', 'flowers', 'sand', 'dunes', 'bracken', 'mud', 'scree', 'oak', 'pine', 'tree']
+/** Town maps whose water is laid out by hand and stays straight: the salt pans. */
+const STRAIGHT_WATER = new Set(['hub.saltpan'])
 
 /** The Sawtooth's ground above the trees: loose grey-brown stones, and a tuft where something still grows. */
 function scree(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
@@ -971,6 +1003,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         for (let b = 0; b < 2; b++) { rect(g, bx + b * 2, by - b, 1, 8, '#3e6a2a'); rect(g, bx + b * 2, by - b, 1, 2, '#9ac46a') }
         rect(g, bx - 1, by + 8, 5, 1, '#5a8ab0')
       }
+      fray(g, x, y, tx, ty, map, ['water', 'shallows', 'bridge'], { only: NATURAL_BANK })
       return
     }
     case 'mud': {

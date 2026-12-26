@@ -948,7 +948,7 @@ let fernHerbalist: Draft | undefined
   p.rect(2, 15, 10, 8, 'm').rect(3, 14, 6, 1, 'm').rect(2, 23, 3, 2, 'm')
   // the lane up from Bramble Way, over the stream to the ring; the square; the way round to the spring
   p.rect(25, 15, 2, 25, 'p').rect(25, 13, 2, 2, '=').rect(25, 10, 2, 3, 'p')
-  p.rect(16, 22, 26, 2, 'p').rect(13, 22, 2, 2, '=')
+  p.rect(15, 22, 27, 2, 'p').rect(13, 22, 2, 2, '=')
   p.rect(27, 10, 12, 1, 'p').rect(38, 3, 1, 8, 'p')
   // the boardwalk out over the bog to the herbalist's
   p.rect(5, 22, 8, 2, '=').rect(6, 20, 1, 2, '=')
@@ -1315,7 +1315,7 @@ inQuest(fernHerbalist!, 'Herbalist', RING, 'herbalist')
 inQuest(fernTea!, 'Tea-maker', RING, 'moss')
 inQuest(fern, 'Forager', RING, 'spores')
 // the shop's path down to the lane
-fern.p.rect(27, 31, 4, 1, 'p').set(31, 30, 'p')
+fern.p.rect(27, 31, 5, 1, 'p').set(31, 30, 'p')
 
 // snow lying thick on the plateau and thinning down the switchbacks, in drifts with ragged edges (only over bare
 // scree, after every building and path is down, so never a path, a wall or a doorstep)
