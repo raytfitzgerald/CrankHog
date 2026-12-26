@@ -1050,22 +1050,53 @@ guard(pass, 'tr.guard.peak', 9, 1, 'right', peak)
 // under giant ferns, with its own trainers, finds from 12 to 22, and the Glowcap Ring.
 
 const bramble = outdoors('hub.route6', 'Bramble Way', 28, 40)
-{
-  const p = bramble.p
-  p.rect(15, 32, 9, 5, ':').rect(8, 21, 8, 6, ':').rect(21, 10, 5, 7, ':').rect(2, 3, 8, 5, ':')
-  p.rect(12, 30, 2, 10, 'p')
-    .rect(5, 30, 9, 2, 'p')
-    .rect(5, 18, 2, 14, 'p')
-    .rect(5, 18, 15, 2, 'p')
-    .rect(18, 6, 2, 14, 'p')
-    .rect(12, 6, 8, 2, 'p')
-    .rect(12, 0, 2, 8, 'p')
-  p.rect(20, 22, 6, 6, 'w').rect(1, 33, 3, 5, 't').rect(22, 2, 4, 4, 't').rect(15, 13, 2, 2, 'O').rect(2, 12, 3, 3, 't')
-  p.rect(8, 10, 6, 1, 'h').rect(22, 36, 4, 1, 'h').rect(8, 35, 2, 2, 'O')
-  p.set(14, 38, 's').set(11, 1, 's')
-}
+// North from Millbrook to Fernhollow (round 2): a lane between bramble hedges and fields, past the pond and its brook,
+// the blackberry thicket and the ruined chapel in its clearing, into the oaks and bracken of the wood.
+paintRows(bramble, [
+  'ttttttttttttpptttttttttttttt',
+  'tggjjjgjjggsppggggggggjjgggt',
+  'tgOjjjjjjOggppgggggggjOjjjjt',
+  'tgjjjjOjjjjgppggOgggjjjjjOjt',
+  'tjjjjjjjjjjgppggggggjjjjjjjt',
+  'tjjOjjjjjjjgppggggggjjjjjjjt',
+  'tjjjjjjjOjggppppppppjOjjjjjt',
+  'tOggjjjg::ggppppppppjjjjjOjt',
+  'tgggggg:::::ggggggppggjjjjjt',
+  'tggggggg:::gggggOgppggjggggt',
+  'tgGGGGGGgggggg:gggppggjjOjjt',
+  'tgGggggGggg::::gggppgjjjjjjt',
+  'tgGgYgggggg:::::ggppgjjjjjjt',
+  'tgGggggGgggg:::gggppggjjjjOt',
+  'tggGGggGggee:ggOOgppggjOjjjt',
+  'tgggggggggggggggggpphhhhhhht',
+  'tggggggghhghhhggggppgggggggt',
+  'tgggggggggggggggggppgggggggt',
+  'tggggpppppppppppppppgggggggt',
+  'tggggpppppppppppppppgggggggt',
+  'tOgggppggggggggggggggggggggt',
+  'tggggppg:::::ggggggggggggggt',
+  'tggggpp::::::gggggggggwwgggt',
+  'tggg:pp::::::ggggggggwwwwwgt',
+  'tgg::pp:::::::ggggggwwwwwwww',
+  'tg:::ppgg:::ggggggggwwwwwwww',
+  'tg:::ppggggggggggmmgwwwwwqgt',
+  'tg:::ppgggggggggmmmmmggwqggt',
+  'tgg::ppgggggggggggmmgggggggt',
+  'tOgg:ppgggggggggggggggggggOt',
+  'tggggpppppppppgggggggggOgggt',
+  'tggggpppppppppgghhhhhghhhhht',
+  'tggghhhhhhggppgggVVVVVVVVVgt',
+  'ttttggggggggppgggVVVVVVVVVgt',
+  'ttttggggggggppgggVVVVVVVVVgt',
+  'ttttggggOOggppgggVVVVVVVVVgt',
+  'ttttggggggggppgggVVVVVVVVVgt',
+  'tgggggggggggppggghhhhhhhhhgt',
+  'tgggggggggggppsggggggggggggt',
+  'ttttttttttttpptttttttttttttt',
+])
 bramble.thing(14, 38, 'BRAMBLE WAY. South to Millbrook.', { k: 'map' })
 bramble.thing(11, 1, 'BRAMBLE WAY. North to Fernhollow, under the ferns.', { k: 'map' })
+bramble.thing(4, 12, 'An old stone cross where the chapel’s altar was. Moss has written over whatever it said.')
 trainer(bramble, 'tr.hazel', 14, 28, 'left')
 trainer(bramble, 'tr.tansy', 7, 24, 'right')
 mill.p.rect(22, 0, 2, 9, 'p')

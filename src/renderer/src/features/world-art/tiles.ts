@@ -193,7 +193,7 @@ function fray(
 
 type Ground = 'grass' | 'sand' | 'scree' | 'snow'
 const GROUND_OF: Readonly<Record<string, Ground>> = {
-  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree', drift: 'snow', ice: 'snow',
+  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree', drift: 'snow', ice: 'snow', bracken: 'grass', veg: 'grass',
 }
 /** The plain ground most of the eight tiles round (tx, ty) are: grass, sand, scree or snow. */
 function groundAround(map: GameMap, tx: number, ty: number, skip: readonly string[] = []): Ground {
@@ -1174,6 +1174,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         rect(g, bx + 2, by, 1, 7, '#4a6a22')
         for (let b = 0; b < 3; b++) { rect(g, bx, by + 1 + b * 2, 2, 1, '#6a8a2e'); rect(g, bx + 3, by + 1 + b * 2, 2, 1, '#86a63a') }
       }
+      // where the undergrowth gives out into open grass its edge wanders
+      fray(g, x, y, tx, ty, map, ['bracken', 'oak', 'pine', 'tree'], { only: ['grass', 'flowers', 'tallgrass'], under: 'grass' })
       return
     }
     case 'veg': {
