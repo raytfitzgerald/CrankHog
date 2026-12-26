@@ -750,17 +750,36 @@ export function keptUp(samples: readonly number[], ride: Pick<StoryRide, 'low' |
  * (Chapter 8 round 13) A ride with no end (`open`) is over where the rider stopped: STOPPED_S seconds in a row with no
  * power (under NO_POWER of FTP) count as stopping, so the chase ridden hard for two minutes and then coasted to the clock
  * is told as two minutes, never the whole heath. Shorter freewheels are still riding.
+ * (round 14) Only the last stretch counts as the stop: one he pedals on from (a drink, a slow clip-in) isn't the end.
  */
 export const STOPPED_S = 60
 export const NO_POWER = 0.05
-/** The seconds of an open ride up to where the rider stopped (all of them when they never did). */
+/** The seconds of an open ride up to where the rider stopped for good (all of them when the end isn't a stop). */
 export function untilStopped(samples: readonly number[], stop = STOPPED_S): readonly number[] {
-  let run = 0
-  for (let i = 0; i < samples.length; i++) {
-    if (samples[i]! < NO_POWER) { if (++run >= stop) return samples.slice(0, i + 1 - run) }
-    else run = 0
+  let last = samples.length - 1
+  while (last >= 0 && samples[last]! < NO_POWER) last--
+  return samples.length - 1 - last >= stop ? samples.slice(0, last + 1) : samples
+}
+
+/** (Chapter 8 round 14) What an open ride is judged on, and how long it was ridden. */
+export interface Pedalled {
+  /** The seconds he pedalled (NO_POWER or more), up to the stop: no freewheel, long or short, counts against him. */
+  readonly judged: readonly number[]
+  /** How long he rode: from his first turn of the pedals to the stop, freewheels under STOPPED_S in, longer stops out. */
+  readonly seconds: number
+}
+export function pedalled(samples: readonly number[], stop = STOPPED_S): Pedalled {
+  const until = untilStopped(samples, stop)
+  let seconds = 0, run = 0, started = false
+  for (const s of until) {
+    if (s < NO_POWER) { run++; continue }
+    if (started && run < stop) seconds += run
+    started = true
+    run = 0
+    seconds++
   }
-  return samples
+  if (started && run < stop) seconds += run
+  return { judged: until.filter((s) => s >= NO_POWER), seconds }
 }
 
 /** The flag a ride leaves when it was ridden too easy: `<id>.under`. */

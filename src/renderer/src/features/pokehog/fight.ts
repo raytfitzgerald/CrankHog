@@ -58,7 +58,7 @@ const LOIN_DOES: Readonly<Record<string, string>> = {
   'supper-first': 'Snap up: you\u2019re quicker for 2 rounds.',
   // (Chapter 8 round 1) the road company's, in the story's words: the dex's are for pets and friends riding
   // (round 13) worded to fit the help's four lines beside the picture, even short of Grit
-  'pace-line': 'Blocks half of this round, sat in out of the wind.',
+  'pace-line': 'Blocks half of this round, out of the wind.',
   'warden-pull': 'Goes through a guard. Nobody comes past.',
   'standing-start': 'Hit that always goes first: off the line before anybody.',
   'drag-race': 'Big hit, flat out from the lamp.',

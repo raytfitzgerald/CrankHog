@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerSoon, namedFirst, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, untilStopped, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerSoon, namedFirst, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, pedalled, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -1058,13 +1058,15 @@ export class Game {
     const r = this.ride
     if (!r) return
     // (Chapter 8 round 13) a ride with no end that asks to be ridden a while (the chase) is over where he stopped
-    // pedalling for good (untilStopped): every judgement of it, and how long it was ridden for its good flag, from those
+    // pedalling for good (pedalled, untilStopped): every judgement of it, and how long it was ridden for its good flag, from those
     // seconds only (Act I's road out and Chapter 7's shadow, which ask for no time, judged as they were)
-    const samples = well === undefined && r.ride.open && r.ride.goodAfter ? untilStopped(r.samples) : r.samples
+    // (round 14) only the last stretch is the stop, and judged on the seconds he pedalled: no freewheel counts against him
+    const cut = well === undefined && r.ride.open && r.ride.goodAfter ? pedalled(r.samples) : null
+    const samples = cut ? cut.judged : r.samples
     const share = well === undefined ? rideShare(samples, r.ride) : well ? 1 : 0
     // what was really ridden, for the end card: the time on the clock (a skip counts the ride as written)
     const secs = well === undefined ? r.done : r.ride.open ? Math.max(r.done, r.ride.open.stopAfter * 60) : r.ride.minutes * 60
-    const ridden = samples === r.samples ? secs : samples.length
+    const ridden = cut ? cut.seconds : secs
     this.flags = withRidden(this.flags, secs, r.ride.fury ? r.fury : 0)
     if (r.ride.open) this.flags = withRoadOut(this.flags, secs)
     this.flags.add(r.ride.flag)
@@ -2555,7 +2557,9 @@ export class Game {
     // (Chapter 8 round 13) someone sat up on the ground (sitsUp) with Loin stood beside them on their row: they go in front
     // of him and Pip on his shoulder, so his snout and head, and her, never cover their face from either side (Ivo held on
     // the salt, talked to from east or west)
-    const besideSat = (a: Actor) => sitsUp(a) !== 0 && !isWalking(me) && me.y === a.w.y && Math.abs(me.x - a.w.x) === 1
+    // (round 14) and all through a step along their row onto or off that tile, so the order never swaps at either end of it
+    const besideSat = (a: Actor) => sitsUp(a) !== 0 && me.y === a.w.y && (!isWalking(me) ? Math.abs(me.x - a.w.x) === 1
+      : me.fromY === a.w.y && (Math.abs(me.x - a.w.x) === 1 || Math.abs(me.fromX - a.w.x) === 1))
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
       const who = a.as ?? a.npc.who, onGround = who.endsWith('.sat') && !isWalking(a.w)
