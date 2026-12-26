@@ -235,6 +235,11 @@ const SAT_HEAD = grid(14.5)
  * and on the cart after).
  */
 const TIED_SAT: ReadonlySet<string> = new Set(['ivo'])
+/**
+ * (Chapter 8 round 20) Those sat on the ground with no lift (`SITS_UP`) whose head is still drawn again over the party
+ * from the row below, as held Ivo's is on the Pan: Ivo tied on the cart at camp after "held".
+ */
+const HEAD_OVER: ReadonlySet<string> = new Set(['ivo.cart'])
 const sitsUp = (a: { npc: { id: string; who: string }; as?: string; w: Walker }): number =>
   (a.as ?? a.npc.who).endsWith('.sat') && !isWalking(a.w) ? -(SITS_UP[a.npc.id] ?? 0) : 0
 /** (Chapter 7 round 3) Someone lying in the road drawn this far along it from their tile (px), so all of them is on the road: the night rider, on his back, from his tile into his bike's (gone over on its side out of his way). */
@@ -2508,7 +2513,7 @@ export class Game {
         if (!near(a.w.x, a.w.y)) continue
         owners.push(a)
         const who = a.as ?? a.npc.who
-        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w) || seated(a), low: isLow(who), feet: who.endsWith('.asleep') || who.endsWith('.lying'), dir: a.w.dir })
+        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w) || seated(a), low: isLow(who), feet: who.endsWith('.asleep') || who.endsWith('.lying'), dir: a.w.dir, sits: who.endsWith('.sat') })
       }
       for (const d of decor) {
         if (!d.block) continue
@@ -2583,7 +2588,7 @@ export class Game {
     // below, and nothing changes order as he steps or turns beside them (rounds 13 to 18 drew them in front of him
     // beside them, and each such rule swapped somewhere at the end of a step or a turn)
     const coveredFromBelow = (a: Actor) => {
-      if (sitsUp(a) === 0) return false
+      if (sitsUp(a) === 0 && !(HEAD_OVER.has(a.npc.id) && (a.as ?? a.npc.who).endsWith('.sat') && !isWalking(a.w))) return false
       const near = (p: { x: number; y: number }) => Math.abs(p.x - a.w.x) < 2 && p.y > a.w.y - 0.5 && p.y < a.w.y + 2.5
       return near(mp) || (!!pal && near(position(pal.w)))
     }

@@ -18,6 +18,11 @@ export interface Spot {
   readonly feet?: boolean
   /** (Chapter 8 round 4) Which way they face: straight above or below Loin and facing him while he faces them, neither steps aside. */
   readonly dir?: 'up' | 'down' | 'left' | 'right'
+  /**
+   * (Chapter 8 round 20) Sat on the ground: low, so nobody steps aside for them up and down, but their body still fills
+   * their tile, so nobody is pushed sideways into it (held Ivo on the Pan, with the lurcher below Loin on his right).
+   */
+  readonly sits?: boolean
 }
 
 /** How far Loin steps aside for someone above or below him, and they the other way, in grid pixels. */
@@ -39,13 +44,15 @@ export const NUDGE_UP_DOWN = 6
 export function apart(me: { x: number; y: number; dir?: Spot['dir'] }, spots: readonly Spot[], pip?: { x: number; y: number } | null): { me: number; spots: number[]; meDy: number; dys: number[]; pip: number } {
   const tall = spots.filter((s) => !s.low)
   const at = (x: number, y: number) => tall.some((s) => s.x === x && s.y === y)
+  const satAt = (x: number, y: number) => spots.some((s) => s.low && s.sits && s.x === x && s.y === y)
   // (Chapter 8 round 4) face to face across a tile, up and down (a talk): neither steps aside, so they line up and look
   // at each other; the lift up and down still keeps a head out of the face above
   const facing = (s: Spot) => !s.low && !s.fixed && s.x === me.x && ((s.y === me.y - 1 && me.dir === 'up' && s.dir === 'down') || (s.y === me.y + 1 && me.dir === 'down' && s.dir === 'up'))
   const faceToFace = spots.filter((s) => s.x === me.x && Math.abs(s.y - me.y) === 1 && !s.low).length === 1 && spots.some(facing)
   // a column beside a tile is crowded when anyone stands in it a row up, level, or a row down
+  // (someone sat on the ground counts only on their own row: their body fills their tile, their head reaches no higher)
   const crowded = (x: number, y: number, skip?: { x: number; y: number }) =>
-    [-1, 0, 1].some((dy) => !(skip && skip.x === x && skip.y === y + dy) && at(x, y + dy))
+    [-1, 0, 1].some((dy) => !(skip && skip.x === x && skip.y === y + dy) && at(x, y + dy)) || (!(skip && skip.x === x && skip.y === y) && satAt(x, y))
   const vertical = at(me.x, me.y - 1) || at(me.x, me.y + 1) || spots.some((s) => s.feet && s.x === me.x && s.y === me.y - 1)
   const leftSide = at(me.x - 1, me.y), rightSide = at(me.x + 1, me.y)
   const leftFree = !crowded(me.x - 1, me.y), rightFree = !crowded(me.x + 1, me.y)
@@ -87,12 +94,12 @@ export function apart(me: { x: number; y: number; dir?: Spot['dir'] }, spots: re
     // beside him: away from him, if nobody stands just past them
     if (s.y === me.y && Math.abs(s.x - me.x) === 1) {
       const way = s.x > me.x ? 1 : -1
-      return at(s.x + way, s.y) ? 0 : way * STEP_SIDE
+      return at(s.x + way, s.y) || satAt(s.x + way, s.y) ? 0 : way * STEP_SIDE
     }
     // on a corner: away from him a little, if nobody stands just past them
     if (Math.abs(s.x - me.x) === 1 && Math.abs(s.y - me.y) === 1) {
       const way = s.x > me.x ? 1 : -1
-      return at(s.x + way, s.y) ? 0 : way * STEP_SIDE
+      return at(s.x + way, s.y) || satAt(s.x + way, s.y) ? 0 : way * STEP_SIDE
     }
     return 0
   })
