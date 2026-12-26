@@ -165,7 +165,7 @@ describe('Saltpan’s land yacht', () => {
     const done = yacht.talk(qs, 'yacht', world(20_000_000, [{ at: 6_000_000, s: YACHT_RIDE_MIN * 60 }]))!
     expect(done.find).toEqual({ ...YACHT_FIND, id: `quest:${YACHT}:1` })
     expect(yacht.habitat).toBe('sand')
-    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true, caves: false, warm: false, glow: false, aurora: false })
+    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true, caves: false, warm: false, glow: false, aurora: false, geese: false })
   })
   it('has the commodore, the salt raker, the hermit, the rope and the yacht in Saltpan', () => {
     const parts = Object.values(HUB).flatMap((p) =>

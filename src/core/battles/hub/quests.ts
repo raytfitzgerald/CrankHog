@@ -995,11 +995,13 @@ export interface LandmarkState {
   readonly warm: boolean
   /** Fernhollow's Glowcap Ring glowing. */
   readonly glow: boolean
+  /** Pen Town's geese back on their green. */
+  readonly geese: boolean
   /** Skyhold's bell rung, the lights pouring through the arch. */
   readonly aurora: boolean
 }
-export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false, caves: false, warm: false, glow: false, aurora: false }
-export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs), caves: cavesLit(qs), warm: bothyWarm(qs), glow: ringGlowing(qs), aurora: bellRung(qs) })
+export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false, caves: false, warm: false, glow: false, aurora: false, geese: false }
+export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs), caves: cavesLit(qs), warm: bothyWarm(qs), glow: ringGlowing(qs), aurora: bellRung(qs), geese: (qs[GEESE]?.step ?? 0) >= GEESE_STEP.home })
 
 export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht, lamps, stove, ring, bell]
 

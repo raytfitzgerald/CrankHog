@@ -65,6 +65,8 @@ export interface Member {
   readonly tired: boolean
   /** Lent by the Pen until the rider has three of their own. */
   readonly loan?: boolean
+  /** Standing in for a tired or gone member of the three until it's back (withLoaners): said to the rider. */
+  readonly standIn?: boolean
   /** A development build's stand-in at level 50, never caught: not in the Pen, and it keeps no XP. */
   readonly test?: boolean
   /** What it holds in its head (move-picks.ts): its five moves, and how far it's been asked to learn. */
@@ -106,11 +108,15 @@ export function teamOf(value: unknown, members: readonly Member[], tiredToo = fa
   const ms = tiredToo ? members.map((m) => (m.tired ? { ...m, tired: false } : m)) : members
   const team = readTeam(value, ms)
   const out = takenOut(value)
-  return withLoaners(
+  const three = withLoaners(
     team,
     ms.filter((m) => !out.has(m.uid)),
     emptyToFill(value, team),
   )
+  // the rider's own filling a saved team's empty places are said to be standing in; with no team ever saved, the first
+  // three are simply the team
+  if (!Array.isArray(value)) return three
+  return three.map((m) => (m.loan || team.some((t) => t.uid === m.uid) ? m : { ...m, standIn: true }))
 }
 
 /**
@@ -125,13 +131,19 @@ export function emptyToFill(value: unknown, team: readonly Member[]): number {
 
 /**
  * The three that fight: the picked team, with up to `fill` empty places (emptyToFill) given to the rider's own rested
- * pets in the pen's order, and while they have fewer than three rested pets of their own, the Pen's loaners in the
+ * pets, highest level first, and while they have fewer than three rested pets of their own, the Pen's loaners in the
  * places left. None at all without one rested pet of their own.
  */
 export function withLoaners(team: readonly Member[], members: readonly Member[], fill = 3): Member[] {
   const mine = members.filter((m) => !m.tired && !m.uid.startsWith(DEV_PREFIX))
   if (team.length >= 3 || mine.length === 0) return [...team]
-  const own = [...team, ...mine.filter((m) => !team.some((t) => t.uid === m.uid)).slice(0, fill)].slice(0, 3)
+  // the best rested ones stand in, highest level first, never the pen's first in line (the players' test: a level 2
+  // took a place while a level 15 sat rested)
+  const standIns = mine
+    .filter((m) => !team.some((t) => t.uid === m.uid))
+    .sort((x, y) => y.level - x.level)
+    .slice(0, fill)
+  const own = [...team, ...standIns].slice(0, 3)
   // a rider with three of their own picks their three; the loaners are only for one who hasn't caught three yet
   if (own.length >= 3 || mine.length >= 3) return own
   const loans = LOANERS.filter((id) => !own.some((m) => m.id === id)).flatMap((id): Member[] => {

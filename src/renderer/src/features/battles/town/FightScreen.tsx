@@ -68,6 +68,8 @@ export interface FightProps {
   /** Rounds the rider threw a ball in and missed, so the box says so rather than that the pet rested. */
   throws?: readonly number[]
   busy?: boolean
+  /** Why the last thing asked couldn't be done (a gel refused): said in the box, the fight going on, the turn not spent. */
+  note?: string | null
   /**
    * The rider's own names for the team, place by place, so a nicknamed one fights under its name (players' test). A
    * place's name is used only where the fight's pet there is of the same kind (a team changed since the fight began
@@ -280,6 +282,11 @@ export function FightScreen(p: FightProps) {
       <GBox boxRef={bottomBox} className="absolute inset-x-[2%] bottom-[2%] flex min-h-[18%] items-start gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
           <span className="block text-[0.95em] leading-snug font-semibold">{prompt}</span>
+          {p.note && !p.over && (
+            <span className="block text-[0.8em] leading-snug text-bad" role="alert" data-testid="fight-note">
+              {p.note}
+            </span>
+          )}
           {/* the turn's clock in the box, on a line of its own, never over the arena's names and Legs */}
           {p.dueAt !== undefined && !p.over && !bout.winner && <TurnClock dueAt={p.dueAt} mine={!!p.onTurn} them={p.them} />}
           {/* everything the last round said, both sides' hits named, scrolling where it runs long */}

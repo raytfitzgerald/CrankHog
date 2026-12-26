@@ -25,7 +25,7 @@ import { drawInside } from './inside'
 import { drawProp, propFoot } from './props'
 import { petCanvas } from './pet-picture'
 import { propsOf } from '@core/battles/hub/props'
-import { shutBy } from '@core/battles/hub/kit'
+import { shutBy, type After } from '@core/battles/hub/kit'
 import { landmarksOf } from '@core/battles/hub/landmarks'
 import { appDialogOpen } from './game-keys'
 
@@ -128,6 +128,8 @@ export interface HubTalk {
   readonly name: string
   readonly says: string
   readonly action?: HubAction
+  /** What they say instead once a quest has put the town right. */
+  readonly after?: After
 }
 
 /** Where the rider is: kept between visits, so the town opens where they left it. */
@@ -326,8 +328,9 @@ export class HubGame {
         name: got.person.name,
         says: got.person.says,
         action: got.person.action,
+        after: got.person.after,
       })
-    } else if (got.thing) this.onTalk({ name: '', says: got.thing.says, action: got.thing.action })
+    } else if (got.thing) this.onTalk({ name: '', says: got.thing.says, action: got.thing.action, after: got.thing.after })
   }
 
   private readonly frame = (now: number) => {
@@ -357,7 +360,7 @@ export class HubGame {
           const dx = this.me.x - a.w.x
           const dy = this.me.y - a.w.y
           a.w = { ...a.w, dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up' }
-          this.onTalk({ name: a.p.name, says: a.p.says, action: a.p.action })
+          this.onTalk({ name: a.p.name, says: a.p.says, action: a.p.action, after: a.p.after })
         }
         return
       }

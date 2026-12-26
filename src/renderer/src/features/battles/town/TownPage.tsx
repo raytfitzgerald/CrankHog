@@ -57,7 +57,7 @@ import {
   putOutQuestFind,
   xpFromWin,
 } from '../../../battles/pen'
-import { pendingEvolutions, seenKinds } from '@core/battles/evolution'
+import { pendingEvolutions, readyToEvolve, seenKinds } from '@core/battles/evolution'
 import { EvolveScene } from './EvolveScene'
 import { ShopScreen } from './ShopScreen'
 import { sawNews, unseenNews } from '../../../battles/synced-rides'
@@ -70,7 +70,7 @@ import { catchChance, chanceWords } from '@core/battles/throw'
 import { useNow } from '../../../ui/useNow'
 import { useHogbucks } from '../../../hogbucks/store'
 import { FightScreen, type FightName } from './FightScreen'
-import { useRide } from '../../../stores/ride'
+import { pushToast, useRide } from '../../../stores/ride'
 import { GBox, MenuList, NameBox, TalkBox, type Choice } from './game-ui'
 import { hasPad, pressPad, useGameKeys, type GameKey } from './game-keys'
 import { HubGame, type HubSpot, type HubTalk } from './hub-game'
@@ -252,6 +252,20 @@ export function TownPage() {
   const marks = useMemo(() => landmarkState(quests), [quests])
   const bank = useCharges()
   const { team, members } = useTeam()
+  // the best rested ones standing in for tired or gone members are said once, never put in silently (the players' test)
+  const standIns = team.filter((m) => m.standIn).map((m) => `${m.name} (level ${m.level})`)
+  const saidStandIns = useRef('')
+  useEffect(() => {
+    const key = standIns.join(', ')
+    if (key === saidStandIns.current) return
+    saidStandIns.current = key
+    if (!key) return
+    pushToast({
+      tone: 'info',
+      title: standIns.length === 1 ? `${key} is standing in` : `${standIns.slice(0, -1).join(', ')} and ${standIns.at(-1)} are standing in`,
+      body: 'Your best rested Hoggeymon, while the ones you picked are tired or gone. They go back when yours are.',
+    })
+  })
   const ready = team.length === 3
   // the team's own names for the fight screen, place by place (by the Hoggeymon itself, never another of its kind)
   const fightNames = useMemo<FightName[]>(() => team.map((m) => ({ id: m.id, ...(!m.loan && m.name !== m.kindName ? { name: m.name } : {}) })), [team])
@@ -288,14 +302,24 @@ export function TownPage() {
 
   const say = (name: string | undefined, lines: readonly string[], choices?: readonly Choice[], then?: () => void) =>
     setOver({ k: 'talk', name, lines, choices, then })
-  const close = () => setOver(null)
-  const act = async (f: () => Promise<unknown>, name?: string): Promise<boolean> => {
+  const close = () => {
+    setOver(null)
+    setFightNote(null)
+  }
+  // a refusal during a fight (a gel that can't be had) is said in the fight's own box and the fight goes on, rather
+  // than a message box taking its place (the players' test: a trainer's fight was lost that way)
+  const [fightNote, setFightNote] = useState<string | null>(null)
+  const act = async (f: () => Promise<unknown>, name?: string, inFight?: () => void): Promise<boolean> => {
     setBusy(true)
+    setFightNote(null)
     try {
       await f()
       return true
     } catch (e) {
-      say(name, [errorWords(e)])
+      if (inFight) {
+        inFight()
+        setFightNote(errorWords(e))
+      } else say(name, [errorWords(e)])
       return false
     } finally {
       setBusy(false)
@@ -460,9 +484,10 @@ export function TownPage() {
     setOver({ k: 'talk', name: 'While you were out', lines: syncedNewsLines(fresh) })
   }, [pen, over, busy])
   const evolveNow = (uid: string) => {
-    const e = pendingEvolutions(pen, STAGES).find((x) => x.pet.uid === uid)
+    // asked from the menu: a not now said at the scene doesn't hold it back (the players' test)
     const p = pen.pets.find((x) => x.uid === uid)
-    if (p && e) setOver({ k: 'evolve', uid, name: p.name, from: p.kind, into: e.into })
+    const into = p ? readyToEvolve({ ...p, notNowAt: undefined }, STAGES) : null
+    if (p && into) setOver({ k: 'evolve', uid, name: p.name, from: p.kind, into })
   }
 
   /* ---------- what people and things do ---------- */
@@ -802,7 +827,9 @@ export function TownPage() {
     if (a.k === 'gym') {
       const g = gymById(a.gymId)
       if (!g) return close()
-      if (gyms.run && gyms.run.gymId !== a.gymId)
+      // a rematch left open at a gym already beaten holds nothing back: walking into another gym drops it (the players'
+      // test: one started by accident blocked the next leader)
+      if (gyms.run && gyms.run.gymId !== a.gymId && !(gyms.run.gymId in gyms.badges))
         return say(name, [
           t.says,
           `You’re still in the middle of a fight at ${gymById(gyms.run.gymId)?.place.toLowerCase() ?? 'another gym'}. Finish that first.`,
@@ -818,16 +845,16 @@ export function TownPage() {
         )
       if (!gymOpen(gyms, g.id)) return say(name, [t.says, 'Come back with the badge from the gym before mine.'])
       const won = g.id in gyms.badges
-      return say(name, won ? ['You again. Want another go?'] : [t.says, `I fight with ${TYPE_WORD[g.type]}. Level ${g.level}. Ready?`], [
-        {
-          label: won ? 'Fight again' : 'Fight',
-          run: () => {
-            if (!ready) return say(name, [notReady])
-            void act(() => walkIn(g.id, picksOf(team)), name).then((ok) => ok && setOver({ k: 'gym' }))
-          },
+      const fight = {
+        label: won ? 'Fight again' : 'Fight',
+        run: () => {
+          if (!ready) return say(name, [notReady])
+          void act(() => walkIn(g.id, picksOf(team)), name).then((ok) => ok && setOver({ k: 'gym' }))
         },
-        { label: 'Not now', run: close },
-      ])
+      }
+      const notNow = { label: 'Not now', run: close }
+      // a rematch is never the one Enter lands on: pressing through a beaten leader's words leaves (the players' test)
+      return say(name, won ? ['You again. Want another go?'] : [t.says, `I fight with ${TYPE_WORD[g.type]}. Level ${g.level}. Ready?`], won ? [notNow, fight] : [fight, notNow])
     }
     if (a.k === 'pen') {
       if (!pen.pets.some((p) => p.uid === 'starter') && !pen.pets.length)
@@ -934,7 +961,9 @@ export function TownPage() {
     )
   }
   useEffect(() => {
-    talkRef.current = (t) => {
+    talkRef.current = (heard) => {
+      // once a quest has put the town right, people say so (the players' test: the mill still "stopped")
+      const t = heard.after && marks[heard.after.mark] ? { ...heard, says: heard.after.says } : heard
       if (t.action) onAction(t, t.action)
       else say(t.name || undefined, [t.says])
     }
@@ -1226,7 +1255,8 @@ export function TownPage() {
     const setP = (next: Practice) => setOver({ k: 'practice', p: next })
     const tr = trainerById(p.trainerId)
     const r = replayPractice(p)
-    if (!tr || !r) return null
+    // never nothing on screen with the town held still (the players' test: Fight closed the box and nothing started)
+    if (!tr || !r) return <TalkBox key="no-practice" name={tr?.name} lines={[tr ? notReady : 'They’ve gone.']} onDone={close} />
     const won = r.bout.winner
     return (
       <FightScreen
@@ -1246,6 +1276,7 @@ export function TownPage() {
             : `PRACTICE  ·  ${tr.name.toUpperCase()}  ·  A WIN EARNS XP  ·  `
         }
         bank={bank}
+        note={fightNote}
         practice
         onTurn={(t) => setP(takePracticeTurn(p, t).practice)}
         gel={
@@ -1258,7 +1289,7 @@ export function TownPage() {
                     if (check.problem) throw new Error(check.problem)
                     await spendBattleItem(GEL, gels, 'guard')
                     setP(check.practice)
-                  }),
+                  }, undefined, () => setP(p)),
               }
             : undefined
         }
@@ -1306,6 +1337,7 @@ export function TownPage() {
         theme={end.theme}
         ribbon={end.ribbon}
         bank={bank}
+        note={fightNote}
         over={end.said}
         run={[{ label: 'Next', run: end.then }]}
       />
@@ -1342,7 +1374,7 @@ export function TownPage() {
             then: () => void act(then, g.leader),
           },
         })
-      }, g.leader)
+      }, g.leader, () => setOver({ k: 'gym' }))
     return (
       <FightScreen
         names={fightNames}
@@ -1355,6 +1387,7 @@ export function TownPage() {
         lucky={!!run.luck}
         ribbon={`${g.leader.toUpperCase()}  ·  GYM LEADER  ·  `}
         bank={bank}
+        note={fightNote}
         busy={busy}
         gel={{
           ...gelOffer(r.bout, run?.gels),
@@ -1441,7 +1474,7 @@ export function TownPage() {
             then,
           },
         })
-      })
+      }, undefined, () => setOver({ k: 'wild', rideId }))
     return (
       <FightScreen
         names={fightNames}
@@ -1454,6 +1487,7 @@ export function TownPage() {
         ribbon={wildRibbon(kn)}
         lucky={!!e.luck}
         bank={bank}
+        note={fightNote}
         busy={busy}
         ball={ball}
         throws={e.throws}
@@ -1562,6 +1596,7 @@ export function TownPage() {
         them={them}
         ribbon={`CRANKHOG PEN  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${view.logs.length + 1}  ·  `}
         bank={bank}
+        note={fightNote}
         busy={busy}
         onTurn={view.next === 'go' ? (t) => doit(() => takeTurn(row, t)) : undefined}
         status={view.next === 'wait' ? `Round ${row.round}: waiting on ${them}.` : undefined}

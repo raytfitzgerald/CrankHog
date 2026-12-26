@@ -208,7 +208,8 @@ export function TalkBox({
             }))}
             onPick={(n) => choices![n]?.run()}
             onBack={() => {
-              const out = choices!.find((c) => /^(no|not now|cancel|leave|back|run)/i.test(c.label))
+              // the way out, never a way in: "Back to the fight" isn't one (the players' test)
+              const out = choices!.find((c) => /^(no|not now|later|cancel|leave)\b|^(back|run)$/i.test(c.label))
               if (out) out.run()
               else onDone()
             }}

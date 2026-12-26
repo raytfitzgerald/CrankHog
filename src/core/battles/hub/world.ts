@@ -1337,6 +1337,7 @@ function inQuest(d: Draft, name: string, questId: string, part: string): void {
   if (i >= 0) d.people[i] = { ...d.people[i]!, action: { k: 'quest', questId, part } }
 }
 inQuest(lampKeeper, 'Lighthouse keeper', LAMP, 'keeper')
+lampKeeper.after('Lighthouse keeper', 'lit', 'We have a lighthouse again. I keep the job, and now the job keeps me up at night.')
 inQuest(netMender, 'Net mender', LAMP, 'cloth')
 {
   const chandlery = home(
@@ -1381,6 +1382,7 @@ trainer(quay, 'tr.pell', 3, 35, 'down')
 
 inQuest(widow, 'Miller’s widow', WHEEL, 'widow')
 inQuest(ferryman, 'Ferryman', WHEEL, 'grease')
+widow.after('Miller’s widow', 'turning', 'Hear that? The wheel. Otto’s mill grinds flour by day again, and riders by night.')
 {
   const yard = home(
     mill,
@@ -1410,7 +1412,7 @@ home(
   'The bakery',
   'Baker',
   'Flour from the next town over, since the mill stopped. It’s fine. It isn’t Millbrook flour, but it’s fine.',
-)
+).after('Baker', 'turning', 'Millbrook flour again, from the mill. Taste that. That’s a loaf with a river in it.')
 mill.p.rect(51, 19, 5, 1, 'p')
 home(
   mill,
@@ -1419,7 +1421,7 @@ home(
   'The granary',
   'Granary keeper',
   'Every sack in here is waiting for the mill to turn again. Some of them have been waiting longer than I have.',
-)
+).after('Granary keeper', 'turning', 'The mill’s turning, so the sacks are going out at last. I’d got used to them. I talk to the empty spaces now.')
 // the boathouse's path out of the mud to Green Lane, and the mill cottages' front path
 mill.p.rect(43, 34, 5, 1, 'p').rect(47, 29, 1, 5, 'p').rect(51, 26, 8, 1, 'p')
 home(
@@ -1458,6 +1460,7 @@ for (const [n, x, y] of [
   })
 town.thing(34, 29, 'The goose green’s gate, tied shut with string. A sign: NELL’S GEESE. ALL THREE OF THEM. ALLEGEDLY.', { k: 'quest', questId: GEESE, part: 'gate' })
 folk(town, 'Nell’s farmhand', 36, 27, 'down', 'Nell’s geese are out again. All three. She’ll want them back on the green before dark.', 0, { k: 'quest', questId: GEESE, part: 'nell' })
+town.after('Nell’s farmhand', 'geese', 'All three geese on the green, gate tied. Nell says thank you. The geese say nothing, as usual.')
 folk(town, 'Scarecrow fan', 9, 28, 'down', 'That field’s full of things that hide. The scarecrow doesn’t scare any of them. I’ve asked it to try harder.', 1)
 
 /* ---------- Saltpan's land yacht club (25 December 2026) ---------- */
@@ -1476,6 +1479,7 @@ folk(salt, 'Commodore Pell', 41, 10, 'down', 'Lost a whole yacht in the big blow
   questId: YACHT,
   part: 'commodore',
 })
+salt.after('Commodore Pell', 'yacht', 'The Salt Hog, back on her wheels. Best-kept yacht in any desert. Only yacht in any desert, but still.')
 inQuest(saltRaker, 'Salt raker', YACHT, 'sail')
 inQuest(hermitHut, 'Hermit', YACHT, 'wheel')
 folk(salt, 'Salt-pan walker', 12, 30, 'left', 'The pans go pink in summer. Something in the brine. Something else in the brine eats it.', 1)
@@ -1494,6 +1498,7 @@ folk(salt, 'Salt-pan walker', 12, 30, 'left', 'The pans go pink in summer. Somet
   )
   crag.p.rect(44, 8, 1, 6, 'p')
   inQuest(lampRoom, 'Lampman', LAMPS, 'lampman')
+  lampRoom.after('Lampman', 'caves', 'Thirty years I lit those caves, and now they’re lit again. I go down just to look at them.')
 }
 {
   home(
@@ -1527,6 +1532,7 @@ folk(crag, 'Pool watcher', 20, 40, 'up', 'The rain fills the pit every spring. S
     (d) => d.thing(8, 1, 'The bothy stove.', { k: 'quest', questId: STOVE, part: 'stove' }),
   )
   inQuest(bothy, 'Bothy keeper', STOVE, 'keeper')
+  bothy.after('Bothy keeper', 'warm', 'The stove’s going again, so they come up again. I’ve had four riders and a goat this week.')
 }
 inQuest(peak, 'Summit hiker', STOVE, 'kettle')
 peak.p.set(2, 20, 'Z')
@@ -1536,6 +1542,7 @@ folk(peak, 'Cairn builder', 26, 3, 'down', 'Everyone who rides up adds a stone. 
 
 // Skyhold's bell (quests.ts BELL): the bell keeper by the arch asks, the hut keeper has rope
 folk(sky, 'Bell keeper', 36, 9, 'right', 'The bell under the arch hasn’t rung in years. The lights only come when it rings.', 0, { k: 'quest', questId: BELL, part: 'keeper' })
+sky.after('Bell keeper', 'aurora', 'The bell rings again, and the lights come every night now. I’ve stopped sleeping. Worth it.')
 inQuest(skyHut!, 'Hut keeper', BELL, 'rope')
 
 // Skyhold's keepers' hall, on the citadel below the square

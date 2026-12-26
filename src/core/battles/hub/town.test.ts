@@ -6,6 +6,16 @@ import { PROPS, PROP_SIZE } from './props'
 import { facing, gymMapId, HUB, HUB_START, hideAt, hubPlace, hubProblems, outdoorOf, reachable, safeStart, TOWNS } from './town'
 
 describe('the town', () => {
+  it('has the people who talk about a quest’s trouble say otherwise once it’s put right (the players’ test)', () => {
+    const marks = new Map<string, string>()
+    for (const pl of Object.values(HUB)) for (const p of pl.people) if (p.after) marks.set(p.name, p.after.mark)
+    expect(marks.get('Miller’s widow')).toBe('turning')
+    expect(marks.get('Baker')).toBe('turning')
+    expect(marks.get('Granary keeper')).toBe('turning')
+    for (const [who, mark] of [['Lighthouse keeper', 'lit'], ['Nell’s farmhand', 'geese'], ['Commodore Pell', 'yacht'], ['Lampman', 'caves'], ['Bothy keeper', 'warm'], ['Bell keeper', 'aurora']])
+      expect(marks.get(who), who).toBe(mark)
+  })
+
   it('is well made: every door lands on floor, everyone and everything can be reached', () => {
     expect(hubProblems()).toEqual([])
   })

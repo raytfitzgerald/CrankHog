@@ -4,6 +4,7 @@
 
 import { Painter } from '../../world/paint'
 import type { Dir, GameMap, TileDef } from '../../world/types'
+import type { LandmarkState } from './quests'
 
 /** What happens when the rider talks to someone or looks at something. */
 export type HubAction =
@@ -43,6 +44,14 @@ export interface HubPerson {
   readonly action?: HubAction
   /** A friend out in the town (their name tag says so); everyone else's is plain. */
   readonly friend?: boolean
+  /** What they say instead once a side quest has put the town right (the mill turning, the lamp lit). */
+  readonly after?: After
+}
+
+/** Words for once a quest's landmark is put right, so nobody still says the mill has stopped (the players' test). */
+export interface After {
+  readonly mark: keyof LandmarkState
+  readonly says: string
 }
 
 export interface HubThing {
@@ -50,6 +59,7 @@ export interface HubThing {
   readonly y: number
   readonly says: string
   readonly action?: HubAction
+  readonly after?: After
 }
 
 export interface HubDoor {
@@ -194,6 +204,15 @@ export class Draft {
   }
   person(p: HubPerson): this {
     this.people.push(p)
+    return this
+  }
+  /** Someone here by name, or the thing at x, y, says this once `mark`'s quest is done. Throws when there's no such one. */
+  after(who: string | readonly [number, number], mark: keyof LandmarkState, says: string): this {
+    const list: { says: string; after?: After }[] = typeof who === 'string' ? this.people.filter((p) => p.name === who) : this.things.filter((t) => t.x === who[0] && t.y === who[1])
+    if (list.length !== 1) throw new Error(`after: ${String(who)} in ${this.id} matches ${list.length}`)
+    const i = typeof who === 'string' ? this.people.indexOf(list[0] as HubPerson) : this.things.indexOf(list[0] as HubThing)
+    if (typeof who === 'string') this.people[i] = { ...this.people[i]!, after: { mark, says } }
+    else this.things[i] = { ...this.things[i]!, after: { mark, says } }
     return this
   }
   thing(x: number, y: number, says: string, action?: HubAction): this {
