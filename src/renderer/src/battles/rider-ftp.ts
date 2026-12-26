@@ -9,9 +9,13 @@ export function useBattleFtp(): number | null {
   const [ftp, setFtp] = useState<number | null>(null)
   useEffect(() => {
     let live = true
-    void athleteSnapshot().then((a) => {
-      if (live) setFtp(a.ftpDefault ? null : battleFtp(a.ftpW))
-    })
+    // a profile that can't be read leaves the asks in % of FTP, never an unhandled rejection
+    athleteSnapshot().then(
+      (a) => {
+        if (live) setFtp(a.ftpDefault ? null : battleFtp(a.ftpW))
+      },
+      () => {},
+    )
     return () => {
       live = false
     }
