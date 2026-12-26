@@ -86,14 +86,14 @@ export function LiveBout({
           </div>
           <div className="flex min-h-0 shrink flex-col gap-2 overflow-y-auto md:w-[23em] md:shrink-0">
             {on ? <Round row={row} bout={bout} side={side} them={them} /> : <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
-            <p className="font-display text-xs text-ink-dim">
-              Your Grit {bout[side].grit} / {MAX_GRIT} · {them}’s Grit {bout[foe].grit} / {MAX_GRIT}
-            </p>
           </div>
         </div>
         {/* what a rider mid-pedal reaches for (easier, harder, getting off) stays in view at every size: the round's
             panel above scrolls before this does */}
         <div className="flex shrink-0 flex-col gap-2">
+          <p className="font-display text-xs text-ink-dim">
+            Your Grit {bout[side].grit} / {MAX_GRIT} · {them}’s Grit {bout[foe].grit} / {MAX_GRIT}
+          </p>
           {on && riding && <RecordingBar compact />}
           <div className="flex flex-wrap items-center gap-2">
             {on && holds === 'me' && (

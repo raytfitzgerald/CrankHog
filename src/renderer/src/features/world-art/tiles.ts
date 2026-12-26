@@ -147,7 +147,7 @@ function fray(
   map: GameMap,
   same: readonly string[],
   /** Only sides meeting these are cut (natural banks, for water), and the edge left gets a rim of this colour. */
-  opts: { readonly only?: readonly string[]; readonly rim?: string } = {},
+  opts: { readonly only?: readonly string[]; readonly rim?: string; readonly under?: 'grass' | 'sand' | 'scree' } = {},
 ): void {
   if (!map.id.startsWith('hub.')) return
   const open = (dx: number, dy: number) => {
@@ -184,11 +184,28 @@ function fray(
       }
   }
   g.clip()
-  const beside = [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art)
-  if (beside.includes('sand') || beside.includes('dunes')) sand(g, x, y, tx, ty)
-  else if (stony(map)) scree(g, x, y, tx, ty, map)
+  // what shows where the edge is cut: the ground round it, whichever there's most of (a pond on a gravel pit's floor
+  // shows gravel, not a lawn), else the map's own
+  const under = opts.under ?? groundAround(map, tx, ty)
+  if (under === 'sand') sand(g, x, y, tx, ty)
+  else if (under === 'scree') scree(g, x, y, tx, ty, map)
   else grass(g, x, y, tx, ty)
   g.restore()
+}
+
+const GROUND_OF: Readonly<Record<string, 'grass' | 'sand' | 'scree'>> = {
+  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree',
+}
+/** The plain ground most of the eight tiles round (tx, ty) are: grass, sand or scree. */
+function groundAround(map: GameMap, tx: number, ty: number): 'grass' | 'sand' | 'scree' {
+  const n = { grass: 0, sand: 0, scree: 0 }
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const k = GROUND_OF[tileAt(map, tx + dx, ty + dy)?.art ?? '']
+      if (k && (dx || dy)) n[k]++
+    }
+  const best = (Object.keys(n) as (keyof typeof n)[]).reduce((a, b) => (n[b] > n[a] ? b : a), 'grass')
+  return n[best] ? best : stony(map) ? 'scree' : 'grass'
 }
 
 function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): boolean {
@@ -333,7 +350,7 @@ function water(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
     const i = Math.floor(hash(tx, ty, k + 90) * 12), j = Math.floor(hash(tx, ty, k + 95) * 15)
     rect(g, x + i, y + j, 4, 1, '#8ac0e8')
   }
-  const wet = (dx: number) => ['water', 'bridge', 'bridgerail'].includes(tileAt(map, tx + dx, ty)?.art ?? 'water')
+  const wet = (dx: number) => ['water', 'bridge', 'bridgerail', 'shallows'].includes(tileAt(map, tx + dx, ty)?.art ?? 'water')
   // in a town, a natural bank (grass, sand, ferns) wanders in a wave with a muddy rim, like the snow's and the mud's
   // edges; beside a path, a quay, a wall or a house the edge stays straight, and so do the salt pans
   const wanders = map.id.startsWith('hub.') && !STRAIGHT_WATER.has(map.id)
@@ -845,7 +862,12 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       if (h % 3 === 0) { oval(g, x + 3, y + 13, 2, 1, '#7a746a'); px(g, x + 2, y + 12, '#a8a296') }
       return
     }
-    case 'scree': return scree(g, x, y, tx, ty, map)
+    case 'scree': {
+      scree(g, x, y, tx, ty, map)
+      // where the scree meets the grass the edge wanders
+      if (map.id.startsWith('hub.')) fray(g, x, y, tx, ty, map, ['scree', 'rubble', 'drift', 'cavestone'], { only: ['grass', 'flowers'], under: 'grass' })
+      return
+    }
     case 'slab': {
       // a flat-topped rock, low enough to stand on: the kidlet's (round 2: a real block of rock, its face dark and
       // cracked under a lit top, the shadow on the scree round its foot, so it reads as something it's up on)
@@ -961,7 +983,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     // the town's own (pet battles' hub): long grass where pets hide, sand by the sea, a street lamp and a post box
     case 'tallgrass': {
-      if (sandy(map)) {
+      if (sandy(map) || (map.id.startsWith('hub.') && groundAround(map, tx, ty) === 'sand')) {
         // on the flats it's scrub: dry tufts on sand, in clumps with gaps, never a lawn
         sand(g, x, y, tx, ty)
         for (let k = 0; k < 4; k++) {
@@ -1134,7 +1156,12 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       }
       return
     }
-    case 'sand': return sand(g, x, y, tx, ty)
+    case 'sand': {
+      sand(g, x, y, tx, ty)
+      // in a town or on a route, where sand meets grass the edge wanders, as the mud's and the water's do
+      if (!sandy(map)) fray(g, x, y, tx, ty, map, ['sand', 'dunes', 'tallgrass'], { only: ['grass', 'flowers'], under: 'grass' })
+      return
+    }
     case 'lamp': {
       const setts = ground(g, x, y, tx, ty, map)
       dith(g, x + 4, y + 13, 8, 3, setts ? '#2a241e' : '#1a2a10', 0.5)

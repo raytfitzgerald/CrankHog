@@ -737,31 +737,39 @@ joinNS(flatsRoad, 10, salt, 19)
 /* ---------- Pinewood Climb, west to Crag End ---------- */
 
 const pines = outdoors('hub.route3', 'Pinewood Climb', 54, 22, 'g', 'P')
-{
-  const p = pines.p
-  p.rect(1, 1, 22, 20, 'z').rect(43, 13, 8, 7, ':').rect(27, 7, 11, 6, ':')
-  p.rect(40, 10, 14, 2, 'p')
-    .rect(40, 4, 2, 8, 'p')
-    .rect(24, 4, 18, 2, 'p')
-    .rect(24, 4, 2, 13, 'p')
-    .rect(8, 15, 18, 2, 'p')
-    .rect(8, 12, 2, 5, 'p')
-    .rect(0, 12, 10, 2, 'p')
-  p.rect(12, 2, 8, 4, 'P')
-    .rect(28, 14, 6, 6, 'P')
-    .rect(44, 1, 6, 2, 'P')
-    .rect(2, 2, 4, 6, 'k')
-    .rect(14, 18, 6, 2, 'P')
-    .set(18, 9, 'k')
-    .set(36, 16, 'P')
-    .set(37, 16, 'P')
-  p.set(51, 9, 's').set(3, 11, 's')
-}
+// Uphill west through the pines (round 2): in past the logging camp, over the footbridge where the stream drops into
+// its pool, down a switchback and up onto the high scree, with snow lying in the top corner, to Crag End.
+paintRows(pines, [
+  'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP',
+  'PzzzzzzyyyzzzzzzzzzzzPPPPPPggggggwwgggggggggPPgggggggP',
+  'PzyyyyzyyyzzzzzzzzzzzPPPPPPgggggggwwggggggggPPgggggggP',
+  'PzyyyyzzzzzzzzzzzzzzgPPPPPPgggggggwwYggggggeeggeeegggP',
+  'Pzyyyyzzzzzkzzzzzzzzggggggggppppp==pppppppgeeggggggggP',
+  'Pyyyzzzzzzzzzzzzzzzgggggggggppppp==pppppppggggggggeggP',
+  'Pyyyzzzzzzzzzzzzzzzgg::::::gppgggwwgggggppggggUgggeggP',
+  'Pzzzzzzzzzzzzzkzzzzzg::::::gppggwwgg:::gppgggggggggggP',
+  'Pzzzzzzzzzzzzzzzzzppppppppppppggwwgg:::gppgggggggggggP',
+  'Pzzzzzkzzzzzzzzzzzppppppppppppgggwwg:::gppgggggggggsgP',
+  'PzzzzzzzzzzzzzzzzzppgggggPPPPggggwwg:::gpppppppppppppp',
+  'PzzszzzzzzzzzzzzzzppgggggPPPPggggwwgggggpppppppppppppp',
+  'ppppppppppppppppppppgggggggggggggwwggggggggggggggggggP',
+  'ppppppppppppppppppppggggggggggggggwwgPPPPgg:::::::::gP',
+  'PzzzzzzzzzzzzzzzzzzzggPPPPPPgggwwwwwgPPPPgg:::::::::gP',
+  'Pzzzzzzzz:::::zzzzzzzgPPPPPPggwwwwwwwPPPPgg:::::::::gP',
+  'Pzzkkkzzz:::::zzzzzzzgPPPPPPggwwwwwwwPPPPgg:::::::::gP',
+  'Pzzkkkzzz:::::zzzzzzggPPPPPPggwwwwwwwPPPPgg:::::::::gP',
+  'Pzzkkkzzz:::::zzkzzzggPPPPPPggwwwwwwwPPPPgg:::::::::gP',
+  'PzzzzzzzzkzzzzzzzzzgggPPPPPPgggwwwwwgPPPPggggggggggggP',
+  'PzzzzzzzzzzzzzzzzzzggggggggggggggwwggggggggggggggggggP',
+  'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP',
+])
 pines.thing(51, 9, 'PINEWOOD CLIMB. West to Crag End. Uphill. Sorry.', { k: 'map' })
 pines.thing(3, 11, 'PINEWOOD CLIMB. East to Pen Town. Downhill. You’re welcome.', { k: 'map' })
-trainer(pines, 'tr.bram', 33, 6, 'down')
-trainer(pines, 'tr.tess', 15, 14, 'down')
-folk(pines, 'Woodcutter', 46, 8, 'down', 'Every one of these pines has a name. I forget all of them.')
+pines.thing(36, 3, 'A trail marker cut from a log: HALFWAY. On the back, smaller: NOT REALLY.')
+pines.thing(46, 6, 'The camp’s water butt. A tin mug hangs off it on a string, for anyone.')
+trainer(pines, 'tr.bram', 30, 6, 'up')
+trainer(pines, 'tr.tess', 12, 11, 'down')
+folk(pines, 'Woodcutter', 47, 5, 'down', 'Every one of these pines has a name. I forget all of them.')
 joinWE(pines, 10, town, 16)
 
 /* ---------- Crag End ---------- */
