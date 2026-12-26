@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerSoon, namedFirst, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, pedalled, NO_POWER, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerSoon, namedFirst, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, pedalled, crawled, NO_POWER, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -293,6 +293,8 @@ const PRESSED_ASIDE = 13
 /** (round 5) Her hop from Gristle's back up onto Loin's shoulder at Sable's gate: how long, in seconds, and how high it arcs, in grid pixels. */
 const PIP_HOP_S = 0.45
 const PIP_HOP_UP = 14
+/** (Chapter 8 c8x1) A hop from seat to seat on Loin is drawn at its own seats' depth only this share at each end; behind his head between. */
+const HOP_ENDS = 0.08
 /** On his back, from behind: how much lower than on a shoulder, in grid pixels, so the back of his head is clear. */
 const PERCH_BACK_DOWN = 8
 /**
@@ -425,6 +427,9 @@ export class Game {
   private asked: Extract<Beat, { kind: 'say' | 'narrate' }> | null = null
   /** The actor a scene holds the camera on (the collector going, the leader in the yard). */
   private camOn: string | null = null
+  /** (Chapter 8 c8x1) Where each actor the camera is on was last seen, so one who walks off the map holds the shot there. */
+  private camSeen = new Map<string, { x: number; y: number }>()
+  private camSeenFor: string | null = null
   /** The tile Loin last stepped from, for a script that sends him back. */
   private cameFrom: { x: number; y: number } | null = null
   /** When Z was last pressed, so a choice can tell a mash from a press. */
@@ -488,7 +493,9 @@ export class Game {
   private perchSeat: Seat | null = null
   /** (Chapter 7 round 5) Where Pip last sat on Gristle's back, and when, and her hop from there up to Loin's shoulder. */
   private pipRode: { x: number; y: number; t: number } | null = null
-  private pipHop: { x: number; y: number; t: number } | null = null
+  /** (Chapter 8 extras) Where she was drawn on him last frame, and on which seat: a new seat starts a hop from there. */
+  private pipDrawn: { seat: Seat; dir: Dir; x: number; y: number; t: number; order: number } | null = null
+  private pipHop: { x: number; y: number; t: number; from?: number } | null = null
   /** (Chapter 7 round 5) Which way Pip faces on his shoulder when a scene turns her, not the way he does (null: his way). */
   private pipFaces: Dir | null = null
   /** Dev and demo controls for a story ride: power as a share of FTP, auto-ride, and how fast ride time runs. */
@@ -1100,6 +1107,11 @@ export class Game {
     if (r.ride.stillFlag) {
       if (well === undefined && !(cut ? cut.pushed : samples).some((s) => s >= NO_POWER)) this.flags.add(r.ride.stillFlag)
       else this.flags.delete(r.ride.stillFlag)
+    }
+    // (Chapter 8 extras) pedalled, but at a crawl the whole way (a skip counts as ridden as written: not a crawl)
+    if (r.ride.crawlFlag) {
+      if (well === undefined && crawled(cut ? cut.pushed : samples.filter((s) => s >= NO_POWER), r.ride)) this.flags.add(r.ride.crawlFlag)
+      else this.flags.delete(r.ride.crawlFlag)
     }
     // (Chapter 8 round 9) stayed up to the end, not out hard and faded (a skip counts as ridden as written: neither)
     if (r.ride.keptFlag) {
@@ -2320,7 +2332,21 @@ export class Game {
     // (Chapter 8 round 10) someone the map names but not stood up yet as their own actor (ivo.held, in Ivo's place till
     // the actors are next put up): their tile, as the map stands them
     const npcAt = (id: string) => { const n = this.actors.some((a) => a.npc.id === id) ? undefined : this.map.npcs.find((m) => m.id === id); return n ? [{ x: n.x, y: n.y }] : [] }
-    const held = this.camOn ? this.camOn.split('+').flatMap((id) => tileOf(id) ?? [...this.actors.filter((a) => a.npc.id === id).map((a) => position(a.w)), ...npcAt(id)]) : []
+    // (c8x1) someone the camera's on who has walked off the map since it went on them: where they went off, never back on
+    // their map tile (Ivo off the Pan's east edge, so the shot doesn't whip back west)
+    if (this.camSeenFor !== this.camOn) { this.camSeen.clear(); this.camSeenFor = this.camOn }
+    // (and once every one of them has walked off, the shot eases back to Loin, never sitting on the empty salt)
+    let gone = 0
+    const onActor = (id: string) => {
+      const on = this.actors.filter((a) => a.npc.id === id).map((a) => position(a.w))
+      if (on[0]) { this.camSeen.set(id, on[0]); return on }
+      const last = this.camSeen.get(id)
+      if (last) gone++
+      return last ? [last] : npcAt(id)
+    }
+    const ids = this.camOn ? this.camOn.split('+') : []
+    const held0 = ids.flatMap((id) => tileOf(id) ?? onActor(id))
+    const held = ids.length && gone === ids.length ? [] : held0
     const p = held.length ? { x: held.reduce((t, q) => t + q.x, 0) / held.length, y: held.reduce((t, q) => t + q.y, 0) / held.length } : position(this.player)
     // with a box up, Loin sits in the middle of what the box leaves, and the map may slide up under the box
     // (a fade between lines keeps the lift: out, as the line before had it; in, as the line after will, so the fade is
@@ -2448,7 +2474,7 @@ export class Game {
     const decor = this.decorShown()
     // where everyone should stand off their tile this frame; they slide there (Nudges), never jump
     const dt = this.lastDt
-    if (this.nudgeMap !== this.map.id) { this.nudges.clear(); this.nudgeMap = this.map.id; this.pipSide = 0; this.perchSeat = null }
+    if (this.nudgeMap !== this.map.id) { this.nudges.clear(); this.nudgeMap = this.map.id; this.pipSide = 0; this.perchSeat = null; this.pipDrawn = null }
     const shiftTo = new Map<object, number>()
     const liftTo = new Map<object, number>()
     // Pip hops at Loin's heel; on his own tile she sits on his shoulder, and so she does when the tile she'd stand on
@@ -2870,14 +2896,33 @@ export class Game {
         // (Chapter 7 round 5) just off Gristle's back (she sat there the frame before): she hops up, in an arc, to the seat
         if (this.pipRode && this.time - this.pipRode.t < 0.25) this.pipHop = { x: this.pipRode.x, y: this.pipRode.y, t: this.time }
         this.pipRode = null
+        // (Chapter 8 extras) a new seat on him (Loin settled, and her best seat moved): she hops there in the same small arc,
+        // from wherever she was drawn last frame (mid-hop too); under reduced motion she's simply there, as before
+        // (c8x1) and when he turns, whether or not her seat changes, so she never pops: from where her old seat sits on him
+        // as he faces now (where she was drawn is on his snout once he's turned), and the hop goes round behind his head,
+        // in front of him again only for its last few frames, so she never crosses his eye or snout
+        const was = this.pipDrawn
+        const turned = !!was && was.dir !== me.dir
+        if (at0 && was && this.time - was.t < 0.25 && !REDUCED && (was.x !== at0.x || was.y !== at0.y) &&
+          (was.seat !== this.perchSeat || (turned && Math.abs(was.x - at0.x) + Math.abs(was.y - at0.y) > 2))) {
+          const from = turned && !this.pipHop && was.seat !== this.perchSeat ? seatAt(was.seat, lx, ly) ?? was : was
+          this.pipHop = { x: from.x, y: from.y, t: this.time, from: turned ? mp.y - 0.02 : was.order }
+        }
         const hop = this.pipHop, hk = hop ? (this.time - hop.t) / PIP_HOP_S : 1
         if (hk >= 1) this.pipHop = null
         if (at0 && hop && hk < 1) {
           const k = hk * hk * (3 - 2 * hk)
           const hx = Math.round(hop.x + (at0.x - hop.x) * k), hy = Math.round(hop.y + (at0.y - hop.y) * k - Math.sin(Math.PI * hk) * grid(PIP_HOP_UP))
-          people.push({ y: mp.y + 0.03, draw: () => pg.drawImage(ps, hx, hy) })
+          // (off Gristle's back, in front as before; seat to seat, behind his head but for its first and last moments)
+          const order = hop.from === undefined ? mp.y + 0.03 : hk < HOP_ENDS ? hop.from : hk > 1 - HOP_ENDS ? at0.order : mp.y - 0.02
+          people.push({ y: order, draw: () => pg.drawImage(ps, hx, hy) })
+          this.pipDrawn = { seat: this.perchSeat, dir: me.dir, x: hx, y: hy, t: this.time, order }
         }
-        else if (at0) people.push({ y: at0.order, draw: () => pg.drawImage(ps, at0.x, at0.y) })
+        else if (at0) {
+          people.push({ y: at0.order, draw: () => pg.drawImage(ps, at0.x, at0.y) })
+          this.pipDrawn = { seat: this.perchSeat, dir: me.dir, x: at0.x, y: at0.y, t: this.time, order: at0.order }
+        }
+        else this.pipDrawn = null
       }
     }
     else if (pal && pipTo && !(shoulder && !sat)) {

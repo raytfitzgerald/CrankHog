@@ -339,7 +339,11 @@ const AT_PAN = { map: 'pan.flats', x: 2, y: 7, dir: 'right' } as const
 /** (round 9) `all`: over the band from start to finish (`<id>.ahead.all`), told as one bill, not many; else `often`. */
 interface ByRide { readonly all?: readonly Step[]; readonly often: readonly Step[]; readonly twice: readonly Step[]; readonly once: readonly Step[]; readonly under: readonly Step[]; readonly clean: readonly Step[] }
 // (round 4) only where the chase really went out over the top early (`c8.chase.even` unset); paced, she draws one
-const YESTERDAY: readonly Step[] = [{ if: ['c8.chase.even'], then: [
+// (extras) a chase pedalled only at a crawl (`c8.chase.crawl`): no surge on it, and nothing ridden with sense either
+const YESTERDAY: readonly Step[] = [{ if: ['c8.chase.crawl'], then: [
+  { say: 'isolde', text: 'Nothing to show you. Not one surge, today or in the line. And yesterday you went after them at a walk. So this is what one looks like.', mood: 0 },
+  { narrate: 'She draws it for him in the margin: a surge, and the hole a few minutes after it, like a bill coming due. His own page is flat as the Pan.' },
+], else: [{ if: ['c8.chase.even'], then: [
   { say: 'isolde', text: 'Nothing to show you. Not one surge, today, in the line, or yesterday on the heath. Good. This is what one looks like.', mood: 0 },
   { narrate: 'She draws it for him in the margin: a surge, and the hole a few minutes after it, like a bill coming due. His own page is flat as the Pan.' },
 ], else: [{ if: ['c8.chase.still'], then: [
@@ -358,7 +362,7 @@ const YESTERDAY: readonly Step[] = [{ if: ['c8.chase.even'], then: [
   ], else: [
     { narrate: 'And he can see it, when she shows him: the chase across the heath, all of it out in the first minutes, and the hole after it he fell into, like a bill coming due. Today\u2019s page is flat as the Pan.' },
   ] }] },
-] }] }]
+] }] }] }]
 /** (round 4) The drills ridden under, after a chase with no surge on it (paced, or round 16: never pedalled): today's page. */
 const SAVING: readonly Step[] = [
   { say: 'isolde', text: 'You were saving it. For what? Nobody\u2019s going to wait for you where I\u2019m sending you.', mood: 0 },
@@ -492,7 +496,10 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { warp: { map: 'heath.road', x: 20, y: 9, dir: 'right' } },
     { checkpoint: true },
     // (round 2) stopped early, he blows up: that's the fall, and Isolde's point
-    { if: ['c8.chase.all'], then: [
+    // (extras) pedalled all the way but at a crawl: gone after at a walk, never the whole heath
+    { if: ['c8.chase.crawl'], then: [
+      { narrate: 'After them, off the road, into the bracken, at about the pace of a man walking a dog. They\u2019re out of sight in a minute. He keeps on after nothing till the front wheel finds a rut, and he goes over the bars into the heather.' },
+    ], else: [{ if: ['c8.chase.all'], then: [
       { narrate: 'Across the heath, off the road, through the bracken, after one of them and then another, till there aren\u2019t any to be after and he\u2019s chasing nothing, and then over the bars into the heather.' },
     ], else: [{ if: ['c8.chase.even'], then: [
       // (round 4) stopped early but never out over the top: no blow-up to tell
@@ -502,7 +509,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
       { narrate: 'He points the bike after them, off the road, into the bracken, and never really gets going. It rolls a while on its own, then the front wheel finds a rut, and he goes over the bars into the heather.' },
     ], else: [
       { narrate: 'After them, off the road, into the bracken, flat out from the first turn of the pedals, and a few minutes in his legs just go, and he goes over the bars into the heather.' },
-    ] }] }] },
+    ] }] }] }] },
     { narrate: 'He lies there. The sky goes round. Somewhere a long way off, horns.' },
     { fade: 'in' },
     { run: 'c8.isolde.found' },
@@ -512,11 +519,14 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'A rider in Warden blue is looking down at him, stood over her bike. Older than Marjoram was. Silver hair cropped short. A face like the edge of a slate.' },
     { say: 'isolde', text: 'Varr. Dame Isolde Varr. That was my column you put yourself in front of.', mood: 0 },
     // (round 1) how far he really got
-    { if: ['c8.chase.all'], then: [
+    // (extras) and at a crawl, how fast
+    { if: ['c8.chase.crawl'], then: [
+      { say: 'isolde', text: 'Three of them, on your own, and then after them at a walk. You didn\u2019t catch one. You weren\u2019t going to.', mood: 0 },
+    ], else: [{ if: ['c8.chase.all'], then: [
       { say: 'isolde', text: 'Three of them, on your own, and then the whole heath. You didn\u2019t catch one.', mood: 0 },
     ], else: [
       { say: 'isolde', text: 'Three of them, on your own, and then after them. You didn\u2019t catch one. You didn\u2019t get far, either.', mood: 0 },
-    ] },
+    ] }] },
     { narrate: 'She looks at his shoulder. Everybody does.' },
     { say: 'isolde', text: 'Lowfield. All of Halden\u2019s heard. You\u2019re the one who lived.', mood: 0 },
     // (round 1) and what she's heard of him since, from the Wardens' own dockets
@@ -592,15 +602,17 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     ] },
   ],
   'c8.form.ask': [
-    // (round 5) after a chase ridden even, she's seen the other way he rides too
-    { if: ['c8.chase.even'], then: [
+    // (extras) a chase pedalled at a crawl: she hasn't seen him ride yet either
+    { if: ['c8.chase.crawl'], then: [
+      { say: 'isolde', text: 'Yesterday on the heath you went after them at a walk. So I don\u2019t know how you ride yet. Get it wrong in a line and you put four people in a ditch.', mood: 0 },
+    ], else: [{ if: ['c8.chase.even'], then: [
       { say: 'isolde', text: 'You ride like a man on fire. Yesterday on the heath you rode like one with sense. Pick one. In a line, the fire puts four people in a ditch.', mood: 0 },
     ], else: [{ if: ['c8.chase.still'], then: [
       // (round 16) a chase never pedalled: she hasn't seen him ride yet
       { say: 'isolde', text: 'Yesterday on the heath you never turned a pedal. So I don\u2019t know how you ride yet. Get it wrong in a line and you put four people in a ditch.', mood: 0 },
     ], else: [
       { say: 'isolde', text: 'You ride like a man on fire. That\u2019s fine on your own. In a line it puts four people in a ditch.', mood: 0 },
-    ] }] },
+    ] }] }] },
     { say: 'isolde', text: 'A line is six riders a wheel apart. You take your pull at the front, you swing off, you go to the back and you sit there and recover. Then you come round again. All morning.', mood: 0 },
     { say: 'isolde', text: 'Your wheel is my squire. Wren. Don\u2019t touch it.', mood: 0 },
     { set: 'c8.form.told' },
@@ -709,7 +721,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         ] }] }] },
         // (round 4) the heath only where he blew up on it
         // (round 16) and a chase never pedalled had no surge either: today's page, as for one paced
-        { if: ['c8.chase.even'], then: SAVING, else: [{ if: ['c8.chase.still'], then: SAVING, else: [
+        // (extras) and one at a crawl had none either
+        { if: ['c8.chase.even'], then: SAVING, else: [{ if: ['c8.chase.still'], then: SAVING, else: [{ if: ['c8.chase.crawl'], then: SAVING, else: [
           { say: 'isolde', text: 'You were saving it. For what? Look at yesterday. The heath.', mood: 0 },
           // (round 7) and the whole heath of it, where he rode it to the end (round 9: and stayed up, `c8.chase.kept`)
           { if: ['c8.chase.kept', 'c8.chase.all'], then: [
@@ -720,7 +733,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
           ], else: [
             { narrate: 'And he can see it, when she shows him: the chase across the heath, all of it out in the first minutes, and the hole after it he fell into, like a bill coming due.' },
           ] }] },
-        ] }] },
+        ] }] }] },
       ],
       clean: [
         // (round 4) held, but she came up level once or twice: said, and never passed over
@@ -852,9 +865,12 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'squire', text: 'Captain wrote you down. She writes everybody down. You got more pages than me.', mood: 0 },
   ], else: [{ if: ['c8.form'], then: [
     { say: 'squire', text: 'Wren says you\u2019ve got a fat arse. She says it about everybody. Mostly about me.', mood: 0 },
+  ], else: [{ if: ['c8.isolde.morning'], then: [
+    // (extras) and in the morning, not dusk's line again
+    { say: 'squire', text: 'It looked at me all night. Through the tent.', mood: 0 },
   ], else: [
     { say: 'squire', text: 'It\u2019s still looking at me.', mood: 0 },
-  ] }] }],
+  ] }] }] }],
   // (round 1) he was there: what he saw, not what he heard
   // (round 5) said once, then only what he's doing
   'c8.hask.done': [
@@ -876,15 +892,25 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c8.fan.camp': [{ narrate: 'One of Ivo\u2019s fans, dragged half the night across the heath and stood up by the camp\u2019s edge. A label tied to the crank, in Hask\u2019s hand: EVIDENCE.' }],
   // (round 1) the rest of the company
-  'c8.warden.rack': [{ if: ['c8.done'], then: [
+  // (extras) once at each stage, then a short line (`.1` flags, one a stage)
+  'c8.warden.rack': [{ if: ['c8.done'], then: [{ if: ['c8.warden.rack.done.1'], then: [
+    { say: 'company', text: 'Pool\u2019s still open. My money\u2019s on the pig.', mood: 0 },
+  ], else: [
     { say: 'company', text: 'Heard about the Pan. And the dog. There\u2019s a pool on which of your two bites Hask first.', mood: 0 },
     // (round 3) the held twins, here on their way to Halden
     { if: ['c8.twins.held'], then: [{ say: 'company', text: 'The twins are by the cart. Ivo\u2019s still talking. Fenn asked after the dog.', mood: 0 }] },
-  ], else: [{ if: ['c8.form'], then: [
+    { set: 'c8.warden.rack.done.1' },
+  ] }], else: [{ if: ['c8.form'], then: [{ if: ['c8.warden.rack.form.1'], then: [
+    { say: 'company', text: 'Twice. I\u2019ve still got the gravel to show for it.', mood: 0 },
+  ], else: [
     { say: 'company', text: 'You\u2019ll get the hang of the line. Wren put me in a ditch my first week. Twice.', mood: 0 },
+    { set: 'c8.warden.rack.form.1' },
+  ] }], else: [{ if: ['c8.warden.rack.1'], then: [
+    { say: 'company', text: 'Still not touching them? Good.', mood: 0 },
   ], else: [
     { say: 'company', text: 'Lowfield. Don\u2019t touch the bikes. Don\u2019t touch anything.', mood: 0 },
-  ] }] }],
+    { set: 'c8.warden.rack.1' },
+  ] }] }] }],
   // (round 3) the held twins in a cart at camp for the night, on their way to Halden
   // (round 4) once, then short, as everyone else at camp is
   'c8.ivo.cart': [{ if: ['c8.ivo.cart.1'], then: [
@@ -896,7 +922,13 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   ] }],
   // (round 4) the held twins' dog, and the Warden with their rope
   'c8.lurcher.cart': [{ narrate: 'Ivo\u2019s lurcher, sat by the cart\u2019s wheel, much better at waiting than its owner. It\u2019s had practice now.' }],
-  'c8.warden.cart': [{ say: 'company', text: 'Their rope\u2019s round my wrist till Halden. I\u2019ve heard about the Pan road three times. He\u2019s started on the fourth.', mood: 0 }],
+  // (extras) once, then short
+  'c8.warden.cart': [{ if: ['c8.warden.cart.1'], then: [
+    { say: 'company', text: 'Fourth time. He\u2019s got to the fans.', mood: 0 },
+  ], else: [
+    { say: 'company', text: 'Their rope\u2019s round my wrist till Halden. I\u2019ve heard about the Pan road three times. He\u2019s started on the fourth.', mood: 0 },
+    { set: 'c8.warden.cart.1' },
+  ] }],
   'c8.fenn.cart': [{ if: ['c8.fenn.cart.1'], then: [
     { narrate: 'Fenn is looking at the cart\u2019s wheel and nothing else.' },
   ], else: [
@@ -904,13 +936,23 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Loin looks round. Squall is sat against Gristle on the cold side, chewing something of Gristle\u2019s. Fenn sees it. He doesn\u2019t say anything else.' },
     { set: 'c8.fenn.cart.1' },
   ] }],
-  'c8.warden.fire': [{ if: ['c8.done'], then: [
+  // (extras) once at each stage, then a short line
+  'c8.warden.fire': [{ if: ['c8.done'], then: [{ if: ['c8.warden.fire.done.1'], then: [
+    { say: 'company.2', text: 'That was the bottom. The dog had it.', mood: 0 },
+  ], else: [
     { say: 'company.2', text: 'Oats. Again. Here, there\u2019s a bit in the bottom for the dog.', mood: 0 },
-  ], else: [{ if: ['c8.isolde.morning'], then: [
+    { set: 'c8.warden.fire.done.1' },
+  ] }], else: [{ if: ['c8.isolde.morning'], then: [{ if: ['c8.warden.fire.morning.1'], then: [
+    { say: 'company.2', text: 'Still oats. Still an order.', mood: 0 },
+  ], else: [
     { say: 'company.2', text: 'Oats. Eat them. Captain says it\u2019s an order, and she means it.', mood: 0 },
+    { set: 'c8.warden.fire.morning.1' },
+  ] }], else: [{ if: ['c8.warden.fire.1'], then: [
+    { say: 'company.2', text: 'Over there. Go on.', mood: 0 },
   ], else: [
     { say: 'company.2', text: 'Oats. Take them and sit over there.', mood: 0 },
-  ] }] }],
+    { set: 'c8.warden.fire.1' },
+  ] }] }] }],
 
   /* Wren */
   // (round 1) guarded at first: she sizes him up and goes back to her boots, so the line's words are the first
@@ -924,7 +966,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   'c8.wren.morning': [{ say: 'wren', text: 'Line\u2019s now. Don\u2019t half-wheel me.', mood: 0 }, { set: 'c8.wren.1' }],
   // (round 2) short once she's been turned down
   'c8.wren.bet': [{ if: ['c8.wren.declined'], then: [
-    { say: 'wren', text: 'Still want that bet? Loop gate to the fire.', mood: 0 },
+    // (extras) and asked again, short
+    { say: 'wren', text: 'Still want that bet?', mood: 0 },
     { run: 'c8.wren.ask' },
   ], else: [
     { say: 'wren', text: 'A bet. Loop gate to the fire. Standing start. If I win you do my washing-up for a week.', mood: 0 },
@@ -939,10 +982,22 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { checkpoint: true },
     // (round 3) her own shape: she comes with everything saved, so her first hit lands before Loin's moved
     // (round 4) said as the fight plays it: a round on his wheel first, then the Breakaway (sims in c8round4)
-    { narrate: 'Wren\u2019s a courier: she rides easy a round, saving it, and then her Breakaway lands before you\u2019ve moved. Take it on a guard: Hedge Line holds two rounds, so open with it, or put it up when she looks ready to go. Then she\u2019s spent, and a spinner goes round her: Bean Carry, every round you can pay for it.' },
+    // (extras) the how-to the first time she offers it, not on every offer after
+    { if: ['c8.wren.told'], then: [], else: [
+      { narrate: 'Wren\u2019s a courier: she rides easy a round, saving it, and then her Breakaway lands before you\u2019ve moved. Take it on a guard: Hedge Line holds two rounds, so open with it, or put it up when she looks ready to go. Then she\u2019s spent, and a spinner goes round her: Bean Carry, every round you can pay for it.' },
+      { set: 'c8.wren.told' },
+    ] },
     { choice: ['Race her (Loin, live on the bike)', 'Not now'], then: [
       [{ fight: 'c8-wren', phase: 2 }],
-      [{ say: 'wren', text: 'Thought not.', mood: 0 }, { set: 'c8.wren.declined' }],
+      // (extras) turned down a second time, a line of her own
+      // (extras) and a third time, and every time after, shorter still
+      [{ if: ['c8.wren.declined.2'], then: [
+        { say: 'wren', text: 'Course not.', mood: 0 },
+      ], else: [{ if: ['c8.wren.declined'], then: [
+        { say: 'wren', text: 'Thought not. Twice now.', mood: 0 },
+        { narrate: 'She shrugs and goes back to her bag.' },
+        { set: 'c8.wren.declined.2' },
+      ], else: [{ say: 'wren', text: 'Thought not.', mood: 0 }] }] }, { set: 'c8.wren.declined' }],
     ] },
   ],
   'c8-wren.after': [
@@ -1037,16 +1092,24 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   'c8.crowd.1': [{ say: 'tollrider', text: 'Ivo\u2019s fans are going tonight. Somebody\u2019s going to win the wrong way and find out.', mood: 0 }],
   'c8.crowd.2': [{ say: 'tollrider', text: 'Fenn hasn\u2019t lost a final in nine years. Don\u2019t ask him about the tenth.', mood: 0 }],
   'c8.crowd.3': [{ narrate: 'He\u2019s counting a fist of coins and getting a different number every time.' }],
-  'c8.wren.pan': [
+  // (extras) once, then short
+  'c8.wren.pan': [{ if: ['c8.wren.pan.1'], then: [
+    { say: 'wren.cap', text: 'Still don\u2019t know you.', mood: 0 },
+  ], else: [
     { narrate: 'Wren, in a black-and-gold cap she got from somewhere, looks straight through him.' },
     { say: 'wren.cap', text: 'Do I know you? I don\u2019t know you. Put your name down. Ivo.', mood: 0 },
-  ],
+    { set: 'c8.wren.pan.1' },
+  ] }],
   'c8.wren.pan.final': [{ say: 'wren.cap', text: 'He\u2019s put the fans on. I watched him. Every third heat. Don\u2019t look at me.', mood: 0 }],
   'c8.wren.raid': [{ narrate: 'Wren has the cap off and a letter out, and she\u2019s writing on the back of it, small, as fast as Ivo talks.' }],
-  'c8.fenn': [
+  // (extras) once, then short
+  'c8.fenn': [{ if: ['c8.fenn.1'], then: [
+    { narrate: 'Fenn doesn\u2019t look up from his chain. He points at Ivo with his chin.' },
+  ], else: [
     { narrate: 'Fenn Dacre. Ivo\u2019s twin, which you can see if you look, and nothing like him, which you can see straight off. Lean as a whip. He doesn\u2019t look up from his chain.' },
     { say: 'fenn', text: 'Put your name down with him. I don\u2019t do the talking.', mood: 0 },
-  ],
+    { set: 'c8.fenn.1' },
+  ] }],
   'c8.fenn.final': [{ say: 'fenn', text: 'You\u2019re in the final. Good. I was bored.', mood: 0 }],
   // (round 1) after he's had you once
   // (round 5) and calls his brother over, so the rematch is offered from whichever twin he goes to
@@ -1375,8 +1438,14 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         { walk: 'hask.pan', to: [[12, 5], [12, 4], [11, 4]], facing: 'left' },
         { say: 'squire', text: 'The bike as well, Captain? Evidence.', mood: 0 },
         // (round 22) stood up still roped, hands tied in front and no book (the Wardens have it), and Fenn roped the same
+        // (extras) on a line that says so, framed on the pair of them, so his wrists aren't roped by nobody
+        { camera: 'ivo.held+fenn.held' },
         { look: 'ivo.held', as: 'ivo.tied' },
         { look: 'fenn.held', as: 'fenn.tied' },
+        { narrate: 'A Warden ropes Fenn\u2019s wrists. He lets them.' },
+        // (extras) and the camera goes with Ivo as he's led off, so he's seen go, head and all; back to Loin once he's gone
+        // (c8x1) on the pair still: once Ivo's off the edge the shot holds where he went and comes along with Fenn,
+        // never sat on the empty spot
         // (round 3) each on a row of his own: Ivo along the top, his lurcher a tile behind him, Fenn below
         { walk: 'warden.pan', to: [[0, 6]], off: true, together: true },
         { walk: 'ivo.held', path: ['left', 'left', 'left', 'left'], off: true, together: true },
@@ -1384,6 +1453,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         { walk: 'fenn.held', path: ['left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left'], off: true, together: true },
         { walk: 'warden.pan2', to: [[0, 9]], off: true, together: true },
         { wait: 0, walks: true },
+        { camera: null },
         // and Hask pushing Fenn's bike, a tile behind it, step for step
         { walk: 'fenn.bike', path: ['left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left'], off: true, together: true },
         { walk: 'hask.pan', path: ['left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left'], off: true, together: true },
@@ -1415,9 +1485,13 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         { walk: 'fenn.bike', path: ['up', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right'], off: true, together: true },
         { walk: 'fenn.held', path: ['right', 'up', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right'], off: true, together: true },
         { wait: 0, walks: true },
+        // (extras) the camera goes with Ivo off east, so he's seen go, then back to Loin
+        // (c8x1) and his lurcher two tiles behind him: the shot holds at the edge till the dog's off too, then eases back
+        { camera: 'ivo.held+lurcher.held' },
         { walk: 'ivo.held', path: ['right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right'], off: true, together: true },
         { walk: 'lurcher.held', path: ['left', 'up', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right'], off: true, together: true },
         { wait: 0, walks: true },
+        { camera: null },
         { narrate: 'The twins have gone off east across the salt with their book empty. Fenn, wheeling his bike, looked back once. Not at Loin. At Squall.' },
         { fade: 'out' },
         { set: 'c8.fans.gone' },
@@ -1499,16 +1573,24 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         { say: 'ivo', text: 'I\u2019ll have that painted on a fan. Wren\u2019s got it in writing.', mood: 0 },
         { set: 'c8.ivo.roads.heard' },
       ] },
+    ], else: [{ if: ['c8.ivo.held.1'], then: [
+      // (extras) once, then short
+      { say: 'ivo', text: 'Go on. Ask her. I\u2019m not going anywhere. Apparently.', mood: 0 },
     ], else: [
       { say: 'ivo', text: 'Don\u2019t look at me like that. I\u2019m the only honest man on this salt. I write it all down.', mood: 0 },
       { say: 'ivo', text: 'Ask your Captain who paid for her roads. Go on. Ask her.', mood: 0 },
-    ] },
+      { set: 'c8.ivo.held.1' },
+    ] }] },
     { set: 'c8.ivo.roads' },
   ],
-  'c8.fenn.held': [
+  // (extras) once, then short
+  'c8.fenn.held': [{ if: ['c8.fenn.held.1'], then: [
+    { narrate: 'Fenn\u2019s hand is still on the saddle. He\u2019s said his piece.' },
+  ], else: [
     { narrate: 'Fenn has a hand on his bike\u2019s saddle and doesn\u2019t take it off. Squall is sat against his wheel.' },
     { say: 'fenn', text: 'Ivo talks. I race. Whatever she does with us, it\u2019s your race. You won it.', mood: 0 },
-  ],
+    { set: 'c8.fenn.held.1' },
+  ] }],
   // (round 11) its own line here: Ivo is the one waiting quietly now, so the waiting joke is kept for the Pan and the cart
   'c8.lurcher.held': [{ narrate: 'Ivo\u2019s lurcher sits beside Ivo with its paws together, the only one of the pair not talking.' }],
   'c8.hask.pan': [{ say: 'squire', text: 'Captain says nobody touches the fans. They\u2019re evidence. I don\u2019t know of what.', mood: 0 }],

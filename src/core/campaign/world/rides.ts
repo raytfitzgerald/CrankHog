@@ -106,6 +106,12 @@ export interface StoryRide {
    */
   readonly stillFlag?: string
   /**
+   * (Chapter 8 extras) A flag left when the ride was pedalled, but nearly all of it at a crawl (`crawled`: four fifths of
+   * the seconds pedalled under the band's floor): the chase told as gone after at a walk, never the whole heath, nor
+   * ridden with sense. Missing on an older save: taken as ridden as the other flags say.
+   */
+  readonly crawlFlag?: string
+  /**
    * (Chapter 8 round 6) Sprints inside the ride, [share of its go, seconds]: the bracket's drags. Their seconds are left
    * out of the band and every judgement of it (`easyPart`), and judged on their own against DRAG_SPRINT (`dragFlags`).
    */
@@ -518,6 +524,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     keptFlag: 'c8.chase.kept',
     // (round 16) never pedalled at all: no surge to show him, and nothing ridden with sense either
     stillFlag: 'c8.chase.still',
+    // (extras) pedalled throughout, but at a crawl: gone after at a walk
+    crawlFlag: 'c8.chase.crawl',
   },
   // the road company's line: six riders a wheel apart, a pull at the front and the rest sat in, all morning
   'c8.form': {
@@ -857,6 +865,19 @@ export function pedalled(samples: readonly number[], stop = STOPPED_S): Pedalled
   const coasted = free > pushed
   const only = until.filter((s) => s >= NO_POWER)
   return { judged: coasted ? spans : only, seconds: coasted ? pushed : pushed + free, pushed: only }
+}
+
+/**
+ * (Chapter 8 extras) Whether a ride was pedalled only at a crawl: some seconds pedalled (`pushed`, NO_POWER or more),
+ * and CRAWL_SHARE of them under the band's floor. A chase ridden at 10 % of FTP is a crawl; never pedalled is still,
+ * not a crawl; bursts with freewheels between are pedalled hard, not a crawl; nor is a hard start (`surgedEarly`)
+ * that crawled after it.
+ */
+export const CRAWL_SHARE = 0.8
+export function crawled(pushed: readonly number[], ride: Pick<StoryRide, 'low'>): boolean {
+  // (c8x1) and never after going out over the top early: a hard start then a crawl is told as the surge it was
+  if (!pushed.length || surgedEarly(pushed)) return false
+  return pushed.filter((s) => s < ride.low).length / pushed.length >= CRAWL_SHARE
 }
 
 /** The flag a ride leaves when it was ridden too easy: `<id>.under`. */
