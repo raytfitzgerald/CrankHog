@@ -17,6 +17,7 @@ import { roamGuests } from '@core/battles/hub/roam'
 import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
 import { boutView, isLiveBout, LUCK_FROM_RULES, TURN_CLOCKS, type BoutRow, type Turn, type TurnClock } from '@core/battles/match'
+import { clockOf, rivalWords, type Rival } from '@core/battles/together'
 import { kindWords, petKind, plainName } from '@core/battles/pets'
 import { landmarkState, questById, questHints, rodeSinceIn } from '@core/battles/hub/quests'
 import { gymTrainerPassed, isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
@@ -30,6 +31,7 @@ import { useWardrobe } from '../../../wardrobe/store'
 import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
 import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
+import { endingLines } from '../bout-lines'
 import { boutsStore, useBoutsState } from '../../../battles/bouts-store'
 import { gainWords, newsWords } from '../../../battles/runtime'
 import { sendWave } from '../../../community/waves'
@@ -1065,6 +1067,20 @@ export function TownPage() {
     void petBouts.here(openBout).then(() => bouts.refresh()).catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notInYet, openBout])
+  // a finished bout says where you stand with them now (idea 6): the record is read afresh each time one opens
+  const openOver = !!openRow && openRow.status === 'over'
+  const [record, setRecord] = useState<{ id: string; rivals: readonly Rival[] } | null>(null)
+  useEffect(() => {
+    if (!openOver || !openBout) return
+    let live = true
+    void petBouts
+      .rivals()
+      .then((rivals) => live && setRecord({ id: openBout, rivals }))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [openOver, openBout])
   const readNews = (open: boolean) => {
     boutsStore.setState((x) => ({ news: x.news.slice(1) }))
     if (open && firstNews) setOver({ k: 'bout', id: firstNews.id })
@@ -1633,6 +1649,12 @@ export function TownPage() {
       )
     if (!view.bout) return <TalkBox name={them} lines={[sentence(boutWords(row, mine))]} onDone={close} />
     const done = row.status === 'over' || row.status === 'disputed' || view.next === 'settling' || view.next === 'report'
+    const friend = row.a === mine ? row.b : row.a
+    // one press for the same bout again: the same clock, ranked or not, size and levels (idea 6)
+    const rematch = {
+      label: 'Rematch',
+      run: () => askFriend(friend, clockOf(row.turnS), row.ranked, { size: row.size, even: row.even }),
+    }
     // round 1's clock waits for them to open it (this screen says I'm in)
     const gathering = row.status === 'on' && !(view.side === 'a' ? row.bIn : row.aIn)
     return (
@@ -1658,7 +1680,22 @@ export function TownPage() {
         }
         dueAt={!gathering && row.status === 'on' && (view.next === 'go' || view.next === 'wait') ? row.dueAt : undefined}
         forgiven={row.missed[view.side] === 0}
-        over={done ? sentence(boutWords(row, mine)) : undefined}
+        over={
+          done
+            ? [
+                sentence(boutWords(row, mine)),
+                ...(row.status === 'over'
+                  ? endingLines(
+                      { ranked: row.ranked, swing: row.swing, won: row.winner ? row.winner === view.side : null },
+                      view.logs,
+                      view.side,
+                      record?.id === row.id ? rivalWords(record.rivals.find((r) => r.friend === friend), them) : null,
+                      namesOfKinds,
+                    )
+                  : []),
+              ].join('\n')
+            : undefined
+        }
         run={
           done && row.status === 'over' && row.winner === view.side
             ? [
@@ -1666,9 +1703,10 @@ export function TownPage() {
                   label: 'Continue',
                   run: () => finishWin(`bout:${row.id}`, topLevel(view.bout!, view.side === 'a' ? 'b' : 'a'), undefined, `You beat ${them}.`),
                 },
+                rematch,
               ]
             : done
-              ? [{ label: 'Back to town', run: close }]
+              ? [{ label: 'Back to town', run: close }, ...(row.status === 'over' ? [rematch] : [])]
               : [
                   { label: 'Back to town', run: close },
                   {

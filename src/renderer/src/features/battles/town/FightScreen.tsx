@@ -288,7 +288,7 @@ export function FightScreen(p: FightProps) {
       )}
       <GBox boxRef={bottomBox} className="absolute inset-x-[2%] bottom-[2%] flex min-h-[18%] items-start gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
-          <span className="block text-[0.95em] leading-snug font-semibold">{prompt}</span>
+          <span className="block text-[0.95em] leading-snug font-semibold whitespace-pre-line">{prompt}</span>
           {p.note && !p.over && (
             <span className="block text-[0.8em] leading-snug text-bad" role="alert" data-testid="fight-note">
               {p.note}

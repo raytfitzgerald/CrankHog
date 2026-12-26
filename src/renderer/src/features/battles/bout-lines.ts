@@ -1,6 +1,7 @@
 // What a bout's rounds said, in words: the log, and the last round shown while the next move is picked.
 import type { BoutEvent, SideId } from '@core/battles/bout'
 import { cleanGrade } from '@core/battles/clean'
+import { bestHit } from '@core/battles/together'
 import { moveById } from '@core/battles/moves'
 import { kindWords } from '@core/battles/pets'
 
@@ -77,4 +78,26 @@ function softWords(clean: number, mine: boolean): string {
 /** "a solid hit", "a glancing hit", "a weak hit": how a move ridden under its ask landed. */
 export function gradeWords(clean: number): string {
   return `a ${cleanGrade(clean)} hit`
+}
+
+/**
+ * What a finished friend bout adds under how it ended (idea 6 of the multiplayer playtest): the rating it moved, your hardest hit and
+ * where you stand with them now. Each a sentence; none when there's nothing to say.
+ */
+export function endingLines(
+  end: { readonly ranked: boolean; readonly swing: number | null; readonly won: boolean | null },
+  logs: readonly (readonly BoutEvent[])[],
+  side: SideId,
+  record: string | null,
+  names?: Readonly<Record<string, string>>,
+): string[] {
+  const out: string[] = []
+  if (end.ranked && end.swing && end.won !== null) out.push(`Your rating went ${end.won ? 'up' : 'down'} ${end.swing}.`)
+  const hit = bestHit(logs, side)
+  if (hit) {
+    const who = names?.[hit.pet] || kindWords(hit.pet, hit.pet)
+    out.push(`Your best hit: ${who}’s ${moveById(hit.move)?.name ?? hit.move} for ${hit.damage}${hit.crit ? ', a critical' : ''}, in round ${hit.round}.`)
+  }
+  if (record) out.push(record)
+  return out
 }

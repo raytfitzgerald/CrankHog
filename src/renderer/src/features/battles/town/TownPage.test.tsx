@@ -73,6 +73,8 @@ vi.mock('../../../battles/bouts', () => ({
     cancel: vi.fn(),
     saveCard: async () => undefined,
     board: async () => [],
+    rivals: async () => [],
+    here: async () => true,
   },
   takeTurn: (...a: unknown[]) => turn(...(a as [])),
 }))

@@ -1,6 +1,8 @@
 // Bouts with friends, the parts the multiplayer playtest asked for (Ray's yes, 26 December 2026;
 // supabase/migrations/*_pet_bouts_together.sql): records against friends, effort in a live round, friends' bouts to
 // watch and cheers, and fight night with its belt. Readers for what the database sends back, and the rules for them.
+import type { BoutEvent, SideId } from './bout'
+import { DEFAULT_CLOCK, TURN_CLOCKS, type TurnClock } from './match'
 
 /** One rider's record against one friend, all time. Knockouts are bouts played to the end. */
 export interface Rival {
@@ -119,4 +121,38 @@ export function nextNight(now: number): number {
   let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), NIGHT_UTC_HOUR)
   while (new Date(t).getUTCDay() !== NIGHT_UTC_DAY || t + HOUR <= now) t += 24 * HOUR
   return t
+}
+
+/** A side's hardest hit of a bout: which of its Hoggeymon, the move, how much and whether it was a critical. */
+export interface BestHit {
+  readonly pet: string
+  readonly move: string
+  readonly damage: number
+  readonly crit: boolean
+  /** Counted from 1. */
+  readonly round: number
+}
+
+/** The hardest hit `side` landed, from the bout's logs (a strike from outside the ring, `extra`, isn't theirs); null if it never hit. */
+export function bestHit(logs: readonly (readonly BoutEvent[])[], side: SideId): BestHit | null {
+  let best: BestHit | null = null
+  logs.forEach((round, i) => {
+    let pet = ''
+    let move = ''
+    for (const e of round) {
+      if (e.k === 'move' && e.side === side) {
+        pet = e.pet
+        move = e.move
+      } else if (e.k === 'hit' && e.side === side && move && (!best || e.damage > best.damage)) {
+        best = { pet, move, damage: e.damage, crit: !!e.crit, round: i + 1 }
+      }
+    }
+  })
+  return best
+}
+
+/** The clock a rematch of this bout goes on: the same as the bout's. */
+export function clockOf(turnS: number): TurnClock {
+  const hit = (Object.keys(TURN_CLOCKS) as TurnClock[]).find((k) => TURN_CLOCKS[k] === turnS)
+  return hit ?? DEFAULT_CLOCK
 }
