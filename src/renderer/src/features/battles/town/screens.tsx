@@ -6,7 +6,7 @@ import { BOARDS, cardOf, sortBoard, type BoardBy, type PetBoardRow } from '@core
 import { isOpen, STARTER_LEVEL, STARTERS, TIRED_RIDE_MIN } from '@core/battles/catching'
 import { GYMS, gymOpen } from '@core/battles/gyms'
 import { gymMapId, HUB, outdoorOf, TOWNS } from '@core/battles/hub/town'
-import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TurnClock } from '@core/battles/match'
+import { boutView, type BoutRow, type TurnClock } from '@core/battles/match'
 import { liveRow, type HallFriend } from '@core/battles/hub/hall'
 import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_MAX, waitingMoves, type LearnChoice } from '@core/battles/learnset'
 import { askLine, askSeconds, effectWords, moveById } from '@core/battles/moves'
@@ -41,7 +41,7 @@ import { setMoveMemory } from '../../../battles/move-picks'
 import { useCharges } from '../../../battles/bank'
 import { useBattleFtp } from '../../../battles/rider-ftp'
 import { useNow } from '../../../ui/useNow'
-import { rowWords } from '../bout-rows'
+import { rowMeta, rowWords } from '../bout-rows'
 import { GBox, MenuList, Panel } from './game-ui'
 import { PetCard } from './PetCard'
 import { PetIcon } from './PetIcon'
@@ -1137,6 +1137,7 @@ export function PostScreen({
   const [step, setStep] = useState<{ k: 'list' } | { k: 'friend' } | { k: 'clock'; userId: string } | { k: 'ranked'; userId: string; clock: TurnClock }>({
     k: 'list',
   })
+  const now = useNow(15_000)
   if (!me) return <SignInPanel title="Post office" onClose={onClose} />
   const list = rows ?? []
   const them = (r: BoutRow) => nameOf(r.a === me ? r.b : r.a)
@@ -1160,7 +1161,7 @@ export function PostScreen({
           ...list.map((r) => ({
             key: r.id,
             label: `${next(r) === 'go' || next(r) === 'answer' ? '✉ ' : ''}${them(r)}`,
-            hint: `${isLiveBout(r) ? 'On the bike, ' : r.turnS <= TURN_CLOCKS.quick ? 'a minute a turn, ' : ''}${rowWords(r, me)}`,
+            hint: `${rowMeta(r, me, now)} · ${rowWords(r, me)}`,
           })),
         ]}
         onPick={(i) => (i === 0 ? setStep({ k: 'friend' }) : onBout(list[i - 1]!.id))}
@@ -1232,6 +1233,7 @@ export function DeskScreen({
   onClose: () => void
 }) {
   const [asking, setAsking] = useState<string | null>(null)
+  const now = useNow(5_000)
   if (!me) return <SignInPanel title="The live hall" onClose={onClose} />
   const live = (rows ?? []).filter(liveRow)
   const them = (r: BoutRow) => nameOf(r.a === me ? r.b : r.a)
@@ -1240,7 +1242,7 @@ export function DeskScreen({
     ...live.map((r) => ({
       key: r.id,
       label: them(r),
-      hint: `${isLiveBout(r) ? 'On the bike, ' : 'a minute a turn, '}${rowWords(r, me)}`,
+      hint: `${rowMeta(r, me, now)} · ${rowWords(r, me)}`,
       go: () => onBout(r.id),
     })),
     ...here.map((f) => ({

@@ -13,7 +13,7 @@ import { GBox, MenuList, type Choice } from './game-ui'
 import { useNow } from '../../../ui/useNow'
 import { named, namesByKind, type FightName } from './fight-names'
 import { NewestInView } from '../bout-words'
-import { roundSummary } from '../bout-lines'
+import { gradeWords, roundSummary } from '../bout-lines'
 export type { FightName } from './fight-names'
 
 const TYPE: Record<BattleType, string> = {
@@ -571,5 +571,5 @@ function TurnClock({ dueAt, mine, them }: { dueAt: number; mine: boolean; them: 
  */
 function softWords(clean: number, mine: boolean): string {
   if (clean >= 0.995) return ''
-  return ` ${mine ? 'Ridden' : 'They rode it'} under what it asked, so it hit at ${Math.round(clean * 100)} %.`
+  return ` ${mine ? 'Ridden' : 'They rode it'} under what it asked: ${gradeWords(clean)} at ${Math.round(clean * 100)} %.`
 }

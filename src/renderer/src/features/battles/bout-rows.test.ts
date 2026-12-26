@@ -18,3 +18,21 @@ describe('errorWords', () => {
     expect(errorWords(null, 'Nothing was spent.')).toBe('Nothing was spent.')
   })
 })
+
+describe('rowMeta', () => {
+  const team = [{ id: 'pet.dog', level: 10 }, { id: 'pet.goose', level: 10 }, { id: 'pet.dragon', level: 10 }]
+  const base = {
+    id: 'x', a: 'me', b: 'jo', aTeam: team, bTeam: team, ranked: false, turnS: 86400, status: 'on', round: 2, dueAt: 0,
+    winner: null, ended: null, rounds: [], mine: null, theirsIn: false, rules: 5, claim: null,
+  } as const
+  it('says ranked or friendly, the clock, and the time left while someone owes a turn', async () => {
+    const { rowMeta, shortWait } = await import('./bout-rows')
+    const now = 1_000_000
+    expect(rowMeta({ ...base, dueAt: now + 5 * 3600_000 }, 'me', now)).toBe('Friendly, 5 h left')
+    expect(rowMeta({ ...base, ranked: true, turnS: 60, dueAt: now + 40_000 }, 'me', now)).toBe('Ranked, a minute a turn, 40 s left')
+    expect(rowMeta({ ...base, status: 'over', winner: 'a', ended: 'won' }, 'me', now)).toBe('Friendly')
+    expect(rowMeta({ ...base, dueAt: now - 1 }, 'me', now)).toBe('Friendly, out of time')
+    expect(shortWait(3 * 86400_000)).toBe('3 days')
+    expect(shortWait(90_000)).toBe('2 min')
+  })
+})

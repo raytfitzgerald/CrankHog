@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Flag, Pause, Play, Square, Trash2, Volume2, VolumeX } from 'lucide-react'
+import { useLiveBout } from '../../battles/live-bout-store'
 import { useCoachTalk } from '../../coach/talk'
 import { getRuntime } from '../../runtime/composition'
 import { useRide } from '../../stores/ride'
@@ -25,6 +26,7 @@ export function RideButtons({ overlay = false, compact = false }: { overlay?: bo
   const coachOn = useSettings((s) => s.coach.enabled)
   const muted = useCoachTalk((s) => s.muted)
   const [confirm, setConfirm] = useState(false)
+  const inBout = useLiveBout((s) => s.boutId !== null)
   if (!active) return null
   const rt = getRuntime()
   const waiting = state === 'waiting'
@@ -66,8 +68,11 @@ export function RideButtons({ overlay = false, compact = false }: { overlay?: bo
         // over the full-window view, which sits at z-50 itself
         className={overlay ? 'z-[60]' : undefined}
         overlayClassName={overlay ? 'z-[60]' : undefined}
-        title="Finish this ride?"
-        description={`${formatDuration(moving)} recorded. It will be saved locally and as a FIT file.`}
+        title={inBout ? "Finish the ride mid-bout?" : "Finish this ride?"}
+        description={`${formatDuration(moving)} recorded. It will be saved locally and as a FIT file.${
+          // the multiplayer players' ask (Ray's yes, 26 December 2026): finishing mid-bout gets the rider off the bike in it
+          inBout ? ' You’re still in a Hoggeymon bout: finishing takes you off the bike, and the rounds you don’t ride run down on the clock.' : ''
+        }`}
         footer={
           <>
             <Button

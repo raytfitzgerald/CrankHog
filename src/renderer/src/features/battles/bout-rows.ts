@@ -1,6 +1,6 @@
 // How a bout stands, in a few words for a list.
 import type { SideId } from '@core/battles/bout'
-import { boutView, oldRulesBout, type BoutRow } from '@core/battles/match'
+import { boutView, isLiveBout, oldRulesBout, TURN_CLOCKS, type BoutRow } from '@core/battles/match'
 
 const nextOf = (r: BoutRow, me: string) => boutView(r, me)?.next ?? 'done'
 
@@ -55,4 +55,27 @@ export function crossedAsk(rows: readonly BoutRow[] | null, friend: string, me: 
 /** Our own challenges to this friend still waiting on them: taken back once we take theirs. */
 export function crossedAsks(rows: readonly BoutRow[] | null, friend: string, me: string): BoutRow[] {
   return rows?.filter((r) => r.status === 'asked' && r.a === me && r.b === friend) ?? []
+}
+
+/** Time as a list says it: "45 s", "12 min", "5 h", "2 days". */
+export function shortWait(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000))
+  if (s < 60) return `${s} s`
+  if (s < 3600) return `${Math.ceil(s / 60)} min`
+  if (s < 86400 * 2) return `${Math.ceil(s / 3600)} h`
+  return `${Math.ceil(s / 86400)} days`
+}
+
+/**
+ * What a list row says before its words (the multiplayer players' ask, Ray's yes, 26 December 2026): ranked or
+ * friendly, and while the bout waits on someone the time left on that wait, so a bout about to go on time stands out.
+ */
+export function rowMeta(r: BoutRow, me: string, now: number): string {
+  const clock = isLiveBout(r) ? ' on the bike' : r.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''
+  const kind = `${r.ranked ? 'Ranked' : 'Friendly'}${clock}`
+  const waiting = r.status === 'asked' || (r.status === 'on' && (nextOf(r, me) === 'go' || nextOf(r, me) === 'wait'))
+  if (!waiting || !Number.isFinite(r.dueAt)) return kind
+  const left = r.dueAt - now
+  if (left <= 0) return `${kind}, out of time`
+  return `${kind}, ${shortWait(left)} left`
 }

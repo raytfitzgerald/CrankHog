@@ -10,8 +10,10 @@ describe('a round in words', () => {
       { k: 'move', side: 'b', pet: 'pet.crab', move: 'push-on', clean: 1 },
       { k: 'hit', side: 'b', target: 'pet.dog', damage: 16, eff: 1, blocked: false },
     ]
-    expect(roundSummary(round, 'a')).toBe('You hit 12 (50 %), they hit 16.')
-    expect(roundSummary(round, 'b')).toBe('You hit 16, they hit 12 (50 %).')
+    expect(roundSummary(round, 'a')).toBe('You hit 12, weak (50 %), they hit 16.')
+    expect(roundSummary(round, 'b')).toBe('You hit 16, they hit 12, weak (50 %).')
+    // ridden on the bike, a full-strength move says so too
+    expect(roundSummary(round, 'a', true)).toBe('You hit 12, weak (50 %), they hit 16, perfect.')
   })
   it('says who was knocked out, rather than calling the one coming in a swap', () => {
     const round: BoutEvent[] = [
@@ -30,6 +32,10 @@ describe('a round in words', () => {
       { k: 'bonk', side: 'a', pet: 'pet.dog' },
     ]
     expect(roundSummary(traded, 'a')).toBe('You hit 8 and were knocked out, they hit 10.')
+  })
+  it('grades a ridden move in a word', async () => {
+    const { cleanGrade } = await import('@core/battles/clean')
+    expect([1, 0.9, 0.75, 0.6].map(cleanGrade)).toEqual(['perfect', 'solid', 'glancing', 'weak'])
   })
   it('says both rested, in the log and the line, rather than nothing', () => {
     expect(roundLines([], 'a', 'Sam')).toEqual(['Both rested.'])

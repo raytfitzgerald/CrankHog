@@ -1,5 +1,6 @@
 // What a bout's rounds said, in words: the log, and the last round shown while the next move is picked.
 import type { BoutEvent, SideId } from '@core/battles/bout'
+import { cleanGrade } from '@core/battles/clean'
 import { moveById } from '@core/battles/moves'
 import { kindWords } from '@core/battles/pets'
 
@@ -15,7 +16,8 @@ export function roundLines(round: readonly BoutEvent[], side: SideId, them: stri
  * the move was ridden as asked.
  * The log keeps the whole of it.
  */
-export function roundSummary(round: readonly BoutEvent[], side: SideId): string {
+/** `ridden`: the moves were ridden on the bike, so each says how it landed, perfect too; off it, only a soft one does. */
+export function roundSummary(round: readonly BoutEvent[], side: SideId, ridden = false): string {
   const part = (s: SideId, you: boolean): string => {
     const move = round.find((e) => e.k === 'move' && e.side === s)
     const dealt = round.reduce((n, e) => n + ((e.k === 'hit' || e.k === 'extra') && e.side === s ? e.damage : 0), 0)
@@ -23,7 +25,9 @@ export function roundSummary(round: readonly BoutEvent[], side: SideId): string 
     // knocked out: the one coming in after is a replacement, not a swap
     const out = round.some((e) => e.k === 'bonk' && e.side === s)
     if (move && move.k === 'move') {
-      const soft = move.clean < 0.995 ? ` (${Math.round(move.clean * 100)} %)` : ''
+      // how it landed in a word, the share with it when it wasn't full strength: "you hit 12, glancing (72 %)"
+      const grade = cleanGrade(move.clean)
+      const soft = grade === 'perfect' ? (ridden ? ', perfect' : '') : `, ${grade} (${Math.round(move.clean * 100)} %)`
       const did = dealt > 0 ? `${who} hit ${Math.round(dealt)}${soft}` : `${who} moved${soft}`
       return out ? `${did} and were knocked out` : did
     }
@@ -64,5 +68,10 @@ export function eventWords(e: BoutEvent, side: SideId, them: string, names?: Rea
 
 function softWords(clean: number, mine: boolean): string {
   if (clean >= 0.995) return ''
-  return ` ${mine ? 'Ridden' : 'They rode it'} under what it asked, so it hit at ${Math.round(clean * 100)} %.`
+  return ` ${mine ? 'Ridden' : 'They rode it'} under what it asked: ${gradeWords(clean)} at ${Math.round(clean * 100)} %.`
+}
+
+/** "a solid hit", "a glancing hit", "a weak hit": how a move ridden under its ask landed. */
+export function gradeWords(clean: number): string {
+  return `a ${cleanGrade(clean)} hit`
 }

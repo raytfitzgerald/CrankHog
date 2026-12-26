@@ -94,7 +94,7 @@ export function LiveBout({
     // panel is kept short (one line of words per move, what it does on hover)
     // the last round in a line while the next move is picked: on a short screen it goes over the Grit line in the
     // footer, so the moves keep their room
-    const lastRound = view.logs.length ? roundSummary(view.logs[view.logs.length - 1]!, side) : null
+    const lastRound = view.logs.length ? roundSummary(view.logs[view.logs.length - 1]!, side, true) : null
     const footer = (
       <>
         {/* what a rider mid-pedal reaches for (easier, harder, getting off) stays in view at every size: the round's

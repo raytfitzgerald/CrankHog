@@ -88,3 +88,17 @@ export function battleFtp(...candidates: readonly (number | null | undefined)[])
   for (const c of candidates) if (typeof c === 'number' && Number.isFinite(c) && c > 0 && (best === null || c > best)) best = c
   return best === null ? null : Math.round(best)
 }
+
+export type CleanGrade = 'perfect' | 'solid' | 'glancing' | 'weak'
+
+/**
+ * How well a ridden move landed, in a word (the multiplayer players' ask, Ray's yes, 26 December 2026): perfect at full
+ * strength, solid from 85 %, glancing from 70 %, weak under that. Off the bike every move is perfect, so callers only
+ * say it where the move was ridden.
+ */
+export function cleanGrade(clean: number): CleanGrade {
+  if (clean >= 0.995) return 'perfect'
+  if (clean >= 0.85) return 'solid'
+  if (clean >= 0.7) return 'glancing'
+  return 'weak'
+}

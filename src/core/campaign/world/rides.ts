@@ -67,8 +67,9 @@ export interface StoryRide {
   /** Where it's ridden, when not the valley's farmland: up the Sawtooth, the Pixel Road's mountains, with nobody's
    * cabin in the pines; `mountains.top`, the last set, above the tree line, rock only; `gloamwood`, the wood east of it,
    * all pines and no cabins, ridden at night; (Chapter 8 round 1) `heath`, the open heath past it, bracken and heather
-   * and a dirt track, and `pan`, the salt flat under the full moon, both pokeHog's own over a plain meadow frame. */
-  readonly world?: 'mountains' | 'mountains.top' | 'gloamwood' | 'heath' | 'pan'
+   * and a dirt track, and `pan`, the salt flat under the full moon, both pokeHog's own over a plain meadow frame;
+   * (Chapter 9) `city`, Bridgewater's streets and its gold bridges over the rivers. */
+  readonly world?: 'mountains' | 'mountains.top' | 'gloamwood' | 'heath' | 'pan' | 'city'
   /** A cadence the ride asks to stay under, rpm: shown with the cadence, and the stand-in's legs turn under it. */
   readonly cadenceUnder?: number
   /** A second rider, further back on your wheel. */
@@ -630,6 +631,57 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     goodLine: { at: 1, who: 'ivo', text: 'Three for three! Who saw that coming? Not me! I had money on it!' },
     flag: 'c8.bracket.ridden',
     goodFlag: 'c8.bracket.won',
+  },
+  // (Chapter 9) the Baron's eleven bridges: the first six, each a hard go over the bridge with the streets between them
+  // easy on his wheel. Seven's the market bridge (the script's, after this ride); eight to eleven are the fight.
+  'c9.bridges': {
+    id: 'c9.bridges',
+    world: 'city',
+    title: 'Bridgewater: the bridges, one to six',
+    brief: '18 minutes over the Baron\u2019s bridges: six hard goes over them at 120 % and up, 30 s to a minute each, and the streets between at 70 to 80 % on his wheel. Don\u2019t fight him on the short ones.',
+    minutes: 18,
+    low: 0.7,
+    high: 0.8,
+    ghost: 'vey',
+    ghostAt: 'ahead',
+    ghostGap: 200,
+    drags: [[0.08, 40], [0.22, 30], [0.36, 60], [0.5, 30], [0.65, 45], [0.82, 60]],
+    fury: 1.2,
+    lines: [
+      { at: 0.03, who: 'vey', text: 'Bridge One. Keep up, Lowfield. They\u2019re watching.' },
+      { at: 0.08, who: 'loin', text: 'Go.' },
+      { at: 0.2, who: 'vey', text: 'Two\u2019s short. Watch.' },
+      { at: 0.34, who: 'loin', text: 'Three. The long one. Now.' },
+      { at: 0.48, who: 'vey', text: 'Four. Thirty seconds. You won\u2019t have me on four.' },
+      { at: 0.62, who: 'wren', text: 'Carts on Seven! Coming through! Mind!' },
+      { at: 0.8, who: 'loin', text: 'Six. Long. Go now.' },
+      { at: 0.9, who: 'vey', text: 'Seven next. The market. Let\u2019s see what you do in traffic.' },
+    ],
+    goodShare: 0.6,
+    goodLine: { at: 1, who: 'vey', text: 'Six, and still on my wheel. Good. Very good.' },
+    flag: 'c9.bridges.ridden',
+    goodFlag: 'c9.bridges.held',
+  },
+  // (Chapter 9) bridge seven, the cart, and Wren under it: two minutes easy, a hand on her collar, back to the kerb
+  'c9.pullout': {
+    id: 'c9.pullout',
+    world: 'city',
+    title: 'Bridge Seven: pull her out',
+    brief: '2 minutes easy, 55 to 65 %, getting Wren out from under the cart and to the side of the bridge. Then go.',
+    minutes: 2,
+    low: 0.55,
+    high: 0.65,
+    ghost: 'wren',
+    ghostAt: 'beside',
+    lines: [
+      { at: 0.1, who: 'loin', text: 'I\u2019ve got you. I\u2019ve got you.' },
+      { at: 0.5, who: 'wren', text: 'My bike. Get my... no. Leave it. LEAVE it.' },
+      { at: 0.85, who: 'wren', text: 'You stupid pig. Go. GO.' },
+    ],
+    goodShare: 0.6,
+    goodLine: { at: 1, who: 'loin', text: '...' },
+    flag: 'c9.pullout.ridden',
+    goodFlag: 'c9.pullout.steady',
   },
 }
 
