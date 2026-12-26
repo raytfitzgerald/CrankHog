@@ -10,6 +10,7 @@ import { hitRange } from '@core/battles/luck'
 import type { BattleType } from '@core/battles/types'
 import { BattleArena } from '../arena/BattleArena'
 import { GBox, MenuList, type Choice } from './game-ui'
+import { useNow } from '../../../ui/useNow'
 
 const TYPE: Record<BattleType, string> = {
   sprint: 'Sprint',
@@ -32,6 +33,11 @@ export interface FightProps {
   /** Take a turn. Left out when it isn't the rider's turn: the box says `status` instead. */
   onTurn?: (t: Turn) => void
   status?: string
+  /**
+   * When the turn now runs out, for a fight against another rider: shown counting down, since a turn missed loses the
+   * bout (the players' test, December 2026). Left out for fights with no clock.
+   */
+  dueAt?: number
   /** What RUN offers: walk out, give up, or just back to town. The first is the way out. */
   run: readonly Choice[]
   /** Said once it's over, in place of the menu. */
@@ -124,7 +130,9 @@ export function FightScreen(p: FightProps) {
     menu: 'main',
     round: logs.length,
   })
-  const menu: Menu = opened.round === logs.length ? opened.menu : 'main'
+  // a menu of moves, swaps or the gel closes once the turn is taken (nothing to pick while waiting) or the fight is over
+  const pickable = !!p.onTurn && !p.over && !bout.winner
+  const menu: Menu = opened.round === logs.length && (pickable || opened.menu === 'sure' || opened.menu === 'run') ? opened.menu : 'main'
   const setMenu = (m: Menu) => setOpened({ menu: m, round: logs.length })
   const [tip, setTip] = useState(0)
   const shownLines = useMemo(() => {
@@ -272,14 +280,18 @@ export function FightScreen(p: FightProps) {
           {p.ball.have ? `${p.ball.have} Hog ball${p.ball.have === 1 ? '' : 's'}` : 'No Hog balls'}
         </span>
       )}
+      {p.dueAt !== undefined && !p.over && !bout.winner && <TurnClock dueAt={p.dueAt} mine={!!p.onTurn} them={p.them} />}
       <GBox className="absolute inset-x-[2%] bottom-[2%] flex min-h-[18%] items-start gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
           <span className="block text-[0.95em] leading-snug font-semibold">{prompt}</span>
-          {lines.slice(-2).map((l, i) => (
-            <span key={i} className="block truncate text-[0.78em] leading-snug text-ink-dim">
+          {/* everything the last round said, both sides' hits named, scrolling where it runs long */}
+          <div className="max-h-[3.2em] overflow-y-auto">
+          {lines.map((l, i) => (
+            <span key={i} className="block text-[0.78em] leading-snug text-ink-dim">
               {l}
             </span>
           ))}
+          </div>
         </div>
         {!p.over && menu === 'main' && (
           // up to six choices (FIGHT, BALL, SWAP over REST, GEL, RUN), each with room for its small line under it
@@ -530,4 +542,21 @@ function eventWords(e: BoutEvent, side: SideId, them: string, names?: Readonly<R
     default:
       return null
   }
+}
+
+/** Time left on the turn, for a fight against another rider: missing a turn loses the bout, so it says so near the end. */
+function TurnClock({ dueAt, mine, them }: { dueAt: number; mine: boolean; them: string }) {
+  const now = useNow(1000)
+  const left = Math.max(0, Math.ceil((dueAt - now) / 1000))
+  const clock = left >= 3600 ? `${Math.floor(left / 3600)} h ${Math.floor((left % 3600) / 60)} min` : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+  const words = mine ? `${clock} to pick${left <= 30 ? ', or the bout is lost' : ''}` : `${them} has ${clock} to pick`
+  return (
+    <span
+      className={`absolute top-2 right-2 rounded-md bg-black/60 px-2 py-0.5 font-display text-xs ${mine && left <= 30 ? 'text-bad' : 'text-white/85'}`}
+      data-testid="turn-clock"
+      role="timer"
+    >
+      {words}
+    </span>
+  )
 }

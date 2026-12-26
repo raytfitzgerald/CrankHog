@@ -1388,6 +1388,7 @@ export function TownPage() {
         busy={busy}
         onTurn={view.next === 'go' ? (t) => doit(() => takeTurn(row, t)) : undefined}
         status={view.next === 'wait' ? `Round ${row.round}: waiting on ${them}.` : undefined}
+        dueAt={row.status === 'on' && (view.next === 'go' || view.next === 'wait') ? row.dueAt : undefined}
         over={done ? sentence(boutWords(row, mine)) : undefined}
         run={
           done && row.status === 'over' && row.winner === view.side
@@ -1420,12 +1421,16 @@ const TYPE_WORD = { sprint: 'sprinters', climb: 'climbers', diesel: 'diesels', s
 const sentence = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`
 function boutWords(r: BoutRow, me: string): string {
   const mine = r.a === me ? 'a' : 'b'
-  if (r.status === 'over')
-    return r.winner === mine ? (r.ended === 'resigned' ? 'they gave up, so you won' : 'you won') : r.ended === 'resigned' ? 'you gave up' : 'you lost'
+  if (r.status === 'over') {
+    if (r.ended === 'resigned') return r.winner === mine ? 'they gave up, so you won' : 'you gave up'
+    // a turn missed loses the bout: say so, or a loss on time reads as one lost in the arena
+    if (r.ended === 'timeout') return r.winner === mine ? 'you won on time: they didn’t pick in time' : 'you lost on time: a turn ran out before you picked'
+    return r.winner === mine ? 'you won' : 'you lost'
+  }
   if (r.status === 'disputed') return 'your two CrankHogs disagreed on who won, so it counts for nobody'
-  if (r.status === 'declined') return 'they turned it down'
+  if (r.status === 'declined') return mine === 'b' ? 'you turned it down' : 'they turned it down'
   if (r.status === 'gone') return 'nobody answered in time'
-  if (r.status === 'cancelled') return 'it was taken back'
+  if (r.status === 'cancelled') return mine === 'a' ? 'you took it back' : 'they took it back'
   return 'you won, waiting for theirs to agree'
 }
 

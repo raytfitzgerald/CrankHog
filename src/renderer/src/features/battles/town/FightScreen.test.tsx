@@ -119,3 +119,27 @@ describe('the end of a fight', () => {
     expect(screen.queryByText('What will Rex do?')).toBeNull()
   })
 })
+
+describe('a fight against another rider', () => {
+  const fresh = startMatch({ a: team, b: team, ranked: false })
+  const run = [{ label: 'Back to town', run: () => undefined }]
+
+  it('shows the time left on the turn, and warns near the end that a missed turn loses the bout', () => {
+    const { unmount } = render(<FightScreen bout={fresh} logs={[]} side="a" them="Sam" bank={{}} onTurn={() => undefined} dueAt={Date.now() + 42_000} run={run} />)
+    expect(screen.getByTestId('turn-clock').textContent).toMatch(/^0:4[12] to pick$/)
+    unmount()
+    render(<FightScreen bout={fresh} logs={[]} side="a" them="Sam" bank={{}} onTurn={() => undefined} dueAt={Date.now() + 12_000} run={run} />)
+    expect(screen.getByTestId('turn-clock').textContent).toContain('or the bout is lost')
+    cleanup()
+    render(<FightScreen bout={fresh} logs={[]} side="a" them="Sam" bank={{}} status="Waiting on Sam." dueAt={Date.now() + 42_000} run={run} />)
+    expect(screen.getByTestId('turn-clock').textContent).toMatch(/^Sam has 0:4[12] to pick$/)
+  })
+
+  it('closes the moves once a move is picked, and over the end of the fight', () => {
+    const { rerender } = render(<FightScreen bout={fresh} logs={[]} side="a" them="Sam" bank={{}} onTurn={() => undefined} run={run} />)
+    act(() => screen.getByText('FIGHT').click())
+    expect(screen.getByRole('menu', { name: 'Moves' })).toBeTruthy()
+    rerender(<FightScreen bout={fresh} logs={[]} side="a" them="Sam" bank={{}} status="Waiting on Sam." run={run} />)
+    expect(screen.queryByRole('menu', { name: 'Moves' })).toBeNull()
+  })
+})
