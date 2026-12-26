@@ -10,7 +10,9 @@ export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese'
   // (Chapter 8 round 1)
   'cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'bike.warden', 'tent.wide', 'bike.loin.down', 'bag',
   // (Chapter 8 round 12)
-  'blank.low'])
+  'blank.low',
+  // (Chapter 9)
+  'banner.gold'])
 
 const NIGHT = '#111d36'
 
@@ -445,6 +447,15 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       for (let i = 0; i < 7; i++) r(6 + i * 2, 18, 1, 2, '#d8b84a')
       o(13, 11, 4.2, 4.2, '#d8b84a'); o(13, 11, 3, 3, '#2a5080'); o(13, 11, 1, 1, '#d8b84a')
       r(12.5, 7, 1, 8, '#d8b84a'); r(9, 10.5, 8, 1, '#d8b84a')
+      break
+    case 'banner.gold':
+      // (Chapter 9) the Baron's banner: a gold bridge on crimson, a gold fringe, the pole gilded to the ferrule
+      r(4, 2, 2, 26, '#b8983a'); r(4, 2, 1, 26, '#ecd27a'); r(3, 1, 4, 2, '#ecd27a'); r(2, 27, 6, 1, '#5a3a20')
+      r(6, 4, 14, 14, '#8a1e2a'); r(6, 4, 14, 1, '#a83040'); r(19, 4, 1, 14, '#5e1220')
+      for (let i = 0; i < 7; i++) r(6 + i * 2, 18, 1, 2, '#d8b84a')
+      // the bridge: a deck and an arch under it, three uprights
+      r(7.5, 10, 11, 1.2, '#d8b84a'); o(13, 14, 4.6, 3.4, '#d8b84a'); o(13, 14.6, 3.4, 2.6, '#8a1e2a'); r(7.5, 14.6, 11, 3, '#8a1e2a')
+      r(9, 7, 1, 3, '#d8b84a'); r(12.5, 7, 1, 3, '#d8b84a'); r(16, 7, 1, 3, '#d8b84a')
       break
     case 'bag':
       // (Chapter 8 round 2) Wren's courier bag, set down by the fire: a leather satchel with its flap buckled, the strap

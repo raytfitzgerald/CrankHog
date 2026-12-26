@@ -80,6 +80,9 @@ const C7_EDGE = [...C7_IN, 'c7-ambush.won', 'c7-ambush.done', 'c7.wood.2', 'c7.t
 const C7_DONE = [...C7_EDGE.filter((f) => f !== 'night'), 'c7.sable.2', 'c7-sable.p1.won', 'c7-sable.won', 'c7-sable.done', 'moth', 'c7-moth.won', 'c7.choice', 'c7.sable.listened', 'c7.pip.up', 'c7.done']
 const C8_CAMP = [...C7_DONE, 'c8', 'c8.holdup.1', 'c8-heath.won', 'c8-heath.done', 'c8.chase.ridden', 'c8.isolde', 'c8.isolde.morning', 'c8.wren.1']
 const C8_PAN = [...C8_CAMP, 'c8.form.ridden', 'c8.form', 'c8.drills.ridden', 'c8.drills', 'fury.named', 'c8.pan', 'night']
+const C8_DONE = [...C8_PAN.filter((f) => f !== 'night'), 'c8.ivo.1', 'c8.bracket.ridden', 'c8.bracket', 'c8-twins.p1.won', 'c8-twins.won', 'c8-twins.done', 'squall', 'c8.raid', 'c8.raid.in', 'c8.raid.ask', 'c8.choice', 'c8.twins.fined', 'c8.twins.gone', 'c8.fans.gone', 'c8.squall.given', 'c8.done']
+const C9_DAY = [...C8_DONE, 'c9', 'c9.arrived', 'c9.vey.1', 'c9.isolde.1', 'c9.morning']
+const C9_RACE = [...C9_DAY, 'c9.race.1', 'c9-vey.p1.won', 'c9.bridges.ridden', 'c9.wren.stopped', 'c9.pullout.ridden']
 const C4_NIGHT = [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.full', 'night', 'c4.sat', 'c4.hester.in', 'c4.lights']
 
 /** Places in the story the dev panel can jump to, with the flags the story would have set by then. */
@@ -121,6 +124,10 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The Pan, under the full moon', save: { v: 1, chapter: 8, map: 'pan.flats', x: 2, y: 7, dir: 'right', flags: C8_PAN, at: 0 } },
   { label: 'The Dacre twins (a boss fight)', save: { v: 1, chapter: 8, map: 'pan.flats', x: 7, y: 7, dir: 'right', flags: [...C8_PAN, 'c8.ivo.1', 'c8.bracket.ridden', 'c8.bracket'], at: 0, resume: 'c8.final.ask' } },
   { label: 'After the final, the raid', save: { v: 1, chapter: 8, map: 'pan.flats', x: 7, y: 7, dir: 'right', flags: [...C8_PAN, 'c8.ivo.1', 'c8.bracket.ridden', 'c8.bracket', 'c8-twins.p1.won', 'c8-twins.won', 'c8-twins.done', 'squall'], at: 0, resume: 'c8.raid' } },
+  { label: 'Chapter 9, Bridgewater', save: { v: 1, chapter: 8, map: 'pan.flats', x: 25, y: 7, dir: 'right', flags: C8_DONE, at: 0, resume: 'c9.open' } },
+  { label: 'Bridgewater, race day (a boss fight)', save: { v: 1, chapter: 9, map: 'bridgewater.square', x: 18, y: 9, dir: 'right', flags: C9_DAY, at: 0 } },
+  { label: 'The last bridges (the Baron, on the bike)', save: { v: 1, chapter: 9, map: 'bridgewater.square', x: 12, y: 13, dir: 'down', flags: C9_RACE, at: 0, resume: 'c9.last' } },
+  { label: 'The night after the bridges', save: { v: 1, chapter: 9, map: 'bridgewater.billet', x: 11, y: 3, dir: 'up', flags: [...C9_RACE, 'c9-vey.won', 'c9-vey.done', 'c9.won'], at: 0, resume: 'c9.night' } },
 ]
 
 /** What the dev panel shows, copied out of the game whenever it changes. */
@@ -694,7 +701,7 @@ export function CampaignPage() {
   )
   return (
     <div data-own-space className={`mx-auto max-w-[1008px] ${side || padCol ? 'px-2' : 'px-6'} pb-16`}>
-      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 to 8 of Act II. Work in progress." />
+      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Act II (Chapters 5 to 9). Work in progress." />
       {/* (Chapter 6 round 6) a little closer on a short phone, so the pad under the picture clears the app's bottom bar */}
       <div className="flex flex-col gap-4 [@media(max-height:740px)]:gap-1">
         {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel

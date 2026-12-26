@@ -2767,7 +2767,9 @@ export class Game {
         const gp = position(pal.w)
         put('squall', pal.w, 3.3, 1, true, Math.round(e.x + se.x) + (onMe ? grid(9) : 0), Math.round(e.y + se.y) + (onMe ? -grid(3) : 0), 0, (onMe ? mp.y - 0.02 : pressedOrder ?? gp.y + e.y / TP) + (sideStop ? 0.004 : -0.004))
       }
-      if (this.flags.has('pip') && pipOffLoin(this.flags)) {
+      // (Chapter 9) the night she goes out of the billet's window: off him until she's back on the sill
+      const pipOut = this.flags.has('c9.pip.away')
+      if (this.flags.has('pip') && !pipOut && pipOffLoin(this.flags)) {
         // (Chapter 7 round 4) after the knife Pip won't come down to his shoulder: she rides on Gristle's back instead,
         // small, a length behind Loin, until Sable's gate puts her back up
         const gp = position(pal.w)
@@ -2785,7 +2787,7 @@ export class Game {
         this.pipRode = { x, y, t: this.time }
         this.pipHop = null
       }
-      else if (this.flags.has('pip')) {
+      else if (this.flags.has('pip') && !pipOut) {
         // perched small on his shoulder (a size down, drawn at it), her feet on the line of his shoulders and her body out
         // past his cheek, so his eyes and snout are always clear: facing left or right the shoulder behind his snout,
         // face on or from behind the one away from Gristle
@@ -3314,6 +3316,8 @@ export class Game {
     // (Chapter 8 round 1) the heath and the Pan, pokeHog's own over the Pixel Road's meadow: no barns, no fences, no tarmac
     if (ride.world === 'heath') this.drawHeath(g, cam, ride.id === 'c8.chase')
     if (ride.world === 'pan') this.drawPan(g, cam)
+    // (Chapter 9) Bridgewater: its streets, its rivers, and the Baron's gold bridges over them
+    if (ride.world === 'city') this.drawCity(g, cam)
     this.drawBoards(g)
     const total = ride.minutes * 60
     // somewhere to arrive: the bridge at Bramblecross comes into view up the valley over the last stretch of the haul,
@@ -3543,6 +3547,72 @@ export class Game {
         if (hash(wx * 9) < 0.4) { g.fillStyle = '#4e5a2a'; g.fillRect(x, top + 30 + Math.floor(hash(wx + 2) * 8), 1, 2) }
       } else if (hash(wx * 7) < 0.3) { g.fillStyle = '#c8b28a'; g.fillRect(x, top + 15 + wob + Math.floor(hash(wx + 11) * 6), 1, 1) }
       if (hash(wx * 13) < 0.03) { g.fillStyle = '#8a8478'; g.fillRect(x, top + 4 + Math.floor(hash(wx + 5) * (deep - 6)), 2, 2) }
+    }
+  }
+
+  /**
+   * (Chapter 9) Bridgewater at noon: a blue sky, the city's towers far off, tall narrow houses along the street in
+   * cream, brick and slate, and every so often the street goes out over a river on one of the Baron's bridges: water
+   * either side, gold iron rails along the road, a rivet on every post. Cobbles under the wheels all the way.
+   */
+  private drawCity(g: CanvasRenderingContext2D, cam: number): void {
+    const v = this.ride!.view
+    const hash = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x) }
+    const horizon = 70
+    const sky = g.createLinearGradient(0, 0, 0, horizon)
+    sky.addColorStop(0, '#78a8d8'); sky.addColorStop(1, '#d4e2ec')
+    g.fillStyle = sky
+    g.fillRect(0, 0, W, horizon + 2)
+    /** On a bridge here: 260 of every 700 grid pixels of street, at the road's own speed. */
+    const bridgeAt = (wx: number) => ((wx % 700) + 700) % 700 < 260
+    // the far city: towers and spires, grey-blue, scrolling slowest
+    for (let n = Math.floor((cam * 0.08 - 60) / 34); n * 34 - cam * 0.08 < W + 60; n++) {
+      const x = Math.round(n * 34 - cam * 0.08), w = 20 + Math.round(hash(n) * 14), h = 10 + Math.round(hash(n * 3) * 22)
+      g.fillStyle = '#8c90a8'; g.fillRect(x, horizon - h, w, h + 2)
+      g.fillStyle = '#7c8098'; g.fillRect(x + w - 3, horizon - h, 3, h + 2)
+      if (hash(n * 5) < 0.3) { g.fillStyle = '#8c90a8'; for (let k = 0; k < 8; k++) g.fillRect(x + w / 2 - 4 + k / 2, horizon - h - k, 8 - k, 1) }
+      if (hash(n * 7) < 0.15) { g.fillStyle = '#d8b84a'; g.fillRect(Math.round(x + w / 2), horizon - h - 10, 1, 3) }
+    }
+    // the street's houses, tall and narrow, each its own colour, windows in rows, a roof line along the top; over a
+    // bridge the houses stand back on the far bank across the water, smaller
+    const FRONTS = ['#e4d8bc', '#b8604a', '#7e8494', '#d8c08a', '#a8786a', '#c8ccc4']
+    for (let n = Math.floor((cam * 0.4 - 40) / 26); n * 26 - cam * 0.4 < W + 40; n++) {
+      const x = Math.round(n * 26 - cam * 0.4), w = 26
+      const foot = v.roadTop(x + 13) - 12
+      const back = bridgeAt(n * 26 + 13 + cam * 0.6)
+      const h = (back ? 22 : 40) + Math.round(hash(n * 13) * 14)
+      const top = foot - h - (back ? 12 : 0), bottom = foot - (back ? 12 : 0)
+      g.fillStyle = FRONTS[Math.floor(hash(n * 17) * FRONTS.length)]!
+      g.fillRect(x, top, w, bottom - top)
+      g.fillStyle = 'rgba(20,20,40,.14)'; g.fillRect(x + w - 2, top, 2, bottom - top)
+      g.fillStyle = '#5a4a4a'; g.fillRect(x - 1, top - 3, w + 2, 3)
+      g.fillStyle = '#4a3a3a'; for (let k = 0; k < 4; k++) g.fillRect(x + 2 + k * 6, top - 6, 3, 3)
+      g.fillStyle = '#3a4a64'
+      for (let wy = top + 4; wy < bottom - 8; wy += 9) for (let wxx = x + 4; wxx < x + w - 5; wxx += 8) { g.fillRect(wxx, wy, 4, 5); g.fillStyle = '#d8e0e8'; g.fillRect(wxx, wy, 1, 2); g.fillStyle = '#3a4a64' }
+      if (!back) { g.fillStyle = '#4a3020'; g.fillRect(x + 10, bottom - 9, 6, 9) }
+    }
+    // the near side of the street: a pavement, or the river under the bridge, then the road
+    for (let x = 0; x < W; x++) {
+      const top = v.roadTop(x), wx = Math.floor(x + cam), deep = PICTURE_H - top
+      const over = bridgeAt(wx)
+      if (over) {
+        // the water to the far bank, brown-green and quick, catching the light in streaks
+        g.fillStyle = '#4a6a6a'; g.fillRect(x, top - 24, 1, 24)
+        if (hash(Math.floor((wx + this.time * (this.ride!.view.reduced ? 0 : 30)) / 3) * 7 + Math.floor(x / 9)) < 0.18) { g.fillStyle = '#8aa8a4'; g.fillRect(x, top - 20 + Math.floor(hash(wx) * 16), 1, 1) }
+      } else {
+        g.fillStyle = '#b4ac98'; g.fillRect(x, top - 12, 1, 12)
+        g.fillStyle = '#9a927e'; if (wx % 10 === 0) g.fillRect(x, top - 12, 1, 12)
+      }
+      // the cobbles: grey stones in rows, a darker line between each
+      g.fillStyle = over ? '#6a6460' : '#8a8478'
+      g.fillRect(x, top, 1, deep)
+      g.fillStyle = over ? '#56504c' : '#746e64'
+      for (let ry = 4; ry < deep; ry += 6) if ((wx + (Math.floor(ry / 6) % 2) * 4) % 8 === 0 || ry % 6 === 4) g.fillRect(x, top + ry, 1, 1)
+      if (over) {
+        // the Baron's rails: a gold top rail, a lower rail, and a post every 12 with a rivet
+        g.fillStyle = '#d8b84a'; g.fillRect(x, top - 9, 1, 2); g.fillRect(x, top - 4, 1, 1)
+        if (wx % 12 === 0) { g.fillStyle = '#b8983a'; g.fillRect(x, top - 9, 2, 9); g.fillStyle = '#f0d880'; g.fillRect(x, top - 8, 1, 1) }
+      }
     }
   }
 
@@ -4796,7 +4866,7 @@ export class Game {
 
   /** Where a ride goes, in the corner as the app names a ride's world and weather. */
   private rideWhere(ride: StoryRide): string {
-    const place = ride.world === 'pan' ? 'The Pan' : ride.world === 'heath' ? 'The heath' : ride.world === 'gloamwood' ? 'Gloamwood' : ride.world ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
+    const place = ride.world === 'city' ? 'Bridgewater' : ride.world === 'pan' ? 'The Pan' : ride.world === 'heath' ? 'The heath' : ride.world === 'gloamwood' ? 'Gloamwood' : ride.world ? 'The Sawtooth' : ride.scene === 'beans' ? 'The bean rows' : ride.scene === 'loop' ? 'The valley loop' : ride.scene === 'lane' ? 'The lane'
       : ride.grade === 'climb' ? 'The long hill' : ride.scene === 'fair' || ride.title.startsWith('The Fair') ? 'The Fair' : ride.arrive === 'bridge' ? 'The Bramblecross road'
         : ride.open ? 'Up the valley' : ride.ghost === 'coyle' ? 'The valley loop' : 'The valley road'
     const l = this.rideLight()
