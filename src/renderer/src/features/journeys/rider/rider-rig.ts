@@ -299,6 +299,8 @@ interface Arm {
 }
 
 let blob: THREE.Texture | null = null
+/** How dark the soft shadow under a bike is, on its own. */
+export const BLOB_OPACITY = 0.55
 /** A soft round shadow, drawn once. */
 function blobTexture(): THREE.Texture {
   if (blob) return blob
@@ -831,7 +833,7 @@ export class RiderRig {
       new THREE.MeshBasicMaterial({
         map: blobTexture(),
         transparent: true,
-        opacity: 0.55,
+        opacity: BLOB_OPACITY,
         depthWrite: false,
       }),
     )
@@ -872,7 +874,7 @@ export class RiderRig {
       new THREE.MeshBasicMaterial({
         map: blobTexture(),
         transparent: true,
-        opacity: 0.55,
+        opacity: BLOB_OPACITY,
         depthWrite: false,
       }),
     )

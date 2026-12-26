@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SUN_AT } from './light'
 
 // Fine detail on the ground near the rider. Outside the few countries with open aerial photos, the
 // only open imagery is satellite at 10 m a pixel, a smear at a rider's eye height. So a patch of
@@ -398,9 +399,9 @@ export class GroundDetail {
             depthBiasM: { value: level.depthBiasM },
             time: { value: 0 },
             // the scene's sun (rider-layer's light), and the sky MapLibre draws over the 3D view
-            sun: { value: new THREE.Vector3(-0.5, 1, 0.3).normalize() },
-            zenith: { value: new THREE.Color('#7fb4e8') },
-            horizon: { value: new THREE.Color('#dce9f3') },
+            sun: { value: new THREE.Vector3(...SUN_AT).normalize() },
+            zenith: { value: new THREE.Color('#4d97e0') },
+            horizon: { value: new THREE.Color('#d3e6f5') },
             deep: { value: new THREE.Color('#14485a') },
           },
           fragmentShader: waterShader,
@@ -457,6 +458,11 @@ export class GroundDetail {
     else this.refresh()
     if (this.patch) this.mesh.position.copy(local(this.patch.lon0, this.patch.lat0, this.patch.ele0))
     ;(this.material.uniforms.rider!.value as THREE.Vector3).copy(rider)
+  }
+
+  /** The patch's land cover as painted (its alpha is 0 on water), or null before there's a patch: the shadows go by it (light.ts). */
+  mask(): THREE.Texture | null {
+    return this.patch?.mask ?? null
   }
 
   /** The clock, s: the water's ripples move with it. */

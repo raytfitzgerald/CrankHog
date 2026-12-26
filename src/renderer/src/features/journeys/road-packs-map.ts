@@ -19,8 +19,8 @@ const sky = (top: string, horizon: string, fog: string, skyHorizon: number, hori
   'atmosphere-blend': 0,
 })
 
-/** The everyday sky, as the 3D view has always had it. */
-const DAY = sky('#7fb4e8', '#dce9f3', '#e4ecf1', 0.6, 0.7, 1)
+/** The everyday sky: a summer blue, for the riders' layer's clouds to stand in (rider/clouds.ts), going pale and hazy at the horizon. */
+const DAY = sky('#4d97e0', '#d3e6f5', '#d9e6f0', 0.6, 0.7, 0.9)
 const SKIES: Record<string, Sky> = {
   moon: sky('#000000', '#05060c', '#000000', 0.2, 0, 1),
   golden: sky('#d98a4a', '#ffcf78', '#f6c088', 0.7, 0.6, 0.85),
@@ -44,7 +44,8 @@ export function packSky(p: RoadPacks | null): SkySpecification {
 
 /** How the aerial photos are drawn: [saturation, brightness min, brightness max, contrast]. */
 const PHOTOS: Record<string, [number, number, number, number]> = {
-  day: [0, 0, 1, 0.06],
+  // a little richer than the photo services send them, most being hazy
+  day: [0.14, 0, 1, 0.1],
   // grey dust under a hard sun
   moon: [-1, 0, 0.86, 0.25],
   golden: [0.1, 0, 1, 0.08],
