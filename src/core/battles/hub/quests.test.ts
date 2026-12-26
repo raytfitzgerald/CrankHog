@@ -8,6 +8,11 @@ import {
   LAMPS_FIND,
   LAMPS_RIDE_MIN,
   LAMPS_STEP,
+  RING,
+  RING_FIND,
+  RING_RIDE_MIN,
+  RING_STEP,
+  ringGlowing,
   STOVE,
   STOVE_FIND,
   STOVE_RIDE_MIN,
@@ -155,7 +160,7 @@ describe('Saltpan’s land yacht', () => {
     const done = yacht.talk(qs, 'yacht', world(20_000_000, [{ at: 6_000_000, s: YACHT_RIDE_MIN * 60 }]))!
     expect(done.find).toEqual({ ...YACHT_FIND, id: `quest:${YACHT}:1` })
     expect(yacht.habitat).toBe('sand')
-    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true, caves: false, warm: false })
+    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true, caves: false, warm: false, glow: false })
   })
   it('has the commodore, the salt raker, the hermit, the rope and the yacht in Saltpan', () => {
     const parts = Object.values(HUB).flatMap((p) =>
@@ -217,6 +222,35 @@ describe('the Summit’s bothy stove', () => {
       [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === STOVE ? [`${outdoorOf(p.map.id)}:${q.action.part}`] : [])),
     )
     expect(where.sort()).toEqual(['coil', 'keeper', 'kettle', 'stove'].map((p) => `hub.peak:${p}`))
+  })
+})
+
+describe('Fernhollow’s Glowcap Ring', () => {
+  const ring = questById(RING)!
+  it('collects spores, dew and moss, waits on a ride, and the ring glows with a find', () => {
+    let qs: Quests = NO_QUESTS
+    expect(ring.talk(qs, 'dew', world(0))).toBeNull()
+    expect(ring.talk(qs, 'ring', world(0))).toBeNull()
+    qs = ring.talk(qs, 'herbalist', world(1))!.quests
+    qs = ring.talk(qs, 'spores', world(2))!.quests
+    qs = ring.talk(qs, 'moss', world(3))!.quests
+    expect(qs[RING]!.step).toBe(RING_STEP.collect)
+    qs = ring.talk(qs, 'dew', world(5_000_000))!.quests
+    expect(qs[RING]!.step).toBe(RING_STEP.ride)
+    // a ride before the last part was in doesn't count
+    expect(ring.talk(qs, 'ring', world(10_000_000, [{ at: 0, s: 3600 }]))!.quests).toBe(qs)
+    const done = ring.talk(qs, 'ring', world(20_000_000, [{ at: 6_000_000, s: RING_RIDE_MIN * 60 }]))!
+    expect(done.find).toEqual({ ...RING_FIND, id: `quest:${RING}:1` })
+    expect(ring.habitat).toBe('wood')
+    expect(ringGlowing(qs)).toBe(false)
+    expect(ringGlowing(done.quests)).toBe(true)
+    expect(landmarkState(done.quests).glow).toBe(true)
+  })
+  it('has the herbalist, the forager, the tea-maker, the spring and the ring in Fernhollow', () => {
+    const where = Object.values(HUB).flatMap((p) =>
+      [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === RING ? [`${outdoorOf(p.map.id)}:${q.action.part}`] : [])),
+    )
+    expect(where.sort()).toEqual(['dew', 'herbalist', 'moss', 'ring', 'spores'].map((p) => `hub.fern:${p}`))
   })
 })
 

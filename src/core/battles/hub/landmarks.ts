@@ -86,8 +86,8 @@ export const LANDMARKS: readonly Landmark[] = [
   {
     map: 'hub.fern',
     kind: 'glowcaps',
-    x: 19,
-    y: 11,
+    x: 23,
+    y: 7,
     w: 4,
     h: 3,
     says: 'The Glowcap Ring. Mushrooms the size of umbrellas, glowing in a circle. They brighten when something strong walks by. They’re dim for you. For now.',

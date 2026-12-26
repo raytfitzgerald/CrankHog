@@ -409,7 +409,7 @@ function cairn(g: G, w: number, h: number, t: number): void {
   }
 }
 
-function glowcaps(g: G, w: number, h: number, t: number): void {
+function glowcaps(g: G, w: number, h: number, t: number, lit: boolean): void {
   // a ring of mushrooms the size of umbrellas, their caps glowing softly and slowly, never blinking
   const caps: [number, number, number][] = [
     [10, h - 10, 9],
@@ -421,12 +421,13 @@ function glowcaps(g: G, w: number, h: number, t: number): void {
   ]
   shadow(g, w / 2, h - 4, w / 2 - 4, 5)
   for (const [i, [cx, cy, r]] of caps.map((c, k) => [k, c] as const)) {
-    const glow = 0.25 + 0.12 * Math.sin(t * 0.8 + i * 1.7)
+    // dim until a rider wakes the ring (quests.ts RING), then glowing softly and slowly, never blinking
+    const glow = lit ? 0.25 + 0.12 * Math.sin(t * 0.8 + i * 1.7) : 0.05
     disc(g, cx, cy - r * 0.4, r * 1.8, r * 1.1, `rgba(120,255,210,${glow * 0.5})`)
     box(g, cx - r * 0.18, cy - r * 0.4, r * 0.36, r * 0.9, '#e8e2c8')
     box(g, cx - r * 0.18, cy - r * 0.4, r * 0.1, r * 0.9, '#c8c0a0')
-    disc(g, cx, cy - r * 0.45, r, r * 0.55, '#3aa88a')
-    disc(g, cx, cy - r * 0.6, r * 0.8, r * 0.35, '#6ae0b8')
+    disc(g, cx, cy - r * 0.45, r, r * 0.55, lit ? '#3aa88a' : '#3e5a52')
+    disc(g, cx, cy - r * 0.6, r * 0.8, r * 0.35, lit ? '#6ae0b8' : '#5a7a70')
     disc(g, cx - r * 0.4, cy - r * 0.6, r * 0.14, r * 0.1, '#d8fff0')
     disc(g, cx + r * 0.3, cy - r * 0.7, r * 0.12, r * 0.09, '#d8fff0')
   }
@@ -472,7 +473,7 @@ export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: n
   else if (l.kind === 'saltheaps') saltheaps(g, w, h)
   else if (l.kind === 'dynamo') dynamo(g, w, h, t, marks.caves)
   else if (l.kind === 'hogstone') hogstone(g, w, h)
-  else if (l.kind === 'glowcaps') glowcaps(g, w, h, t)
+  else if (l.kind === 'glowcaps') glowcaps(g, w, h, t, marks.glow)
   else if (l.kind === 'aurora') aurora(g, w, h, t)
   else cairn(g, w, h, t)
   g.restore()

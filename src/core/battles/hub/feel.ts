@@ -71,7 +71,7 @@ export const TOWN_CARDS: readonly TownCard[] = [
     map: 'hub.fern',
     name: 'Fernhollow',
     tagline: 'A village under ferns taller than its houses, where the mist never lifts.',
-    here: ['The Glowcap Ring', 'The teahouse', 'Old Marrow, who has seen it all'],
+    here: ['The Glowcap Ring', 'The herbalist out on the bog', 'The teahouse by the pond'],
   },
   { map: 'hub.peak', name: 'The Summit', tagline: 'Snow, thin air, and nobody here by accident.', here: ['The Warden’s hut, floor by floor', 'A cold bothy that wants its stove lit'] },
   {

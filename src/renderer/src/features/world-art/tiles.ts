@@ -981,6 +981,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       const px0 = x + 3 + Math.floor(hash(tx, ty, 60) * 6), py0 = y + 4 + Math.floor(hash(tx, ty, 61) * 6)
       rect(g, px0, py0, 6, 3, '#3a2a1c'); rect(g, px0 + 1, py0, 3, 1, '#8a7a64')
       for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 62) * 15), y + Math.floor(hash(tx, ty, k + 64) * 15), '#9a8668')
+      fray(g, x, y, tx, ty, map, ['mud', 'water', 'shallows', 'bridge', 'roof', 'housewall', 'housewindow', 'housedoor'])
       return
     }
     case 'cavefloor': {

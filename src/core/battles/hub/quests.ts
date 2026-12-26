@@ -778,6 +778,108 @@ export const stoveFindId = (n: number): string => `quest:${STOVE}:${n}`
 /** Whether the Summit's bothy is warm. */
 export const bothyWarm = (qs: Quests): boolean => (qs[STOVE]?.step ?? 0) >= STOVE_STEP.warm
 
+/* ---------- Fernhollow: wake the Glowcap Ring ---------- */
+
+export const RING = 'quest.fern.ring'
+/** What the herbalist wants for the ring: the forager's spores, dew from the spring, the tea-maker's moss. */
+export const RING_PARTS = ['spores', 'dew', 'moss'] as const
+const RING_PART_WORDS: Readonly<Record<(typeof RING_PARTS)[number], string>> = {
+  spores: 'a pouch of spores from the forager',
+  dew: 'dew from the spring in the north-east corner',
+  moss: 'a wad of the teahouse’s moss',
+}
+/** Moving minutes of riding before the ring feels a strong rider walk into it. */
+export const RING_RIDE_MIN = 20
+/** What comes out of the ferns once the ring glows, and at what level. */
+export const RING_FIND = { kind: 'pet.dewweaver', level: 22 } as const
+
+/** The steps: asked, collecting, riding, glowing. */
+export const RING_STEP = { collect: 1, ride: 2, glow: 3 } as const
+
+const ringPartsMissing = (s: QuestState) => RING_PARTS.filter((p) => !(s.got ?? []).includes(p))
+
+const ring: QuestDef = {
+  id: RING,
+  name: 'Wake the Glowcap Ring',
+  map: 'hub.fern',
+  habitat: 'wood',
+  hint: (s) => {
+    if (!s) return null
+    if (s.step === RING_STEP.collect) return `Find ${list(ringPartsMissing(s).map((p) => RING_PART_WORDS[p]))}.`
+    if (s.step === RING_STEP.ride) return `Ride ${RING_RIDE_MIN} minutes, any real ride, then walk into the Glowcap Ring.`
+    return null
+  },
+  talk: (qs, part, w) => {
+    const s = qs[RING]
+    if (part === 'herbalist') {
+      if (!s)
+        return {
+          lines: [
+            'The Glowcap Ring’s gone dim. All of it, all at once. The hollow’s never been this dark.',
+            'They want feeding. Spores, and the forager will have some. Dew from the spring, the cold kind. And moss, the good moss, which the tea-maker keeps for her tea and won’t admit to.',
+            'Then they want to feel something strong walk past. That’s the part I can’t do. Ride, and come back with legs on you.',
+          ],
+          quests: set(qs, RING, { step: RING_STEP.collect, at: w.now, got: [] }),
+        }
+      if (s.step === RING_STEP.collect) return { lines: [`Still need ${list(ringPartsMissing(s).map((p) => RING_PART_WORDS[p]))}.`], quests: qs }
+      if (s.step === RING_STEP.ride)
+        return { lines: [`Spores, dew and moss, scattered round the caps. Now ${RING_RIDE_MIN} minutes of real riding, anywhere, and walk into the ring.`], quests: qs }
+      return null
+    }
+    if (part === 'ring') {
+      if (!s || s.step < RING_STEP.ride) return null
+      if (s.step === RING_STEP.ride) {
+        if (!w.rodeSince(s.at, RING_RIDE_MIN))
+          return { lines: [`The caps stir as you walk in, then settle, dim. ${RING_RIDE_MIN} minutes of real riding first, and they’ll know you.`], quests: qs }
+        return {
+          lines: [
+            'You walk into the ring and the nearest cap flickers, then the next, then all of them, round the circle, glowing green and gold.',
+            'The ferns at the edge of the clearing shiver. Something hung with drops of dew climbs down out of them and stares at the light.',
+          ],
+          quests: set(qs, RING, { ...s, step: RING_STEP.glow, at: w.now, finds: (s.finds ?? 0) + 1 }),
+          find: { ...RING_FIND, id: ringFindId((s.finds ?? 0) + 1) },
+        }
+      }
+      return { lines: ['The Glowcap Ring, glowing. It brightens a little as you step in. It likes you now.'], quests: qs }
+    }
+    if (s?.step !== RING_STEP.collect || !(RING_PARTS as readonly string[]).includes(part)) return null
+    if ((s.got ?? []).includes(part)) return null
+    const got = [...(s.got ?? []), part]
+    const words: Record<string, string> = {
+      spores: 'Spores for the ring? Take the whole pouch. Don’t sneeze.',
+      dew: 'You fill a bottle at the spring. It’s so cold your fingers ache.',
+      moss: 'Moss. I don’t know what you mean. Fine. Take it. Don’t tell anyone what’s in the tea.',
+    }
+    const left = RING_PARTS.filter((p) => !got.includes(p))
+    return {
+      lines: [words[part]!, left.length ? `Still to find: ${list(left.map((p) => RING_PART_WORDS[p]))}.` : 'That’s everything. Take it to the herbalist on the bog.'],
+      quests: set(qs, RING, { ...s, got, ...(left.length ? {} : { step: RING_STEP.ride, at: w.now }) }),
+    }
+  },
+  again: {
+    part: 'herbalist',
+    kind: RING_FIND.kind,
+    talk: (qs, now, waiting, caught) => {
+      const s = qs[RING]
+      if (!s || s.step !== RING_STEP.glow) return null
+      if (waiting) return { lines: ['The ring’s glowing, and that dewy thing is still out by it. Go and see it before it climbs back up.'], quests: qs }
+      if (caught) return { lines: ['The ring’s glowing. Half the hollow sits out by it in the evenings now. The other half says it keeps them up.'], quests: qs }
+      const n = (s.finds ?? 0) + 1
+      return {
+        lines: ['Another of the dewy ones came down to the ring last night. They like the light. Go and look.'],
+        quests: set(qs, RING, { ...s, at: now, finds: n }),
+        find: { ...RING_FIND, id: ringFindId(n) },
+      }
+    },
+  },
+}
+
+/** The glowing ring's find, the nth time it's put out. */
+export const ringFindId = (n: number): string => `quest:${RING}:${n}`
+
+/** Whether Fernhollow's Glowcap Ring is glowing. */
+export const ringGlowing = (qs: Quests): boolean => (qs[RING]?.step ?? 0) >= RING_STEP.glow
+
 /** What side quests have changed about the towns' landmarks, for drawing them. */
 export interface LandmarkState {
   /** The Quay's lighthouse lit. */
@@ -790,11 +892,13 @@ export interface LandmarkState {
   readonly caves: boolean
   /** The Summit's bothy warm, its stove lit. */
   readonly warm: boolean
+  /** Fernhollow's Glowcap Ring glowing. */
+  readonly glow: boolean
 }
-export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false, caves: false, warm: false }
-export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs), caves: cavesLit(qs), warm: bothyWarm(qs) })
+export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false, caves: false, warm: false, glow: false }
+export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs), caves: cavesLit(qs), warm: bothyWarm(qs), glow: ringGlowing(qs) })
 
-export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht, lamps, stove]
+export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht, lamps, stove, ring]
 
 export const questById = (id: string): QuestDef | undefined => QUESTS.find((q) => q.id === id)
 

@@ -16,7 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
-import { GEESE, LAMP, LAMPS, STOVE, WHEEL, YACHT } from './quests'
+import { GEESE, LAMP, LAMPS, RING, STOVE, WHEEL, YACHT } from './quests'
 import { PROPS, PROP_SIZE } from './props'
 import { WALL_BITS } from './inside'
 import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
@@ -924,36 +924,66 @@ trainer(bramble, 'tr.tansy', 7, 24, 'right')
 mill.p.rect(22, 0, 2, 9, 'p')
 joinNS(bramble, 12, mill, 22)
 
-const fern = outdoors('hub.fern', 'Fernhollow', 44, 32, 'g', 'P')
+const fern = outdoors('hub.fern', 'Fernhollow', 50, 40, 'g', 'P')
+let fernTea: Draft | undefined
+let fernHerbalist: Draft | undefined
 {
+  // Fernhollow sits in a bowl in the forest: a stream from a spring in the north-east corner runs across the hollow
+  // and down into the pond; the Glowcap Ring in its clearing up the lane, the herbalist out on the bog on a
+  // boardwalk, the teahouse by the pond, the grower's house among the ferns
   const p = fern.p
-  p.rect(20, 16, 2, 16, 'p').rect(4, 16, 36, 2, 'p')
-  p.rect(4, 22, 10, 6, 'w').rect(24, 27, 9, 3, ':').rect(36, 10, 6, 5, ':')
-  p.rect(14, 22, 4, 3, 'C').set(16, 26, 'k').set(14, 26, 'k')
-  p.rect(12, 3, 2, 2, 'P').set(2, 10, 'O').set(17, 3, 'O').set(26, 4, 'O').set(40, 26, 'O').set(2, 29, 'O').set(38, 4, 'P')
+  // the forest round the bowl, deeper in places
+  p.rect(1, 1, 48, 1, 'P').rect(1, 1, 1, 38, 'P').rect(48, 1, 1, 38, 'P').rect(1, 38, 48, 1, 'P')
+  p.rect(2, 2, 9, 2, 'P').rect(2, 4, 4, 3, 'P').rect(15, 2, 6, 1, 'P').rect(30, 2, 5, 1, 'O').rect(45, 6, 3, 9, 'P')
+  p.rect(2, 33, 3, 5, 'P').rect(18, 36, 6, 2, 'P').rect(30, 37, 8, 1, 'O').rect(44, 33, 4, 5, 'P').rect(2, 9, 1, 5, 'O')
+  p.set(12, 5, 'O').set(20, 4, 'P').set(33, 4, 'O').set(17, 11, 'O').set(35, 9, 'P').set(10, 28, 'O').set(42, 20, 'O')
+  // the spring, the stream across the hollow and down into the pond
+  p.rect(40, 2, 4, 2, 'w').set(44, 2, 'k').set(39, 3, 'k')
+  p.rect(41, 4, 2, 10, 'w').rect(13, 13, 30, 2, 'w').rect(13, 13, 2, 14, 'w')
+  p.rect(4, 26, 12, 6, 'w').rect(5, 25, 8, 1, 'w').rect(6, 32, 7, 1, 'w').set(4, 26, 'g').set(15, 31, 'g')
+  // the banks wander: bays and points along the stream, and the pond's edge broken up
+  p.rect(18, 15, 3, 1, 'w').rect(31, 12, 3, 1, 'w').set(40, 12, 'w').set(43, 8, 'w').set(15, 19, 'w').set(12, 24, 'w')
+  p.set(22, 14, 'g').set(35, 13, 'g').set(41, 9, 'g').set(4, 31, 'g').set(5, 31, 'g').set(15, 26, 'g').set(15, 27, 'g').set(16, 30, 'w').set(3, 28, 'w').set(3, 29, 'w')
+  // the bog west of the stream
+  p.rect(2, 15, 10, 8, 'm').rect(3, 14, 6, 1, 'm').rect(2, 23, 3, 2, 'm')
+  // the lane up from Bramble Way, over the stream to the ring; the square; the way round to the spring
+  p.rect(25, 15, 2, 25, 'p').rect(25, 13, 2, 2, '=').rect(25, 10, 2, 3, 'p')
+  p.rect(16, 22, 26, 2, 'p').rect(13, 22, 2, 2, '=')
+  p.rect(27, 10, 12, 1, 'p').rect(38, 3, 1, 8, 'p')
+  // the boardwalk out over the bog to the herbalist's
+  p.rect(5, 22, 8, 2, '=').rect(6, 20, 1, 2, '=')
+  // the grotto in the east bank, long grass, ferns, flowers round the ring
+  p.rect(43, 24, 5, 3, 'C').set(42, 26, 'k').set(47, 27, 'k')
+  p.rect(30, 33, 9, 3, ':').rect(32, 32, 5, 1, ':').set(29, 34, ':').rect(5, 35, 7, 2, ':').set(8, 34, ':').rect(18, 16, 5, 3, ':').set(17, 17, ':')
+  p.rect(43, 29, 4, 4, 'j').rect(19, 3, 1, 1, 'j').rect(4, 7, 4, 3, 'j').set(8, 8, 'j')
+  // the woodcutter's way west from the ring lane, and trees and ferns about the village
+  p.rect(10, 10, 15, 1, 'p')
+  p.set(21, 18, 'O').set(16, 20, 'P').set(33, 18, 'O').set(29, 20, 'P').set(22, 28, 'O').set(36, 31, 'P').set(15, 36, 'O').set(40, 36, 'P')
+  p.rect(29, 4, 6, 2, 'j').set(30, 6, 'j').rect(20, 25, 3, 1, 'j').rect(33, 25, 2, 3, 'j').rect(39, 25, 3, 2, 'j').rect(12, 33, 4, 2, 'j')
+  p.set(22, 9, 'F').set(28, 8, 'F').set(21, 7, 'F').set(29, 6, 'F').set(24, 11, 'F').set(27, 11, 'F')
 }
 {
-  const door = house(fern, 4, 4, 7, 3)
-  fern.p.rect(7, 8, 1, 8, 'p')
-  home(fern, door, 'hub.house.tea', 'The teahouse', 'Tea-maker', 'Fern tea. Tastes of the mist. Riders swear it makes them faster. It doesn’t.', (d) =>
+  const door = house(fern, 16, 26, 7, 3)
+  fern.p.rect(19, 30, 1, 3, 'p').rect(19, 32, 6, 1, 'p')
+  fernTea = home(fern, door, 'hub.house.tea', 'The teahouse', 'Tea-maker', 'Fern tea. Tastes of the mist. Riders swear it makes them faster. It doesn’t.', (d) =>
     d.p.rect(6, 5, 2, 1, 'T'),
   )
 }
 {
-  const door = house(fern, 30, 4, 6, 2)
-  fern.p.rect(32, 8, 1, 8, 'p')
+  const door = house(fern, 36, 16, 6, 3)
+  fern.p.rect(39, 20, 1, 2, 'p')
   home(fern, door, 'hub.house.f1', 'A fern-thatched house', 'Fern grower', 'I water them, they grow. They don’t stop. Send help.')
 }
 {
-  const door = house(fern, 30, 20, 6, 3)
-  fern.p.rect(33, 24, 1, 2, 'p').rect(22, 25, 12, 1, 'p')
-  home(fern, door, 'hub.house.f2', 'The herbalist’s house', 'Herbalist', 'Everything that glows in the hollow is safe to touch. Nearly everything.')
+  const door = house(fern, 3, 16, 6, 3)
+  fernHerbalist = home(fern, door, 'hub.house.f2', 'The herbalist’s house', 'Herbalist', 'Everything that glows in the hollow is safe to touch. Nearly everything.')
 }
-mapSign(fern, 23, 30, 'FERNHOLLOW. Bramble Way south to Millbrook.')
-trainer(fern, 'tr.fennel', 26, 12, 'down')
-trainer(fern, 'tr.sorrel', 10, 19, 'up')
-trainer(fern, 'tr.marrow', 36, 18, 'left')
-joinNS(fern, 20, bramble, 12)
+mapSign(fern, 27, 36, 'FERNHOLLOW. Bramble Way south to Millbrook.')
+fern.thing(39, 3, 'The spring. The water comes up cold and clear out of the rock, and the ferns lean in to drink.', { k: 'quest', questId: RING, part: 'dew' })
+trainer(fern, 'tr.fennel', 34, 23, 'left')
+trainer(fern, 'tr.sorrel', 9, 23, 'up')
+trainer(fern, 'tr.marrow', 38, 7, 'down')
+joinNS(fern, 25, bramble, 12)
 
 /* ---------- past the Summit: the Frostfall, and Skyhold above the clouds (December 2026) ---------- */
 // For the strongest: finds from 62 to 74 on the ice, and only epic and legendary ones up at Skyhold.
@@ -997,8 +1027,8 @@ folk(caves, 'Caver', 24, 12, 'left', 'Whatever lives in the dark patches only co
 folk(caves, 'Lost miner', 4, 4, 'down', 'I came down for the rubble by the pool. Found something with teeth in it instead.')
 
 folk(bramble, 'Blackberry picker', 22, 18, 'left', 'Best blackberries in the country, and the worst thorns. You can’t have one without the other.')
-folk(fern, 'Mist watcher', 16, 9, 'down', 'The mist lifted once, in 1962. Everybody panicked.', 1)
-folk(fern, 'Forager', 28, 14, 'left', 'The glowcaps light up when something strong walks past. They’ve been bright all week.')
+folk(fern, 'Mist watcher', 18, 8, 'down', 'The mist lifted once, in 1962. Everybody panicked.', 1)
+folk(fern, 'Forager', 32, 9, 'left', 'The glowcaps light up when something strong walks past. They’ve been bright all week.')
 folk(frost, 'Frozen cyclist', 8, 5, 'down', 'I stopped for a photo. That was in March.')
 folk(sky, 'Cloud reader', 30, 18, 'left', 'Everything up here is the strongest of its kind. The Warden sends riders up to be humbled.', 1)
 
@@ -1066,7 +1096,7 @@ shop(quay, 'quay', 27, 2, 5, 2, 'Barnacle Bev', 'Fresh in off the boat: energy g
 shop(salt, 'salt', 11, 7, 6, 2, 'Dusty', 'Last shop before nothing. Stock up.')
 shop(crag, 'crag', 17, 18, 6, 3, 'Flint', 'Recovery shakes. The quarry riders go through crates of them.')
 shop(peak, 'peak', 3, 3, 6, 2, 'Hollis', 'Everything’s dearer up here. It isn’t, actually. Same prices as everywhere.')
-shop(fern, 'fern', 15, 4, 6, 2, 'Moss', 'Scent bait works wonders in the hollow. Things here like the smell.')
+shop(fern, 'fern', 29, 26, 6, 2, 'Moss', 'Scent bait works wonders in the hollow. Things here like the smell.')
 shop(sky, 'sky', 14, 18, 6, 2, 'Rime', 'You made it up here. You’ve earned a feed bag.')
 
 /* ---------- Saltmarsh Quay's new streets (25 December 2026) ----------
@@ -1275,6 +1305,18 @@ peak.thing(2, 20, 'An old supply cache, its lid frozen shut. A label: SUMMIT RES
 folk(peak, 'Windblown rider', 20, 25, 'right', 'Three switchbacks, they said. It’s three switchbacks the way a hog is three pigs.', 1)
 folk(peak, 'Cairn builder', 26, 3, 'down', 'Everyone who rides up adds a stone. I add two. One for the rider who said they would and didn’t.')
 
+// Fernhollow's woodcutter, up the west path from the ring
+{
+  const door = house(fern, 7, 6, 6, 3)
+  home(fern, door, 'hub.house.f3', 'The woodcutter’s hut', 'Woodcutter', 'I only cut the ferns that fall over. They never fall over. I haven’t cut anything in eleven years.')
+}
+// Fernhollow's glowcap ring (quests.ts RING): the herbalist asks, the forager has spores, the tea-maker moss
+inQuest(fernHerbalist!, 'Herbalist', RING, 'herbalist')
+inQuest(fernTea!, 'Tea-maker', RING, 'moss')
+inQuest(fern, 'Forager', RING, 'spores')
+// the shop's path down to the lane
+fern.p.rect(27, 31, 4, 1, 'p').set(31, 30, 'p')
+
 // snow lying thick on the plateau and thinning down the switchbacks, in drifts with ragged edges (only over bare
 // scree, after every building and path is down, so never a path, a wall or a doorstep)
 // the shop's step down to the path (set after the shop is built)
@@ -1301,7 +1343,9 @@ for (const l of LANDMARKS) {
           ? { k: 'quest', questId: YACHT, part: 'yacht' }
           : l.kind === 'dynamo'
             ? { k: 'quest', questId: LAMPS, part: 'dynamo' }
-            : undefined,
+            : l.kind === 'glowcaps'
+              ? { k: 'quest', questId: RING, part: 'ring' }
+              : undefined,
   )
 }
 
@@ -1367,6 +1411,6 @@ export const TOWNS: readonly { readonly map: string; readonly x: number; readonl
   { map: 'hub.saltpan', x: 19, y: 13 },
   { map: 'hub.crag', x: 21, y: 16 },
   { map: 'hub.peak', x: 14, y: 11 },
-  { map: 'hub.fern', x: 21, y: 19 },
+  { map: 'hub.fern', x: 25, y: 25 },
   { map: 'hub.sky', x: 17, y: 12 },
 ]
