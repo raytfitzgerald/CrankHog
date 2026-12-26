@@ -58,6 +58,7 @@ const team = ['pet.dragon', 'pet.ufo', 'pet.dog'].map((id) => ({ uid: id, id, na
 vi.mock('../../../battles/team', () => ({
   useTeam: () => ({ members: team, team }),
   setTeam: vi.fn(),
+  LOAN_LEVEL: 5,
   picksOf: (t: typeof team) => t.map((m) => ({ id: m.id, level: m.level })),
   movesOf: (m: { type: 'climb' }) => freshMemory(m.type).moves,
 }))

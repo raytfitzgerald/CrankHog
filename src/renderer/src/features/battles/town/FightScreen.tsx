@@ -32,6 +32,8 @@ export interface FightProps {
   theme?: string
   ribbon?: string
   bank: Bank
+  /** Moves a rider new to bouts would borrow, with no charge banked (core/battles/borrow.ts), and how many borrows this bout has left. */
+  borrow?: { readonly ids: readonly string[]; readonly left: number }
   /** Nothing spent (a practice fight). */
   practice?: boolean
   /** Take a turn. Left out when it isn't the rider's turn: the box says `status` instead. */
@@ -201,6 +203,9 @@ export function FightScreen(p: FightProps) {
     const why = turnProblem(bout, side, { kind: 'move', moveId: id }, p.practice ? undefined : p.bank)
     return { id, m, why }
   })
+  // a move borrowed by a rider new to bouts says so, and how many more this bout may borrow
+  const bankWords = (id: string): string =>
+    p.borrow?.ids.includes(id) ? `borrowed, ${p.borrow.left} left this bout` : `${charges(p.bank, id)} banked`
   const shownMove = moves[tip]?.m
   // with luck, what a move would land on the one in the ring now, as its usual range; without, its power as before
   const hitWords = (id: string, power: number): string => {
@@ -336,8 +341,8 @@ export function FightScreen(p: FightProps) {
               // a gray move says why first, so the reason is what's read
               hint: m
                 ? why
-                  ? `${why} · ${m.free || p.practice ? 'free' : `${charges(p.bank, id)} banked`}`
-                  : `${costOf(mine, m)} Grit${m.power ? ` · ${hitWords(id, m.power)}` : ''} · ${m.free || p.practice ? 'free' : `${charges(p.bank, id)} banked`}`
+                  ? `${why} · ${m.free || p.practice ? 'free' : bankWords(id)}`
+                  : `${costOf(mine, m)} Grit${m.power ? ` · ${hitWords(id, m.power)}` : ''} · ${m.free || p.practice ? 'free' : bankWords(id)}`
                 : undefined,
               disabled: !!why,
             }))}

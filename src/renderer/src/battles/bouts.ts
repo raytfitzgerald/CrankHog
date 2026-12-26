@@ -14,6 +14,7 @@ import { cloudStore } from '../cloud/runtime'
 import { communityStore } from '../community/runtime'
 import { call } from '../hogbucks/client'
 import { payForTurn } from './bank'
+import { borrowedIn, noteBorrowed } from './borrow'
 import { boutsStore, useBoutsState } from './bouts-store'
 import { tireAfterBouts } from './pen'
 import { errorWords } from '../features/battles/bout-rows'
@@ -80,7 +81,7 @@ async function readBouts(me: string): Promise<void> {
     if (settled) got = await petBouts.mine()
     // a turn that's in is paid for here, so one whose answer was lost on the way costs its charge too
     for (const r of got)
-      if (r.status === 'on' && !isLiveBout(r) && r.mine?.kind === 'move') await payForTurn(r.mine.moveId, `${r.id}:${r.round}`).catch(() => undefined)
+      if (r.status === 'on' && !isLiveBout(r) && r.mine?.kind === 'move' && !borrowedIn(r.id, r.round)) await payForTurn(r.mine.moveId, `${r.id}:${r.round}`).catch(() => undefined)
     await tireAfterBouts(got, me)
     if (communityStore.getState().profile?.userId !== me) return
     boutsStore.setState({ rows: got, error: null })
@@ -108,10 +109,12 @@ export function refreshBouts(): Promise<void> {
   return mine.done
 }
 
-/** Take a turn off the bike, and pay for its move once it's in. */
-export async function takeTurn(row: BoutRow, turn: Turn): Promise<void> {
+/** Take a turn off the bike, and pay for its move once it's in; a borrowed move (core/battles/borrow.ts) is noted instead. */
+export async function takeTurn(row: BoutRow, turn: Turn, borrow = false): Promise<void> {
+  // noted first, so a refresh landing between the two never pays for it from the bank
+  if (borrow && turn.kind === 'move') noteBorrowed(row.id, row.round)
   await petBouts.turn(row.id, row.round, turn)
-  if (turn.kind === 'move') await payForTurn(turn.moveId, `${row.id}:${row.round}`)
+  if (turn.kind === 'move' && !borrow) await payForTurn(turn.moveId, `${row.id}:${row.round}`)
 }
 
 /** My bouts, read every few seconds while mounted. */

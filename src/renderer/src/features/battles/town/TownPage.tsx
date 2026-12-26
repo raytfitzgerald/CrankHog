@@ -32,6 +32,8 @@ import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
 import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
 import { endingLines } from '../bout-lines'
+import { useBorrowed } from '../../../battles/borrow'
+import { borrowsLeft, finishedBouts, NEW_RIDER_BOUTS, newcomerWords, withBorrows, wouldBorrow } from '@core/battles/borrow'
 import { boutsStore, useBoutsState } from '../../../battles/bouts-store'
 import { gainWords, newsWords } from '../../../battles/runtime'
 import { sendWave } from '../../../community/waves'
@@ -64,7 +66,7 @@ import { EvolveScene } from './EvolveScene'
 import { ShopScreen } from './ShopScreen'
 import { sawNews, unseenNews } from '../../../battles/synced-rides'
 import { syncedNewsLines } from './training-words'
-import { picksOf, useTeam } from '../../../battles/team'
+import { LOAN_LEVEL, picksOf, useTeam } from '../../../battles/team'
 import { useItem as spendItem } from '../../../hogbucks/shop'
 import { spendItem as spendBattleItem, useItemCount, usePriceOf } from '../../../battles/items'
 import { GEL, GEL_TURN, gelProblem } from '@core/battles/items'
@@ -630,6 +632,9 @@ export function TownPage() {
     )
   }
 
+  // what's new to a rider's first bouts (idea 9): the Pen's lent Hoggeymon, and borrowed moves off the bike
+  const newcomer = (offBike: boolean): string | null =>
+    newcomerWords(team.some((m) => m.loan), offBike && !!mine && finishedBouts(bouts.rows ?? [], mine) < NEW_RIDER_BOUTS, LOAN_LEVEL)
   const askFriend = (userId: string, clock: TurnClock, ranked: boolean, opts: AskOpts = {}) => {
     if (!ready) return say(undefined, [notReady])
     // they've challenged us already: answer theirs rather than cross it with a second bout (the players' test: two fights)
@@ -649,6 +654,7 @@ export function TownPage() {
           clock === 'live'
             ? `Challenge sent. When ${nameOf(userId)} takes it, you both get on the bike.`
             : `Challenge sent to ${nameOf(userId)}. It’ll be in your bouts when they answer.`,
+          ...(newcomer(clock !== 'live') ? [newcomer(clock !== 'live')!] : []),
         ]),
     )
   }
@@ -1062,6 +1068,8 @@ export function TownPage() {
   // open on this screen: on a short clock round 1's clock waits until both riders have the bout open (idea 1)
   const openRow = openBout && mine ? (bouts.rows?.find((r) => r.id === openBout) ?? null) : null
   const notInYet = !!openRow && openRow.status === 'on' && !(openRow.a === mine ? openRow.aIn : openRow.bIn)
+  // a rider new to bouts borrows a few moves a bout they haven't banked (idea 9)
+  const borrowed = useBorrowed(openBout)
   useEffect(() => {
     if (!notInYet || !openBout) return
     void petBouts.here(openBout).then(() => bouts.refresh()).catch(() => undefined)
@@ -1617,6 +1625,7 @@ export function TownPage() {
                 ? `You’d bring ${plainName(team[0]!.name)}${team[0]!.loan ? ', lent by the Pen' : ''}, the first of your team.`
                 : `You’d bring ${namesWords(team.map((m) => plainName(m.name)))}${team.some((m) => m.loan) ? ', some of them lent by the Pen' : ''}.`
               : notReady,
+            ...(ready && newcomer(!isLiveBout(row)) ? [newcomer(!isLiveBout(row))!] : []),
           ]}
           choices={[
             {
@@ -1650,6 +1659,8 @@ export function TownPage() {
     if (!view.bout) return <TalkBox name={them} lines={[sentence(boutWords(row, mine))]} onDone={close} />
     const done = row.status === 'over' || row.status === 'disputed' || view.next === 'settling' || view.next === 'report'
     const friend = row.a === mine ? row.b : row.a
+    const left = isLiveBout(row) || row.status !== 'on' ? 0 : borrowsLeft(bouts.rows ?? [], mine, borrowed)
+    const borrowable = [...new Set(view.bout[view.side].pets.flatMap((p) => p.moves))]
     // one press for the same bout again: the same clock, ranked or not, size and levels (idea 6)
     const rematch = {
       label: 'Rematch',
@@ -1667,10 +1678,11 @@ export function TownPage() {
         lucky={row.rules >= LUCK_FROM_RULES}
         them={them}
         ribbon={`CRANKHOG PEN  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${view.logs.length + 1}  ·  `}
-        bank={bank}
+        bank={withBorrows(bank, borrowable, left)}
+        borrow={left > 0 ? { ids: borrowable.filter((id) => wouldBorrow(bank, id, left)), left } : undefined}
         note={fightNote}
         busy={busy}
-        onTurn={view.next === 'go' ? (t) => doit(() => takeTurn(row, t)) : undefined}
+        onTurn={view.next === 'go' ? (t) => doit(() => takeTurn(row, t, t.kind === 'move' && wouldBorrow(bank, t.moveId, left))) : undefined}
         status={
           gathering
             ? `${them} isn’t in yet: the clock starts when they open the bout. They have ${shortWait(row.dueAt - Date.now())} to turn up.`
