@@ -7,7 +7,7 @@ import type { Habitat } from '@core/battles/habitats'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { Dir } from '@core/world/types'
-import { isOpen, replayWild, TIRED_RIDE_MIN, type Caught, type Encounter } from '@core/battles/catching'
+import { isOpen, meetsNow, replayWild, TIRED_RIDE_MIN, type Caught, type Encounter } from '@core/battles/catching'
 import { xpForLevel } from '@core/battles/xp'
 import { PetCard } from './PetCard'
 import { gymById, gymOpen, openRunAt, replayGym } from '@core/battles/gyms'
@@ -671,6 +671,15 @@ export function TownPage() {
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pen.pets.length, signedIn])
+  // a fight with one met out walking is there and then (Ray): it isn't in the menu to put off, and a page left or an
+  // app closed mid-fight comes back straight into it, so nothing is lost and nothing waits
+  const walkingFight = pen.encounters.find((e) => meetsNow(e, now))?.rideId ?? null
+  useEffect(() => {
+    if (over || !walkingFight || !ready) return
+    const t = setTimeout(() => openWild(walkingFight), 0)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over, walkingFight, ready])
   // caught while the app closed before it was named: asked when the town is next free
   // (once a visit: backing out of the box keeps the name it came with until the next)
   const askedName = useRef(new Set<string>())
@@ -1538,7 +1547,9 @@ export function TownPage() {
           {
             label: 'Run away',
             run: () => void act(() => letPetGo(rideId)).then(close),
-            warn: `This fight is your only chance at the ${kn}: run, and it’s gone for good. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`,
+            // met out walking, Run just runs, as in the games (the Mac's test of Ray's ask); one a ride brought could
+            // wait for later, so leaving it behind for good gets one line first
+            ...(e.grass ? {} : { warn: `Run, and the ${kn} is gone for good.` }),
           },
           // a fight with one met out walking is there and then (Ray); one a ride brought can wait for later
           ...(e.grass ? [] : [{ label: 'Back to town, keep the fight', run: close }]),

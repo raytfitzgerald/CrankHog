@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pips } from './TrainingScreen'
 import { BOARDS, cardOf, sortBoard, type BoardBy, type PetBoardRow } from '@core/battles/board'
-import { isOpen, STARTER_LEVEL, STARTERS, TIRED_RIDE_MIN } from '@core/battles/catching'
+import { isOpen, meetsNow, STARTER_LEVEL, STARTERS, TIRED_RIDE_MIN } from '@core/battles/catching'
 import { GYMS, gymOpen } from '@core/battles/gyms'
 import { gymMapId, HUB, outdoorOf, TOWNS } from '@core/battles/hub/town'
 import { boutView, type BoutRow, type TurnClock } from '@core/battles/match'
@@ -113,7 +113,7 @@ export function PetsScreen({
       (e: unknown) => setSaid(errorWords(e, 'That didn’t work. Nothing was spent.')),
     )
   const banked = Object.values(bank).reduce((a, n) => a + n, 0)
-  const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won'))
+  const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won') && !meetsNow(e, now))
   const hasStarter = pen.pets.some((p) => p.uid === 'starter')
   const ids = team.map((t) => t.uid)
   /** The rider's own on the team: the loaners give their place up to anyone added. */
