@@ -13,6 +13,7 @@ import { GBox, MenuList, type Choice } from './game-ui'
 import { useNow } from '../../../ui/useNow'
 import { named, namesByKind, type FightName } from './fight-names'
 import { NewestInView } from '../bout-words'
+import { roundSummary } from '../bout-lines'
 export type { FightName } from './fight-names'
 
 const TYPE: Record<BattleType, string> = {
@@ -145,7 +146,11 @@ export function FightScreen(p: FightProps) {
   const [played, setPlayed] = useState(p.over ? logs.length - 1 : logs.length)
   // a round's words wait for the arena too, so the box never tells the end before the picture shows it
   const playing = played < logs.length
-  const lines = playing ? [] : shownLines
+  // with a box open over the fight (moves, swap, a ball) there's room for one line: the round in short, both sides'
+  // hits in it (the players' test: the other side's hit was out of sight); the whole round otherwise
+  const lastRound = logs[logs.length - 1]
+  const short = menu !== 'main' && !p.over && !!lastRound?.length && !p.throws?.includes(logs.length - 1)
+  const lines = playing ? [] : short && lastRound ? [`Last round: ${roundSummary(lastRound, side)}`] : shownLines
   const over = p.over && !playing ? p.over : undefined
   const ending = !!p.over && !over
   const canAct = !!p.onTurn && !bout.winner && !p.busy && !p.over && !throwing && !playing

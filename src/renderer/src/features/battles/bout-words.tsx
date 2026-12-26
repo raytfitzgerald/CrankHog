@@ -1,5 +1,5 @@
 // Words and pieces a bout needs wherever it's shown: how a bout stands in a line, the arena, giving up, and the log.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BoutEvent, SideId, Bout } from '@core/battles/bout'
 import { Button } from '../../ui/Button'
 import { BattleArena } from './arena/BattleArena'
@@ -80,6 +80,14 @@ export function NewestInView({ className, lines, testId }: { className: string; 
     const el = box.current
     if (el) el.scrollTop = el.scrollHeight
   }, [key])
+  // and again when the box changes size (a phone turned, the window resized), never left at the old scroll
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => (el.scrollTop = el.scrollHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
     <div ref={box} className={className} data-testid={testId}>
       {lines.map((l, i) => (

@@ -254,11 +254,24 @@ export function TownPage() {
   const { team, members } = useTeam()
   // the best rested ones standing in for tired or gone members are said once, never put in silently (the players' test)
   const standIns = team.filter((m) => m.standIn).map((m) => `${m.name} (level ${m.level})`)
-  const saidStandIns = useRef('')
+  const saidStandIns = useRef<string | null>(null)
   useEffect(() => {
     const key = standIns.join(', ')
-    if (key === saidStandIns.current) return
+    // once for each change of who's standing in, kept across visits (the Mac's test: it came up every time the town opened)
+    const kept = profileKey('crankhog.battles.standInsSaid')
+    let said = saidStandIns.current
+    try {
+      said = localStorage.getItem(kept) ?? said
+    } catch {
+      // no storage: said once a visit, as before
+    }
+    if (key === (said ?? '')) return
     saidStandIns.current = key
+    try {
+      localStorage.setItem(kept, key)
+    } catch {
+      // as above
+    }
     if (!key) return
     pushToast({
       tone: 'info',
