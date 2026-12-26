@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.18.0',
+    title: 'A richer 3D ride: sunlight and shadows, new kit, and a countryside around the road.',
+    points: [
+      'A real sun casts shadows from riders, trees and houses, under a deeper sky with clouds.',
+      'Riders wear properly cut kit and new helmets, on a better-built bike.',
+      'Trees, grass, flowers, herds, walls and bend boards fill in beside the road, and shaded ground is no longer near black.',
+    ],
+  },
+  {
     version: '2.17.1',
     title: 'Your devices stay in step, even when one’s clock is wrong.',
     points: [
