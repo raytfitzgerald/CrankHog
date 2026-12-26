@@ -11,7 +11,8 @@ import { distanceUnit, formatLongDistanceFixed } from '@core/units'
 import { RideButtons } from './RideButtons'
 
 /** Start/pause/lap/finish controls plus the running ride totals. */
-export function RecordingBar({ plan, startLabel = 'Start recording' }: { plan?: () => RidePlan; startLabel?: string }) {
+/** `compact` (a live bout's footer): on a narrow window only the state, moving time and buttons, so the fight keeps its room. */
+export function RecordingBar({ plan, startLabel = 'Start recording', compact = false }: { plan?: () => RidePlan; startLabel?: string; compact?: boolean }) {
   const active = useRide((s) => s.active)
   const state = useRide((s) => s.snapshot?.state ?? 'idle')
   const moving = useRide((s) => s.snapshot?.movingS ?? 0)
@@ -38,17 +39,22 @@ export function RecordingBar({ plan, startLabel = 'Start recording' }: { plan?: 
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-accent/40 bg-accent/5 px-4 py-3 md:px-5" data-testid="recording-bar">
+    <div
+      className={`flex flex-wrap items-center rounded-2xl border border-accent/40 bg-accent/5 md:px-5 ${compact ? 'gap-x-4 gap-y-2 px-3 py-2' : 'gap-x-6 gap-y-3 px-4 py-3'}`}
+      data-testid="recording-bar"
+    >
       <div className="flex items-center gap-2 text-sm font-semibold">
         <span className={waiting ? 'size-2.5 rounded-full bg-ink-faint' : state === 'paused' ? 'size-2.5 rounded-full bg-warn' : 'size-2.5 animate-pulse rounded-full bg-bad'} />
         <span data-testid="ride-state">{waiting ? 'Start pedaling to begin' : state === 'paused' ? 'Paused' : 'Recording'}</span>
       </div>
       <Stat label="Moving" value={formatDuration(moving)} testId="ride-moving" />
-      <Stat label="Distance" value={`${formatLongDistanceFixed(distance, units, 2)} ${distanceUnit(units)}`} />
-      <Stat label="NP" value={np === null ? '—' : `${np} W`} />
-      <Stat label="TSS" value={tss === null ? '—' : tss.toFixed(0)} />
-      <Stat label="Work" value={`${kj} kJ`} />
-      {wbal !== null && <Stat label="W′bal" value={`${wbal} %`} />}
+      <div className={compact ? 'contents max-md:hidden' : 'contents'}>
+        <Stat label="Distance" value={`${formatLongDistanceFixed(distance, units, 2)} ${distanceUnit(units)}`} />
+        <Stat label="NP" value={np === null ? '—' : `${np} W`} />
+        <Stat label="TSS" value={tss === null ? '—' : tss.toFixed(0)} />
+        <Stat label="Work" value={`${kj} kJ`} />
+        {wbal !== null && <Stat label="W′bal" value={`${wbal} %`} />}
+      </div>
       <div className="ml-auto flex flex-wrap items-center gap-2">
         <RideButtons />
       </div>
