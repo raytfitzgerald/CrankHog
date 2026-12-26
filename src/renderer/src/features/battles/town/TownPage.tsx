@@ -655,8 +655,25 @@ export function TownPage() {
     gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : earners ? ' No XP: wins pay in the two days after a ride, five a day.' : ` ${NO_EARNERS}`
   /** Only the levels gone up, for after a box that already said the XP. */
   const levelLines = (gains: readonly Gain[]): string[] => gains.filter((g) => g.to > g.from).map((g) => `${g.name} grew to level ${g.to}.`)
-  /** What finished quests paid, a line each, and any level gone up. */
-  const rewardLines = (paid: readonly QuestPaid[]): string[] =>
+  /** What finished quests paid: a line each and any level gone up, or one box for several paid at once (less to read). */
+  const rewardLines = (paid: readonly QuestPaid[]): string[] => (paid.length > 1 ? [questsSum(paid)] : questLines(paid))
+  const questsSum = (paid: readonly QuestPaid[]): string => {
+    const quests = paid.filter((p) => p.quest !== ALL_QUESTS)
+    const hogbucks = paid.reduce((n, p) => n + p.hogbucks, 0)
+    const balls = paid.reduce((n, p) => n + p.balls, 0)
+    const xp = quests.filter((p) => p.gains.length).reduce((n, p) => n + (QUEST_REWARDS[p.quest]?.xp ?? 0), 0)
+    const got = [...(hogbucks || balls ? [rewardWords({ hogbucks, balls })] : []), ...(xp ? [`${xp} XP for each of your team`] : [])]
+    const grew = new Map<string, Gain>()
+    for (const g of paid.flatMap((p) => p.gains)) {
+      const was = grew.get(g.uid)
+      grew.set(g.uid, was ? { ...g, from: Math.min(was.from, g.from), to: Math.max(was.to, g.to) } : g)
+    }
+    const levels = [...grew.values()].filter((g) => g.to > g.from).map((g) => `${g.name} to level ${g.to}`)
+    const badge = paid.some((p) => p.quest === ALL_QUESTS) ? ' and the quest badge' : ''
+    const head = `${quests.length} quest${quests.length === 1 ? '' : 's'} paid${got.length ? `: ${got.join(', and ')}` : ''}${badge}.`
+    return levels.length ? `${head} Grew: ${levels.join(', ')}.` : head
+  }
+  const questLines = (paid: readonly QuestPaid[]): string[] =>
     paid.flatMap((p) => {
       const name = p.quest === ALL_QUESTS ? null : (questById(p.quest)?.name ?? null)
       const xp = p.quest === ALL_QUESTS ? 0 : (QUEST_REWARDS[p.quest]?.xp ?? 0)
@@ -1084,7 +1101,24 @@ export function TownPage() {
   const borrowed = useBorrowed(openBout)
   useEffect(() => {
     if (!notInYet || !openBout) return
-    void petBouts.here(openBout).then(() => bouts.refresh()).catch(() => undefined)
+    // a call that fails (a slow or busy device, a dropped connection) tries again, or round 1's clock never starts
+    let live = true
+    let t: ReturnType<typeof setTimeout> | undefined
+    const tell = (wait: number) => {
+      void petBouts
+        .here(openBout)
+        .then(() => {
+          if (live) void bouts.refresh()
+        })
+        .catch(() => {
+          if (live) t = setTimeout(() => tell(Math.min(wait * 2, 30_000)), wait)
+        })
+    }
+    tell(2_000)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notInYet, openBout])
   // a finished bout says where you stand with them now (idea 6): the record is read afresh each time one opens

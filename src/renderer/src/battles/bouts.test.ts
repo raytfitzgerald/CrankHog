@@ -7,7 +7,7 @@ vi.mock('../cloud/runtime', () => ({ cloudStore: {}, afterEachSync: vi.fn() }))
 vi.mock('../community/runtime', () => ({ communityStore: {} }))
 const { pollMs, settleDue } = await import('./bouts')
 const { waitingOnMe } = await import('./bouts-store')
-const { askWords, boutNews, endedAway, gainWords, newAsks, newsWords, readEvery, staleNews, winsToPay } = await import('./runtime')
+const { askWords, boutNews, clockFirst, endedAway, gainWords, newAsks, newsWords, readEvery, staleNews, winsToPay } = await import('./runtime')
 const { readTeam, membersOf, teamOf, withLoaners, withLoanerPlaces } = await import('./team')
 
 const base = {
@@ -91,6 +91,9 @@ describe('pet bouts at runtime', () => {
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'timeout', winner: 'b' }], 'me', due - 1)).toEqual([{ id: 'on', kind: 'lostOnTime' }])
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'timeout', winner: 'a' }], 'me', due - 1)).toEqual([{ id: 'on', kind: 'wonOnTime' }])
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'won', winner: 'b' }], 'me', due - 1)).toEqual([])
+    // a rematch taken as the last bout ends on time: the clock that's starting is said first
+    expect(boutNews([on, mine], [{ ...on, status: 'over', ended: 'timeout', winner: 'a' }, { ...mine, status: 'on' }], 'me', due - 1).map((n) => n.kind)).toEqual(['taken', 'wonOnTime'])
+    expect(clockFirst([{ id: 'on', kind: 'wonOnTime' }, { id: 'mine', kind: 'taken' }]).map((n) => n.id)).toEqual(['mine', 'on'])
     expect(newsWords({ id: 'mine', kind: 'taken' }, mine, 'Sam')).toEqual({ title: 'Sam took your challenge', body: 'Open it: the clock starts once you’re in, then a minute a turn. You have 15 minutes.' })
   })
   it('drops news no longer true, and says what a win paid', () => {

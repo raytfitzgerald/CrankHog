@@ -64,7 +64,13 @@ export function boutNews(before: readonly BoutRow[] | null, rows: readonly BoutR
     else if (w.status === 'asked' && r.a === me && r.status === 'declined') out.push({ id: r.id, kind: 'declined' })
     else if (w.status === 'on' && r.status === 'over' && r.ended === 'timeout') out.push({ id: r.id, kind: r.winner === side ? 'wonOnTime' : 'lostOnTime' })
   }
-  return out
+  return clockFirst(out)
+}
+
+/** What starts a clock goes first: a rematch taken as the last bout ends on time mustn't wait behind its result. */
+export function clockFirst(news: readonly BoutNews[]): BoutNews[] {
+  const first = (n: BoutNews) => (n.kind === 'taken' || n.kind === 'asked' ? 0 : 1)
+  return [...news].sort((x, y) => first(x) - first(y))
 }
 
 /**
@@ -217,7 +223,7 @@ export function startPetBattles(): void {
     // a challenge to the rider, or theirs taken, is heard as well as seen, on any page (idea 1 of the multiplayer playtest)
     if (news.some((n) => n.kind === 'taken' || n.kind === 'asked') && !rideStore.getState().active) playWatchSound('chime', 0.6)
     if (s.watching > 0) {
-      boutsStore.setState((x) => ({ news: [...x.news, ...news].slice(-8) }))
+      boutsStore.setState((x) => ({ news: clockFirst([...x.news, ...news].slice(-8)) }))
       return
     }
     for (const n of news) void toastNews(n, paying.get(n.id))

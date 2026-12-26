@@ -38,7 +38,7 @@ export interface FightProps {
   borrow?: { readonly ids: readonly string[]; readonly left: number }
   /** Nothing spent (a practice fight). */
   practice?: boolean
-  /** Take a turn. Left out when it isn't the rider's turn: the box says `status` instead. */
+  /** Take a turn. Left out when it isn't the rider's turn: the box says `status` instead (and before the question when it is). */
   onTurn?: (t: Turn) => void
   status?: string
   /**
@@ -162,7 +162,7 @@ export function FightScreen(p: FightProps) {
   const canAct = !!p.onTurn && !bout.winner && !p.busy && !p.over && !throwing && !playing
   const kn = kindWords(activePet(bout[side === 'a' ? 'b' : 'a'])?.id ?? '')
   const throwWords = throwing && throwSays(throwing, kn)
-  const prompt = throwWords || (over ?? (ending || playing ? '' : canAct ? `${!logs.length && p.opening ? `${p.opening} ` : ''}What will ${plainName(pet.name)} do?` : (p.status ?? '')))
+  const prompt = throwWords || (over ?? (ending || playing ? '' : canAct ? `${!logs.length && p.opening ? `${p.opening} ` : ''}${p.status ? `${p.status} ` : ''}What will ${plainName(pet.name)} do?` : (p.status ?? '')))
   const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
   const throwBall = async () => {
