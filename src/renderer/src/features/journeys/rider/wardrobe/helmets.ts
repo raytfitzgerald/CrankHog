@@ -6,7 +6,7 @@ import type { HelmetLook } from '@core/wardrobe'
 // blades are the object named PROPELLER, for the rig to spin.
 
 const SHELL_R = 0.118
-const SHELL_SCALE = new THREE.Vector3(1, 0.88, 1.26)
+const SHELL_SCALE = new THREE.Vector3(0.89, 0.98, 1.22)
 
 /** The name of the propeller cap's blades, which the rig turns. */
 export const PROPELLER = 'propeller'
@@ -15,16 +15,78 @@ const plastic = (color: string, roughness = 0.35) => new THREE.MeshStandardMater
 const cloth = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, side: THREE.DoubleSide })
 const bronze = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.4 })
 
-/** The road helmet's dome. */
+/** How far round its sphere the shell comes down, and how much lower again over the nape, m. */
+const SHELL_DOWN = 0.55
+const NAPE = 0.02
+
+/** The road helmet's dome: lower over the nape, drawn in a little toward the back. */
 function dome(mat: THREE.Material, r = SHELL_R): THREE.Mesh {
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), mat)
+  const geo = new THREE.SphereGeometry(r, 48, 26, 0, Math.PI * 2, 0, Math.PI * SHELL_DOWN)
+  const p = geo.getAttribute('position')
+  for (let i = 0; i < p.count; i++) {
+    const back = Math.max(0, -p.getZ(i) / r - 0.35) / 0.65
+    const low = Math.max(0, 1 - p.getY(i) / r)
+    p.setXYZ(i, p.getX(i) * (1 - 0.09 * back), p.getY(i) - NAPE * back * low, p.getZ(i))
+  }
+  geo.computeVertexNormals()
+  const shell = new THREE.Mesh(geo, mat)
   shell.scale.copy(SHELL_SCALE)
+  // the foam under its edge, so it isn't a bare shell seen from below
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r * Math.sin(Math.PI * SHELL_DOWN) * 0.94, 0.006, 6, 44), new THREE.MeshStandardMaterial({ color: '#1b1c20', roughness: 0.9 }))
+  rim.rotation.x = Math.PI / 2 + 0.07
+  rim.position.set(0, r * Math.cos(Math.PI * SHELL_DOWN) - NAPE * 0.28, 0)
+  shell.add(rim)
   return shell
+}
+
+/** Rows of vents along the shell, sunk and dark, and a stripe over the top between them: drawn by the shader, so they're crisp on a plain dome. */
+function vented(shell: string, trim: string | null, roughness = 0.3): THREE.MeshStandardMaterial {
+  const mat = plastic(shell, roughness)
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uTrim = { value: new THREE.Color(trim ?? shell) }
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vShell;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvShell = position / ${SHELL_R.toFixed(4)};`)
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vShell;
+uniform vec3 uTrim;
+float ventWindow(float z, float a, float b) { return smoothstep(a, a + 0.09, z) * (1.0 - smoothstep(b - 0.09, b, z)); }
+float ventAt(vec3 p) {
+  float lane = atan(p.x, p.y + 0.16) / 0.37;
+  float row = floor(lane + 0.5);
+  float across = abs(lane - row);
+  float odd = mod(abs(row), 2.0);
+  float along = max(max(ventWindow(p.z, -0.9, -0.42 + odd * 0.1), ventWindow(p.z, -0.28 + odd * 0.1, 0.24 + odd * 0.08)), ventWindow(p.z, 0.4 + odd * 0.05, 0.86));
+  return along * smoothstep(0.36, 0.24, across) * step(0.5, abs(row)) * step(abs(row), 3.5) * smoothstep(0.05, 0.16, p.y);
+}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float vent = ventAt(vShell);
+diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, 1.0 - smoothstep(0.125, 0.125 + fwidth(vShell.x) + 0.004, abs(vShell.x)));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), smoothstep(0.45, 0.62, vent));`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  vec3 sx = dFdx(-vViewPosition); vec3 sy = dFdy(-vViewPosition);
+  vec3 r1 = cross(sy, normal); vec3 r2 = cross(normal, sx);
+  float d = dot(sx, r1);
+  float h = -0.006 * vent * (1.0 - smoothstep(0.03, 0.09, fwidth(vShell.x)));
+  normal = normalize(abs(d) * normal - sign(d) * (dFdx(h) * r1 + dFdy(h) * r2));
+}`,
+      )
+  }
+  mat.customProgramCacheKey = () => 'crankhog-helmet-vents'
+  return mat
 }
 
 /** A stripe from front to back over the top. */
 function stripe(color: string): THREE.Mesh {
-  const s = new THREE.Mesh(new THREE.SphereGeometry(SHELL_R + 0.002, 28, 14, Math.PI * 0.42, Math.PI * 0.16, 0, Math.PI * 0.52), plastic(color, 0.4))
+  const s = new THREE.Mesh(new THREE.SphereGeometry(SHELL_R + 0.002, 28, 20, Math.PI * 0.42, Math.PI * 0.16, 0, Math.PI * 0.5), plastic(color, 0.4))
   s.scale.copy(SHELL_SCALE)
   return s
 }
@@ -105,13 +167,14 @@ export function buildHelmet(h: HelmetLook): THREE.Group {
   const g = new THREE.Group()
   switch (h.shape) {
     case 'road':
-      g.add(dome(plastic(h.shell)), h.dots ? dots(h.trim) : stripe(h.trim))
+      if (h.dots) g.add(dome(vented(h.shell, null)), dots(h.trim))
+      else g.add(dome(vented(h.shell, h.trim)))
       break
     case 'visor': {
       g.add(dome(plastic(h.shell)))
       // a wraparound lens across the eyes
       const lens = new THREE.Mesh(
-        new THREE.SphereGeometry(SHELL_R + 0.012, 28, 8, -Math.PI * 0.32, Math.PI * 0.64, Math.PI * 0.5, Math.PI * 0.2),
+        new THREE.SphereGeometry(SHELL_R + 0.012, 28, 8, Math.PI * 0.18, Math.PI * 0.64, Math.PI * 0.5, Math.PI * 0.2),
         new THREE.MeshStandardMaterial({ color: h.trim, roughness: 0.08, metalness: 0.7, transparent: true, opacity: 0.85 }),
       )
       lens.scale.copy(SHELL_SCALE)
@@ -218,7 +281,7 @@ export function buildHelmet(h: HelmetLook): THREE.Group {
     }
     case 'mtb': {
       // a trail helmet: deeper at the back, vents over the top, and a visor peak over the eyes
-      const shell = plastic(h.shell, 0.45)
+      const shell = vented(h.shell, null, 0.45)
       const back = new THREE.Mesh(new THREE.SphereGeometry(SHELL_R, 28, 6, Math.PI, Math.PI, Math.PI * 0.55, Math.PI * 0.13), shell)
       back.scale.copy(SHELL_SCALE)
       g.add(dome(shell), back)
