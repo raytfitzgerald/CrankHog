@@ -46,7 +46,7 @@ export function PokeHogHome() {
           <div className="px-6 pb-6 pt-4">
             <div className="eyebrow text-board/70">Against other riders</div>
             <div className="font-display text-3xl font-bold uppercase">Multiplayer</div>
-            <p className="mt-1 text-sm text-board/80">Hoggeymon battles: your pets against your friends' pets, powered by your legs.</p>
+            <p className="mt-1 text-sm text-board/80">Hoggeymon battles: yours against your friends', powered by your legs.</p>
           </div>
         </button>
       </div>
