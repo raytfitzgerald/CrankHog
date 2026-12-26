@@ -39,6 +39,7 @@ import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
 import { bankFinishedRide } from '../battles/bank'
 import { catchFromRide, xpFromRide } from '../battles/pen'
+import { noteTrainingThrown, noteTrainingXp } from '../battles/training'
 import { finishRideMarks, startRideMarks, stopRideMarks } from '../battles/ride-marks'
 
 /** The note that this browser can't keep the screen on goes up once a page load. */
@@ -300,7 +301,7 @@ export class RideRunner {
       const rj = this.journey ? await finishRideJourney(this.journey, { rideId: session.rideId, endedAt, simulated: session.options.simulated }).catch(() => null) : null
       const saved = await saveFinishedRide({
         rideId: session.rideId,
-        name: rideName({ name: session.options.name, kind: session.kind, ...(rj ? { journeyTitle: rj.title } : {}) }),
+        name: rideName({ name: plan?.finalName?.() ?? session.options.name, kind: session.kind, ...(rj ? { journeyTitle: rj.title } : {}) }),
         ...(rj ? { descriptionExtra: rj.description } : {}),
         kind: session.kind,
         simulated: session.options.simulated,
@@ -314,8 +315,8 @@ export class RideRunner {
         ...(this.mission ? { lapLabels: [...this.mission.lapLabels], mission: { id: this.mission.id, complete: this.mission.complete() } } : {}),
       })
       await recordTestOnRide(session.rideId)
-      await bankFinishedRide({ rideId: session.rideId, simulated: session.options.simulated, athlete: session.options.athlete, records })
-      await xpFromRide({ rideId: session.rideId, simulated: session.options.simulated, movingS: saved.summary.movingS })
+      await bankFinishedRide({ rideId: session.rideId, startedAt: saved.summary.startedAt, simulated: session.options.simulated, athlete: session.options.athlete, records })
+      noteTrainingXp(await xpFromRide({ rideId: session.rideId, simulated: session.options.simulated, movingS: saved.summary.movingS, startedAt: saved.summary.startedAt }))
       await catchFromRide({ rideId: session.rideId, simulated: session.options.simulated, distanceM: saved.summary.distanceM, movingS: saved.summary.movingS, endedAt, marks: finishRideMarks(this.flatCourse) })
       const moments = await saveMoments(session.rideId, (saved.summary.fit?.fileName ?? saved.summary.name).replace(/\.fit$/i, ''))
       const finishedJourney = rj?.saved.justFinished && rj.saved.journeyId ? await getJourney(rj.saved.journeyId) : null
@@ -353,6 +354,7 @@ export class RideRunner {
 
   /** Throws the ride away (the user confirmed). */
   async discard(): Promise<void> {
+    noteTrainingThrown()
     const session = this.session
     if (!session) return
     await session.finish()

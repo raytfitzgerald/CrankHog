@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { activePet, canUse } from './bout'
 import { BANKABLE } from './bank'
+import { nextStages } from './evolve'
 import {
   EMPTY_PEN,
   ENCOUNTER_FROM_KM,
@@ -25,6 +26,7 @@ import {
   readPen,
   replayWild,
   takeWildTurn,
+  type Caught,
   type Encounter,
   type Pen,
   type RideForCatching,
@@ -50,7 +52,8 @@ const team = [
 ]
 
 /** Play the fight sensibly: the hardest hit with a charge, else rest or Push on. */
-function fight(e0: Encounter, charges: number, now = 0): { e: Encounter; lost: boolean } {
+/** Fights it out; a knock-out comes back as the old rules kept it, `won` with its turns (`knocked` as the new rules do). */
+function fight(e0: Encounter, charges: number, now = 0): { e: Encounter; lost: boolean; knocked?: Encounter } {
   const bank: Record<string, number> = Object.fromEntries(BANKABLE.map((id) => [id, charges]))
   let e = fightWith(e0, team)
   for (let i = 0; i < 80; i++) {
@@ -66,9 +69,18 @@ function fight(e0: Encounter, charges: number, now = 0): { e: Encounter; lost: b
     const r = takeWildTurn(e, best ? { kind: 'move', moveId: best } : b.a.grit < 4 ? { kind: 'rest' } : { kind: 'move', moveId: 'push-on' }, bank, now)
     expect(r.problem).toBeNull()
     if (best) bank[best]!--
+    if (r.knocked)
+      return {
+        e: {
+          ...e,
+          turns: [...e.turns, best ? { kind: 'move', moveId: best } : b.a.grit < 4 ? { kind: 'rest' } : { kind: 'move', moveId: 'push-on' }],
+          state: 'won',
+        },
+        lost: false,
+        knocked: r.encounter,
+      }
     e = r.encounter
     if (r.lost) return { e, lost: true }
-    if (e.state === 'won') return { e, lost: false }
   }
   return { e, lost: true }
 }
@@ -82,6 +94,23 @@ const firstMet = (from = 0): Encounter => {
 }
 
 describe('who turns up', () => {
+  it('gives every unlocked feat pet a fair go, and each one owned halves its chance again', () => {
+    const two = ['pet.drizzlenewt', 'pet.gustgull']
+    const seen = new Map<string, number>()
+    for (let i = 0; i < 600; i++) {
+      const e = encounterFor({ ...ride(`fair-${i}`), movingMin: 60 }, ALL, new Set(), team, undefined, two)
+      if (e) seen.set(e.kind, (seen.get(e.kind) ?? 0) + 1)
+    }
+    const a = seen.get('pet.drizzlenewt') ?? 0
+    const b = seen.get('pet.gustgull') ?? 0
+    expect(Math.abs(a - b)).toBeLessThan((a + b) * 0.2)
+    let owned3 = 0
+    for (let i = 0; i < 600; i++) {
+      const e = encounterFor({ ...ride(`fair-${i}`), movingMin: 60 }, ALL, new Set(['pet.drizzlenewt']), team, undefined, two, new Map([['pet.drizzlenewt', 3]]))
+      if (e?.kind === 'pet.drizzlenewt') owned3++
+    }
+    expect(owned3).toBeLessThan(a / 4)
+  })
   it('needs a real ride past 10 km and a possible pet', () => {
     expect(encounterFor(ride('a', ENCOUNTER_FROM_KM - 0.1), ALL, new Set(), team)).toBeNull()
     expect(encounterFor(ride('a', 50, false), ALL, new Set(), team)).toBeNull()
@@ -114,6 +143,13 @@ describe('who turns up', () => {
     expect(Math.min(...levels)).toBe(6)
     expect(Math.max(...levels)).toBe(14)
     expect(grassEncounter('hub.millbrook', [], new Set(), 0, 1)).toBeNull()
+    // long grass on a map with no grass dwellers of its own still holds the map's own
+    for (const map of ['hub.saltpan', 'hub.route4', 'hub.peak']) {
+      const area = AREAS.find((x) => x.map === map)!
+      let found = 0
+      for (let i = 0; i < 40; i++) if (grassEncounter(map, area.guards, new Set(), 0, i)) found++
+      expect(found, map).toBeGreaterThan(30)
+    }
     expect(grassEncounter('hub.town', [], new Set(), 0, 1)?.level).toBeGreaterThanOrEqual(2)
   })
 
@@ -143,7 +179,14 @@ describe('who turns up', () => {
 })
 
 describe('the fight and the catch', () => {
-  it('is won with banked moves, and kept at half its found level', () => {
+  it('is knocked out with banked moves: no catch, and gone (one fight a find)', () => {
+    const { knocked, lost } = fight(firstMet(), 1)
+    expect(lost).toBe(false)
+    expect(knocked).toMatchObject({ state: 'gone', turns: [], knocked: 1, fights: 1 })
+    expect(keepCaught({ ...EMPTY_PEN, encounters: [knocked!] }, knocked!.rideId, 0).problem).toBeTruthy()
+  })
+
+  it('keeps one beaten under the old rules at half its found level', () => {
     const e = firstMet()
     const { e: won, lost } = fight(e, 1)
     expect(lost).toBe(false)
@@ -161,10 +204,10 @@ describe('the fight and the catch', () => {
     expect(keepCaught(kept.pen, won.rideId, 0).problem).toBe('Already in your pen.')
   })
 
-  it("can't be won on Push on alone; a loss leaves it open to try again", () => {
+  it("can't be won on Push on alone; a loss and it's gone", () => {
     const { e, lost } = fight(firstMet(), 0)
     expect(lost).toBe(true)
-    expect(e.state).toBe('open')
+    expect(e.state).toBe('gone')
     expect(e.turns).toEqual([])
   })
 
@@ -263,5 +306,55 @@ describe('losing a bout to a friend', () => {
     expect(lost.bouts).toEqual(['b1', 'b2', 'b3'])
     expect(tireForLostBouts(lost, [row('b1', 'b')], 'me', team, 9)).toBe(lost)
     expect(readPen(JSON.parse(JSON.stringify(lost)))).toEqual(lost)
+  })
+  it('starts afresh a fight half fought under older rules: no loss, nothing spent, the find waiting (Mac test, 25 Dec 2026)', () => {
+    const e0: Encounter = { rideId: 'r', kind: 'pet.dog', level: 5, atKm: 1, endsAt: 9e15, turns: [], team: [], state: 'open' }
+    const started = fightWith(e0, [
+      { id: 'pet.crab', level: 20 },
+      { id: 'pet.ufo', level: 20 },
+      { id: 'pet.dog', level: 20 },
+    ])
+    const { rules: _r, ...old } = { ...started, turns: [{ kind: 'rest' as const }], gels: [0], throws: [0], ballHeld: 'k', knocked: 1 }
+    const back = readPen({ pets: [], encounters: [old], rides: [] }).encounters[0]!
+    expect(back).toMatchObject({ rideId: 'r', state: 'open', turns: [], team: [], knocked: 1 })
+    expect(back.ballHeld).toBeUndefined()
+    expect(back.gels).toBeUndefined()
+    expect(readPen({ pets: [], encounters: [{ ...old, state: 'won' }], rides: [] }).encounters[0]!.state).toBe('open')
+    // one fought under these rules keeps its turns
+    expect(readPen({ pets: [], encounters: [{ ...started, turns: [{ kind: 'rest' }] }], rides: [] }).encounters[0]!.turns).toHaveLength(1)
+  })
+})
+
+describe('two devices that each picked a starter', () => {
+  const pick = (kind: string, name: string, xp: number, caughtAt: number, more: Partial<Caught> = {}): Caught => ({ uid: 'starter', kind, name, look: 'plain' as Caught['look'], xp, caughtAt, ...more })
+  const pen = (...pets: Caught[]): Pen => ({ ...EMPTY_PEN, pets })
+  const old = pick('pet.pigeon', 'Biscuit', 900, 1_000)
+  const caught: Caught = { uid: 'ride-7', kind: 'pet.dog', name: 'Rex', look: 'plain' as Caught['look'], xp: 40, caughtAt: 2_000 }
+  const fresh = pick('pet.crab', 'Crabby', 10, 5_000)
+
+  it('keep the starter picked first, whole, and the same on both devices', () => {
+    const here = mergePens(pen(fresh), pen(old, caught))
+    const there = mergePens(pen(old, caught), pen(fresh))
+    expect(here.pets).toEqual(there.pets)
+    expect(here.pets.find((p) => p.uid === 'starter')).toEqual(old)
+    expect(here.pets.find((p) => p.uid === 'ride-7')).toEqual(caught)
+  })
+
+  it('keep a starter that has evolved since, with what was caught after it', () => {
+    const evolved = { ...old, kind: nextStages('pet.pigeon')[0]!.into, evolvedAt: 3_000 }
+    for (const [a, b] of [[pen(fresh), pen(evolved, caught)], [pen(evolved, caught), pen(fresh)]] as const) {
+      const m = mergePens(a, b)
+      expect(m.pets.find((p) => p.uid === 'starter')).toEqual(evolved)
+      expect(m.pets.find((p) => p.uid === 'ride-7')).toEqual(caught)
+    }
+  })
+
+  it('still put one Hoggeymon’s two copies together the same way either side', () => {
+    const grown = nextStages('pet.pigeon')[0]!.into
+    const evolvedHere = { ...old, kind: grown, evolvedAt: 3_000 }
+    const xpThere = { ...old, xp: 1_500 }
+    const one = mergePens(pen(evolvedHere), pen(xpThere))
+    expect(one).toEqual(mergePens(pen(xpThere), pen(evolvedHere)))
+    expect(one.pets[0]).toMatchObject({ kind: grown, xp: 1_500, name: 'Biscuit' })
   })
 })

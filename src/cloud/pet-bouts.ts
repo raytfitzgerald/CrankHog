@@ -31,14 +31,22 @@ export class PetBoutsApi {
     })
   }
 
-  /** Take a bout with your three, or turn it down with none. */
-  async answer(boutId: string, team: readonly TeamPick[] | null): Promise<void> {
-    await this.rpc('pet_bout_answer', { p_id: boutId, p_team: team, p_rules: BATTLE_RULES })
+  /**
+   * Take a bout with your three, or turn it down with none. `rules`: the ask's own, so one asked from a build before
+   * luck is fought by the rules it was asked under (match.ts PLAYABLE_RULES).
+   */
+  async answer(boutId: string, team: readonly TeamPick[] | null, rules: number = BATTLE_RULES): Promise<void> {
+    await this.rpc('pet_bout_answer', { p_id: boutId, p_team: team, p_rules: rules })
   }
 
   /** Take back an ask nobody has answered. */
   async cancel(boutId: string): Promise<void> {
     await this.rpc('pet_bout_cancel', { p_id: boutId })
+  }
+
+  /** Close a bout asked under rules too old to play out: no result for either side. */
+  async retire(boutId: string): Promise<void> {
+    await this.rpc('pet_bout_retire', { p_id: boutId })
   }
 
   /** Give up a bout under way: they win it. */

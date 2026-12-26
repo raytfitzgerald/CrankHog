@@ -10,7 +10,7 @@
 
 import { FLOOR_SHARE } from './bout'
 import { judgeAsk, type Sample } from './clean'
-import { askSeconds, type Move } from './moves'
+import { askSeconds, bandWatts, type Move } from './moves'
 
 /** Seconds easy between rounds. */
 export const LIVE_EASY_S = 30
@@ -91,7 +91,7 @@ export function bandAt(move: Move, t: number, ftp: number): { lo: number; hi: nu
   let at = 0
   for (const p of move.ask) {
     if (t < at + p.s)
-      return { lo: Math.round((p.lo * ftp) / 100), hi: p.hi === null ? null : Math.round((p.hi * ftp) / 100), rest: false, rpmMin: p.rpmMin, rpmMax: p.rpmMax }
+      return { lo: bandWatts(p.lo, ftp, 'lo'), hi: p.hi === null ? null : bandWatts(p.hi, ftp, 'hi'), rest: false, rpmMin: p.rpmMin, rpmMax: p.rpmMax }
     at += p.s
     if (t < at + (p.restS ?? 0)) return { lo: 0, hi: null, rest: true }
     at += p.restS ?? 0

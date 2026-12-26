@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { BANKABLE, bankRide, bankSavedRide, charges, EMPTY_BANK_RECORD, KEPT_RIDES, readBankRecord, effortsIn, MAX_CHARGES, samplesOf, spend } from './bank'
+import { BANKABLE, bankRide, bankSavedRide, charges, rideBanked, EMPTY_BANK_RECORD, readBankRecord, effortsIn, MAX_CHARGES, samplesOf, spend } from './bank'
 import { canUse, drainFloor, newBout, petForBout, playRound, strikeDamage, swapIn, type PetDef } from './bout'
 import { battleFtp, cleanFromInBand, judgeAsk, type Sample } from './clean'
 import { askSeconds, CORE_MOVES, moveById, MOVES } from './moves'
 import { ratingSwing } from './rating'
-import { levelOneShare, statAt, statsAt } from './stats'
+import { EVERY_KIND, petKind } from './pets'
+import { powerAt } from './power'
+import { LEVEL_ONE_MOST, levelOneShare, statAt, statsAt, statTotal, straightStatsAt } from './stats'
 import { effectiveness } from './types'
 import { levelForXp, xpForLevel } from './xp'
 
@@ -41,13 +43,35 @@ describe('stats', () => {
     expect(statsAt({ legs: 100, punch: 100, guard: 100, snap: 100 }, 400, 0).legs).toBe(200)
     expect(statAt(100, -3, 0)).toBe(statAt(100, 1, 0))
   })
+  it('makes level count: a strong kind starts about level with the rest and grows into its higher top (25 Dec 2026)', () => {
+    const at = (id: string, L: number) => powerAt(id, L)
+    // the Pigeon grows as it always did
+    expect(at('pet.pigeon', 1)).toBe(76)
+    // nothing starts past LEVEL_ONE_MOST, and every kind ends at twice its base
+    for (const k of EVERY_KIND) {
+      expect(at(k.id, 1)).toBeLessThanOrEqual(LEVEL_ONE_MOST + 2)
+      expect(Math.abs(at(k.id, 100) - 2 * statTotal(k.base))).toBeLessThanOrEqual(2)
+    }
+    // the rarer is stronger at the same level, but not twenty levels up (until the top levels, where it pulls away)
+    const legend = EVERY_KIND.filter((k) => statTotal(k.base) >= 520)
+    const common = petKind('pet.crab')!
+    for (const k of legend)
+      for (const L of [10, 30, 50]) {
+        expect(at(k.id, L)).toBeGreaterThanOrEqual(at(common.id, L))
+        expect(at(k.id, L)).toBeLessThan(at(common.id, L + 20))
+      }
+    // the campaign's own creatures grow as before
+    expect(straightStatsAt({ legs: 120, punch: 120, guard: 120, snap: 120 }, 12, 0).legs).toBe(statAt(120, 12, 0))
+  })
+
 })
 
 describe('xp', () => {
-  it('needs about 1,045 hours for level 100', () => {
+  it('needs about 650 hours for level 100, and 10 hours a week makes about level 63 in six months', () => {
     expect(xpForLevel(1)).toBe(0)
-    expect(xpForLevel(100) / 60).toBeGreaterThan(1040)
-    expect(xpForLevel(100) / 60).toBeLessThan(1050)
+    expect(xpForLevel(100) / 60).toBeGreaterThan(645)
+    expect(xpForLevel(100) / 60).toBeLessThan(660)
+    expect(levelForXp(26 * 600)).toBe(63)
   })
   it('round-trips levels', () => {
     for (const L of [1, 2, 10, 33, 50, 99, 100]) expect(levelForXp(xpForLevel(L))).toBe(L)
@@ -108,22 +132,22 @@ describe('bank', () => {
   })
   it('banks a saved ride once, notes it, and keeps the last rides', () => {
     const ride = [...flat(150, 60), ...flat(400, 8), ...flat(150, 60)]
-    const first = bankSavedRide(EMPTY_BANK_RECORD, 'r1', ride, 250)
+    const first = bankSavedRide(EMPTY_BANK_RECORD, 'r1', ride, 250, 1000, 1000)
     expect(first.banked?.some((b) => b.moveId === 'snap')).toBe(true)
     expect(charges(first.record.charges, 'snap')).toBe(1)
-    const again = bankSavedRide(first.record, 'r1', ride, 250)
+    const again = bankSavedRide(first.record, 'r1', ride, 250, 1000, 2000)
     expect(again.banked).toBeNull()
     expect(again.record).toBe(first.record)
     let rec = first.record
-    for (let i = 0; i < KEPT_RIDES + 5; i++) rec = bankSavedRide(rec, `easy${i}`, flat(150, 120), 250).record
-    expect(Object.keys(rec.rides)).toHaveLength(KEPT_RIDES)
-    expect(rec.rides['r1']).toBeUndefined()
+    for (let i = 0; i < 65; i++) rec = bankSavedRide(rec, `easy${i}`, flat(150, 120), 250, 3000 + i, 3000 + i).record
+    expect(rideBanked(rec, 'r1')?.snap).toBe(1)
     expect(charges(rec.charges, 'snap')).toBe(1)
   })
   it('reads a kept bank back, leaving out what it cannot read', () => {
     expect(readBankRecord(null)).toEqual(EMPTY_BANK_RECORD)
     const r = readBankRecord({ charges: { snap: 9, nope: 2, root: 'x' }, rides: { a: [{ moveId: 'snap', atS: 1, clean: 0.9 }, { bad: 1 }], b: 'x' } })
-    expect(r).toEqual({ charges: { snap: MAX_CHARGES }, rides: { a: [{ moveId: 'snap', atS: 1, clean: 0.9 }] } })
+    // a bank from before the log: its charges carried over as the base, from time 0, its rides remembered as banked
+    expect(r).toEqual({ charges: { snap: MAX_CHARGES }, base: { snap: MAX_CHARGES }, baseAt: 0, log: [], old: ['a', 'b'] })
   })
   it('spends one at a time', () => {
     expect(spend({ snap: 1 }, 'snap')).toEqual({ snap: 0 })

@@ -152,7 +152,12 @@ export const SHOP: readonly ShopItem[] = [
   S('pets', 'pet-treat', 'Pet treat', 50, 'use', 'Your pet does a happy trick for it now, and again at the start of your next ride, and grows a little. Fifty fill it up, and it gets a crown.', { ready: true }),
   S('pets', 'pet-tricks', 'Pet tricks', 800, 'keep', 'Backflips, fetch and a victory howl at the end of intervals.', { ready: true }),
   S('pets', 'pet-hat', 'Pet hat', 300, 'keep', 'A tiny helmet for the dog, a crown for the dragon. Pick one for any pet.', { ready: true }),
-  S('pets', 'hog-ball', 'Hog ball', 50, 'use', 'Keeps a wild pet you beat in the Pen. One a catch.', { ready: true }),
+  S('pets', 'hog-ball', 'Hog ball', 50, 'use', 'Throw it in a wild fight to catch a Hoggeymon. The weaker it is, the better the chance. Used up on each throw.', { ready: true }),
+  // Hoggeymon items (core/battles/items.ts; Ray, 25 December 2026): never XP or a charged move, never with a friend
+  S('pets', 'recovery-shake', 'Recovery shake', 40, 'use', 'Gets one tired Hoggeymon ready to fight again, no ride needed.', { ready: true }),
+  S('pets', 'feed-bag', 'Team feed bag', 100, 'use', 'Gets your whole tired team ready to fight again, no ride needed.', { ready: true }),
+  S('pets', 'energy-gel', 'Energy gel', 30, 'use', 'Gives the Hoggeymon in the ring back 40 % of its Legs. One a fight, in the wild, at gyms and road guards.', { ready: true }),
+  S('pets', 'scent-bait', 'Scent bait', 120, 'use', 'Rarer Hoggeymon come out of hiding more often for your next ten finds. Legendaries stay as rare as ever.', { ready: true }),
   // dares: counters, used up by the database as a dare lands (supabase/migrations/*_hogbucks_dares.sql), never by hand
   S('dares', 'counter-rod', 'Lightning rod', 150, 'use', 'The next bolt anyone sends you hits the rod and goes straight back to zap them. They lose their stake to you.', { ready: true }),
   S('dares', 'counter-umbrella', 'Umbrella', 100, 'use', 'Blocks the next headwind. It turns inside out once, then holds. Both stakes go back.', { ready: true }),

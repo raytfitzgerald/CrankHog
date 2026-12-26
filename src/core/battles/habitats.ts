@@ -15,6 +15,11 @@ export type Rarity = 'c' | 'u' | 'r' | 'e' | 'l'
 
 /** How much more often one turns up than another of the same place: a common one about 170 times a legendary. */
 export const RARITY_WEIGHT: Readonly<Record<Rarity, number>> = { c: 100, u: 35, r: 10, e: 3, l: 0.6 }
+/**
+ * The weights with a scent bait going (items.ts): uncommon, rare and epic about twice as likely, legendary exactly as
+ * rare as ever, so Hogbucks never make legendaries common.
+ */
+export const BAITED_WEIGHT: Readonly<Record<Rarity, number>> = { c: 100, u: 70, r: 22, e: 7, l: 0.6 }
 
 export interface Roamer {
   readonly id: string
@@ -33,16 +38,25 @@ export const MAP_HABITATS: Readonly<Record<string, readonly Habitat[]>> = {
   'hub.route2': ['grass', 'sand', 'rock', 'mud', 'wood', 'water'],
   'hub.quay': ['water', 'mud', 'sand', 'grass'],
   'hub.millbrook': ['grass', 'water', 'mud', 'wood', 'town'],
-  'hub.route3': ['wood', 'grass', 'rock', 'water'],
-  'hub.crag': ['rock', 'cave', 'grass'],
+  'hub.route3': ['wood', 'grass', 'rock', 'water', 'snow'],
+  'hub.crag': ['rock', 'cave', 'grass', 'town'],
   'hub.route5': ['grass', 'sand', 'mud', 'water'],
   'hub.saltpan': ['sand', 'water', 'rock'],
   'hub.route4': ['rock', 'snow', 'cave'],
   'hub.peak': ['snow', 'rock', 'cave'],
   'hub.route6': ['wood', 'grass', 'mud', 'water'],
   'hub.fern': ['wood', 'water', 'mud', 'cave', 'grass'],
-  'hub.route7': ['snow', 'rock', 'cave', 'water'],
-  'hub.sky': ['snow', 'rock', 'cave', 'grass'],
+  'hub.route7': ['snow', 'rock', 'cave', 'water', 'wood', 'mud'],
+  'hub.sky': ['snow', 'rock', 'cave', 'grass', 'town'],
+}
+
+/**
+ * Who lives in a map's long grass: its own grass dwellers, or on a map with none (salt flats, mountain passes) the
+ * first habitat it has, so long grass there is never empty (players' test: 480 steps in Saltpan's grass found nothing).
+ */
+export function grassStandsIn(map: string): Habitat {
+  const hs = MAP_HABITATS[map] ?? []
+  return hs.includes('grass') || !hs.length ? 'grass' : hs[0]!
 }
 
 /** A find at its spot: which Hoggeymon and at what level. */
@@ -87,10 +101,11 @@ export function findIn(
   owned: ReadonlySet<string>,
   ownedWeight: number,
   r: () => number,
+  rarity: Readonly<Record<Rarity, number>> = RARITY_WEIGHT,
 ): Find | null {
   const here = livingAt(roamers, area, habitat)
   if (!here.length) return null
-  const weights = here.map(({ r: x }) => RARITY_WEIGHT[x.rarity] * (owned.has(x.id) ? ownedWeight : 1))
+  const weights = here.map(({ r: x }) => rarity[x.rarity] * (owned.has(x.id) ? ownedWeight : 1))
   let pick = r() * weights.reduce((a, w) => a + w, 0)
   let at = here.length - 1
   for (let i = 0; i < here.length; i++) {

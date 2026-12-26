@@ -1,0 +1,68 @@
+// What a bout's rounds said, in words: the log, and the last round shown while the next move is picked.
+import type { BoutEvent, SideId } from '@core/battles/bout'
+import { moveById } from '@core/battles/moves'
+import { kindWords } from '@core/battles/pets'
+
+/** What one round said, a line each. */
+export function roundLines(round: readonly BoutEvent[], side: SideId, them: string, names?: Readonly<Record<string, string>>): string[] {
+  const lines = round.map((e) => eventWords(e, side, them, names)).filter((w): w is string => !!w)
+  // a round where both rested says so, rather than standing empty
+  return lines.length ? lines : ['Both rested.']
+}
+
+/**
+ * A round in one short line, for while the next move is picked on the bike: "You hit 12 (50 %), they hit 16.", the share being how much of
+ * the move was ridden as asked.
+ * The log keeps the whole of it.
+ */
+export function roundSummary(round: readonly BoutEvent[], side: SideId): string {
+  const part = (s: SideId, you: boolean): string => {
+    const move = round.find((e) => e.k === 'move' && e.side === s)
+    const dealt = round.reduce((n, e) => n + ((e.k === 'hit' || e.k === 'extra') && e.side === s ? e.damage : 0), 0)
+    const who = you ? 'you' : 'they'
+    // knocked out: the one coming in after is a replacement, not a swap
+    const out = round.some((e) => e.k === 'bonk' && e.side === s)
+    if (move && move.k === 'move') {
+      const soft = move.clean < 0.995 ? ` (${Math.round(move.clean * 100)} %)` : ''
+      const did = dealt > 0 ? `${who} hit ${Math.round(dealt)}${soft}` : `${who} moved${soft}`
+      return out ? `${did} and were knocked out` : did
+    }
+    if (out) return `${who} were knocked out`
+    if (round.some((e) => e.k === 'in' && e.side === s)) return `${who} swapped`
+    if (round.some((e) => e.k === 'heal' && e.side === s)) return `${who} healed`
+    return `${who} rested`
+  }
+  const mine = part(side, true)
+  const theirs = part(side === 'a' ? 'b' : 'a', false)
+  if (mine === 'you rested' && theirs === 'they rested') return 'Both rested.'
+  const line = `${mine}, ${theirs}.`
+  return line[0]!.toUpperCase() + line.slice(1)
+}
+
+export function eventWords(e: BoutEvent, side: SideId, them: string, names?: Readonly<Record<string, string>>): string | null {
+  const who = (s: SideId) => (s === side ? 'Your' : them === 'The wild' ? 'The wild' : `${them}’s`)
+  const nm = (id: string, s: SideId = 'side' in e ? e.side : side) => (s === side && names?.[id]) || kindWords(id, id)
+  switch (e.k) {
+    case 'move':
+      return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.${softWords(e.clean, e.side === side)}`
+    case 'rest':
+      return `${who(e.side)} ${nm(e.pet)} rested.`
+    case 'hit':
+      return `  ${e.damage} damage${e.crit ? ', a critical hit' : ''}${e.eff > 1 ? ', very effective' : e.eff < 1 ? ', not very effective' : ''}.`
+    case 'reflect':
+      return `  A quarter came back: ${e.damage}.`
+    case 'bonk':
+      return `${who(e.side)} ${nm(e.pet)} bonked.`
+    case 'in':
+      return `${who(e.side)} ${nm(e.pet)} comes in.`
+    case 'win':
+      return e.side === side ? 'You won the bout.' : them === 'The wild' ? 'It beat your team. Try again.' : `${them} won the bout.`
+    default:
+      return null
+  }
+}
+
+function softWords(clean: number, mine: boolean): string {
+  if (clean >= 0.995) return ''
+  return ` ${mine ? 'Ridden' : 'They rode it'} under what it asked, so it hit at ${Math.round(clean * 100)} %.`
+}

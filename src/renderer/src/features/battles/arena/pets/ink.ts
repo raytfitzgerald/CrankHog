@@ -1,6 +1,6 @@
-// How the arena's pets are drawn: shapes, not pixels, so they're sharp at any size. A pet lists its shapes back to
-// front; they're all outlined first and filled after, so the outline goes round the whole pet and never between two
-// parts that touch. Each shape gets a lit edge and a shaded one, the light coming from above and in front.
+// How the Hoggeymon are drawn: a list of shapes, back to front, with no size of their own. paint.ts makes pixel art of them,
+// lit as one body, at whatever size it's asked for; without WebGL 2, each shape gets a lit edge and a shaded one instead.
+import { canPaint, CELL, type Hide, HIDES, paint } from './paint'
 
 type Matrix = readonly [number, number, number, number, number, number]
 const ONE: Matrix = [1, 0, 0, 1, 0, 0]
@@ -24,7 +24,7 @@ export function mix(a: string, b: string, k: number): string {
 }
 
 interface Shape {
-  kind: 'body' | 'mark' | 'line'
+  kind: 'body' | 'mark' | 'line' | 'glow'
   path: string
   m: Matrix
   fill: string
@@ -37,6 +37,10 @@ interface Shape {
   outline: boolean
   /** A darker line round this shape alone, to part it from what's behind it. */
   edge: boolean
+  /** Laid on last and left as it is: an eye, a tooth. */
+  sharp: boolean
+  /** What this part is covered in, when it isn't what the rest is. */
+  hide?: Hide
 }
 
 export interface BodyOptions {
@@ -46,6 +50,7 @@ export interface BodyOptions {
   alpha?: number
   outline?: boolean
   edge?: boolean
+  hide?: Hide
 }
 
 const BIG = 'M-500,-500H500V500H-500Z'
@@ -61,9 +66,130 @@ function path2d(d: string): Path2D {
   return p
 }
 
+type Point = [number, number]
+const walked = new Map<string, { ends: Point[]; all: Point[] }>()
+/** A path's points: where each piece of it ends, and those with enough along the curves between to know how far it reaches. */
+function walk(d: string): { ends: Point[]; all: Point[] } {
+  const had = walked.get(d)
+  if (had) return had
+  const ends: Point[] = []
+  const all: Point[] = []
+  const parts = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? []
+  let [x, y, i] = [0, 0, 0]
+  let start: Point = [0, 0]
+  let c = 'M'
+  const num = () => Number(parts[i++])
+  while (i < parts.length) {
+    if (/[a-zA-Z]/.test(parts[i]!)) c = parts[i++]!
+    const C = c.toUpperCase()
+    if (C === 'Z') {
+      ;[x, y] = start
+      continue
+    }
+    const [ox, oy] = c === C ? [0, 0] : [x, y]
+    const from: Point = [x, y]
+    const at = (): Point => [num() + ox, num() + oy]
+    if (C === 'H') x = num() + ox
+    else if (C === 'V') y = num() + oy
+    else if (C === 'A') {
+      const [rx, ry] = [num(), num()]
+      i += 3
+      ;[x, y] = at()
+      // no further than its radius either side of the middle of the chord
+      const [mx, my] = [(from[0] + x) / 2, (from[1] + y) / 2]
+      all.push([mx, my - ry], [mx, my + ry], [mx - rx, my], [mx + rx, my])
+    } else {
+      const bends = Array.from({ length: C === 'C' ? 2 : C === 'Q' ? 1 : 0 }, at)
+      ;[x, y] = at()
+      if (bends.length)
+        for (const t of [0.25, 0.5, 0.75]) {
+          let line: Point[] = [from, ...bends, [x, y]]
+          while (line.length > 1) line = line.slice(1).map((p, j) => [line[j]![0] + (p[0] - line[j]![0]) * t, line[j]![1] + (p[1] - line[j]![1]) * t])
+          all.push(line[0]!)
+        }
+    }
+    if (C === 'M') {
+      start = [x, y]
+      c = c === 'm' ? 'l' : 'L'
+    }
+    ends.push([x, y])
+    all.push([x, y])
+  }
+  if (walked.size > 600) walked.clear()
+  const out = { ends, all }
+  walked.set(d, out)
+  return out
+}
+
+/** Up to four points along a path, enough to tell whether it lies on the body. */
+function along(d: string): Point[] {
+  const { ends } = walk(d)
+  const step = Math.max(1, Math.floor(ends.length / 4))
+  return ends.filter((_, j) => j % step === 0).slice(0, 4)
+}
+
+function shine(g: CanvasRenderingContext2D, s: Shape): void {
+  const [r, gr, b] = rgb(s.fill)
+  const light = g.createRadialGradient(0, 0, 0, 0, 0, s.width)
+  const pale = rgb(mix(s.fill, '#ffffff', 0.75))
+  light.addColorStop(0, `rgba(${pale.join()},1)`)
+  light.addColorStop(0.22, `rgba(${r},${gr},${b},0.85)`)
+  light.addColorStop(0.5, `rgba(${r},${gr},${b},0.28)`)
+  light.addColorStop(1, `rgba(${r},${gr},${b},0)`)
+  g.fillStyle = light
+  g.beginPath()
+  g.arc(0, 0, s.width, 0, 7)
+  g.fill()
+}
+
+/** Whether a colour is a shade or a tint of another. */
+const shades = new Map<string, boolean>()
+function shadeOf(c: string, tone: string): boolean {
+  const key = c + tone
+  const had = shades.get(key)
+  if (had !== undefined) return had
+  let near = false
+  for (const end of [NIGHT, '#ffffff'])
+    for (let k = 0; k <= 0.5; k += 0.1) if (Math.hypot(...rgb(mix(tone, end, k)).map((v, i) => v - rgb(c)[i]!)) < 26) near = true
+  shades.set(key, near)
+  return near
+}
+
+/**
+ * Three canvases kept for painting on: the colours, which part is which, and what goes on last. They only ever grow, so
+ * two Hoggeymon of different sizes in one frame don't have them made again twice over.
+ */
+const boards: HTMLCanvasElement[] = []
+function board(i: number, w: number, h: number): CanvasRenderingContext2D | null {
+  const c = (boards[i] ??= document.createElement('canvas'))
+  if (c.width < w || c.height < h) {
+    const [cw, ch] = [c.width, c.height]
+    c.width = Math.max(cw, Math.ceil(w / 64) * 64)
+    c.height = Math.max(ch, Math.ceil(h / 64) * 64)
+  }
+  const g = c.getContext('2d')
+  g?.setTransform(1, 0, 0, 1, 0, 0)
+  g?.clearRect(0, 0, c.width, c.height)
+  return g
+}
+
 export class Ink {
   private readonly shapes: Shape[] = []
   private m: Matrix = ONE
+  private last = false
+  /** What it's covered in, and the colour that's its own: parts in shades of that wear the hide, and a beak or a bottle doesn't. */
+  hide: Hide = 'skin'
+  tone: string | null = null
+  /** Colours that never wear it. */
+  bare = ''
+
+  /** Whatever `fn` draws is laid on last and kept sharp: eyes, teeth, a buckle. */
+  sharp(fn: () => void): void {
+    const was = this.last
+    this.last = true
+    fn()
+    this.last = was
+  }
 
   /** Draws `fn`'s shapes moved to (x, y), turned by `rot` radians and sized. */
   at(x: number, y: number, rot: number, fn: () => void, sx = 1, sy = sx): void {
@@ -89,20 +215,163 @@ export class Ink {
       alpha: o.alpha ?? 1,
       outline: o.outline ?? true,
       edge: o.edge ?? false,
+      sharp: this.last,
+      ...(o.hide ? { hide: o.hide } : {}),
     })
   }
 
   /** A flat patch on top: a marking, an eye. */
   mark(path: string, fill: string, alpha = 1): void {
-    this.shapes.push({ kind: 'mark', path, m: this.m, fill, hi: '', lo: '', depth: 0, width: 0, alpha, outline: false, edge: false })
+    this.shapes.push({ kind: 'mark', path, m: this.m, fill, hi: '', lo: '', depth: 0, width: 0, alpha, outline: false, edge: false, sharp: this.last })
   }
 
   line(path: string, fill: string, width: number, alpha = 1): void {
-    this.shapes.push({ kind: 'line', path, m: this.m, fill, hi: '', lo: '', depth: 0, width, alpha, outline: false, edge: false })
+    this.shapes.push({ kind: 'line', path, m: this.m, fill, hi: '', lo: '', depth: 0, width, alpha, outline: false, edge: false, sharp: this.last })
   }
 
-  /** Puts it all down on `g`, whose transform says where and how big. */
-  draw(g: CanvasRenderingContext2D, outline = 1.5): void {
+  /** A light: bright in the middle and fading out to `r`. */
+  glow(x: number, y: number, r: number, fill: string, alpha = 1): void {
+    this.at(x, y, 0, () => this.shapes.push({ kind: 'glow', path: '', m: this.m, fill, hi: '', lo: '', depth: 0, width: r, alpha, outline: false, edge: false, sharp: true }))
+  }
+
+  /** Drops whatever was laid down before the body: a legendary one's light, which would leave it tiny in a small picture. */
+  withoutHalo(): this {
+    const start = this.shapes.findIndex((s) => s.kind === 'body')
+    if (start > 0) this.shapes.splice(0, start)
+    return this
+  }
+
+  /** The box round everything drawn so far: left, top, right, bottom. */
+  bounds(): [number, number, number, number] {
+    const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity]
+    for (const s of this.shapes) {
+      const [a, q, c, d, e, f] = s.m
+      const r = s.kind === 'glow' ? s.width : s.kind === 'line' ? s.width / 2 : 0
+      const [rx, ry] = [r * Math.hypot(a, c), r * Math.hypot(q, d)]
+      for (const [x, y] of s.kind === 'glow' ? [[0, 0] as Point] : walk(s.path).all) {
+        const [u, v] = [a * x + c * y + e, q * x + d * y + f]
+        b[0] = Math.min(b[0], u - rx)
+        b[1] = Math.min(b[1], v - ry)
+        b[2] = Math.max(b[2], u + rx)
+        b[3] = Math.max(b[3], v + ry)
+      }
+    }
+    return b
+  }
+
+  /** Puts it all down on `g`, whose transform says where and how big, as pixel art `pixel` of its pixels to one. */
+  draw(g: CanvasRenderingContext2D, pixel = 1): void {
+    const w = Math.ceil(g.canvas.width / pixel)
+    const h = Math.ceil(g.canvas.height / pixel)
+    const m = new DOMMatrix().scale(1 / pixel).multiply(g.getTransform())
+    const put = (c: HTMLCanvasElement) => {
+      g.save()
+      g.setTransform(1, 0, 0, 1, 0, 0)
+      g.imageSmoothingEnabled = false
+      g.drawImage(c, 0, 0, w, h, 0, 0, w * pixel, h * pixel)
+      g.restore()
+    }
+    const done = canPaint() ? this.painted(g, m, w, h) : null
+    if (done) return put(done)
+    const small = board(0, w, h)
+    if (!small) return
+    small.setTransform(m)
+    this.plain(small, 1 / (Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1))
+    put(small.canvas)
+  }
+
+  /** The finished pixels, or null where they can't be painted. What shines behind it goes straight onto `g`. */
+  private painted(g: CanvasRenderingContext2D, m: DOMMatrix, w: number, h: number): HTMLCanvasElement | null {
+    const [col, part, top] = [board(0, w * CELL, h * CELL), board(1, w * CELL, h * CELL), board(2, w * CELL, h * CELL)]
+    if (!col || !part || !top || !(m.a * m.d - m.b * m.c)) return null
+    const fine = new DOMMatrix().scale(CELL).multiply(m)
+    const on = (c: CanvasRenderingContext2D, s: Shape, fn: (p: Path2D) => void) => {
+      c.save()
+      c.setTransform(fine)
+      c.transform(...s.m)
+      c.lineJoin = c.lineCap = 'round'
+      fn(path2d(s.path))
+      c.restore()
+    }
+    const size = (s: Shape) => Math.sqrt(Math.abs(s.m[0] * s.m[3] - s.m[1] * s.m[2]))
+    const put = (c: CanvasRenderingContext2D, s: Shape, alpha: number) =>
+      on(c, s, (p) => {
+        c.globalAlpha = alpha
+        if (s.kind === 'glow') shine(c, s)
+        else if (s.kind === 'line') {
+          c.strokeStyle = s.fill
+          c.lineWidth = s.width
+          c.stroke(p)
+        } else {
+          c.fillStyle = s.fill
+          c.fill(p)
+        }
+      })
+    // glows and the like behind it all
+    const start = this.shapes.findIndex((s) => s.kind === 'body')
+    g.save()
+    for (const s of this.shapes.slice(0, start < 0 ? undefined : start)) {
+      g.save()
+      g.transform(...s.m)
+      g.globalAlpha *= s.alpha
+      g.fillStyle = g.strokeStyle = s.fill
+      g.lineWidth = s.width
+      g.lineCap = 'round'
+      if (s.kind === 'glow') shine(g, s)
+      else if (s.kind === 'line') g.stroke(path2d(s.path))
+      else g.fill(path2d(s.path))
+      g.restore()
+    }
+    g.restore()
+    const shapes = start < 0 ? [] : this.shapes.slice(start)
+    const hues = new Map<string, number>()
+    const bodies: { s: Shape; p: Path2D }[] = []
+    const lies = (s: Shape): boolean => {
+      const pts = along(s.path).map(([x, y]) => [s.m[0] * x + s.m[2] * y + s.m[4], s.m[1] * x + s.m[3] * y + s.m[5]] as const)
+      let inside = 0
+      for (const [x, y] of pts) {
+        for (let i = bodies.length - 1; i >= 0; i--) {
+          const { s: o, p } = bodies[i]!
+          const [a, b, c, d, e, f] = o.m
+          const det = a * d - b * c
+          const [u, v] = [(d * (x - e) - c * (y - f)) / det, (a * (y - f) - b * (x - e)) / det]
+          if (part.isPointInPath(p, u, v)) {
+            inside++
+            break
+          }
+        }
+      }
+      return inside * 2 >= pts.length && inside > 0
+    }
+    // isPointInPath looks through the canvas's own transform, so it's kept plain
+    let n = 0
+    for (const s of shapes) {
+      if (s.sharp) {
+        put(top, s, s.alpha)
+        continue
+      }
+      const solid = s.kind === 'body'
+      const inside = !solid && lies(s)
+      const thick = s.kind === 'line' && !inside && s.width * size(s) > 2 && s.alpha > 0.7
+      // a line drawn on it (a mouth, a scar), and anything loose beside it, stays as sharp as it was drawn
+      if (!solid && !thick && (!inside || s.kind === 'line' || s.fill === NIGHT)) {
+        put(top, s, s.alpha * (inside ? 0.85 : 1))
+        continue
+      }
+      // a stripe or a spot stays on the body it's painted on
+      col.globalCompositeOperation = inside ? 'source-atop' : 'source-over'
+      put(col, s, s.alpha * (inside ? 0.9 : 1))
+      if (!solid && !thick) continue
+      n = Math.min(254, n + 1)
+      if (!hues.has(s.fill)) hues.set(s.fill, (hues.size * 9 + 9) % 251)
+      put(part, { ...s, fill: `rgb(${n},${hues.get(s.fill)},${HIDES.indexOf(s.hide ?? ((this.tone && !shadeOf(s.fill, this.tone)) || this.bare.includes(s.fill) ? 'plain' : this.hide)) * 20 + (s.edge ? 10 : 0)})` }, 1)
+      if (solid) bodies.push({ s, p: path2d(s.path) })
+    }
+    col.globalCompositeOperation = 'source-over'
+    return paint(col.canvas, part.canvas, top.canvas, m, w, h)
+  }
+
+  private plain(g: CanvasRenderingContext2D, outline: number): void {
     g.lineJoin = 'round'
     g.lineCap = 'round'
     g.strokeStyle = NIGHT
@@ -119,7 +388,8 @@ export class Ink {
       g.save()
       g.transform(...s.m)
       g.globalAlpha *= s.alpha
-      if (s.kind === 'line') {
+      if (s.kind === 'glow') shine(g, s)
+      else if (s.kind === 'line') {
         g.strokeStyle = s.fill
         g.lineWidth = s.width
         g.stroke(p)
@@ -185,22 +455,42 @@ export interface Mood {
   readonly hurt: boolean
   /** Under a quarter of its Legs left. */
   readonly tired: boolean
+  /** Asleep (a tired one in the paddock): eyes shut. */
+  readonly asleep?: boolean
 }
 
 /** An eye looking forward, with a lid that says it means business. It blinks, and screws shut when hit. */
-export function eye(k: Ink, x: number, y: number, r: number, m: Mood, o: { iris?: string; white?: string; lid: string; brow?: number }): void {
-  const shut = m.hurt || (m.t > 0 && (m.t + x) % 3.7 < 0.12)
+export function eye(k: Ink, x: number, y: number, r: number, m: Mood, o: EyeOptions): void {
+  k.sharp(() => eyeOn(k, x, y, r, m, o))
+}
+
+interface EyeOptions {
+  iris?: string
+  white?: string
+  lid: string
+  brow?: number
+}
+
+function eyeOn(k: Ink, x: number, y: number, r: number, m: Mood, o: EyeOptions): void {
+  const shut = m.hurt || m.asleep || (m.t > 0 && (m.t + x) % 3.7 < 0.12)
   if (shut) {
     k.line(m.hurt ? `M${n(x - r)},${n(y - r * 0.8)}L${n(x + r * 0.7)},${n(y)}L${n(x - r)},${n(y + r * 0.8)}` : `M${n(x - r)},${n(y)}Q${n(x)},${n(y + r * 0.6)} ${n(x + r)},${n(y)}`, NIGHT, r * 0.42)
     return
   }
-  k.mark(oval(x, y, r * 1.22), NIGHT)
-  k.mark(oval(x, y, r), o.white ?? '#fbfdff')
-  k.mark(oval(x + r * 0.28, y + r * 0.08, r * 0.68, r * 0.76), o.iris ?? '#3a2412')
-  k.mark(oval(x + r * 0.36, y + r * 0.1, r * 0.36, r * 0.46), '#05070f')
-  k.mark(oval(x + r * 0.02, y - r * 0.34, r * 0.26), '#ffffff')
+  const iris = o.iris ?? '#5a3416'
+  // few enough pieces, and big enough, that each still has pixels of its own
+  k.mark(oval(x + r * 0.04, y + r * 0.04, r * 1.24), NIGHT)
+  k.mark(oval(x, y + r * 0.06, r * 0.98, r * 0.96), o.white ?? '#fbfdff')
+  k.mark(oval(x + r * 0.34, y + r * 0.1, r * 0.64, r * 0.78), iris)
+  k.mark(oval(x + r * 0.42, y + r * 0.08, r * 0.38, r * 0.6), '#05070f')
+  k.mark(oval(x + r * 0.12, y - r * 0.12, r * 0.28), '#ffffff')
+  // the lid comes down over the top of the ball, lower toward the nose when it's cross
   const drop = o.brow ?? (m.tired ? -0.1 : 0.3)
-  // the lid: straight across the top, lower toward the beak or the nose when it's cross
-  k.mark(`M${n(x - r * 1.35)},${n(y - r * 1.35)}H${n(x + r * 1.35)}V${n(y - r * (0.72 - drop))}L${n(x - r * 1.35)},${n(y - r * (0.72 + drop * 0.6))}Z`, o.lid)
-  k.line(`M${n(x - r * 1.2)},${n(y - r * (0.72 + drop * 0.6))}L${n(x + r * 1.25)},${n(y - r * (0.72 - drop))}`, NIGHT, r * 0.32)
+  const [ya, yb] = [-0.62 - drop * 0.6, -0.62 + drop].map((v) => Math.max(-0.98, Math.min(0.6, v))) as [number, number]
+  const R = r * 1.3
+  const [xa, xb] = [-Math.sqrt(1 - ya * ya * 0.6), Math.sqrt(1 - yb * yb * 0.6)]
+  const lid = (fill: string, dy: number) =>
+    k.mark(`M${n(x + xa * R)},${n(y + ya * r + dy)}C${n(x + xa * R * 0.9)},${n(y - R * 1.12)} ${n(x + xb * R * 0.9)},${n(y - R * 1.12)} ${n(x + xb * R)},${n(y + yb * r + dy)}Q${n(x)},${n(y + ((ya + yb) / 2 - 0.2) * r + dy)} ${n(x + xa * R)},${n(y + ya * r + dy)}Z`, fill)
+  lid(NIGHT, r * 0.14)
+  lid(o.lid, -r * 0.1)
 }

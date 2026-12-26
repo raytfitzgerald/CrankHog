@@ -1,7 +1,8 @@
 // Each town's landmark (core/battles/hub/landmarks.ts), drawn in the art's own 16-pixel tiles at the town's scale:
 // Millbrook's waterwheel turning in the river, the Quay's lighthouse sweeping its beam, the Saltpan's heaps, Crag End's
-// Hog Stone and the Summit's cairn with its flags. Moving parts follow the clock and hold still under Reduce Motion.
+// Hog Stone, the Summit's cairn with its flags, and Saltpan's land yacht, on her side until a rider rigs her again. Moving parts follow the clock and hold still under Reduce Motion.
 import type { Landmark } from '@core/battles/hub/landmarks'
+import { NO_LANDMARK_STATE, type LandmarkState } from '@core/battles/hub/quests'
 
 type G = CanvasRenderingContext2D
 const TILE = 16
@@ -22,10 +23,11 @@ function shadow(g: G, x: number, y: number, rx: number, ry: number): void {
 
 const OUT = '#1a1420'
 
-function waterwheel(g: G, w: number, h: number, t: number): void {
-  // the wheel hangs out over the river on the left; its axle post and housing stand on the bank
-  const cx = 2
-  const cy = h - 20
+function waterwheel(g: G, w: number, h: number, t: number, turning: boolean): void {
+  // the wheel hangs out over the river on the left, its lowest paddles in the water; its axle post and housing stand
+  // on the bank
+  const cx = -12
+  const cy = h - 15
   const R = 19
   box(g, 10, 6, 20, h - 6, '#5a3a20')
   box(g, 10, 6, 20, 3, '#7a5230')
@@ -34,7 +36,8 @@ function waterwheel(g: G, w: number, h: number, t: number): void {
   box(g, 8, 2, 24, 6, '#8a3a2a')
   box(g, 8, 2, 24, 2, '#b25a3a')
   shadow(g, 20, h - 1, 14, 3)
-  const a = t * 0.9
+  // stuck until its side quest frees it (hub/quests.ts), a split paddle hanging; then the river turns it
+  const a = turning ? t * 0.9 : 0.2
   g.lineWidth = 2
   g.strokeStyle = '#4a2c16'
   g.beginPath()
@@ -61,8 +64,15 @@ function waterwheel(g: G, w: number, h: number, t: number): void {
     g.restore()
   }
   disc(g, cx, cy, 3, 3, '#2a1a10')
-  box(g, cx, cy - 1, 10, 2, '#2a1a10')
-  // spray where the paddles meet the river
+  box(g, cx, cy - 1, 10 - cx, 2, '#2a1a10')
+  // the river breaking round the wheel where it dips in
+  box(g, cx - 12, cy + R - 1, 24, 1, 'rgba(232,244,255,.7)')
+  // spray where the paddles meet the river, only while it turns
+  if (!turning) {
+    // the split paddle, hanging off its spoke
+    box(g, cx + Math.cos(a + Math.PI / 2) * R - 2, cy + Math.sin(a + Math.PI / 2) * R, 3, 5, '#4a2c16')
+    return
+  }
   for (let i = 0; i < 6; i++) {
     const p = (t * 1.7 + i / 6) % 1
     const sx = cx - 12 + i * 4 + Math.sin(i * 3.1) * 2
@@ -73,7 +83,7 @@ function waterwheel(g: G, w: number, h: number, t: number): void {
   g.globalAlpha = 1
 }
 
-function lighthouse(g: G, w: number, h: number, t: number): void {
+function lighthouse(g: G, w: number, h: number, t: number, lit: boolean): void {
   const mid = w / 2
   const top = -30
   shadow(g, mid, h - 1, 16, 3)
@@ -104,10 +114,18 @@ function lighthouse(g: G, w: number, h: number, t: number): void {
   // the gallery, the lantern and its cap
   box(g, mid - 9, top + 9, 18, 3, '#2a2a34')
   box(g, mid - 6, top + 1, 12, 8, '#2a2a34')
-  box(g, mid - 5, top + 2, 10, 6, '#fff2a8')
+  if (lit) {
+    box(g, mid - 5, top + 2, 10, 6, '#fff2a8')
+  } else {
+    // dark, the glass caked in salt
+    box(g, mid - 5, top + 2, 10, 6, '#4a5058')
+    box(g, mid - 4, top + 3, 3, 2, '#8a9098')
+    box(g, mid + 1, top + 5, 3, 2, '#7a8088')
+  }
   box(g, mid - 7, top - 2, 14, 3, '#c23a32')
   box(g, mid - 1, top - 5, 2, 3, '#2a2a34')
-  // the beam swings round: wide to one side, gone behind, wide to the other
+  // lit, the beam swings round: wide to one side, gone behind, wide to the other
+  if (!lit) return
   const s = Math.sin(t * 1.2)
   const len = 60
   g.globalAlpha = 0.22 * Math.abs(s)
@@ -154,6 +172,69 @@ function saltheaps(g: G, w: number, h: number): void {
   box(g, w / 2 + 14, h - 28, 6, 2, '#5a3a20')
 }
 
+function dynamo(g: G, w: number, h: number, t: number, running: boolean): void {
+  // the cave lamps' dynamo, bolted to the quarry face: a green drum on a plate, a flywheel for the belt, a dial, and the
+  // cables away to the cave mouth with a lamp on a bracket; dead until a rider charges it, then the wheel spins, the
+  // needle sits on full and the lamp burns
+  shadow(g, w / 2, h - 2, 14, 3)
+  box(g, 3, h - 20, 26, 18, OUT)
+  box(g, 4, h - 19, 24, 16, '#5a5e66')
+  box(g, 4, h - 19, 24, 2, '#7a7e88')
+  for (const bx of [6, 25]) for (const by of [h - 17, h - 6]) box(g, bx, by, 1, 1, '#2a2e36')
+  // the drum
+  box(g, 8, h - 16, 12, 10, OUT)
+  box(g, 9, h - 15, 10, 8, '#3f7a4a')
+  box(g, 9, h - 15, 10, 2, '#5a9a64')
+  for (let k = 0; k < 3; k++) box(g, 11 + k * 3, h - 12, 1, 4, '#2a5a34')
+  // the flywheel, and its belt hanging off when dead
+  const cx = 22,
+    cy = h - 11
+  disc(g, cx, cy, 5, 5, OUT)
+  disc(g, cx, cy, 4, 4, '#8a8e96')
+  disc(g, cx, cy, 1.5, 1.5, OUT)
+  const a = running ? t * 0.012 : 0.4
+  g.strokeStyle = '#2a2e36'
+  g.lineWidth = 1
+  for (let k = 0; k < 3; k++) {
+    const r = a + (k * Math.PI * 2) / 3
+    g.beginPath()
+    g.moveTo(cx, cy)
+    g.lineTo(cx + Math.cos(r) * 4, cy + Math.sin(r) * 4)
+    g.stroke()
+  }
+  if (running) {
+    box(g, 12, cy - 5, 10, 1, '#2a2018')
+    box(g, 12, cy + 4, 10, 1, '#2a2018')
+  } else {
+    box(g, cx + 3, cy + 2, 1, 7, '#2a2018')
+    box(g, cx + 2, cy + 8, 3, 1, '#2a2018')
+  }
+  // the dial over the drum: the needle on empty, or on full
+  disc(g, 14, h - 23, 4, 4, OUT)
+  disc(g, 14, h - 23, 3, 3, '#f4f0e6')
+  box(g, 11, h - 23, 1, 1, '#d8402e')
+  box(g, 17, h - 23, 1, 1, '#3f8a3a')
+  g.strokeStyle = OUT
+  g.beginPath()
+  g.moveTo(14, h - 23)
+  g.lineTo(running ? 16.5 : 11.5, h - 24.5)
+  g.stroke()
+  // cables away to the cave, and the lamp over them
+  box(g, 28, h - 9, w - 28, 1, OUT)
+  box(g, 28, h - 6, w - 28, 1, '#3a2e22')
+  box(g, w - 4, h - 26, 1, 17, OUT)
+  box(g, w - 7, h - 26, 4, 1, OUT)
+  box(g, w - 8, h - 25, 3, 3, OUT)
+  if (running) {
+    const glow = 0.28 + 0.06 * Math.sin(t * 0.003)
+    g.fillStyle = `rgba(255,230,150,${glow})`
+    g.beginPath()
+    g.arc(w - 6.5, h - 23, 9, 0, Math.PI * 2)
+    g.fill()
+    box(g, w - 7, h - 24, 2, 2, '#fff2b0')
+  } else box(g, w - 7, h - 24, 2, 2, '#4a4438')
+}
+
 function hogstone(g: G, w: number, h: number): void {
   const mid = w / 2
   shadow(g, mid, h - 2, 18, 4)
@@ -196,6 +277,98 @@ function hogstone(g: G, w: number, h: number): void {
   disc(g, mid - 4, cy - 14, 7, 2.5, '#5a7a3a')
 }
 
+function landyacht(g: G, w: number, h: number, t: number, home: boolean): void {
+  // the Salt Hog: a red hull on three wheels, a mast and a striped sail; on her side in the dunes until she's rigged
+  const hull = () => {
+    g.fillStyle = OUT
+    g.beginPath()
+    g.moveTo(4, -5)
+    g.lineTo(40, -4)
+    g.lineTo(46, -1)
+    g.lineTo(40, 2)
+    g.lineTo(6, 2)
+    g.closePath()
+    g.fill()
+    g.fillStyle = '#c83a2a'
+    g.beginPath()
+    g.moveTo(5, -4)
+    g.lineTo(40, -3)
+    g.lineTo(44, -1)
+    g.lineTo(40, 1)
+    g.lineTo(7, 1)
+    g.closePath()
+    g.fill()
+    box(g, 6, -4, 33, 1, '#e8604a')
+    box(g, 14, -3, 6, 2, '#3a2a2a')
+  }
+  const wheel = (x: number, y: number) => {
+    disc(g, x, y, 3.5, 3.5, OUT)
+    disc(g, x, y, 2.5, 2.5, '#4a4a52')
+    disc(g, x, y, 1, 1, '#9a9aa2')
+  }
+  const base = h - 7
+  if (!home) {
+    shadow(g, w / 2, h - 3, 26, 3)
+    // the mast lies off to the right in the sand, the hull tipped over beside it, two wheels in the air
+    box(g, 30, h - 6, 28, 2, '#5a4a3a')
+    box(g, 30, h - 6, 28, 1, '#7a6a52')
+    g.save()
+    g.translate(8, base)
+    g.rotate(-0.28)
+    hull()
+    wheel(10, -8)
+    wheel(38, -7)
+    g.restore()
+    // sand drifted against her
+    disc(g, 10, h - 3, 9, 3, '#e0cc98')
+    disc(g, 26, h - 2, 7, 2, '#e0cc98')
+    return
+  }
+  shadow(g, w / 2, h - 3, 28, 3)
+  const sway = Math.sin(t * 1.3) * 1.5
+  // the sail, full, its boom out over the hull
+  g.fillStyle = OUT
+  g.beginPath()
+  g.moveTo(27, 3)
+  g.lineTo(27, base - 6)
+  g.lineTo(47 + sway, base - 6)
+  g.closePath()
+  g.fill()
+  g.fillStyle = '#f4f0e6'
+  g.beginPath()
+  g.moveTo(28, 5)
+  g.lineTo(28, base - 7)
+  g.lineTo(45 + sway, base - 7)
+  g.closePath()
+  g.fill()
+  g.fillStyle = '#e86a8a'
+  g.beginPath()
+  g.moveTo(28, base - 16)
+  g.lineTo(28, base - 12)
+  g.lineTo(39 + sway * 0.7, base - 12)
+  g.lineTo(36 + sway * 0.6, base - 16)
+  g.closePath()
+  g.fill()
+  box(g, 25, base - 6, 24, 1, '#5a4a3a')
+  // the mast and its pennant, snapping in the wind
+  box(g, 25, 1, 2, base - 6, '#5a4a3a')
+  const flap = Math.sin(t * 6) * 1.5
+  g.fillStyle = '#f2c23a'
+  g.beginPath()
+  g.moveTo(26, 1)
+  g.lineTo(33, 2.5 + flap)
+  g.lineTo(26, 4)
+  g.closePath()
+  g.fill()
+  g.save()
+  g.translate(8, base)
+  hull()
+  g.restore()
+  wheel(14, base + 3)
+  wheel(22, base + 4)
+  wheel(50, base + 3)
+}
+
 function cairn(g: G, w: number, h: number, t: number): void {
   const mid = w / 2
   shadow(g, mid, h - 2, 14, 3)
@@ -236,7 +409,7 @@ function cairn(g: G, w: number, h: number, t: number): void {
   }
 }
 
-function glowcaps(g: G, w: number, h: number, t: number): void {
+function glowcaps(g: G, w: number, h: number, t: number, lit: boolean): void {
   // a ring of mushrooms the size of umbrellas, their caps glowing softly and slowly, never blinking
   const caps: [number, number, number][] = [
     [10, h - 10, 9],
@@ -248,24 +421,44 @@ function glowcaps(g: G, w: number, h: number, t: number): void {
   ]
   shadow(g, w / 2, h - 4, w / 2 - 4, 5)
   for (const [i, [cx, cy, r]] of caps.map((c, k) => [k, c] as const)) {
-    const glow = 0.25 + 0.12 * Math.sin(t * 0.8 + i * 1.7)
+    // dim until a rider wakes the ring (quests.ts RING), then glowing softly and slowly, never blinking
+    const glow = lit ? 0.25 + 0.12 * Math.sin(t * 0.8 + i * 1.7) : 0.05
     disc(g, cx, cy - r * 0.4, r * 1.8, r * 1.1, `rgba(120,255,210,${glow * 0.5})`)
     box(g, cx - r * 0.18, cy - r * 0.4, r * 0.36, r * 0.9, '#e8e2c8')
     box(g, cx - r * 0.18, cy - r * 0.4, r * 0.1, r * 0.9, '#c8c0a0')
-    disc(g, cx, cy - r * 0.45, r, r * 0.55, '#3aa88a')
-    disc(g, cx, cy - r * 0.6, r * 0.8, r * 0.35, '#6ae0b8')
+    disc(g, cx, cy - r * 0.45, r, r * 0.55, lit ? '#3aa88a' : '#3e5a52')
+    disc(g, cx, cy - r * 0.6, r * 0.8, r * 0.35, lit ? '#6ae0b8' : '#5a7a70')
     disc(g, cx - r * 0.4, cy - r * 0.6, r * 0.14, r * 0.1, '#d8fff0')
     disc(g, cx + r * 0.3, cy - r * 0.7, r * 0.12, r * 0.09, '#d8fff0')
   }
 }
 
-function aurora(g: G, w: number, h: number, t: number): void {
-  // northern lights pouring down through an arch of old ice, a bell hanging under it; the light drifts slowly
-  for (let i = 0; i < 6; i++) {
-    const x = 8 + (i * (w - 16)) / 5 + Math.sin(t * 0.4 + i) * 2
-    const c = i % 2 ? 'rgba(140,255,190,0.18)' : 'rgba(170,140,255,0.16)'
-    g.fillStyle = c
-    g.fillRect(x - 3, -30, 6, h + 22)
+function aurora(g: G, w: number, h: number, t: number, lit: boolean): void {
+  // northern lights pouring down through an arch of old ice, a bell hanging under it; the light drifts slowly. Only
+  // once a rider rings the bell (quests.ts BELL): until then the arch stands dark
+  // Lit, it's the payoff for a long ride, so it's big and bright: curtains wider than the arch, reaching high over
+  // it, each fading out at its top and swaying slowly (a curtain drifts a few pixels over several seconds, and its
+  // light swells and dims over about ten, never flashing), with a glow pooled on the ground under the arch
+  if (lit) {
+    const curtains = 9
+    for (let i = 0; i < curtains; i++) {
+      const x = -10 + (i * (w + 20)) / (curtains - 1) + Math.sin(t * 0.35 + i * 1.3) * 4
+      const top = -64 - (i % 3) * 10
+      const a = 0.32 + Math.sin(t * 0.6 + i) * 0.08
+      const col = i % 3 === 1 ? '190,150,255' : i % 3 === 2 ? '120,230,255' : '120,255,170'
+      const grad = g.createLinearGradient(0, top, 0, h)
+      grad.addColorStop(0, `rgba(${col},0)`)
+      grad.addColorStop(0.35, `rgba(${col},${a.toFixed(3)})`)
+      grad.addColorStop(1, `rgba(${col},${(a * 0.6).toFixed(3)})`)
+      g.fillStyle = grad
+      g.fillRect(x - 5, top, 10, h - top)
+      g.fillStyle = `rgba(255,255,255,${(a * 0.5).toFixed(3)})`
+      g.fillRect(x - 1, top + 20, 2, h - top - 20)
+    }
+    g.fillStyle = 'rgba(150,255,200,0.25)'
+    g.beginPath()
+    g.ellipse(w / 2, h - 3, w / 2 + 6, 6, 0, 0, Math.PI * 2)
+    g.fill()
   }
   shadow(g, w / 2, h - 2, w / 2 - 2, 4)
   // the two legs and the curve over them
@@ -287,18 +480,20 @@ function aurora(g: G, w: number, h: number, t: number): void {
 }
 
 /** Draws `l` with its footprint's top left at `px`, `py` on the screen, `scale` screen pixels to an art pixel. */
-export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: number, t: number): void {
+export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: number, t: number, marks: LandmarkState = NO_LANDMARK_STATE): void {
   const w = l.w * TILE
   const h = l.h * TILE
   g.save()
   g.translate(px, py)
   g.scale(scale, scale)
-  if (l.kind === 'waterwheel') waterwheel(g, w, h, t)
-  else if (l.kind === 'lighthouse') lighthouse(g, w, h, t)
+  if (l.kind === 'waterwheel') waterwheel(g, w, h, t, marks.turning)
+  else if (l.kind === 'lighthouse') lighthouse(g, w, h, t, marks.lit)
+  else if (l.kind === 'landyacht') landyacht(g, w, h, t, marks.yacht)
   else if (l.kind === 'saltheaps') saltheaps(g, w, h)
+  else if (l.kind === 'dynamo') dynamo(g, w, h, t, marks.caves)
   else if (l.kind === 'hogstone') hogstone(g, w, h)
-  else if (l.kind === 'glowcaps') glowcaps(g, w, h, t)
-  else if (l.kind === 'aurora') aurora(g, w, h, t)
+  else if (l.kind === 'glowcaps') glowcaps(g, w, h, t, marks.glow)
+  else if (l.kind === 'aurora') aurora(g, w, h, t, marks.aurora)
   else cairn(g, w, h, t)
   g.restore()
 }

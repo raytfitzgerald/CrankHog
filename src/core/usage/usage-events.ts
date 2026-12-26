@@ -35,6 +35,17 @@ export const USAGE_EVENTS = {
   'load.warning': ['kinds'],
   /** The rider pressed Got it on them: the same kinds. */
   'load.seen': ['kinds'],
+  /**
+   * A Hoggeymon item used in the game (core/battles/items.ts): its id, where (`pen` for a shake or a feed bag, `wild`,
+   * `gym` or `guard` for a gel, `grass` for a bait) and whether it was bought there and then.
+   */
+  'battles.item': ['item', 'where', 'bought'],
+  /** The rider opened a town's shop (Hoggeymon): the town's map id. */
+  'battles.shop': ['town'],
+  /** The rider walked out to the paddock behind the Pen (Hoggeymon): how many they have caught. */
+  'battles.paddock': ['pets'],
+  /** A ride synced from Garmin Connect or intervals.icu counted for the Hoggeymon: where from, indoors or not, its moving minutes. */
+  'battles.synced': ['source', 'indoor', 'minutes'],
 } as const satisfies Record<string, readonly string[]>
 
 export type UsageName = keyof typeof USAGE_EVENTS

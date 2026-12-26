@@ -9,6 +9,7 @@ import { ahead, mapSize, tileAt } from '../../world/map'
 import { DIRS, type Dir } from '../../world/types'
 import { TRAINERS } from '../trainers'
 import type { HubDoor, HubPerson, HubPlace, HubThing } from './kit'
+import { keepClear } from './keep-clear'
 import { gymMapId, PLACES, TOWNS } from './world'
 
 export type { HubAction, HubDoor, HubPerson, HubPlace, HubThing } from './kit'
@@ -133,3 +134,62 @@ export function hubProblems(): string[] {
 
 /** Every trainer is out somewhere in the world (a test checks). */
 export const TRAINERS_IN_TOWN: readonly string[] = TRAINERS.map((t) => t.id)
+
+const CLEAR = new Map<string, Set<string>>()
+/** The tiles of a hub map its wanderers keep off (keep-clear.ts), with every way in from another map. */
+export function keepClearOf(place: HubPlace): Set<string> {
+  const id = place.map.id
+  let c = CLEAR.get(id)
+  if (!c) {
+    const arrivals = PLACES.flatMap((p) => p.doors.filter((d) => d.to.map === id).map((d) => d.to))
+    if (HUB_START.map === id) arrivals.push({ map: id, x: HUB_START.x, y: HUB_START.y, dir: HUB_START.dir })
+    c = keepClear(place, arrivals)
+    CLEAR.set(id, c)
+  }
+  return c
+}
+
+/**
+ * Where a saved place puts the rider: the place itself while it's somewhere to stand, else the way into that map
+ * nearest it (a town redrawn round them since), else the start. A save is never left in a wall or the sea.
+ */
+const reached = new Map<string, ReadonlySet<number>>()
+
+/**
+ * Every tile of a map a rider can walk to from a way into it (its arrivals, and the town's start): a save standing
+ * anywhere else (a fence gap that was closed later, say) would be stuck there.
+ */
+export function reachable(id: string): ReadonlySet<number> {
+  const had = reached.get(id)
+  if (had) return had
+  const place = HUB[id]
+  const out = new Set<number>()
+  if (place) {
+    const { w, h } = mapSize(place.map)
+    const starts = PLACES.flatMap((p) => p.doors.filter((d) => d.to.map === id).map((d) => d.to))
+    const todo = [...starts, ...(id === HUB_START.map ? [HUB_START] : [])].map((t) => t.y * w + t.x)
+    while (todo.length) {
+      const i = todo.pop()!
+      if (out.has(i)) continue
+      const x = i % w
+      const y = (i - x) / w
+      if (x < 0 || y < 0 || x >= w || y >= h || !tileAt(place.map, x, y)?.walk) continue
+      out.add(i)
+      if (x > 0) todo.push(i - 1)
+      if (x < w - 1) todo.push(i + 1)
+      todo.push(i - w, i + w)
+    }
+  }
+  reached.set(id, out)
+  return out
+}
+
+export function safeStart(at: { map: string; x: number; y: number; dir: Dir } | null | undefined): { map: string; x: number; y: number; dir: Dir } {
+  const place = at ? HUB[at.map] : undefined
+  if (!at || !place) return HUB_START
+  if (tileAt(place.map, at.x, at.y)?.walk && !place.people.some((p) => p.x === at.x && p.y === at.y) && reachable(at.map).has(at.y * mapSize(place.map).w + at.x))
+    return at
+  const ways = PLACES.flatMap((p) => p.doors.filter((d) => d.to.map === at.map).map((d) => d.to))
+  const best = ways.sort((a, b) => Math.abs(a.x - at.x) + Math.abs(a.y - at.y) - (Math.abs(b.x - at.x) + Math.abs(b.y - at.y)))[0]
+  return best ? { map: best.map, x: best.x, y: best.y, dir: best.dir } : HUB_START
+}

@@ -1,14 +1,26 @@
 // Words and pieces a bout needs wherever it's shown: how a bout stands in a line, the arena, giving up, and the log.
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BoutEvent, SideId, Bout } from '@core/battles/bout'
-import { moveById } from '@core/battles/moves'
-import { petKind } from '@core/battles/pets'
 import { Button } from '../../ui/Button'
 import { BattleArena } from './arena/BattleArena'
+import { roundLines } from './bout-lines'
 
 /** Give up a bout, asked twice. */
-export function GiveUp({ them, onGiveUp }: { them: string; onGiveUp: () => void }) {
-  const [asking, setAsking] = useState(false)
+export function GiveUp({
+  them,
+  onGiveUp,
+  asking: held,
+  onAsking,
+}: {
+  them: string
+  onGiveUp: () => void
+  /** Who asks can be held by the caller, which then gives the question the whole line (a live fight's header). */
+  asking?: boolean
+  onAsking?: (asking: boolean) => void
+}) {
+  const [own, setOwn] = useState(false)
+  const asking = held ?? own
+  const setAsking = onAsking ?? setOwn
   if (!asking)
     return (
       <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>
@@ -17,7 +29,9 @@ export function GiveUp({ them, onGiveUp }: { them: string; onGiveUp: () => void 
     )
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span>{them} wins it, and your three are worn out. Give up?</span>
+      <span>
+        {them} wins it<span className="max-md:hidden">, and your three are worn out</span>. Give up?
+      </span>
       <Button size="sm" variant="danger" onClick={onGiveUp}>
         Give up
       </Button>
@@ -46,30 +60,41 @@ export function Arena({
   return <BattleArena bout={bout} logs={logs} side={side} theirs={theirs} theme={theme} ribbon={ribbon} />
 }
 
-export function Log({ logs, side, them }: { logs: BoutEvent[][]; side: SideId; them: string }) {
-  const lines = logs.flatMap((l, i) => [`Round ${i + 1}`, ...l.map((e) => eventWords(e, side, them)).filter((w): w is string => !!w)])
+/** `names`: the rider's own names by kind (fight-names.ts namesByKind), so the log says what the header does. */
+export function Log({ logs, side, them, names }: { logs: BoutEvent[][]; side: SideId; them: string; names?: Readonly<Record<string, string>> }) {
+  const lines = logs.flatMap((l, i) => [`Round ${i + 1}`, ...roundLines(l, side, them, names)])
   return <div className="max-h-56 overflow-auto rounded-xl bg-panel-2 px-3 py-2 text-sm whitespace-pre-wrap">{lines.slice(-40).join('\n')}</div>
 }
 
-function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
-  const who = (s: SideId) => (s === side ? 'Your' : them === 'The wild' ? 'The wild' : `${them}’s`)
-  const nm = (id: string) => petKind(id)?.name ?? id
-  switch (e.k) {
-    case 'move':
-      return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.`
-    case 'rest':
-      return `${who(e.side)} ${nm(e.pet)} rested.`
-    case 'hit':
-      return `  ${e.damage} damage${e.eff > 1 ? ', very effective' : e.eff < 1 ? ', not very effective' : ''}.`
-    case 'reflect':
-      return `  A quarter came back: ${e.damage}.`
-    case 'bonk':
-      return `${who(e.side)} ${nm(e.pet)} bonked.`
-    case 'in':
-      return `${who(e.side)} ${nm(e.pet)} comes in.`
-    case 'win':
-      return e.side === side ? 'You won the bout.' : them === 'The wild' ? 'It beat your team. Try again.' : `${them} won the bout.`
-    default:
-      return null
-  }
+
+/**
+ * A move ridden under what it asked hits softer (only on the bike: off it a move is always clean), and says so with how
+ * hard it landed (the players' test: "used Switchback." said nothing of the miss).
+ */
+
+/** A box of lines that keeps its newest in view: it scrolls to the bottom whenever what it holds changes. */
+export function NewestInView({ className, lines, testId }: { className: string; lines: readonly string[]; testId?: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const key = lines.join('\n')
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [key])
+  // and again when the box changes size (a phone turned, the window resized), never left at the old scroll
+  useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => (el.scrollTop = el.scrollHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return (
+    <div ref={box} className={className} data-testid={testId}>
+      {lines.map((l, i) => (
+        <span key={i} className="block">
+          {l}
+        </span>
+      ))}
+    </div>
+  )
 }

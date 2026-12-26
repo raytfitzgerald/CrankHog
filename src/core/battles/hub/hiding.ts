@@ -20,6 +20,8 @@ export const HIDE_LETTER: Readonly<Record<Exclude<Habitat, 'grass'>, string>> = 
 
 /** Ground that can take a hiding place. */
 const GROUND = new Set(['g', '_', 'z', 'I'])
+/** Reeds and mud never grow out of ice (the Frostfall's lake). */
+const NOT_ON_ICE = new Set(['g', '_', 'z'])
 
 /** What each prefers to lie beside (letters within a tile), and how big a patch is. */
 const NEAR: Readonly<Record<Exclude<Habitat, 'grass'>, { by: string; size: number }>> = {
@@ -52,7 +54,8 @@ export function paintHiding(d: Draft, habitats: readonly Habitat[]): void {
     if (h === 'grass') continue
     const rows = d.p.rows()
     const at = (x: number, y: number) => rows[y]?.[x] ?? ''
-    const free = (x: number, y: number) => GROUND.has(at(x, y)) && !keep.has(`${x},${y}`) && x > 0 && y > 0 && x < d.w - 1 && y < d.h - 1
+    const ground = h === 'water' || h === 'mud' ? NOT_ON_ICE : GROUND
+    const free = (x: number, y: number) => ground.has(at(x, y)) && !keep.has(`${x},${y}`) && x > 0 && y > 0 && x < d.w - 1 && y < d.h - 1
     const { by, size } = NEAR[h]
     const near = (x: number, y: number) => {
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && by.includes(at(x + i, y + j))) return true

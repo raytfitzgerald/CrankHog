@@ -2,13 +2,27 @@
 // talk box at the bottom that types its words out, and menus picked with the arrow keys and A, or a tap. Everything
 // sits inside the town's own window (Ray, 24 December 2026: "it should all be contained in the window where the user
 // walks around"), sized in ems from the window's height so it scales with it.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useGameKeys } from './game-keys'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { keyHint, useGameKeys } from './game-keys'
 
 /** A box with the games' heavy double edge. */
-export function GBox({ children, className = '', label }: { children: ReactNode; className?: string; label?: string }) {
+export function GBox({
+  children,
+  className = '',
+  label,
+  boxRef,
+  style,
+}: {
+  children: ReactNode
+  className?: string
+  label?: string
+  boxRef?: Ref<HTMLDivElement>
+  style?: CSSProperties
+}) {
   return (
     <div
+      ref={boxRef}
+      style={style}
       role={label ? 'dialog' : undefined}
       aria-label={label}
       className={`rounded-[0.5em] border-[0.28em] border-double border-ink bg-panel text-ink shadow-[0_0.2em_0_rgba(0,0,0,0.35)] ${className}`}
@@ -27,6 +41,8 @@ export interface MenuItem {
   readonly hint?: ReactNode
   readonly right?: ReactNode
   readonly disabled?: boolean
+  /** Stays in sight at the top while the list scrolls under it. */
+  readonly pinned?: boolean
 }
 
 /**
@@ -63,8 +79,9 @@ export function MenuList({
     onMove?.(next)
   }
   useGameKeys(active, (k) => {
-    if (k === 'up') move(i - columns)
-    else if (k === 'down') move(i + columns)
+    // a single column wraps round, so the first row is a press away from the last
+    if (k === 'up') move(columns === 1 && i === 0 ? items.length - 1 : i - columns)
+    else if (k === 'down') move(columns === 1 && i === items.length - 1 ? 0 : i + columns)
     else if (k === 'left' && columns > 1) move(i - 1)
     else if (k === 'right' && columns > 1) move(i + 1)
     else if (k === 'a') {
@@ -72,8 +89,16 @@ export function MenuList({
     } else if (k === 'b') onBack?.()
   })
   useEffect(() => {
+    // scroll only the nearest box that scrolls by design (overflow auto), never the fight or the town round it:
+    // scrollIntoView scrolls every ancestor it can, and pushed the whole fight up off the window
     const el = list.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)
-    el?.scrollIntoView?.({ block: 'nearest' })
+    let box: HTMLElement | null = list.current
+    while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
+    if (!box || !el) return
+    const r = el.getBoundingClientRect(),
+      b = box.getBoundingClientRect()
+    if (r.top < b.top) box.scrollTop -= b.top - r.top
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom
   }, [i])
   return (
     <div
@@ -95,7 +120,7 @@ export function MenuList({
             move(n)
             if (!it.disabled) onPick(n)
           }}
-          className={`flex ${it.icon ? 'items-center' : 'items-start'} gap-[0.4em] rounded-[0.3em] px-[0.4em] py-[0.1em] text-left ${n === i ? 'bg-accent/15' : ''} ${it.disabled ? 'opacity-45' : ''}`}
+          className={`flex ${it.icon ? 'items-center' : 'items-start'} gap-[0.4em] rounded-[0.3em] px-[0.4em] py-[0.1em] text-left ${n === i ? 'bg-accent/15' : ''} ${it.disabled ? (it.pinned ? 'text-ink-dim' : 'opacity-45') : ''} ${it.pinned ? 'sticky -top-[0.4em] z-10 bg-panel pt-[0.5em] shadow-[0_0.15em_0_var(--color-line)]' : ''}`}
         >
           <span className={`w-[0.8em] shrink-0 font-display ${n === i ? 'text-accent' : 'text-transparent'}`} aria-hidden="true">
             ▶
@@ -103,7 +128,12 @@ export function MenuList({
           {it.icon}
           <span className="min-w-0 flex-1">
             <span className="block font-display leading-tight">{it.label}</span>
-            {it.hint && <span className="block text-[0.72em] leading-snug text-ink-dim">{it.hint}</span>}
+            {it.hint && (
+              // why a choice is gray is never cut short: it wraps (the players' test: "3 banked · N…")
+              <span className={`block text-[0.72em] leading-snug text-ink-dim ${it.disabled ? 'break-words' : 'truncate'}`} title={typeof it.hint === 'string' ? it.hint : undefined}>
+                {it.hint}
+              </span>
+            )}
           </span>
           {it.right && <span className="shrink-0 font-display text-[0.85em] text-ink-dim">{it.right}</span>}
         </button>
@@ -171,10 +201,15 @@ export function TalkBox({
       {asking && (
         <GBox className="absolute right-[2%] bottom-[29%] max-w-[46%] min-w-[30%] px-[0.5em] py-[0.4em]" label="Choose">
           <MenuList
-            items={choices!.map((c, n) => ({ key: `${n}`, label: c.label, disabled: c.disabled }))}
+            items={choices!.map((c, n) => ({
+              key: `${n}`,
+              label: c.label,
+              disabled: c.disabled,
+            }))}
             onPick={(n) => choices![n]?.run()}
             onBack={() => {
-              const out = choices!.find((c) => /^(no|not now|cancel|leave|back|run)/i.test(c.label))
+              // the way out, never a way in: "Back to the fight" isn't one (the players' test)
+              const out = choices!.find((c) => /^(no|not now|later|cancel|leave)\b|^(back|run)$/i.test(c.label))
               if (out) out.run()
               else onDone()
             }}
@@ -204,22 +239,33 @@ export function Panel({
   children,
   hint = 'A choose · B back',
   onBack,
+  bare = false,
+  footer,
 }: {
   title: string
   right?: ReactNode
+  /** Leave the title bar off, for a screen that shows its own name (the title still names the box for screen readers). */
+  bare?: boolean
   children: ReactNode
   hint?: string
   onBack: () => void
+  /** Something drawn over the bottom of the scrolling part, such as a "more below" mark. */
+  footer?: ReactNode
 }) {
   return (
     <GBox className="absolute inset-[3%] flex flex-col overflow-hidden px-[0.8em] py-[0.5em]" label={title}>
-      <div className="flex items-baseline justify-between gap-[1em] border-b-[0.12em] border-line pb-[0.25em]">
-        <span className="font-display text-[1.15em] tracking-wide uppercase">{title}</span>
-        {right && <span className="font-display text-[0.85em] text-ink-dim">{right}</span>}
+      {!bare && (
+        <div className="flex items-baseline justify-between gap-[1em] border-b-[0.12em] border-line pb-[0.25em]">
+          <span className="font-display text-[1.15em] tracking-wide uppercase">{title}</span>
+          {right && <span className="font-display text-[0.85em] text-ink-dim">{right}</span>}
+        </div>
+      )}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto py-[0.4em]">{children}</div>
+        {footer}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto py-[0.4em]">{children}</div>
       <div className="flex items-center justify-between border-t-[0.12em] border-line pt-[0.2em] font-display text-[0.72em] text-ink-dim">
-        <span>{hint}</span>
+        <span>{keyHint(hint)}</span>
         <button type="button" onClick={onBack} className="rounded px-[0.4em] hover:text-ink">
           Close
         </button>

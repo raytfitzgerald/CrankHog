@@ -693,7 +693,7 @@ export function CampaignPage() {
     </>
   )
   return (
-    <div className={`mx-auto max-w-[1008px] ${side || padCol ? 'px-2' : 'px-6'} pb-16`}>
+    <div data-own-space className={`mx-auto max-w-[1008px] ${side || padCol ? 'px-2' : 'px-6'} pb-16`}>
       <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapters 5 to 8 of Act II. Work in progress." />
       {/* (Chapter 6 round 6) a little closer on a short phone, so the pad under the picture clears the app's bottom bar */}
       <div className="flex flex-col gap-4 [@media(max-height:740px)]:gap-1">

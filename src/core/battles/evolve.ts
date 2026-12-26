@@ -47,6 +47,13 @@ export function nextStages(id: string): readonly { readonly into: string; readon
   return s ? [{ into: s.to, level: s.at }] : []
 }
 
+/** The kind a Hoggeymon of this kind is once grown as far as a level takes it: how the computer's teams field theirs. */
+export function grownAs(id: string, level: number): string {
+  let kind = id
+  for (let next = evolutionOf(kind, level), n = 0; next && n < 8; next = evolutionOf(kind, level), n++) kind = next
+  return kind
+}
+
 /** The level it grew into this stage at, or null for a first stage. */
 export const grewAt = (id: string): number | null => BEFORE.get(id)?.at ?? null
 

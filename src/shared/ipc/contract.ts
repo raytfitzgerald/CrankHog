@@ -1262,6 +1262,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
     op: z.literal('petBoutAnswer'),
     id: Uuid,
     team: PetTeamSchema.nullable(),
+    /** The ask's rules (core/battles/match.ts), so a bout asked before luck is fought by the rules it was asked under. */
+    rules: z.number().int().min(1).max(10000).optional(),
   }),
   z.object({
     op: z.literal('petBoutTurn'),
@@ -1277,6 +1279,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('petBoutTimeout'), id: Uuid }),
   z.object({ op: z.literal('petBoutCancel'), id: Uuid }),
   z.object({ op: z.literal('petBoutResign'), id: Uuid }),
+  z.object({ op: z.literal('petBoutRetire'), id: Uuid }),
   z.object({ op: z.literal('petBoutsMine') }),
   z.object({ op: z.literal('petBoard') }),
   z.object({ op: z.literal('petHallHere'), on: z.boolean() }),

@@ -4,6 +4,7 @@
 
 import { Painter } from '../../world/paint'
 import type { Dir, GameMap, TileDef } from '../../world/types'
+import type { LandmarkState } from './quests'
 
 /** What happens when the rider talks to someone or looks at something. */
 export type HubAction =
@@ -22,6 +23,12 @@ export type HubAction =
   | { readonly k: 'friend'; readonly userId: string }
   /** Someone out in the town who isn't a friend (roam.ts): ask them to be one. */
   | { readonly k: 'rider'; readonly userId: string; readonly name: string }
+  /** A town's shop: Hoggeymon items and everything the Trough sells, for Hogbucks. */
+  | { readonly k: 'shop' }
+  /** A Hoggeymon out in the paddock: its card. */
+  | { readonly k: 'pet'; readonly uid: string }
+  /** Someone or something in a side quest (quests.ts): what they say depends on how far along it is. */
+  | { readonly k: 'quest'; readonly questId: string; readonly part: string }
 
 export interface HubPerson {
   readonly id: string
@@ -37,6 +44,14 @@ export interface HubPerson {
   readonly action?: HubAction
   /** A friend out in the town (their name tag says so); everyone else's is plain. */
   readonly friend?: boolean
+  /** What they say instead once a side quest has put the town right (the mill turning, the lamp lit). */
+  readonly after?: After
+}
+
+/** Words for once a quest's landmark is put right, so nobody still says the mill has stopped (the players' test). */
+export interface After {
+  readonly mark: keyof LandmarkState
+  readonly says: string
 }
 
 export interface HubThing {
@@ -44,6 +59,7 @@ export interface HubThing {
   readonly y: number
   readonly says: string
   readonly action?: HubAction
+  readonly after?: After
 }
 
 export interface HubDoor {
@@ -57,6 +73,33 @@ export interface HubDoor {
   }
   /** A road guard's trainer id: the door stays shut to the rider until they've beaten them. */
   readonly gate?: string
+  /** Every trainer the door waits on, in the order they're met (gate is the first): a gym room with two on the way. */
+  readonly gates?: readonly string[]
+}
+
+/** The first trainer on a door still to be beaten, or undefined when the way is open. */
+export function shutBy(d: { readonly gate?: string; readonly gates?: readonly string[] }, open: (trainerId: string) => boolean): string | undefined {
+  return (d.gates ?? (d.gate ? [d.gate] : [])).find((id) => !open(id))
+}
+
+/**
+ * What a building is, so it looks it from outside, the same in every town (Ray, 25 December 2026: "it should be
+ * obvious from the outside what it is"). A home is a plain house; the rest get their own shape, roof and picture sign
+ * (features/battles/town/buildings.ts).
+ */
+export type BuildingKind = 'home' | 'barn' | 'gym' | 'hall' | 'pen' | 'track' | 'shop' | 'post' | 'cafe'
+
+export interface HubBuilding {
+  readonly kind: BuildingKind
+  /** Its footprint: `w` tiles wide, two rows of roof over two of wall. */
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  /** Its door, from its left, and how many tiles wide. */
+  readonly doorDx: number
+  readonly doorW: number
+  /** A gym's id: each gym's outside has something of its own over the red roof and sign (buildings.ts). */
+  readonly theme?: string
 }
 
 export interface HubPlace {
@@ -64,6 +107,7 @@ export interface HubPlace {
   readonly people: readonly HubPerson[]
   readonly things: readonly HubThing[]
   readonly doors: readonly HubDoor[]
+  readonly buildings: readonly HubBuilding[]
 }
 
 const T = (art: string, walk: boolean): TileDef => ({ art, walk })
@@ -116,6 +160,8 @@ export const OUTSIDE: Record<string, TileDef> = {
   a: T('cavestone', true),
   /** A frozen lake you can walk across. */
   I: T('ice', true),
+  /** The sea of clouds round Skyhold's crags: nobody walks on it. */
+  Q: T('cloud', false),
 }
 export const INSIDE: Record<string, TileDef> = {
   '#': T('wall', false),
@@ -141,6 +187,7 @@ export class Draft {
   readonly doors: HubDoor[] = []
   readonly people: HubPerson[] = []
   readonly things: HubThing[] = []
+  readonly buildings: HubBuilding[] = []
   constructor(
     readonly id: string,
     readonly name: string,
@@ -159,6 +206,15 @@ export class Draft {
     this.people.push(p)
     return this
   }
+  /** Someone here by name, or the thing at x, y, says this once `mark`'s quest is done. Throws when there's no such one. */
+  after(who: string | readonly [number, number], mark: keyof LandmarkState, says: string): this {
+    const list: { says: string; after?: After }[] = typeof who === 'string' ? this.people.filter((p) => p.name === who) : this.things.filter((t) => t.x === who[0] && t.y === who[1])
+    if (list.length !== 1) throw new Error(`after: ${String(who)} in ${this.id} matches ${list.length}`)
+    const i = typeof who === 'string' ? this.people.indexOf(list[0] as HubPerson) : this.things.indexOf(list[0] as HubThing)
+    if (typeof who === 'string') this.people[i] = { ...this.people[i]!, after: { mark, says } }
+    else this.things[i] = { ...this.things[i]!, after: { mark, says } }
+    return this
+  }
   thing(x: number, y: number, says: string, action?: HubAction): this {
     this.things.push(action ? { x, y, says, action } : { x, y, says })
     return this
@@ -167,11 +223,17 @@ export class Draft {
     this.doors.push({ x, y, to: { map, x: tx, y: ty, dir } })
     return this
   }
-  /** Shuts every door from here to `map` until the rider beats the guard `trainerId`. */
+  /** Shuts every door from here to `map` until the rider beats the guard `trainerId` (again for each more on the way). */
   gate(map: string, trainerId: string): this {
     this.doors.forEach((d, i) => {
-      if (d.to.map === map) this.doors[i] = { ...d, gate: trainerId }
+      if (d.to.map === map) this.doors[i] = { ...d, gate: d.gate ?? trainerId, gates: [...(d.gates ?? (d.gate ? [d.gate] : [])), trainerId] }
     })
+    return this
+  }
+  /** Says what the building with its door at (x, y) is. */
+  callIt(door: readonly [number, number], kind: BuildingKind, theme?: string): this {
+    const i = this.buildings.findIndex((b) => b.y + 3 === door[1] && door[0] >= b.x + b.doorDx && door[0] < b.x + b.doorDx + b.doorW)
+    if (i >= 0) this.buildings[i] = { ...this.buildings[i]!, kind, ...(theme ? { theme } : {}) }
     return this
   }
   place(): HubPlace {
@@ -188,6 +250,7 @@ export class Draft {
       people: this.people,
       things: this.things,
       doors: this.doors,
+      buildings: this.buildings,
     }
   }
 }
@@ -225,6 +288,25 @@ export function cave(id: string, name: string, w: number, h: number, doorX: numb
   return new Draft(id, name, p, true, true)
 }
 
+/**
+ * A fenced field out the back of a building (the Pen's paddock): trees round the edge and a fence inside them, drawn
+ * with the outdoor tiles but belonging to the building it's behind, as a cave does. Its gate is in the bottom fence.
+ */
+export function field(id: string, name: string, w: number, h: number, gateX: number): Draft {
+  const p = new Painter(w, h, 'g')
+    .rect(0, 0, w, 1, 't')
+    .rect(0, h - 1, w, 1, 't')
+    .rect(0, 0, 1, h, 't')
+    .rect(w - 1, 0, 1, h, 't')
+    .rect(1, 1, w - 2, 1, 'f')
+    .rect(1, h - 2, w - 2, 1, 'f')
+    .rect(1, 1, 1, h - 2, 'f')
+    .rect(w - 2, 1, 1, h - 2, 'f')
+    .set(gateX, h - 2, 'p')
+    .set(gateX, h - 1, 'p')
+  return new Draft(id, name, p, true, true)
+}
+
 /** Joins a cave mouth in an outdoor cliff's face at (x, y) to a cave: in at its mouth, out onto the tile below. */
 export function enterCave(out: Draft, x: number, y: number, inside: Draft): void {
   out.p.set(x, y, 'A')
@@ -244,6 +326,7 @@ export function house(d: Draft, x: number, y: number, w: number, doorDx: number,
       if (i < doorDx - 1 || i > doorDx + doorW) d.p.set(x + i, y + 3, 'W')
     }
   for (let i = 0; i < doorW; i++) d.p.set(x + doorDx + i, y + 3, barn ? 'o' : 'd')
+  d.buildings.push({ kind: barn ? 'barn' : 'home', x, y, w, doorDx, doorW })
   return [x + doorDx, y + 3]
 }
 

@@ -4,7 +4,7 @@
 // (B, or Not now): it settles back and asks again after its next level. Under Reduce Motion the two shapes fade across slowly
 // and the light holds still.
 import { useEffect, useRef, useState } from 'react'
-import { petKind } from '@core/battles/pets'
+import { kindWords } from '@core/battles/pets'
 import { GBox } from './game-ui'
 import { useGameKeys } from './game-keys'
 import { pictureOf } from './pet-picture'
@@ -17,7 +17,7 @@ const SETTLE_MS = 900
 type Phase = 'intro' | 'morph' | 'flash' | 'done' | 'stopping' | 'stopped'
 
 function image(id: string): HTMLImageElement | null {
-  const url = pictureOf(id)
+  const url = pictureOf(id, 768)
   if (!url) return null
   const im = new Image()
   im.src = url
@@ -66,8 +66,8 @@ export function EvolveScene({
   const [phase, setPhase] = useState<Phase>('intro')
   const phaseRef = useRef<{ p: Phase; at: number }>({ p: 'intro', at: 0 })
   const [reduce] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const fromName = petKind(from)?.name ?? 'Hoggeymon'
-  const intoName = petKind(into)?.name ?? 'Hoggeymon'
+  const fromName = kindWords(from)
+  const intoName = kindWords(into)
 
   const go = (p: Phase) => {
     phaseRef.current = { p, at: performance.now() }

@@ -9,23 +9,25 @@ import type { PetBoardRow } from '@core/battles/board'
 import { HALL_BEAT_MS, HALL_READ_MS, type HallFriend } from '@core/battles/hub/hall'
 import { ROAM_BEAT_MS, ROAM_READ_MS, ROAM_SEND_MS, sharedHere, type RoamFriend } from '@core/battles/hub/roam'
 import type { HubSpot } from '../features/battles/town/hub-game'
-import { boutView, isLiveBout, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
+import { boutView, isLiveBout, oldRulesBout, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import { cloudStore } from '../cloud/runtime'
 import { communityStore } from '../community/runtime'
 import { call } from '../hogbucks/client'
 import { payForTurn } from './bank'
 import { boutsStore, useBoutsState } from './bouts-store'
 import { tireAfterBouts } from './pen'
+import { errorWords } from '../features/battles/bout-rows'
 
 export const petBouts = {
   ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false) =>
     call<string>({ op: 'petBoutAsk', friend, team: [...team], ranked, clock }),
-  answer: (id: string, team: readonly TeamPick[] | null) => call<void>({ op: 'petBoutAnswer', id, team: team ? [...team] : null }),
+  answer: (id: string, team: readonly TeamPick[] | null, rules?: number) => call<void>({ op: 'petBoutAnswer', id, team: team ? [...team] : null, rules }),
   turn: (id: string, round: number, turn: Turn) => call<void>({ op: 'petBoutTurn', id, round, turn }),
   result: (id: string, winner: SideId) => call<string>({ op: 'petBoutResult', id, winner }),
   timeout: (id: string) => call<string>({ op: 'petBoutTimeout', id }),
   cancel: (id: string) => call<void>({ op: 'petBoutCancel', id }),
   resign: (id: string) => call<void>({ op: 'petBoutResign', id }),
+  retire: (id: string) => call<void>({ op: 'petBoutRetire', id }),
   mine: () => call<BoutRow[]>({ op: 'petBoutsMine' }),
   board: () => call<PetBoardRow[]>({ op: 'petBoard' }),
   hallHere: (on: boolean) => call<void>({ op: 'petHallHere', on }),
@@ -55,6 +57,11 @@ async function readBouts(me: string): Promise<void> {
     let got = await petBouts.mine()
     let settled = false
     for (const row of got) {
+      if (oldRulesBout(row)) {
+        settled = true
+        await petBouts.retire(row.id).catch(() => undefined)
+        continue
+      }
       const due = settleDue(row, me, Date.now())
       if (!due) continue
       settled = true
@@ -68,7 +75,7 @@ async function readBouts(me: string): Promise<void> {
     if (communityStore.getState().profile?.userId !== me) return
     boutsStore.setState({ rows: got, error: null })
   } catch (e) {
-    boutsStore.setState({ error: e instanceof Error ? e.message : String(e) })
+    boutsStore.setState({ error: errorWords(e) })
   }
 }
 

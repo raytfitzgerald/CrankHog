@@ -21,6 +21,7 @@ import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } fr
 import { clearLater } from '../plan/garmin-later'
 import { forgetGarminDetail } from '../plan/garmin-detail'
 import { forgetAiConsent } from '../ai/cloud-consent'
+import { KV_MERGES } from './kv-merge'
 
 export interface DataCloud {
   push(records: RecordPush[]): Promise<Map<string, number>>
@@ -240,7 +241,24 @@ export class DataSync {
       const hash = table === STREAMS && st && !st.deleted ? st.hash : hashValue(encodeRow(table, row))
       local.set(id, { hash, changedAt: changedAtOf(row) ?? 0 })
     })
-    const decisions = planPull({ remote: recs, local: (id) => local.get(id), state, deviceId: this.deviceId() })
+    const planned = planPull({ remote: recs, local: (id) => local.get(id), state, deviceId: this.deviceId() })
+    // a kv record both sides changed whose key has a merge (kv-merge.ts): taken as a put of the two merged, its state
+    // the account's hash so the merge goes up on the next push
+    const localRows = new Map<string, Row>()
+    recs.forEach((r, i) => {
+      const row = localKeys[i] === undefined ? undefined : rows[i]
+      if (row) localRows.set(recordId(kind, r.key), row as Row)
+    })
+    const merged = new Set<string>()
+    const decisions: PullDecision[] = planned.map((d) => {
+      const id = recordId(kind, d.record.key)
+      const st = state.get(id)
+      const here = local.get(id)
+      const changedHere = !!here && (!st || st.deleted === true || st.hash !== here.hash)
+      if (table !== 'kv' || d.record.deleted || !KV_MERGES[d.record.key] || !changedHere || (d.action !== 'put' && d.action !== 'keep-local')) return d
+      merged.add(id)
+      return { ...d, action: 'put' }
+    })
 
     // fetch what's in blobs first: a Dexie transaction can't wait on the network
     const content = new Map<string, Row>()
@@ -258,10 +276,12 @@ export class DataSync {
         const id = recordId(kind, d.record.key)
         const prev = state.get(id)
         if (d.action === 'put') {
-          const row = { ...content.get(id)! }
+          const theirs = content.get(id)!
+          const mine = merged.has(id) ? localRows.get(id) : undefined
+          const row: Row = mine ? { ...theirs, value: KV_MERGES[d.record.key]!(mine.value, theirs.value) } : { ...theirs }
           if (auto && prev?.localId !== undefined) row.id = prev.localId
           const key = await this.table(table).put(row)
-          const st = stateAfterPull(d, hashValue(encodeRow(table, row)), prev)!
+          const st = stateAfterPull(d, hashValue(encodeRow(table, mine ? theirs : row)), prev)!
           nextState.push(auto ? { ...st, localId: Number(key) } : st)
           changed++
         } else if (d.action === 'delete') {

@@ -127,12 +127,213 @@ function onSalt(map: GameMap, tx: number, ty: number): boolean {
   return [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === 'salt')
 }
 
+function sand(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#e2cc94')
+  dith(g, x, y, TILE, TILE, '#d0b878', 0.22)
+  for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 40) * 15), y + Math.floor(hash(tx, ty, k + 44) * 15), k ? '#f4e4b4' : '#b89a5a')
+}
+
+/**
+ * The ground under something standing on it (a lamp, a sign, a rock): the salt, cobbles or sand beside it where there
+ * are any, else grass, so nothing stands on a square of lawn in a square or on a beach. True on a hard surface.
+ */
+const SANDY = new WeakMap<GameMap, boolean>()
+/** A map mostly of sand (Saltpan, the beaches): its leftover ground, verges and long grass go sandy, never lawn green. */
+function sandy(map: GameMap): boolean {
+  let v = SANDY.get(map)
+  if (v === undefined) {
+    let sandN = 0
+    let grassN = 0
+    for (const row of map.rows)
+      for (const ch of row) {
+        const a = map.legend[ch]?.art
+        if (a === 'sand' || a === 'dunes') sandN++
+        else if (a === 'grass') grassN++
+      }
+    v = sandN > grassN * 2
+    SANDY.set(map, v)
+  }
+  return v
+}
+
+/** On a town map, a patch of snow or ice ends in a ragged edge rather than the tile's square one: where a side meets
+ * something else, a wavy strip of the ground beside it (scree in the mountains, else grass) is drawn back over it, and
+ * deeper where two open sides meet, so the corners round off. The same every time, from the tile's place. */
+const STANDS_ON_GROUND = new Set(['rock', 'cliff', 'sign', 'waystone', 'pine', 'stonewall', 'slab', 'trough', 'woodpile', 'mark'])
+
+function fray(
+  g: G,
+  x: number,
+  y: number,
+  tx: number,
+  ty: number,
+  map: GameMap,
+  same: readonly string[],
+  /** Only sides meeting these are cut (natural banks, for water), and the edge left gets a rim of this colour. */
+  opts: { readonly only?: readonly string[]; readonly rim?: string; readonly under?: Ground } = {},
+): void {
+  if (!map.id.startsWith('hub.')) return
+  const open = (dx: number, dy: number) => {
+    const t = tileAt(map, tx + dx, ty + dy)
+    // the map's edge and walls of rock carry on the patch rather than cutting it
+    // (and so do the things standing on the ground: they stand on whatever's round them, so no edge is cut round them)
+    return !!t && !same.includes(t.art) && !STANDS_ON_GROUND.has(t.art) && (!opts.only || opts.only.includes(t.art))
+  }
+  const n = open(0, -1), so = open(0, 1), w = open(-1, 0), e = open(1, 0)
+  if (!n && !so && !w && !e) return
+  // how deep the cut goes at a point along a side: 1 to 4 pixels, in a wave that lines up with the next tile's
+  const depth = (along: number, line: number, k: number) =>
+    1 + Math.round(1.5 + Math.sin((along + line * 7) / 2.3 + k) * 1.2 + Math.sin(along / 1.1 + line * 3) * 0.6)
+  g.save()
+  g.beginPath()
+  for (let i = 0; i < TILE; i++)
+    for (let j = 0; j < TILE; j++) {
+      const ax = tx * TILE + i, ay = ty * TILE + j
+      let cut = (n && j < depth(ax, ty, 0)) || (so && TILE - 1 - j < depth(ax, ty + 1, 0)) || (w && i < depth(ay, tx, 2)) || (e && TILE - 1 - i < depth(ay, tx + 1, 2))
+      // round the corners where two open sides meet
+      const cx = w && i < 6 ? 6 - i : e && i > TILE - 7 ? i - (TILE - 7) : 0
+      const cy = n && j < 6 ? 6 - j : so && j > TILE - 7 ? j - (TILE - 7) : 0
+      if (cx && cy && cx * cx + cy * cy > 26) cut = true
+      if (cut) { const X = at(x + i), Y = at(y + j); g.rect(X, Y, Math.max(1, at(x + i + 1) - X), Math.max(1, at(y + j + 1) - Y)) }
+    }
+  if (opts.rim) {
+    // the rim: the first pixel in from the cut, all round
+    g.fillStyle = opts.rim
+    for (let i = 0; i < TILE; i++)
+      for (let j = 0; j < TILE; j++) {
+        const ax = tx * TILE + i, ay = ty * TILE + j
+        const rimmed =
+          (n && j === depth(ax, ty, 0)) || (so && TILE - 1 - j === depth(ax, ty + 1, 0)) || (w && i === depth(ay, tx, 2)) || (e && TILE - 1 - i === depth(ay, tx + 1, 2))
+        if (rimmed) { const X = at(x + i), Y = at(y + j); g.fillRect(X, Y, Math.max(1, at(x + i + 1) - X), Math.max(1, at(y + j + 1) - Y)) }
+      }
+  }
+  g.clip()
+  // what shows where the edge is cut: the ground round it, whichever there's most of (a pond on a gravel pit's floor
+  // shows gravel, not a lawn), else the map's own
+  const under = opts.under ?? groundAround(map, tx, ty, same)
+  plainGround(g, x, y, tx, ty, map, under)
+  g.restore()
+}
+
+type Ground = 'grass' | 'sand' | 'scree' | 'snow' | 'mud' | 'ice'
+const GROUND_OF: Readonly<Record<string, Ground>> = {
+  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree', drift: 'snow', ice: 'ice', veg: 'grass', mud: 'mud',
+}
+/** The plain ground most of the eight tiles round (tx, ty) are: grass, sand, scree or snow. */
+function groundAround(map: GameMap, tx: number, ty: number, skip: readonly string[] = []): Ground {
+  // the eight round it, then further out, so the middle of a patch of long grass or a stand of pines in the scree still
+  // knows it's in the scree
+  for (let r = 1; r <= 3; r++) {
+    const n = { grass: 0, sand: 0, scree: 0, snow: 0, mud: 0, ice: 0 }
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
+        const art = tileAt(map, tx + dx, ty + dy)?.art ?? ''
+        // bracken is the forest floor's: grass in a green wood, nothing to go by in the snow or the scree
+        const k = skip.includes(art) ? undefined : art === 'bracken' ? (greenMap(map) ? 'grass' : undefined) : GROUND_OF[art]
+        if (k) n[k]++
+      }
+    const best = (Object.keys(n) as (keyof typeof n)[]).reduce((a, b) => (n[b] > n[a] ? b : a), 'grass')
+    if (n[best]) return best
+  }
+  return stony(map) ? 'scree' : 'grass'
+}
+
+/** Plain ground of one kind under something standing on it: no edges of its own. */
+function plainGround(g: G, x: number, y: number, tx: number, ty: number, map: GameMap, kind: Ground): void {
+  if (kind === 'sand') sand(g, x, y, tx, ty)
+  else if (kind === 'scree') scree(g, x, y, tx, ty, map)
+  else if (kind === 'snow') snow(g, x, y, tx, ty)
+  else if (kind === 'mud') mud(g, x, y, tx, ty)
+  else if (kind === 'ice') ice(g, x, y, tx, ty)
+  else grass(g, x, y, tx, ty)
+}
+
+function ice(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#c4e0f2')
+  dith(g, x, y, TILE, TILE, '#aed2ea', 0.25)
+  for (let i = 0; i < TILE; i++) if ((i + tx * 3 + ty * 5) % 11 === 0) rect(g, x + i, y + 3, 3, 1, '#eef8ff')
+  if (hash(tx, ty, 95) > 0.5) {
+    let cx = x + 2 + Math.floor(hash(tx, ty, 96) * 8), cy = y + 2 + Math.floor(hash(tx, ty, 97) * 8)
+    for (let k = 0; k < 6; k++) { px(g, cx, cy, '#8ab4d0'); cx += 1; cy += hash(tx, ty, k + 98) > 0.5 ? 1 : 0 }
+  }
+}
+
+function mud(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#5e4630')
+  dith(g, x, y, TILE, TILE, '#4a3422', 0.35)
+  dith(g, x, y, TILE, TILE, '#7a6044', 0.1)
+  // a puddle and the odd bubble
+  const px0 = x + 3 + Math.floor(hash(tx, ty, 60) * 6), py0 = y + 4 + Math.floor(hash(tx, ty, 61) * 6)
+  rect(g, px0, py0, 6, 3, '#3a2a1c'); rect(g, px0 + 1, py0, 3, 1, '#8a7a64')
+  for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 62) * 15), y + Math.floor(hash(tx, ty, k + 64) * 15), '#9a8668')
+}
+
+function snow(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#e8eef4')
+  dith(g, x, y, TILE, TILE, '#c8d4e2', 0.25)
+  for (let i = 0; i < TILE; i++) px(g, x + i, y + 6 + Math.round(Math.sin((tx * TILE + i) / 4) * 1.5), '#b0c0d4')
+  for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 100) * 15), y + Math.floor(hash(tx, ty, k + 103) * 15), '#ffffff')
+}
+
 function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): boolean {
   if (onSalt(map, tx, ty)) { salt(g, x, y, tx, ty); return true }
-  const on = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === 'cobble')
-  if (on) cobble(g, x, y, tx, ty)
-  else grass(g, x, y, tx, ty)
-  return on
+  const beside = (art: string) => [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === art).length
+  const setts = beside('cobble'), beach = beside('sand'), lawn = beside('grass')
+  if (setts && setts >= beach) { cobble(g, x, y, tx, ty); return true }
+  if (beach && beach >= lawn) { sand(g, x, y, tx, ty); return true }
+  if (setts) { cobble(g, x, y, tx, ty); return true }
+  if (sandy(map)) { sand(g, x, y, tx, ty); return true }
+  // a lamp or a sign in a cave stands on the cave's floor
+  if (map.id.startsWith('hub.') && beside('cavestone') > lawn) { paintTile(g, 'cavestone', x, y, tx, ty, map); return true }
+  // on a town's map, anything standing on the ground stands on the ground round it: a sign in the scree on scree, a
+  // boulder in the snow on snow, never a square of lawn
+  if (map.id.startsWith('hub.')) {
+    const kind = groundAround(map, tx, ty)
+    plainGround(g, x, y, tx, ty, map, kind)
+    return kind !== 'grass'
+  }
+  grass(g, x, y, tx, ty)
+  return false
+}
+
+const GREEN = new WeakMap<GameMap, boolean>()
+/** A town map with more grass than scree and snow together. */
+function greenMap(map: GameMap): boolean {
+  let v = GREEN.get(map)
+  if (v === undefined) {
+    let green = 0
+    let bare = 0
+    for (const row of map.rows)
+      for (const ch of row) {
+        const a = map.legend[ch]?.art
+        if (a === 'grass' || a === 'flowers') green++
+        else if (a === 'scree' || a === 'drift') bare++
+      }
+    v = green > bare
+    GREEN.set(map, v)
+  }
+  return v
+}
+
+const STONY = new WeakMap<GameMap, boolean>()
+/** A town map that's mostly scree (Crag End's quarry): its signs and odd tiles stand on scree, not a patch of lawn. The
+ * campaign's maps keep their look. */
+function stony(map: GameMap): boolean {
+  let v = STONY.get(map)
+  if (v === undefined) {
+    let screeN = 0
+    let grassN = 0
+    for (const row of map.rows)
+      for (const ch of row) {
+        const a = map.legend[ch]?.art
+        if (a === 'scree') screeN++
+        else if (a === 'grass') grassN++
+      }
+    v = screeN > grassN * 2
+    STONY.set(map, v)
+  }
+  return v
 }
 
 /**
@@ -227,6 +428,8 @@ function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
   // (up the Sawtooth the verge is stones, not grass: the scree's colour, and a cut edge against the cliff or the drop)
   const verge = (dx: number, dy: number) => {
     const a = tileAt(map, tx + dx, ty + dy)?.art
+    if (a === 'sand' || a === 'dunes' || (sandy(map) && a !== 'grass' && a !== 'tallgrass')) return '#d0b878'
+    if (map.id.startsWith('hub.') && stony(map) && a !== 'grass' && a !== 'flowers' && a !== 'cliff' && a !== 'drop') return '#8a8270'
     return a === 'scree' || a === 'rock' || a === 'slab' || a === 'rail' || a === 'pine' ? '#8a8270' : a === 'cliff' ? '#4e4a44' : a === 'drop' ? '#6a645a' : HEATH ? HEATH_GRASS.base : '#5b8a3c'
   }
   if (!isPath(-1, 0)) dith(g, x, y, 2, TILE, verge(-1, 0), 0.6)
@@ -300,10 +503,19 @@ function water(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
     const i = Math.floor(hash(tx, ty, k + 90) * 12), j = Math.floor(hash(tx, ty, k + 95) * 15)
     rect(g, x + i, y + j, 4, 1, '#8ac0e8')
   }
-  const wet = (dx: number) => ['water', 'bridge', 'bridgerail'].includes(tileAt(map, tx + dx, ty)?.art ?? 'water')
-  if (!wet(-1)) { rect(g, x, y, 2, TILE, '#6a5034'); dith(g, x + 2, y, 1, TILE, '#6a5034', 0.5) }
-  if (!wet(1)) { rect(g, x + 14, y, 2, TILE, '#6a5034'); dith(g, x + 13, y, 1, TILE, '#6a5034', 0.5) }
+  const wet = (dx: number) => ['water', 'bridge', 'bridgerail', 'shallows'].includes(tileAt(map, tx + dx, ty)?.art ?? 'water')
+  // in a town, a natural bank (grass, sand, ferns) wanders in a wave with a muddy rim, like the snow's and the mud's
+  // edges; beside a path, a quay, a wall or a house the edge stays straight, and so do the salt pans
+  const wanders = map.id.startsWith('hub.') && !STRAIGHT_WATER.has(map.id)
+  const natural = (dx: number) => wanders && NATURAL_BANK.includes(tileAt(map, tx + dx, ty)?.art ?? '')
+  if (!wet(-1) && !natural(-1)) { rect(g, x, y, 2, TILE, '#6a5034'); dith(g, x + 2, y, 1, TILE, '#6a5034', 0.5) }
+  if (!wet(1) && !natural(1)) { rect(g, x + 14, y, 2, TILE, '#6a5034'); dith(g, x + 13, y, 1, TILE, '#6a5034', 0.5) }
+  if (wanders) fray(g, x, y, tx, ty, map, ['water', 'bridge', 'bridgerail', 'shallows'], { only: NATURAL_BANK, rim: '#6a5034' })
 }
+/** What a town's natural water meets on a bank that wanders. */
+const NATURAL_BANK: readonly string[] = ['grass', 'tallgrass', 'flowers', 'sand', 'dunes', 'bracken', 'mud', 'scree', 'oak', 'pine', 'tree', 'ice', 'drift']
+/** Town maps whose water is laid out by hand and stays straight: the salt pans. */
+const STRAIGHT_WATER = new Set(['hub.saltpan'])
 
 /** The Sawtooth's ground above the trees: loose grey-brown stones, and a tuft where something still grows. */
 function scree(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
@@ -322,6 +534,9 @@ function scree(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
   // it stands on grass, so the hairpin's spring on its scree isn't framed by a U of tufts
   const grassy = (dx: number, dy: number) => {
     const art = tileAt(map, tx + dx, ty + dy)?.art ?? ''
+    // (a town in the mountains stands its signs on the scree, so they bring no grass with them)
+    // (a town's signs and waystones stand on the ground round them, so they bring no grass with them)
+    if ((art === 'sign' || art === 'waystone') && map.id.startsWith('hub.')) return false
     return ['grass', 'flowers', 'tree', 'cross', 'sign', 'waystone'].includes(art) || (art === 'trough' && !troughOnScree(map, tx + dx, ty + dy))
   }
   const edge = (side: number, along: (i: number, d: number) => [number, number]) => {
@@ -364,8 +579,9 @@ function troughOnScree(map: GameMap, tx: number, ty: number): boolean {
 function rockGround(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   const stony = [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => ['scree', 'rock', 'slab', 'rail', 'path'].includes(tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art ?? '')).length
   const scree0 = map.rows.some((row) => [...row].some((ch) => map.legend[ch]?.art === 'scree'))
-  if (scree0 && stony >= 2) scree(g, x, y, tx, ty, map)
-  else grass(g, x, y, tx, ty)
+  if (map.id.startsWith('hub.')) ground(g, x, y, tx, ty, map)
+  else if (scree0 && stony >= 2) scree(g, x, y, tx, ty, map)
+  else ground(g, x, y, tx, ty, map)
 }
 
 /** The mountain's face: layered grey rock in ledges, lit along each ledge's top, dark where it meets the ground. */
@@ -696,14 +912,14 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'tub': {
-      grass(g, x, y, tx, ty)
+      ground(g, x, y, tx, ty, map)
       oval(g, x + 8, y + 10, 8, 5, '#3a3d44')
       oval(g, x + 8, y + 8, 8, 5, '#5a5e68')
       rect(g, x + 1, y + 6, 14, 3, '#7a5434'); rect(g, x + 1, y + 6, 14, 1, '#9a7450')
       return
     }
     case 'woodpile': {
-      grass(g, x, y, tx, ty)
+      ground(g, x, y, tx, ty, map)
       for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
         const cx = x + 3 + i * 5 + (j % 2) * 2, cy = y + 12 - j * 4
         oval(g, cx, cy, 2.4, 2.4, '#7a5434')
@@ -729,7 +945,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'waystone': {
-      grass(g, x, y, tx, ty)
+      ground(g, x, y, tx, ty, map)
       dith(g, x + 2, y + 13, 12, 3, '#0a140a', 0.5)
       rect(g, x + 4, y + 1, 8, 14, '#8a8a92'); rect(g, x + 5, y, 6, 1, '#8a8a92')
       rect(g, x + 4, y + 1, 2, 14, '#a4a4ac'); rect(g, x + 10, y + 1, 2, 14, '#6a6a72')
@@ -827,7 +1043,12 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       if (h % 3 === 0) { oval(g, x + 3, y + 13, 2, 1, '#7a746a'); px(g, x + 2, y + 12, '#a8a296') }
       return
     }
-    case 'scree': return scree(g, x, y, tx, ty, map)
+    case 'scree': {
+      scree(g, x, y, tx, ty, map)
+      // where the scree meets the grass the edge wanders
+      if (map.id.startsWith('hub.')) fray(g, x, y, tx, ty, map, ['scree', 'rubble', 'drift', 'cavestone'], { only: ['grass', 'flowers'], under: 'grass' })
+      return
+    }
     case 'slab': {
       // a flat-topped rock, low enough to stand on: the kidlet's (round 2: a real block of rock, its face dark and
       // cracked under a lit top, the shadow on the scree round its foot, so it reads as something it's up on)
@@ -842,7 +1063,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'cliff': return cliff(g, x, y, tx, ty, map)
     case 'pine': {
       // a mountain pine, dark and narrow, in tiers, on whatever it grows from
-      if ([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => ['scree', 'rock', 'cliff', 'drop'].includes(at(dx ?? 0, dy ?? 0) ?? ''))) scree(g, x, y, tx, ty, map)
+      if (map.id.startsWith('hub.')) plainGround(g, x, y, tx, ty, map, groundAround(map, tx, ty))
+      else if ([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => ['scree', 'rock', 'cliff', 'drop'].includes(at(dx ?? 0, dy ?? 0) ?? ''))) scree(g, x, y, tx, ty, map)
       else grass(g, x, y, tx, ty)
       dith(g, x + 3, y + 13, 10, 3, '#0a140a', 0.55)
       rect(g, x + 7, y + 12, 2, 4, '#4a3020')
@@ -934,7 +1156,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'stonewall': {
-      grass(g, x, y, tx, ty)
+      if (map.id.startsWith('hub.')) plainGround(g, x, y, tx, ty, map, groundAround(map, tx, ty, ['stonewall']))
+      else grass(g, x, y, tx, ty)
       rect(g, x, y + 4, TILE, 10, '#8a8a92')
       for (let j = 0; j < 2; j++) for (let i = (j ? 4 : 0); i < TILE; i += 8) { rect(g, x + i, y + 4 + j * 5, 7, 4, '#a4a4ac'); rect(g, x + i, y + 8 + j * 5, 7, 1, '#6a6a72') }
       dith(g, x, y + 13, TILE, 2, '#0a140a', 0.5)
@@ -942,6 +1165,30 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     // the town's own (pet battles' hub): long grass where pets hide, sand by the sea, a street lamp and a post box
     case 'tallgrass': {
+      if (sandy(map) || (map.id.startsWith('hub.') && groundAround(map, tx, ty) === 'sand')) {
+        // on the flats it's scrub: dry tufts on sand, in clumps with gaps, never a lawn
+        sand(g, x, y, tx, ty)
+        for (let k = 0; k < 4; k++) {
+          if (hash(tx, ty, k + 60) < 0.3) continue
+          const bx = x + 1 + (k % 2) * 8 + Math.floor(hash(tx, ty, k + 30) * 3), by = y + 3 + Math.floor(k / 2) * 6 + Math.floor(hash(tx, ty, k + 64) * 2)
+          dith(g, bx, by + 5, 6, 2, '#8a7040', 0.45)
+          for (let b = 0; b < 3; b++) { rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 6, b % 2 ? '#8a8a3a' : '#a89a4a'); rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 1.2, '#d8c878') }
+        }
+        return
+      }
+      if (map.id.startsWith('hub.') && (stony(map) || ['scree', 'snow'].includes(groundAround(map, tx, ty)))) {
+        // in the mountains it's rough grass: tussocks on the scree, thinner towards the edge of a patch so it frays
+        // out rather than stopping in a straight line
+        scree(g, x, y, tx, ty, map)
+        const edge = [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art !== 'tallgrass').length
+        for (let k = 0; k < 6; k++) {
+          if (hash(tx, ty, k + 70) < 0.12 + edge * 0.16) continue
+          const bx = x + 1 + (k % 3) * 5 + Math.floor(hash(tx, ty, k + 30) * 2), by = y + 2 + Math.floor(k / 3) * 7 + Math.floor(hash(tx, ty, k + 64) * 2)
+          dith(g, bx, by + 5, 5, 2, '#3a3020', 0.4)
+          for (let b = 0; b < 3; b++) { rect(g, bx + b * 1.6, by + 1 - (b % 2), 1.3, 6, b % 2 ? '#5a6a34' : '#6e7a3e'); rect(g, bx + b * 1.6, by + 1 - (b % 2), 1.3, 1.2, '#a8a860') }
+        }
+        return
+      }
       grass(g, x, y, tx, ty)
       // (Chapter 8 round 4) on the heath: olive blades scattered over the olive grass, no dark base under each clump,
       // so the patches never read as a quilt of squares
@@ -971,16 +1218,12 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         for (let b = 0; b < 2; b++) { rect(g, bx + b * 2, by - b, 1, 8, '#3e6a2a'); rect(g, bx + b * 2, by - b, 1, 2, '#9ac46a') }
         rect(g, bx - 1, by + 8, 5, 1, '#5a8ab0')
       }
+      fray(g, x, y, tx, ty, map, ['water', 'shallows', 'bridge'], { only: NATURAL_BANK })
       return
     }
     case 'mud': {
-      rect(g, x, y, TILE, TILE, '#5e4630')
-      dith(g, x, y, TILE, TILE, '#4a3422', 0.35)
-      dith(g, x, y, TILE, TILE, '#7a6044', 0.1)
-      // a puddle and the odd bubble
-      const px0 = x + 3 + Math.floor(hash(tx, ty, 60) * 6), py0 = y + 4 + Math.floor(hash(tx, ty, 61) * 6)
-      rect(g, px0, py0, 6, 3, '#3a2a1c'); rect(g, px0 + 1, py0, 3, 1, '#8a7a64')
-      for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 62) * 15), y + Math.floor(hash(tx, ty, k + 64) * 15), '#9a8668')
+      mud(g, x, y, tx, ty)
+      fray(g, x, y, tx, ty, map, ['mud', 'water', 'shallows', 'bridge', 'roof', 'housewall', 'housewindow', 'housedoor'])
       return
     }
     case 'cavefloor': {
@@ -992,17 +1235,37 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         const bx = x + Math.floor(hash(tx, ty, k + 70) * 13), by = y + Math.floor(hash(tx, ty, k + 73) * 13)
         rect(g, bx, by, 3, 2, '#55504a'); px(g, bx, by, '#7a746c')
       }
+      // out in the open (a hiding patch in the scree), the dark's edge wanders like the rest
+      if (!map.indoors) fray(g, x, y, tx, ty, map, ['cavefloor', 'cavestone', 'cavemouth', 'drop'])
+      return
+    }
+    case 'cloud': {
+      // the sea of cloud round Skyhold's crags: pale and lilac, billows lit from the top left, the odd wisp
+      rect(g, x, y, TILE, TILE, '#dcdcf2')
+      dith(g, x, y, TILE, TILE, '#c4c4e4', 0.3)
+      for (let k = 0; k < 3; k++) {
+        const bx = x + Math.floor(hash(tx, ty, k + 120) * 12), by = y + Math.floor(hash(tx, ty, k + 123) * 12)
+        rect(g, bx, by + 2, 6, 2, '#b4b4d8')
+        rect(g, bx + 1, by, 4, 2, '#f4f4ff')
+        rect(g, bx, by + 1, 6, 1, '#ececfa')
+      }
+      if ((tx + ty * 3) % 5 === 0) rect(g, x + 2, y + 9, 9, 1, '#f8f8ff')
+      // a crag's edge: its rock goes down into the cloud under it, and the cloud is cut back round it in a wave
+      fray(g, x, y, tx, ty, map, ['cloud', 'bridge'], { rim: '#6a6458' })
+      if (tileAt(map, tx, ty - 1)?.art !== 'cloud' && tileAt(map, tx, ty - 1)?.art !== 'bridge' && ty > 0) {
+        for (let i = 0; i < TILE; i++) {
+          const d = 4 + Math.round(Math.sin((tx * TILE + i) / 2.1) * 1.5 + hash(tx * TILE + i, ty, 130) * 2)
+          rect(g, x + i, y, 1, d, i % 4 === 0 ? '#5a554c' : '#7a7466')
+          px(g, x + i, y + d, '#b4b4d8')
+        }
+        rect(g, x, y, TILE, 1, '#9a9484')
+      }
       return
     }
     case 'ice': {
       // a frozen lake: pale blue, a sheen across it and a few hairline cracks
-      rect(g, x, y, TILE, TILE, '#c4e0f2')
-      dith(g, x, y, TILE, TILE, '#aed2ea', 0.25)
-      for (let i = 0; i < TILE; i++) if ((i + tx * 3 + ty * 5) % 11 === 0) rect(g, x + i, y + 3, 3, 1, '#eef8ff')
-      if (hash(tx, ty, 95) > 0.5) {
-        let cx = x + 2 + Math.floor(hash(tx, ty, 96) * 8), cy = y + 2 + Math.floor(hash(tx, ty, 97) * 8)
-        for (let k = 0; k < 6; k++) { px(g, cx, cy, '#8ab4d0'); cx += 1; cy += hash(tx, ty, k + 98) > 0.5 ? 1 : 0 }
-      }
+      ice(g, x, y, tx, ty)
+      fray(g, x, y, tx, ty, map, ['ice', 'water', 'shallows', 'bridge'])
       return
     }
     case 'cavestone': {
@@ -1049,10 +1312,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'drift': {
       // deep snow, with the light catching it
-      rect(g, x, y, TILE, TILE, '#e8eef4')
-      dith(g, x, y, TILE, TILE, '#c8d4e2', 0.25)
-      for (let i = 0; i < TILE; i++) px(g, x + i, y + 6 + Math.round(Math.sin((tx * TILE + i) / 4) * 1.5), '#b0c0d4')
-      for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 100) * 15), y + Math.floor(hash(tx, ty, k + 103) * 15), '#ffffff')
+      snow(g, x, y, tx, ty)
+      fray(g, x, y, tx, ty, map, ['drift', 'ice', 'snow', 'water', 'shallows', 'mud', 'cavefloor', 'bracken'])
       return
     }
     // (Chapter 8 round 3) the heath's own, as its rides draw it: heather underfoot, purple in low clumps, and gorse in
@@ -1104,14 +1365,18 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         }
         return
       }
-      // undergrowth under the trees: ferns over dark grass
-      grass(g, x, y, tx, ty)
-      dith(g, x, y, TILE, TILE, '#1e3a14', 0.3)
+      // undergrowth under the trees: ferns over dark grass (on a town map in the snow or the scree, dead bracken over
+      // that instead, never a square of lawn)
+      const floor = map.id.startsWith('hub.') ? groundAround(map, tx, ty, ['bracken', 'pine', 'oak', 'tree']) : 'grass'
+      plainGround(g, x, y, tx, ty, map, floor)
+      if (floor === 'grass') dith(g, x, y, TILE, TILE, '#1e3a14', 0.3)
       for (let k = 0; k < 3; k++) {
         const bx = x + 1 + Math.floor(hash(tx, ty, k + 110) * 11), by = y + 2 + Math.floor(hash(tx, ty, k + 113) * 8)
         rect(g, bx + 2, by, 1, 7, '#4a6a22')
         for (let b = 0; b < 3; b++) { rect(g, bx, by + 1 + b * 2, 2, 1, '#6a8a2e'); rect(g, bx + 3, by + 1 + b * 2, 2, 1, '#86a63a') }
       }
+      // where the undergrowth gives out into open grass its edge wanders
+      fray(g, x, y, tx, ty, map, ['bracken', 'oak', 'pine', 'tree'], { only: ['grass', 'flowers', 'tallgrass', 'drift', 'scree', 'sand'] })
       return
     }
     case 'veg': {
@@ -1124,9 +1389,9 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'sand': {
-      rect(g, x, y, TILE, TILE, '#e2cc94')
-      dith(g, x, y, TILE, TILE, '#d0b878', 0.22)
-      for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 40) * 15), y + Math.floor(hash(tx, ty, k + 44) * 15), k ? '#f4e4b4' : '#b89a5a')
+      sand(g, x, y, tx, ty)
+      // in a town or on a route, where sand meets grass the edge wanders, as the mud's and the water's do
+      if (!sandy(map)) fray(g, x, y, tx, ty, map, ['sand', 'dunes', 'tallgrass'], { only: ['grass', 'flowers'], under: 'grass' })
       return
     }
     case 'lamp': {
@@ -1147,7 +1412,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'sign': {
-      grass(g, x, y, tx, ty)
+      ground(g, x, y, tx, ty, map)
       rect(g, x + 7, y + 8, 2, 8, '#5a3a20')
       wood(g, x + 1, y + 2, 14, 7, '#b88a5a', '#5a3a20', '#d8b07a')
       rect(g, x + 3, y + 4, 10, 1, '#3a2416'); rect(g, x + 3, y + 6, 6, 1, '#3a2416')
@@ -1155,12 +1420,19 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'cobble': return cobble(g, x, y, tx, ty)
     case 'mark': {
-      // under a town's landmark: the nearest ground round it, which the landmark is then drawn over
+      // under a town's landmark: the nearest ground round it, which the landmark is then drawn over; one set into a
+      // cliff face (Crag End's dynamo) keeps the cliff behind it
+      if (at(-1, 0) === 'cliff' || at(1, 0) === 'cliff') {
+        const side = at(-1, 0) === 'cliff' ? -1 : 1
+        if (at(side * 2, 0) === 'cliff' || at(-side, 0) === 'cliff' || at(-side, 0) === 'mark') return paintTile(g, 'cliff', x, y, tx, ty, map)
+      }
       for (let r = 1; r < 6; r++)
         for (const [dx, dy] of [[0, r], [-r, 0], [r, 0], [0, -r]] as const) {
           const a = at(dx, dy)
           if (a === 'sand' || a === 'scree' || a === 'grass' || a === 'cobble') return paintTile(g, a, x, y, tx, ty, map)
+          if (a === 'dunes') return paintTile(g, 'sand', x, y, tx, ty, map)
         }
+      if (map.id.startsWith('hub.') && stony(map)) return scree(g, x, y, tx, ty, map)
       return grass(g, x, y, tx, ty)
     }
     case 'trough': {

@@ -5,9 +5,12 @@
 
 import { newBout, petForBout, type Bout, type BoutEvent, type BoutPet } from './bout'
 import { wildTurn } from './catching'
-import { playTurns, turnProblem, type TeamPick, type Turn } from './match'
+import { turnProblem, type TeamPick, type Turn } from './match'
+import { GEL_TURN, gelProblem, playFight } from './items'
+import { grownAs } from './evolve'
 import { petDef } from './pets'
 import { clampLevel } from './stats'
+import { GYMS } from './gyms'
 
 export interface Trainer {
   readonly id: string
@@ -25,6 +28,8 @@ export interface Trainer {
   /** What they say after, won or lost. */
   readonly won: string
   readonly lost: string
+  /** A gym trainer's gym (GYM_TRAINERS): they stand between its door and its leader. */
+  readonly gym?: string
 }
 
 export const TRAINERS: readonly Trainer[] = [
@@ -290,6 +295,37 @@ export const TRAINERS: readonly Trainer[] = [
     won: 'It isn’t, yet.',
     lost: 'It’s yours. Keep it polished.',
   },
+  // Saltmarsh Quay's new streets (25 December 2026)
+  {
+    id: 'tr.brin',
+    name: 'Stevedore Brin',
+    team: ['pet.bollardcrab', 'pet.tugling', 'pet.crab'],
+    over: 0,
+    arena: 'reef',
+    says: 'I lift crates all day. Your Hoggeymon are lighter than crates.',
+    won: 'Stacked.',
+    lost: 'Heavier than they look, yours.',
+  },
+  {
+    id: 'tr.oona',
+    name: 'Oona',
+    team: ['pet.skimray', 'pet.puddlepenguin', 'pet.kelpony'],
+    over: 1,
+    arena: 'reef',
+    says: 'The shipwright says I can have the next boat if I win ten in a row. This is number one.',
+    won: 'Number one.',
+    lost: 'Back to zero. Again.',
+  },
+  {
+    id: 'tr.pell',
+    name: 'Old Pell',
+    team: ['pet.peatfrog', 'pet.bogmidge', 'pet.marshlight'],
+    over: -1,
+    arena: 'forest',
+    says: 'I’ve walked that marsh every morning for sixty years. The things in it know me.',
+    won: 'The marsh knows.',
+    lost: 'Hm. The marsh knows you now too.',
+  },
 ]
 
 /**
@@ -307,8 +343,8 @@ export const GUARDS: readonly Trainer[] = [
   guardOf('tr.guard.peak', 'The Gatekeeper', 58, ['pet.dragon', 'pet.drake', 'pet.ghost'], 'summit', 'the Summit', 'Above here, nobody helps you.', 'Go up. The Warden’s waiting.'),
   guardOf('tr.guard.bramble', 'Keeper Ash', 16, ['pet.bramblefox', 'pet.twigby', 'pet.peatfrog'], 'forest', 'Bramble Way', 'The brambles are mine to keep.', 'Mind the thorns, then.'),
   guardOf('tr.guard.fern', 'Elder Rue', 20, ['pet.dewweaver', 'pet.gloomcap', 'pet.marshlight'], 'forest', 'Fernhollow', 'The hollow keeps to itself.', 'The hollow will have you. Wipe your feet.'),
-  guardOf('tr.guard.frost', 'Sentinel Brand', 72, ['pet.whiteout', 'pet.avalanchehound', 'pet.glaciersaint'], 'ice', 'the Frostfall', 'Past the Summit the mountain stops being kind.', 'Go on. Keep moving or freeze.'),
-  guardOf('tr.guard.sky', 'The Last Keeper', 84, ['pet.aurorox', 'pet.landslip', 'pet.tunnelregent'], 'summit', 'Skyhold', 'Nobody has walked past me in years.', 'Then you’re the first in years. Go up.'),
+  guardOf('tr.guard.frost', 'Sentinel Brand', 66, ['pet.whiteout', 'pet.avalanchehound', 'pet.glaciersaint'], 'ice', 'the Frostfall', 'Past the Summit the mountain stops being kind.', 'Go on. Keep moving or freeze.'),
+  guardOf('tr.guard.sky', 'The Last Keeper', 74, ['pet.aurorox', 'pet.landslip', 'pet.tunnelregent'], 'summit', 'Skyhold', 'Nobody has walked past me in years.', 'Then you’re the first in years. Go up.'),
 ]
 
 function guardOf(
@@ -324,15 +360,69 @@ function guardOf(
   return { id, name, team, over: 0, level, arena, says: `Nobody goes on to ${past} until they’ve beaten me. My Hoggeymon are level ${level}.`, won, lost }
 }
 
+/**
+ * A gym's trainers (Ray, 25 December 2026: "to get to the gym you have to go through some certain battles as well in
+ * order to make it to the head guy"): they stand in its rooms between the door and the leader, at six, four and two
+ * levels under the leader's, and each shuts the way on until they're beaten, as a road guard does. Beaten once, they
+ * stay beaten (kept with the guards in kv `battles.guards`, so their ids start `tr.guard.`, which every version keeps).
+ * A rider with the gym's badge already, or in the middle of its fight, walks past them.
+ */
+export const GYM_TRAINERS: readonly Trainer[] = [
+  // the first gym has one, and a gentle one: Nell is level 5
+  gymTrainer('gym.yard', 1, 'Farmhand Dob', ['pet.bidotter', 'pet.dandyclock', 'pet.pigeon'], 'canyon', 'Nell says I’m to go easy on new riders. I don’t know how.', 'Back to the bales with you.', 'Fair enough. Nell’s through there. She won’t go easy either.', 3),
+  gymTrainer('gym.quay', 1, 'Deckhand Tam', ['pet.sogsprat', 'pet.clampet', 'pet.crab'], 'reef', 'Rook says I mind the loft. I mind it with crabs.', 'Back to coiling rope, you.', 'Fine. Up the ladder. Mind the slipway.'),
+  gymTrainer('gym.quay', 2, 'Bosun Cleat', ['pet.bollardcrab', 'pet.tubelessturtle', 'pet.puddlepenguin'], 'reef', 'Nobody gets past the slipway without getting wet.', 'Dripping. As promised.', 'You’re still dry. Rook won’t like that.'),
+  gymTrainer('gym.quay', 3, 'Pilot Neve', ['pet.clampet', 'pet.potholefrog', 'pet.bollardcrab'], 'reef', 'I bring every boat in past the wall. You’re a small boat.', 'Back out to sea with you.', 'All right. Rook’s through there. Brace.'),
+  gymTrainer('gym.green', 1, 'Gander Gwen', ['pet.larkspurt', 'pet.grassnip', 'pet.goose'], 'velodrome', 'I mind the geese. The geese mind you.', 'Honk. That means go home, in goose.', 'Through you go. Don’t look the big one in the eye.'),
+  gymTrainer('gym.green', 2, 'Hedger Hob', ['pet.bramblefox', 'pet.fawnwheel', 'pet.grassnip'], 'velodrome', 'I clip this maze every morning. Most riders are still in it by lunch.', 'Lost again. They always are.', 'You found the way. Took me a year.'),
+  gymTrainer('gym.green', 3, 'Sprinter Sal', ['pet.courierchimp', 'pet.larkspurt', 'pet.dog'], 'velodrome', 'Mags beat me to the line nine years in a row. You won’t beat me to it once.', 'Too slow. Mags would have seen that coming.', 'Fine. You’re quick. She’s quicker. Go on.'),
+  gymTrainer('gym.mill', 1, 'Sackman Bram', ['pet.balehop', 'pet.muckfoal', 'pet.ducks'], 'scrap', 'I carry sacks. All day. Up and down. You look like a sack.', 'Back on the pile with you.', 'Up the stairs. Mind the flour, it gets everywhere.'),
+  gymTrainer('gym.mill', 2, 'Grinder Gil', ['pet.cowpatbeetle', 'pet.strawman', 'pet.balehop'], 'scrap', 'These stones ground flour for a hundred years. They can grind you for an afternoon.', 'Fine as flour, you are.', 'Coarse, but you got through. Up you go.'),
+  gymTrainer('gym.mill', 3, 'Wheelwright Ivy', ['pet.hootenant', 'pet.tugling', 'pet.ghost'], 'scrap', 'Every cog in this loft I cut by hand. Every one of them turns slower than me.', 'Round and round you go. Out.', 'You kept turning. Otto’s through the gap, at the far end.'),
+  gymTrainer('gym.mast', 1, 'Rigger Sparks', ['pet.spokeworm', 'pet.virtualvole', 'pet.lintling'], 'neon', 'I run every cable up this mast. Iris says I’m to tie you up in them.', 'Down you go, the quick way.', 'All right, up the ladder. Mind the live ones.'),
+  gymTrainer('gym.mast', 2, 'Operator Juno', ['pet.metromantis', 'pet.cassettepillar', 'pet.rollerbat'], 'neon', 'Every signal off this headland goes through my deck. Yours stops here.', 'Signal lost. Try again later.', 'You’re coming through loud and clear. One more.'),
+  gymTrainer('gym.mast', 3, 'Camera Oz', ['pet.drone', 'pet.cageparrot', 'pet.derdragonfly'], 'neon', 'I film Iris’s fights. Yours is going on the blooper reel.', 'Cut. That’s a wrap. For you.', 'Fine, you’ve got your close-up. She’s up top. Smile.'),
+  gymTrainer('gym.flats', 1, 'Windman Kit', ['pet.tumblewheel', 'pet.sunskink', 'pet.geese'], 'ice', 'Wren built this tunnel to ride into a headwind. I stand in it so she has something to pass.', 'Blown away. Mind the door.', 'You held your line. Up to the sail loft.'),
+  gymTrainer('gym.flats', 2, 'Sailmaker Ora', ['pet.mirage', 'pet.saltflamingo', 'pet.tumblewheel'], 'ice', 'I stitch every sail on the flats. I can stitch you up too.', 'Torn. I’ll patch you later.', 'Fair winds. One more of us before Wren.'),
+  gymTrainer('gym.flats', 3, 'Skipper Dex', ['pet.sunskink', 'pet.constablecactus', 'pet.goose'], 'ice', 'I race the land yachts. They’re faster than you, and they don’t even pedal.', 'Left in the dust. Literally, it’s everywhere.', 'All right. Wren’s up there. Don’t blink.'),
+  gymTrainer('gym.quarry', 1, 'Sorter Bede', ['pet.chipshell', 'pet.cartlet', 'pet.potholer'], 'volcano', 'Good stone in the cart, rubbish on the heap. Guess where you’re going.', 'On the heap with you.', 'Good stone after all. Up the ladder to the wall.'),
+  gymTrainer('gym.quarry', 2, 'Climber Rhee', ['pet.gemback', 'pet.lampworm', 'pet.minecartmoll'], 'volcano', 'I’ve topped every route on this wall. You’re just a route.', 'Off the wall. Mind the mat.', 'You topped me. One more of us, then the man himself.'),
+  gymTrainer('gym.quarry', 3, 'Foreman Gault', ['pet.stalagmaw', 'pet.chipshell', 'pet.gemback'], 'volcano', 'Thirty years in the quarry. You’d be my first rider who didn’t walk.', 'Walk it home, then.', 'Rode it. Brannock’s up top. He’ll have a rock with him.'),
+  gymTrainer('gym.peak', 1, 'Guide Fell', ['pet.ptarmageddon', 'pet.drifter', 'pet.coldsnap'], 'summit', 'I bring riders up the last mile. Most of them I carry.', 'Down you go. Mind the ice.', 'You walked it. Up the ladder to the bunks.', 57),
+  gymTrainer('gym.peak', 2, 'Hutkeeper Bryn', ['pet.avalanchehound', 'pet.iceskua', 'pet.erminecount'], 'summit', 'Lights out was an hour ago. You’re keeping the whole hut up.', 'Back to your bunk.', 'Fine. The lookout’s up the ladder. Two more up there.', 59),
+  gymTrainer('gym.peak', 3, 'Spotter Wynn', ['pet.whiteout', 'pet.ptarmageddon', 'pet.avalanchehound'], 'summit', 'I watched you all the way up the switchbacks. You stopped twice.', 'I’ll note that in the logbook.', 'Noted: didn’t stop this time.', 61),
+  gymTrainer('gym.peak', 4, 'Ranger Tarn', ['pet.glaciersaint', 'pet.erminecount', 'pet.whiteout'], 'summit', 'The Warden taught me everything. Not everything. Enough for you.', 'Too much wind for you.', 'The Warden’s through there. Nobody rides up here by accident.', 63),
+]
+
+function gymTrainer(
+  gymId: string,
+  n: number,
+  name: string,
+  team: readonly [string, string, string],
+  arena: string,
+  says: string,
+  won: string,
+  lost: string,
+  level?: number,
+): Trainer {
+  const leader = GYMS.find((g) => g.id === gymId)!
+  return { id: `tr.guard.${gymId}.${n}`, name, team, over: 0, level: level ?? leader.level - 8 + n * 2, arena, says, won, lost, gym: gymId }
+}
+
 export const isGuard = (t: Trainer): boolean => t.level !== undefined
 
-export const trainerById = (id: string): Trainer | undefined => TRAINERS.find((t) => t.id === id) ?? GUARDS.find((t) => t.id === id)
+export const trainerById = (id: string): Trainer | undefined =>
+  TRAINERS.find((t) => t.id === id) ?? GUARDS.find((t) => t.id === id) ?? GYM_TRAINERS.find((t) => t.id === id)
 
 /** A practice fight under way. Not kept: walk away and it's gone. */
 export interface Practice {
   readonly trainerId: string
   readonly team: readonly TeamPick[]
   readonly turns: readonly Turn[]
+  /** The rounds a gel was taken in (items.ts): road guards only. */
+  readonly gels?: readonly number[]
+  /** Its luck seed (luck.ts). */
+  readonly luck?: string
 }
 
 /** The trainer's level against a team: the team's average, give or take theirs. */
@@ -356,27 +446,33 @@ export function startPractice(p: Practice): Bout | null {
   }
   const lvl = practiceLevel(tr, p.team)
   const mine = pets(p.team)
-  const theirs = pets(tr.team.map((id) => ({ id, level: lvl })))
+  const theirs = pets(tr.team.map((id) => ({ id: grownAs(id, lvl), level: lvl })))
   return mine && theirs ? newBout(mine, theirs) : null
 }
 
 export function replayPractice(p: Practice): { bout: Bout; logs: BoutEvent[][] } | null {
-  let bout = startPractice(p)
-  if (!bout) return null
-  const logs: BoutEvent[][] = []
-  for (const t of p.turns) {
-    if (bout.winner) break
-    const r = playTurns(bout, t, wildTurn(bout))
-    bout = r.bout
-    logs.push(r.log)
-  }
-  return { bout, logs }
+  const bout = startPractice(p)
+  return bout ? playFight(bout, p.turns, p.gels, wildTurn, p.luck) : null
 }
 
 /** A turn in a practice fight: no bank, so every move a pet knows can be used while it has the Grit. */
-export function takePracticeTurn(p: Practice, turn: Turn): { practice: Practice; problem: string | null } {
+export function takePracticeTurn(p: Practice, turn: Turn, gel = false): { practice: Practice; problem: string | null } {
   const r = replayPractice(p)
   if (!r) return { practice: p, problem: 'No fight on.' }
-  const problem = turnProblem(r.bout, 'a', turn)
-  return problem ? { practice: p, problem } : { practice: { ...p, turns: [...p.turns, turn] }, problem: null }
+  const tr = trainerById(p.trainerId)
+  const t = gel ? GEL_TURN : turn
+  const problem =
+    turnProblem(r.bout, 'a', t) ?? (gel ? (tr && isGuard(tr) ? gelProblem(r.bout, p.gels) : 'Gels are for road guards, gyms and the wild.') : null)
+  if (problem) return { practice: p, problem }
+  const gels = gel ? [...(p.gels ?? []), p.turns.length] : p.gels
+  return { practice: { ...p, turns: [...p.turns, t], ...(gels ? { gels } : {}) }, problem: null }
+}
+
+/**
+ * A gym trainer the rider no longer has to beat: they hold the gym's badge already (a save from before gyms had
+ * trainers, or a rider back for a look round). Beaten ones are kept with the road guards.
+ */
+export function gymTrainerPassed(id: string, badges: Readonly<Record<string, unknown>>): boolean {
+  const g = GYM_TRAINERS.find((t) => t.id === id)?.gym
+  return !!g && g in badges
 }

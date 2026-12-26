@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { arenaBeats, arenaPet } from '@core/battles/arena-script'
 import { MAX_GRIT, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { moveById } from '@core/battles/moves'
+import { plainName } from '@core/battles/pets'
 import { createArena, type ArenaStage } from './stage'
 import { stagePet } from './pet-sprite'
 
@@ -19,6 +20,9 @@ export function BattleArena({
   theme = 'pen',
   ribbon,
   fill = false,
+  onPlayed,
+  inBall = false,
+  boxed = false,
 }: {
   bout: Bout
   logs: readonly BoutEvent[][]
@@ -28,6 +32,13 @@ export function BattleArena({
   ribbon?: string
   /** Fills the box it's in (the town's window), with no rounded frame or Grit line under it: the window shows those. */
   fill?: boolean
+  /** Told how many rounds have played out in the arena, once each new one has: what's said after a fight waits for it. */
+  onPlayed?: (rounds: number) => void
+  /** The wild one is in a Hog ball: drawn into it where it stands, and back out when this goes false. */
+  inBall?: boolean
+  /** With `fill`, a box that keeps the arena's own 16 by 9 (a live bout's): nothing is drawn over its foot, so the
+   * pets stand on their pads rather than lifted clear of the town window's boxes. */
+  boxed?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<ArenaStage | null>(null)
@@ -38,7 +49,14 @@ export function BattleArena({
   useEffect(() => {
     const cv = canvas.current
     if (!cv || !cv.getContext('2d')) return // no canvas (tests): the words below still say it all
-    const s = createArena(cv, { lift: fill ? 24 : 0, plateScale: fill ? 0.68 : 1, theme, ribbon, petView: stagePet, moveName: (id) => moveById(id)?.name })
+    const s = createArena(cv, {
+      lift: fill && !boxed ? 24 : 0,
+      plateScale: fill ? 0.68 : 1,
+      theme,
+      ribbon,
+      petView: stagePet,
+      moveName: (id) => moveById(id)?.name,
+    })
     stage.current = s
     seen.current = null
     return () => {
@@ -46,6 +64,13 @@ export function BattleArena({
       stage.current = null
     }
   }, [theme]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const wasInBall = useRef(false)
+  useEffect(() => {
+    if (inBall === wasInBall.current) return
+    wasInBall.current = inBall
+    stage.current?.inBall(inBall)
+  }, [inBall])
 
   useEffect(() => {
     if (ribbon) stage.current?.setRibbon(ribbon)
@@ -56,13 +81,18 @@ export function BattleArena({
 
   useEffect(() => {
     const s = stage.current
-    if (!s) return
+    const told = logs.length
+    if (!s) {
+      onPlayed?.(told)
+      return
+    }
     const was = seen.current
     seen.current = { bout, rounds: logs.length }
     const grit = () => s.setGrit(bout[side].grit, bout[foe].grit, MAX_GRIT)
     if (!was) {
       s.setPets(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
       grit()
+      onPlayed?.(told)
       return
     }
     if (logs.length === was.rounds + 1) {
@@ -70,14 +100,22 @@ export function BattleArena({
       void s.play(beats, side).then(() => {
         s.sync(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
         grit()
+        onPlayed?.(told)
       })
     } else if (logs.length !== was.rounds) {
       void s.busy().then(() => {
         s.setPets(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
         grit()
+        onPlayed?.(told)
       })
-    }
-  }, [bout, logs, side, foe])
+      // the same rounds again (the fight shown afresh as it ended): told once what's playing has played
+    } else
+      void s.busy().then(() => {
+        // the same rounds with new names (the rider's own, read after the fight opened from a link): the plates say them
+        if (bout !== was.bout) s.sync(stagePet(arenaPet(bout, side)), stagePet(arenaPet(bout, foe)))
+        onPlayed?.(told)
+      })
+  }, [bout, logs, side, foe]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = arenaPet(bout, side)
   const them = arenaPet(bout, foe)
@@ -85,7 +123,8 @@ export function BattleArena({
     <button
       type="button"
       onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}
-      className="absolute top-2 right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70"
+      // just under their name card, top right
+      className={`absolute right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70 ${fill ? 'top-[14%]' : 'top-[19%]'}`}
       title="Play faster"
     >
       {speed}x
@@ -97,7 +136,7 @@ export function BattleArena({
         <canvas ref={canvas} className="block h-full w-full" aria-hidden="true" />
         {speedButton}
         <span className="sr-only">
-          Your {mine.name}, Legs {mine.max ? `${Math.round((mine.pct * mine.max) / 100)} of ${mine.max}` : `${Math.round(mine.pct)} %`}. {theirs} {them.name},
+          Your {plainName(mine.name)}, Legs {mine.max ? `${Math.round((mine.pct * mine.max) / 100)} of ${mine.max}` : `${Math.round(mine.pct)} %`}. {theirs} {plainName(them.name)},
           Legs {them.max ? `${Math.round((them.pct * them.max) / 100)} of ${them.max}` : `${Math.round(them.pct)} %`}.
         </span>
       </div>
@@ -109,7 +148,8 @@ export function BattleArena({
         <button
           type="button"
           onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}
-          className="absolute top-2 right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70"
+          // just under their name card, top right
+          className={`absolute right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70 ${fill ? 'top-[14%]' : 'top-[19%]'}`}
           title="Play faster"
         >
           {speed}x
@@ -117,7 +157,7 @@ export function BattleArena({
       </div>
       <p className="font-display text-xs text-ink-dim">
         <span className="sr-only">
-          Your {mine.name}, Legs {mine.max ? `${Math.round((mine.pct * mine.max) / 100)} of ${mine.max}` : `${Math.round(mine.pct)} %`}. {theirs} {them.name},
+          Your {plainName(mine.name)}, Legs {mine.max ? `${Math.round((mine.pct * mine.max) / 100)} of ${mine.max}` : `${Math.round(mine.pct)} %`}. {theirs} {plainName(them.name)},
           Legs {them.max ? `${Math.round((them.pct * them.max) / 100)} of ${them.max}` : `${Math.round(them.pct)} %`}.{' '}
         </span>
         Your Grit {bout[side].grit} / {MAX_GRIT} · {theirs} Grit {bout[foe].grit} / {MAX_GRIT}

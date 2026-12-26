@@ -173,6 +173,17 @@ export const EVERY_KIND: readonly PetKind[] = [...ALL_KINDS, ...FEAT_KINDS, ...W
 const BY_ID = new Map(EVERY_KIND.map((k) => [k.id, k]))
 export const petKind = (id: string): PetKind | undefined => BY_ID.get(id)
 
+/**
+ * A name as it reads after other words: a leading "The" goes, so it's "a level 22 Goose" and "Your Goose", never "Your
+ * The goose". For kinds' names in sentences, and a pet's name where it's the kind's own.
+ */
+export const plainName = (name: string): string => (/^The \S/.test(name) ? name.charAt(4).toUpperCase() + name.slice(5) : name)
+/** A kind's name for a sentence (plainName), or `or` for a kind this build doesn't know. */
+export const kindWords = (id: string, or = 'Hoggeymon'): string => {
+  const k = BY_ID.get(id)
+  return k ? plainName(k.name) : or
+}
+
 /** A type's core moves and its power skill: what every pet of it knows at level 1. */
 export const movesForType = (type: BattleType): readonly string[] => coreFor(type)
 

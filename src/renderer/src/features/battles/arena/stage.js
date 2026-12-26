@@ -1,17 +1,31 @@
 // The bout arena: a night stadium (or one of eleven others) with every move animated, playing a round's beats
 // (core/battles/arena-script.ts). It began as crankhog.app/draftwork/pet-battles' arena.js. Places are in a 320 x 180
-// space, but nothing is drawn at that size: everything is shapes at the screen's own resolution (S device pixels to a
-// unit), so it's sharp in any window, and the pets are drawings too (pets/). It stays plain JavaScript (typed by
+// space (S pixels to a unit). The fight itself, the arena, the pets and the moves, is pixel art: it's drawn on a small
+// canvas, Q pixels to a unit, and shown a whole number of times bigger. The names, numbers and words over it are drawn
+// after, at the screen's own resolution, so they stay sharp. It stays plain JavaScript (typed by
 // stage.d.ts) while the art is still changing.
 /* eslint-disable */
 import { ARENA_THEMES } from './arenas.js'
 import { backdropKit, DISPLAY } from './backdrop.js'
-import { Ink } from './pets'
+import { frameOf, Ink } from './pets'
 
   const AW = 320, AH = 180
   const TC = { sprint: '#e88826', climb: '#37b858', diesel: '#2997fe', spin: '#a26ad5' }
   const TL = { sprint: '#ffd08a', climb: '#a8f0b8', diesel: '#9fd2ff', spin: '#dcb8ff' }
   const ME = { x: 92, y: 158, rx: 38, ry: 10 }, FOE = { x: 234, y: 112, rx: 27, ry: 7 }
+  /** Art pixels to a unit: the fight is 640 x 360 of them, about as fine as the world the pets roam. */
+  const Q = 2
+  /** A pet's drawing moves this many times a second, as a sprite's frames would, so its pixels don't crawl. */
+  const FPS = 10
+  /** Takes a smooth picture down to steps of light, dithered where they meet. */
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+  function dither(g) {
+    const { width: w, height: h } = g.canvas, im = g.getImageData(0, 0, w, h), d = im.data, step = 9
+    // the steps are even to the eye, so closer together in the dark
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const v = Math.max(d[i], d[i + 1], d[i + 2]); if (!v) continue
+      const to = Math.floor(Math.sqrt(v * 255) / step + (BAYER[(x & 3) + (y & 3) * 4] + 0.5) / 16) * step, k = (to * to) / 255 / v; d[i] *= k; d[i + 1] *= k; d[i + 2] *= k }
+    g.putImageData(im, 0, 0)
+  }
   /** A pet across the ring is this much smaller. */
   const FAR = 0.72
 
@@ -23,9 +37,10 @@ import { Ink } from './pets'
     if (BUILT[key]?.S === S) return BUILT[key]
     const th = ARENA_THEMES.find((t) => t.id === id) || ARENA_THEMES[0]
     const c = document.createElement('canvas'); c.width = Math.round(AW * S); c.height = Math.round(AH * S)
-    const g = c.getContext('2d'), crowd = [], H = backdropKit(g, S, crowd, TC)
+    const g = c.getContext('2d', { willReadFrequently: true }), crowd = [], H = backdropKit(g, S, crowd, TC)
     th.bg(H)
     H.pads([[me, 1], [FOE, FAR]], th.pad || PAD)
+    dither(g)
     return (BUILT[key] = { S, c, crowd, th })
   }
 
@@ -35,19 +50,24 @@ import { Ink } from './pets'
 
   /* ---------- the live arena ---------- */
   export function createArena(cv, opts = {}) {
-    const ctx = cv.getContext('2d')
-    // device pixels to a unit: the canvas as big as it's shown, 7 (2,240 across) at most
-    const fit = () => Math.min(7, Math.max(2, ((cv.clientWidth || 960) * (window.devicePixelRatio || 1)) / AW))
-    let S = fit(); cv.width = Math.round(AW * S); cv.height = Math.round(AH * S)
+    const sharp = cv.getContext('2d'), scene = document.createElement('canvas'), art = scene.getContext('2d')
+    scene.width = AW * Q; scene.height = AH * Q
+    // device pixels to a unit where it's shown: always a whole number to an art pixel, so they're all one size, and 8 (2,560 across) at most
+    const fit = () => Q * Math.min(4, Math.max(1, Math.ceil(((cv.clientWidth || 960) * (window.devicePixelRatio || 1)) / (AW * Q) - 0.05)))
+    let shown = fit(); cv.width = AW * shown; cv.height = AH * shown
+    // what's being drawn on now, and its pixels to a unit: the art first, then the words over it
+    let ctx = art, S = Q
     // `lift` raises your pet and its plate, for a box drawn over the arena's foot
     const lift = opts.lift || 0
     const MEh = lift ? { ...ME, y: ME.y - lift } : ME
-    let themeId = opts.theme || 'pen', ARN = stadium(themeId, S, MEh), th = ARN.th
+    let themeId = opts.theme || 'pen', ARN = stadium(themeId, Q, MEh), th = ARN.th
     let visible = true, stopped = false
     const reduce = opts.reduce ?? matchMedia('(prefers-reduced-motion: reduce)').matches
     const BEATS = { sprint: 'diesel', diesel: 'climb', climb: 'spin', spin: 'sprint' }
     const mk = (v, base, side) => { const u = v.art.size * (side > 0 ? 1 : FAR)
-      return { k: v.id, art: v.art, u, layer: document.createElement('canvas'), hurtT: -9, at: { ...base, h: v.art.h * u }, lift: v.art.flies ? (side > 0 ? 9 : 7) : 0, side, ox: 0, oy: 0, rot: 0, sc: 1, flash: 0, alpha: 1, legs: v.pct, shown: v.pct, lag: v.pct, n: v.name, sp: v.kind, t: v.type, lv: v.level, max: v.max || 0, guard: 0, pending: [], clean: 1 } }
+      // how far it reaches from its middle, whatever sticks out of it, so its layer always holds the whole of it at any turn
+      const [fx0, fy0, fx1, fy1] = frameOf(v.art), mid = v.art.h / 2, reach = Math.hypot(Math.max(-fx0, fx1), Math.max(Math.abs(fy0 + mid), Math.abs(fy1 + mid))) * u
+      return { reach, painted: -9, k: v.id, art: v.art, u, layer: document.createElement('canvas'), hurtT: -9, at: { ...base, h: v.art.h * u }, lift: v.art.flies ? (side > 0 ? 9 : 7) : 0, side, ox: 0, oy: 0, rot: 0, sc: 1, flash: 0, alpha: 1, legs: v.pct, shown: v.pct, lag: v.pct, n: v.name, sp: v.kind, t: v.type, lv: v.level, max: v.max || 0, guard: 0, pending: [], clean: 1 } }
     let me = null, foe = null
     // clock and tweens
     let clock = 0, speed = 1; const waits = [], tws = []
@@ -75,7 +95,9 @@ import { Ink } from './pets'
       burst(cx, cy, o.big ? 70 : 26, ['#fff', TL[type], TC[type]], o.big ? 160 : 100, { glow: true })
       FX(0.35, (g, t) => { g.globalCompositeOperation = 'lighter'; ring(g, cx, cy, 6 + t * (o.big ? 70 : 34), 1 - t, TL[type], 3) })
       tween(def, 'ox', -def.side * -(o.big ? 14 : 7), 70).then(() => tween(def, 'ox', 0, 380))
-      say(`${d}`, cx + (def.side > 0 ? 14 : -14), cy - 18, '#fff', o.big ? 22 : 16)
+      say(`${d}`, cx + (def.side > 0 ? 14 : -14), cy - 18, h.crit ? '#f2c23a' : '#fff', o.big || h.crit ? 22 : 16)
+      // a critical hit says so in gold words that rise and fade (no flash: the hit's own flash is as for any hit)
+      if (h.crit) await wait(140), say('Critical hit', cx, cy - 46, '#f2c23a', 10, { dur: 1.4 })
       if (h.blocked) await wait(120), say(d ? 'Blocked half' : 'Blocked', cx, cy - 34, '#a8f0b8', 9, { dur: 1.2 })
       else if (eff > 1) await wait(160), say('It hits hard', cx, cy - 34, TL[type], 9, { dur: 1.3 })
       else if (eff < 1) await wait(160), say('It glances off', cx, cy - 34, '#9aadc4', 8, { dur: 1.2 })
@@ -296,23 +318,27 @@ import { Ink } from './pets'
     let grit = { me: null, foe: null }
     function setGrit(mine, theirs, max) { grit = { me: mine == null ? null : { n: mine, max }, foe: theirs == null ? null : { n: theirs, max } } }
     /** Sets the bars to the bout as it stands, once a round has played. */
-    function sync(mine, theirs) { for (const [p, v] of [[me, mine], [foe, theirs]]) if (p && v && p.k === v.id) { p.legs = v.pct; p.alpha = v.pct > 0 ? 1 : p.alpha; p.rot = 0; p.oy = 0 } }
+    function sync(mine, theirs) { for (const [p, v] of [[me, mine], [foe, theirs]]) if (p && v && p.k === v.id) { p.legs = v.pct; if (v.name) p.n = v.name; p.alpha = v.pct > 0 ? 1 : p.alpha; p.rot = 0; p.oy = 0 } }
 
     /* ---------- drawing ---------- */
-    let ribText = opts.ribbon || 'CRANKHOG PEN  ·  CLEAN WINS  ·  ', rib = ribbon(ribText, S)
-    /** A pet, drawn afresh each frame on a layer of its own, so a flash or the arena's light only falls on the pet. */
+    let ribText = opts.ribbon || 'CRANKHOG PEN  ·  CLEAN WINS  ·  ', rib = ribbon(ribText, Q)
+    /** A pet, drawn on a layer of its own, so a flash or the arena's light only falls on the pet. */
     const drawPet = (p) => {
-      const cx = p.at.x + p.ox, cy = p.at.y - p.lift + p.oy, half = Math.max(p.art.w, p.art.h) * p.u * 0.86, px = Math.ceil(half * 2 * S * Math.max(1, p.sc)), up = p.at.h * 0.5
-      if (p.layer.width !== px) p.layer.width = p.layer.height = px
-      const L = p.layer.getContext('2d'); L.setTransform(1, 0, 0, 1, 0, 0); L.globalAlpha = 1; L.globalCompositeOperation = 'source-over'; L.clearRect(0, 0, px, px)
-      if (p.flash > 0) p.hurtT = T
-      const ink = new Ink(); p.art.draw(ink, { t: reduce ? 0 : T + (p.side > 0 ? 0 : 1.3), hurt: T - p.hurtT < 0.4, tired: p.shown < 25 })
-      L.translate(px / 2, px / 2); L.rotate(p.rot); L.scale(p.side * p.u * p.sc * S, p.u * p.sc * S); L.translate(0, up / p.u); ink.draw(L, 1.1 / p.u)
-      // the arena's light: from above, and the ground's shade below
-      L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = 'source-atop'
-      const lit = L.createLinearGradient(0, px * 0.2, 0, px * 0.8); lit.addColorStop(0, th.lit || 'rgba(255,246,214,.12)'); lit.addColorStop(0.5, 'rgba(255,246,214,0)'); lit.addColorStop(1, th.shade || 'rgba(9,14,34,.3)'); L.fillStyle = lit; L.fillRect(0, 0, px, px)
-      if (p.flash > 0) { L.globalAlpha = p.flash * 0.8; L.fillStyle = '#fff'; L.fillRect(0, 0, px, px) }
-      const put = (x, y, a) => { ctx.globalAlpha = a; ctx.drawImage(p.layer, x * S - px / 2, (y - up) * S - px / 2) }
+      const cx = p.at.x + p.ox, cy = p.at.y - p.lift + p.oy, half = p.reach, px = Math.ceil(half * S * Math.max(1, p.sc)) * 2, up = p.at.h * 0.5
+      const at = Math.floor(T * FPS) / FPS, still = p.layer.height === px && !p.flash && !p.flashed && !p.rot && p.sc === 1 && at === p.painted
+      if (!still) {
+        p.painted = at; p.flashed = p.flash > 0 || p.rot !== 0 || p.sc !== 1
+        if (p.layer.width !== px || p.layer.height !== px) p.layer.width = p.layer.height = px
+        const L = p.layer.getContext('2d'); L.setTransform(1, 0, 0, 1, 0, 0); L.globalAlpha = 1; L.globalCompositeOperation = 'source-over'; L.clearRect(0, 0, px, px)
+        if (p.flash > 0) p.hurtT = T
+        const ink = new Ink(); p.art.draw(ink, { t: reduce ? 0 : at + (p.side > 0 ? 0 : 1.3), hurt: T - p.hurtT < 0.4, tired: p.shown < 25 })
+        L.translate(px / 2, px / 2); L.rotate(p.rot); L.scale(p.side * p.u * p.sc * S, p.u * p.sc * S); L.translate(0, up / p.u); ink.draw(L)
+        // the arena's light: from above, and the ground's shade below
+        L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = 'source-atop'
+        const lit = L.createLinearGradient(0, px * 0.2, 0, px * 0.8); lit.addColorStop(0, th.lit || 'rgba(255,246,214,.12)'); lit.addColorStop(0.5, 'rgba(255,246,214,0)'); lit.addColorStop(1, th.shade || 'rgba(9,14,34,.3)'); L.fillStyle = lit; L.fillRect(0, 0, px, px)
+        if (p.flash > 0) { L.globalAlpha = p.flash * 0.8; L.fillStyle = '#fff'; L.fillRect(0, 0, px, px) }
+      }
+      const put = (x, y, a) => { ctx.globalAlpha = a; ctx.drawImage(p.layer, Math.round(x * S) - px / 2, Math.round((y - up) * S) - px / 2) }
       if (p.ghosts) p.ghosts.slice(-6).forEach(([gx, gy], i) => put(p.at.x + gx, p.at.y - p.lift + gy, (0.12 + i * 0.05) * p.alpha))
       // its shadow, softer and smaller the higher it is
       const air = Math.min(1, (p.lift - p.oy) / 60), sw = p.art.w * p.u * 0.42 * (1 - air * 0.35), sg = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); sg.addColorStop(0, 'rgba(3,6,16,.62)'); sg.addColorStop(0.6, 'rgba(3,6,16,.4)'); sg.addColorStop(1, 'rgba(3,6,16,0)')
@@ -323,8 +349,14 @@ import { Ink } from './pets'
     const plateAt = (p, x, y, w, alignR) => { ctx.save(); ctx.fillStyle = 'rgba(11,20,40,.9)'; ctx.strokeStyle = '#3d4f6b'; ctx.lineWidth = 0.6 * S; ctx.beginPath(); ctx.roundRect(x * S, y * S, w * S, 27 * S, 3 * S); ctx.fill(); ctx.save(); ctx.clip()
       ctx.fillStyle = TC[p.t]; ctx.fillRect((alignR ? x + w - 2.5 : x) * S, y * S, 2.5 * S, 27 * S); ctx.restore(); ctx.stroke()
       const bx = x + (alignR ? 6 : 8), bw = w - 14
-      ctx.fillStyle = '#eff4fa'; ctx.font = DISPLAY(9 * S); ctx.textBaseline = 'alphabetic'; ctx.fillText(p.n, bx * S, (y + 10.6) * S)
-      ctx.font = `600 ${5 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillStyle = '#b3c2d6'; ctx.textAlign = 'right'; ctx.fillText(p.sp && p.sp !== p.n ? `${p.sp} · Lv ${p.lv}` : `Lv ${p.lv}`, (bx + bw) * S, (y + 10.4) * S); ctx.textAlign = 'left'
+      // the level (and kind, under a name of the rider's own) on the right; the name fits what's left, smaller or cut short
+      const lvText = p.sp && p.sp !== p.n ? `${p.sp} · Lv ${p.lv}` : `Lv ${p.lv}`
+      ctx.font = `600 ${5 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; const lvW = ctx.measureText(lvText).width / S
+      const room = Math.max(10, bw - lvW - 3); let size = 9; ctx.font = DISPLAY(size * S)
+      while (size > 6 && ctx.measureText(p.n).width / S > room) { size -= 0.5; ctx.font = DISPLAY(size * S) }
+      let name = p.n; if (ctx.measureText(name).width / S > room) { while (name.length > 1 && ctx.measureText(name + '…').width / S > room) name = name.slice(0, -1); name += '…' }
+      ctx.fillStyle = '#eff4fa'; ctx.textBaseline = 'alphabetic'; ctx.fillText(name, bx * S, (y + 10.6) * S)
+      ctx.font = `600 ${5 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillStyle = '#b3c2d6'; ctx.textAlign = 'right'; ctx.fillText(lvText, (bx + bw) * S, (y + 10.4) * S); ctx.textAlign = 'left'
       pill(bx, y + 14, bw, 4, '#050a16'); pill(bx, y + 14, bw * p.lag / 100, 4, '#ff8a88')
       const c = p.shown < 25 ? '#ff8a88' : p.shown < 50 ? '#fdc357' : '#6add88'; pill(bx, y + 14, bw * p.shown / 100, 4, c); ctx.globalAlpha = 0.35; pill(bx + 1, y + 14.6, bw * p.shown / 100 - 2, 1, '#ffffff'); ctx.globalAlpha = 1
       ctx.fillStyle = '#b3c2d6'; ctx.font = `600 ${4.4 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillText(p.max ? `Legs ${Math.round((p.shown * p.max) / 100)} / ${p.max}` : `Legs ${Math.round(p.shown)} %`, bx * S, (y + 24) * S)
@@ -348,19 +380,19 @@ import { Ink } from './pets'
       g.fillStyle = c.shirt; g.beginPath(); g.roundRect(0, 3.3, 3.8, 5, [1.5, 1.5, 0, 0]); g.fill()
       g.fillStyle = c.skin; g.beginPath(); g.arc(1.9, 2, 1.25, 0, 7); g.fill(); g.fillStyle = c.hair; g.beginPath(); g.arc(1.9, 1.8, 1.3, Math.PI, 0); g.fill()
       g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(8,13,32,.34)'; g.fillRect(-2, -2, 8, 11); fans.set(key, f); return f }
-    /** Keeps the canvas as sharp as its place on the screen, when the window or its zoom changes. */
+    /** Keeps the words as sharp as their place on the screen, when the window or its zoom changes. */
     let checked = 0, fresh = false
-    const redraw = () => { for (const k in BUILT) delete BUILT[k]; ARN = stadium(themeId, S, MEh); rib = ribbon(ribText, S) }
+    const redraw = () => { for (const k in BUILT) delete BUILT[k]; ARN = stadium(themeId, Q, MEh); rib = ribbon(ribText, Q) }
     document.fonts?.load(DISPLAY(20)).then((f) => { if (f.length && !stopped && !fresh) { fresh = true; redraw() } }, () => {})
-    function resize() { if (T - checked < 0.4) return; checked = T; const want = fit(); if (Math.abs(want - S) < 0.01) return
-      S = want; cv.width = Math.round(AW * S); cv.height = Math.round(AH * S); ARN = stadium(themeId, S, MEh); fans = new Map(); rib = ribbon(ribText, S) }
+    function resize() { if (T - checked < 0.4) return; checked = T; const want = fit(); if (want === shown) return
+      shown = want; cv.width = AW * shown; cv.height = AH * shown }
     let last = performance.now(), T = 0
     const frame = (now) => { if (stopped) { running = false; return } if (!me || !foe) { last = now; requestAnimationFrame(frame); return } const real = Math.min(0.05, (now - last) / 1000); last = now; const dt = real * speed; clock += dt; T += real
       for (let i = waits.length - 1; i >= 0; i--) if (clock >= waits[i][0]) { const r = waits[i][1]; waits.splice(i, 1); r() }
       for (let i = tws.length - 1; i >= 0; i--) { const w = tws[i], k = Math.min(1, (clock - w.t0) / w.d); w.o[w.k] = w.from + (w.to - w.from) * w.ease(k); if (k >= 1) { tws.splice(i, 1); w.res() } }
       ;[me, foe].forEach((p) => { p.shown += (p.legs - p.shown) * Math.min(1, dt * 10); p.lag += (p.shown - p.lag) * Math.min(1, dt * (p.lag > p.shown + 1 ? 1.6 : 20)) })
       shake *= Math.pow(0.02, dt); flashA *= Math.pow(0.004, dt); hype *= Math.pow(0.6, dt)
-      const sx = (Math.random() - 0.5) * shake * S, sy = (Math.random() - 0.5) * shake * S
+      ctx = art; S = Q; const sx = Math.round((Math.random() - 0.5) * shake * S), sy = Math.round((Math.random() - 0.5) * shake * S)
       resize(); ctx.setTransform(1, 0, 0, 1, sx, sy)
       ctx.drawImage(ARN.c, 0, 0)
       // crowd
@@ -369,8 +401,8 @@ import { Ink } from './pets'
       const nflash = reduce || !th.crowd ? 0 : Math.floor(hype * 8); ctx.fillStyle = '#fff'; for (let i = 0; i < nflash; i++) if (Math.random() < 0.15) { const fx2 = Math.random() * AW, fy = 26 + Math.random() * 46; ctx.globalAlpha = 0.9; ctx.fillRect(fx2 * S, fy * S, S, S); ctx.globalAlpha = 0.25; ctx.fillRect((fx2 - 1) * S, (fy - 1) * S, 3 * S, 3 * S) } ctx.globalAlpha = 1
       // scoreboard
       if (th.board) { ctx.save(); ctx.beginPath(); ctx.rect(114 * S, 4 * S, 92 * S, 26 * S); ctx.clip(); ctx.fillStyle = '#0b1430'; ctx.fillRect(114 * S, 4 * S, 92 * S, 26 * S)
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = TC[me.t]; ctx.font = DISPLAY(7.4 * S); ctx.fillText(short(me.n), 136 * S, 11 * S); ctx.fillStyle = TC[foe.t]; ctx.fillText(short(foe.n), 184 * S, 11 * S)
-      ctx.fillStyle = '#eff4fa'; ctx.fillText('VS', 160 * S, 11 * S); ctx.font = DISPLAY(9 * S); ctx.fillStyle = '#f2c23a'; const hp = (p) => (p.max ? Math.round((p.shown * p.max) / 100) : Math.round(p.shown)); ctx.fillText(`${hp(me)}  ·  ${hp(foe)}`, 160 * S, 22 * S)
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = TC[me.t]; ctx.font = DISPLAY(7.4 * S); ctx.fillText(short(me.n), 135 * S, 11 * S, 38 * S); ctx.fillStyle = TC[foe.t]; ctx.fillText(short(foe.n), 185 * S, 11 * S, 38 * S)
+      ctx.fillStyle = '#eff4fa'; ctx.font = DISPLAY(5.6 * S); ctx.fillText('VS', 160 * S, 11 * S); ctx.font = DISPLAY(9 * S); ctx.fillStyle = '#f2c23a'; const hp = (p) => (p.max ? Math.round((p.shown * p.max) / 100) : Math.round(p.shown)); ctx.fillText(`${hp(me)}  ·  ${hp(foe)}`, 160 * S, 22 * S)
       ctx.restore(); ctx.textAlign = 'left' }
       // LED ribbon
       if (th.ribbon) { ribbonX = (ribbonX + real * 30) % rib.w; ctx.save(); ctx.beginPath(); ctx.rect(0, 75.5 * S, AW * S, 9.5 * S); ctx.clip(); for (let x = -ribbonX; x < AW; x += rib.w) ctx.drawImage(rib.c, x * S, 75.2 * S); ctx.restore() }
@@ -402,12 +434,15 @@ import { Ink } from './pets'
         const k = 1 - p.t / p.life, s = Math.max(0.8, p.s * (p.shrink ? 0.4 + 0.6 * k : 1)); if (p.glow) ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, k * 1.6); ctx.fillStyle = p.c; if (p.glow) { const a = ctx.globalAlpha; ctx.globalAlpha = a * 0.25; disc(p.x, p.y, s * 1.3); ctx.globalAlpha = a } disc(p.x, p.y, s * 0.55); ctx.globalCompositeOperation = 'source-over' }
       ctx.globalAlpha = 1
       if (th.front) { ctx.save(); th.front(D); ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' }
+      // the art's done: up it goes, and the rest is written over it
+      ctx = sharp; S = shown; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(scene, 0, 0, cv.width, cv.height)
       // plates
-      plate(foe, 6, 4, 100, false); plate(me, 202, lift ? 124 : 142, 110, true)
+      // each name card over its own Hoggeymon, across the top: yours on the left, theirs on the right (Ray, 25 Dec 2026)
+      plate(me, 6, 4, 110, false); plate(foe, 204, 4, 110, true)
       // texts
       for (let i = texts.length - 1; i >= 0; i--) { const t = texts[i], k = (clock - t.t0) / t.dur; if (k >= 1) { texts.splice(i, 1); continue }
         const pop = t.pop ? Math.min(1, k * 8) * (k < 0.15 ? 1 + (0.15 - k) * 3 : 1) : 1; ctx.save(); ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1; ctx.translate(t.x * S, (t.y - t.rise * k) * S); ctx.scale(pop, pop)
-        ctx.font = DISPLAY(t.size * S, 800); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 2.5 * S; ctx.strokeStyle = t.stroke; ctx.strokeText(t.txt, 0, 0); ctx.fillStyle = t.col; ctx.fillText(t.txt, 0, 0); ctx.restore() }
+        ctx.font = DISPLAY(t.size * S, 800); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 2.5 * S; ctx.lineJoin = 'round'; ctx.strokeStyle = t.stroke; ctx.strokeText(t.txt, 0, 0); ctx.fillStyle = t.col; ctx.fillText(t.txt, 0, 0); ctx.restore() }
       // letterbox and the skill's name
       if (api.bars > 0) { ctx.fillStyle = '#000'; ctx.fillRect(-20, -20, cv.width + 40, 22 * S * api.bars + 20); ctx.fillRect(-20, cv.height - 22 * S * api.bars, cv.width + 40, 22 * S * api.bars + 20) }
       if (banner) { const k = Math.min(1, (clock - banner.t0) / 0.35), x = (-120 + 280 * (1 - (1 - k) ** 3)); ctx.save(); ctx.translate(x * S, 40 * S); ctx.transform(1, 0, -0.25, 1, 0, 0)
@@ -442,7 +477,7 @@ import { Ink } from './pets'
       sign: (t, x, y, c, size, on) => { ctx.save(); ctx.font = DISPLAY(size * S); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const w = ctx.measureText(t).width / S; ctx.fillStyle = 'rgba(10,7,20,.88)'; ctx.beginPath(); ctx.roundRect((x - 3) * S, (y - 2) * S, (w + 6) * S, (size + 4) * S, 2 * S); ctx.fill(); ctx.strokeStyle = on ? c : '#3a3450'; ctx.lineWidth = 0.6 * S; if (on) { ctx.shadowColor = c; ctx.shadowBlur = 4 * S } ctx.stroke(); ctx.fillStyle = on ? c : '#3a3450'; ctx.fillText(t, x * S, (y + size / 2 + 0.4) * S); if (on) { ctx.shadowBlur = 0; ctx.globalAlpha = 0.45; ctx.fillStyle = '#fff'; ctx.fillText(t, x * S, (y + size / 2 + 0.4) * S) } ctx.restore() },
       zap: (x1, y1, x2, y2, c) => bolt(ctx, x1, y1, x2, y2, c, 2, 16),
       text: (t, x, y, c, size) => { ctx.font = DISPLAY(size * S); ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = c; ctx.fillText(t, x * S, y * S) } }
-    function setTheme(id) { themeId = id; ARN = stadium(id, S, MEh); th = ARN.th; parts.length = 0; D.bolt = null }
+    function setTheme(id) { themeId = id; ARN = stadium(id, Q, MEh); th = ARN.th; parts.length = 0; D.bolt = null }
     const wake = () => { if (visible && !running && !stopped) { running = true; last = performance.now(); requestAnimationFrame(frame) } }
     const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { visible = es[0].isIntersecting && !document.hidden; wake() }) : null
     io?.observe(cv)
@@ -451,8 +486,12 @@ import { Ink } from './pets'
     requestAnimationFrame(frame)
     return {
       play, setPets, sync, setTheme, setGrit,
-      setRibbon: (txt) => { ribText = txt; rib = ribbon(txt, S) },
+      setRibbon: (txt) => { ribText = txt; rib = ribbon(txt, Q) },
       setSpeed: (k) => { speed = k },
+      // the wild one drawn into a Hog ball where it stands, and back out on a miss (the ball itself is the page's)
+      inBall: (on) => { const f = foe; if (!f) return; const ms = reduce ? 0 : on ? 280 : 360
+        if (!ms) { f.sc = on ? 0.1 : 1; f.alpha = on ? 0 : 1; return }
+        void Promise.all([tween(f, 'sc', on ? 0.1 : 1, ms), tween(f, 'alpha', on ? 0 : 1, ms)]) },
       busy: () => busy,
       destroy: () => { stopped = true; visible = false; io?.disconnect(); document.removeEventListener('visibilitychange', onVis) },
     }

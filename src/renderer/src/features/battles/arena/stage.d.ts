@@ -24,6 +24,8 @@ export interface ArenaStage {
   setTheme(id: string): void
   setRibbon(text: string): void
   setSpeed(k: number): void
+  /** The wild one drawn into a Hog ball where it stands (true), or back out (false). */
+  inBall(on: boolean): void
   busy(): Promise<void>
   destroy(): void
 }
