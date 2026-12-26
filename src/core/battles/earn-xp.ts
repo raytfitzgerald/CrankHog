@@ -116,3 +116,9 @@ export function earnFromWin(pen: Pen, uids: readonly string[], key: string, foeL
   const { pen: out, gains } = give(pen, uids, (level) => winXp(level, foeLevel))
   return { pen: { ...out, earned: { ...e, wins: [...e.wins, `${utcDay(at)}|${key}`].slice(-KEPT_EARNED) } }, gains }
 }
+
+/** A finished side quest's XP to each Hoggeymon on the team that earns (quest-rewards.ts); the quest's record says it's paid. */
+export function earnFromQuest(pen: Pen, uids: readonly string[], xp: number): { pen: Pen; gains: Gain[] } {
+  if (!anyEarner(pen, uids) || xp <= 0) return { pen, gains: [] }
+  return give(pen, uids, () => xp)
+}

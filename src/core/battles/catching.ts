@@ -292,6 +292,14 @@ export function penWithFound(pen: Pen, e: Encounter, now: number): Pen {
 /** Waiting to be fought or kept, and not wandered off. */
 export const isOpen = (e: Encounter, now: number): boolean => (e.state === 'open' || e.state === 'won') && now < e.endsAt
 
+/**
+ * A fight with one met out walking, under way (Ray, 26 December 2026: one met in the world is fought "then and there"):
+ * never put off in a menu, and a page left or an app closed mid-fight opens straight back into it. A side quest's find
+ * waits to be walked to, so it isn't one.
+ */
+export const meetsNow = (e: Encounter, now: number): boolean =>
+  !!e.grass && !e.rideId.startsWith('quest:') && e.state === 'open' && e.team.length > 0 && isOpen(e, now)
+
 /** The pen with a saved ride looked at: a ride is looked at once, and brings one at most. */
 export function penAfterRide(
   pen: Pen,

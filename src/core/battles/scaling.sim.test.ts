@@ -23,6 +23,8 @@ import { winXp, WINS_A_DAY } from './earn-xp'
 import { GUARDS, type Trainer } from './trainers'
 import { effectiveness } from './types'
 import { levelForXp, xpForLevel } from './xp'
+import { QUEST_REWARDS } from './hub/quest-rewards'
+import { QUESTS } from './hub/quests'
 
 interface Rider {
   readonly name: string
@@ -100,7 +102,7 @@ function grown(p: Caught): Caught {
 const strength = (p: Caught) => powerAt(p.kind, levelForXp(p.xp))
 
 /** The weeks each gym (and guard) falls to a rider, over two years. */
-export function season(r: Rider): { gyms: Record<string, number>; guards: Record<string, number>; levels: number[]; teams: string[] } {
+export function season(r: Rider, quests = false): { gyms: Record<string, number>; guards: Record<string, number>; levels: number[]; teams: string[] } {
   let pets: Caught[] = [{ uid: 'starter', kind: 'pet.pigeon', name: 'P', look: 'plain', xp: xpForLevel(5), caughtAt: 0 }]
   const beaten: string[] = []
   const gyms: Record<string, number> = {}
@@ -126,6 +128,14 @@ export function season(r: Rider): { gyms: Record<string, number>; guards: Record
     }
     pets = pets.map(grown)
     const reach = AREAS.filter((a) => reachable(a, beaten))
+    // side quests (quest-rewards.ts), each done the week its town is first reached: the soonest their XP could land
+    if (quests)
+      for (const q of QUESTS)
+        if (!given.has(-QUESTS.indexOf(q) - 1) && reach.some((a) => a.map === q.map)) {
+          given.add(-QUESTS.indexOf(q) - 1)
+          const team3 = [...pets].sort((a, b) => strength(b) - strength(a)).slice(0, 3)
+          pets = pets.map((p) => (team3.includes(p) ? { ...p, xp: p.xp + QUEST_REWARDS[q.id]!.xp } : p))
+        }
     const far = reach[reach.length - 1]!
     const found = ROAMERS.filter((x) => x.levels[0] <= far.levels[1] && x.levels[1] >= far.levels[0]).sort((a, b) => powerAt(b.id, 50) - powerAt(a.id, 50))
       .slice(0, 6)[w % 6]!
@@ -169,6 +179,8 @@ describe.skipIf(!process.env.CRANKHOG_SIM)('gyms over two years, fought round by
       out.push('  guards: ' + [...GUARDS].sort((a, b) => a.level! - b.level!).map((g) => `L${g.level} w${s.guards[g.id] ?? '-'}`).join(', '))
       out.push('  teams: ' + s.teams.join(' | '))
       out.push('  team level by week: ' + [0, 4, 8, 13, 26, 39, 52, 78, 104].map((w) => `w${w} L${s.levels[w]}`).join(' '))
+      const q = season(r, true)
+      out.push('  with every side quest done as its town opens: ' + GYMS.map((g) => `${g.leader} w${q.gyms[g.id] ?? '-'}`).join(', '))
     }
     // Push on alone, and with two charges a move, against each leader with ladder Hoggeymon of the leader's own level
     out.push('at the leader’s level (pigeon, dog, crab line-ups grown as far as the level takes them):')

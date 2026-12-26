@@ -21,6 +21,7 @@ import {
   penAfterRide,
   penWithFound,
   grassEncounter,
+  meetsNow,
   pickStarter,
   possibleKinds,
   readPen,
@@ -356,5 +357,19 @@ describe('two devices that each picked a starter', () => {
     const one = mergePens(pen(evolvedHere), pen(xpThere))
     expect(one).toEqual(mergePens(pen(xpThere), pen(evolvedHere)))
     expect(one.pets[0]).toMatchObject({ kind: grown, xp: 1_500, name: 'Biscuit' })
+  })
+})
+
+describe('a fight met out walking', () => {
+  it('is fought then and there once started, and a ride’s or a quest’s find isn’t', () => {
+    const e = grassEncounter('hub.millbrook', ['tr.guard.millbrook'], new Set(), 0, 3)!
+    expect(e).not.toBeNull()
+    expect(meetsNow(e, 1)).toBe(false)
+    const on = { ...e, team: [{ uid: 'a', kind: 'pet.dog', level: 5 }] } as unknown as typeof e
+    expect(meetsNow(on, 1)).toBe(true)
+    expect(meetsNow({ ...on, state: 'gone' }, 1)).toBe(false)
+    expect(meetsNow({ ...on, grass: undefined }, 1)).toBe(false)
+    expect(meetsNow({ ...on, rideId: 'quest:quest.quay.lamp:1' }, 1)).toBe(false)
+    expect(meetsNow(on, on.endsAt)).toBe(false)
   })
 })

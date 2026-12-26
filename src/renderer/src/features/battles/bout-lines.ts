@@ -1,6 +1,7 @@
 // What a bout's rounds said, in words: the log, and the last round shown while the next move is picked.
 import type { BoutEvent, SideId } from '@core/battles/bout'
 import { cleanGrade } from '@core/battles/clean'
+import { bestHit } from '@core/battles/together'
 import { moveById } from '@core/battles/moves'
 import { kindWords } from '@core/battles/pets'
 
@@ -32,6 +33,7 @@ export function roundSummary(round: readonly BoutEvent[], side: SideId, ridden =
       return out ? `${did} and were knocked out` : did
     }
     if (out) return `${who} were knocked out`
+    if (round.some((e) => e.k === 'missed' && e.side === s)) return `${who} missed the clock`
     if (round.some((e) => e.k === 'in' && e.side === s)) return `${who} swapped`
     if (round.some((e) => e.k === 'heal' && e.side === s)) return `${who} healed`
     return `${who} rested`
@@ -51,6 +53,8 @@ export function eventWords(e: BoutEvent, side: SideId, them: string, names?: Rea
       return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.${softWords(e.clean, e.side === side)}`
     case 'rest':
       return `${who(e.side)} ${nm(e.pet)} rested.`
+    case 'missed':
+      return e.side === side ? 'You missed the clock, so it was a rest. Miss the next one too and the bout is lost.' : `${them} missed the clock, so it was a rest.`
     case 'hit':
       return `  ${e.damage} damage${e.crit ? ', a critical hit' : ''}${e.eff > 1 ? ', very effective' : e.eff < 1 ? ', not very effective' : ''}.`
     case 'reflect':
@@ -74,4 +78,26 @@ function softWords(clean: number, mine: boolean): string {
 /** "a solid hit", "a glancing hit", "a weak hit": how a move ridden under its ask landed. */
 export function gradeWords(clean: number): string {
   return `a ${cleanGrade(clean)} hit`
+}
+
+/**
+ * What a finished friend bout adds under how it ended (idea 6 of the multiplayer playtest): the rating it moved, your hardest hit and
+ * where you stand with them now. Each a sentence; none when there's nothing to say.
+ */
+export function endingLines(
+  end: { readonly ranked: boolean; readonly swing: number | null; readonly won: boolean | null },
+  logs: readonly (readonly BoutEvent[])[],
+  side: SideId,
+  record: string | null,
+  names?: Readonly<Record<string, string>>,
+): string[] {
+  const out: string[] = []
+  if (end.ranked && end.swing && end.won !== null) out.push(`Your rating went ${end.won ? 'up' : 'down'} ${end.swing}.`)
+  const hit = bestHit(logs, side)
+  if (hit) {
+    const who = names?.[hit.pet] || kindWords(hit.pet, hit.pet)
+    out.push(`Your best hit: ${who}’s ${moveById(hit.move)?.name ?? hit.move} for ${hit.damage}${hit.crit ? ', a critical' : ''}, in round ${hit.round}.`)
+  }
+  if (record) out.push(record)
+  return out
 }

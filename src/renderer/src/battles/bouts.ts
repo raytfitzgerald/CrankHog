@@ -14,13 +14,25 @@ import { cloudStore } from '../cloud/runtime'
 import { communityStore } from '../community/runtime'
 import { call } from '../hogbucks/client'
 import { payForTurn } from './bank'
+import { borrowedIn, noteBorrowed } from './borrow'
 import { boutsStore, useBoutsState } from './bouts-store'
 import { tireAfterBouts } from './pen'
 import { errorWords } from '../features/battles/bout-rows'
+import type { Belt, Cheer, Rival, WatchableBout } from '@core/battles/together'
 
 export const petBouts = {
-  ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false) =>
-    call<string>({ op: 'petBoutAsk', friend, team: [...team], ranked, clock }),
+  ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false, opts: { size?: 1 | 3; even?: boolean } = {}) =>
+    call<string>({ op: 'petBoutAsk', friend, team: [...team], ranked, clock, ...(opts.size === 1 ? { size: 1 as const } : {}), ...(opts.even ? { even: true } : {}) }),
+  here: (id: string) => call<boolean>({ op: 'petBoutHere', id }),
+  rivals: () => call<Rival[]>({ op: 'petRivals' }),
+  effort: (id: string, round: number, pct: number) => call<void>({ op: 'petBoutEffort', id, round, pct: Math.max(0, Math.min(250, pct)) }),
+  efforts: (id: string) => call<{ a: number | null; b: number | null }>({ op: 'petBoutEfforts', id }),
+  toWatch: () => call<WatchableBout[]>({ op: 'petBoutsToWatch' }),
+  watch: (id: string) => call<BoutRow | null>({ op: 'petBoutWatch', id }),
+  cheer: (id: string, sticker: string) => call<void>({ op: 'petBoutCheer', id, sticker }),
+  cheers: (id: string, after: number) => call<Cheer[]>({ op: 'petBoutCheers', id, after }),
+  belt: () => call<Belt | null>({ op: 'petBelt' }),
+  questReward: (quest: string) => call<{ hogbucks: number; balls: number } | null>({ op: 'petQuestReward', quest }),
   answer: (id: string, team: readonly TeamPick[] | null, rules?: number) => call<void>({ op: 'petBoutAnswer', id, team: team ? [...team] : null, rules }),
   turn: (id: string, round: number, turn: Turn) => call<void>({ op: 'petBoutTurn', id, round, turn }),
   result: (id: string, winner: SideId) => call<string>({ op: 'petBoutResult', id, winner }),
@@ -70,7 +82,7 @@ async function readBouts(me: string): Promise<void> {
     if (settled) got = await petBouts.mine()
     // a turn that's in is paid for here, so one whose answer was lost on the way costs its charge too
     for (const r of got)
-      if (r.status === 'on' && !isLiveBout(r) && r.mine?.kind === 'move') await payForTurn(r.mine.moveId, `${r.id}:${r.round}`).catch(() => undefined)
+      if (r.status === 'on' && !isLiveBout(r) && r.mine?.kind === 'move' && !borrowedIn(r.id, r.round)) await payForTurn(r.mine.moveId, `${r.id}:${r.round}`).catch(() => undefined)
     await tireAfterBouts(got, me)
     if (communityStore.getState().profile?.userId !== me) return
     boutsStore.setState({ rows: got, error: null })
@@ -98,10 +110,12 @@ export function refreshBouts(): Promise<void> {
   return mine.done
 }
 
-/** Take a turn off the bike, and pay for its move once it's in. */
-export async function takeTurn(row: BoutRow, turn: Turn): Promise<void> {
+/** Take a turn off the bike, and pay for its move once it's in; a borrowed move (core/battles/borrow.ts) is noted instead. */
+export async function takeTurn(row: BoutRow, turn: Turn, borrow = false): Promise<void> {
+  // noted first, so a refresh landing between the two never pays for it from the bank
+  if (borrow && turn.kind === 'move') noteBorrowed(row.id, row.round)
   await petBouts.turn(row.id, row.round, turn)
-  if (turn.kind === 'move') await payForTurn(turn.moveId, `${row.id}:${row.round}`)
+  if (turn.kind === 'move' && !borrow) await payForTurn(turn.moveId, `${row.id}:${row.round}`)
 }
 
 /** My bouts, read every few seconds while mounted. */

@@ -102,3 +102,34 @@ describe('bouts as the database lists them', () => {
     expect(r!.dueAt).toBe(1_030_000)
   })
 })
+
+describe('the multiplayer playtest’s bouts', () => {
+  const a = [{ id: 'pet.dog', level: 10 }, { id: 'pet.goose', level: 20 }, { id: 'pet.dragon', level: 30 }]
+  const b = [{ id: 'pet.crab', level: 40 }, { id: 'pet.goose', level: 50 }, { id: 'pet.dog', level: 60 }]
+  it('fights one Hoggeymon each in a short bout, the first of each team', () => {
+    const m = startMatch({ a, b, ranked: false, size: 1 })
+    expect(m.a.pets.map((p) => p.id)).toEqual(['pet.dog'])
+    expect(m.b.pets.map((p) => p.id)).toEqual(['pet.crab'])
+  })
+  it('puts every Hoggeymon at the middle of both teams’ levels in an even bout', async () => {
+    const { evenLevel } = await import('./match')
+    expect(evenLevel(a, b)).toBe(35)
+    const m = startMatch({ a, b, ranked: false, even: true })
+    expect([...m.a.pets, ...m.b.pets].every((p) => p.level === 35)).toBe(true)
+  })
+  it('reads a missed turn and tells it in the log, playing it as a rest', () => {
+    expect(readTurn({ kind: 'rest', missed: true })).toEqual({ kind: 'rest', missed: true })
+    const setup: MatchSetup = { a, b, ranked: false }
+    const plain = replay(setup, [[{ kind: 'rest' }, { kind: 'rest' }]])
+    const missed = replay(setup, [[{ kind: 'rest' }, { kind: 'rest', missed: true }]])
+    expect(missed.logs[0]).toEqual([{ k: 'missed', side: 'b' }, ...plain.logs[0]!])
+    expect(missed.bout).toEqual(plain.bout)
+  })
+  it('reads the new columns, and an older database’s rows as before', () => {
+    const base = { id: 'x', a: 'me', b: 'jo', a_team: a, b_team: b, status: 'on' }
+    const [old] = readBoutRows([base])
+    expect([old!.aIn, old!.bIn, old!.size, old!.even, old!.swing]).toEqual([true, true, 3, false, null])
+    const [now] = readBoutRows([{ ...base, a_in: false, b_missed: 1, size: 1, even: true, swing: 16 }])
+    expect([now!.aIn, now!.missed.b, now!.size, now!.even, now!.swing]).toEqual([false, 1, 1, true, 16])
+  })
+})

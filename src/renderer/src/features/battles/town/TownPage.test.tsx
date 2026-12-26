@@ -58,6 +58,7 @@ const team = ['pet.dragon', 'pet.ufo', 'pet.dog'].map((id) => ({ uid: id, id, na
 vi.mock('../../../battles/team', () => ({
   useTeam: () => ({ members: team, team }),
   setTeam: vi.fn(),
+  LOAN_LEVEL: 5,
   picksOf: (t: typeof team) => t.map((m) => ({ id: m.id, level: m.level })),
   movesOf: (m: { type: 'climb' }) => freshMemory(m.type).moves,
 }))
@@ -73,6 +74,8 @@ vi.mock('../../../battles/bouts', () => ({
     cancel: vi.fn(),
     saveCard: async () => undefined,
     board: async () => [],
+    rivals: async () => [],
+    here: async () => true,
   },
   takeTurn: (...a: unknown[]) => turn(...(a as [])),
 }))
@@ -201,7 +204,7 @@ describe('the town', () => {
     render(<TownPage />)
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.click(screen.getByText('BADGES'))
-    expect(screen.getByRole('dialog', { name: 'Badge case' }).textContent).toContain('1 of 8')
+    expect(screen.getByRole('dialog', { name: 'Badge case' }).textContent).toContain('1 of 9')
   })
 
   it('has Fen greet a brand new player, with nothing saved, and offer a starter', () => {

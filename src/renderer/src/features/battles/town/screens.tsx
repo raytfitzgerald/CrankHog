@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pips } from './TrainingScreen'
 import { BOARDS, cardOf, sortBoard, type BoardBy, type PetBoardRow } from '@core/battles/board'
-import { isOpen, STARTER_LEVEL, STARTERS, TIRED_RIDE_MIN } from '@core/battles/catching'
+import { isOpen, meetsNow, STARTER_LEVEL, STARTERS, TIRED_RIDE_MIN } from '@core/battles/catching'
 import { GYMS, gymOpen } from '@core/battles/gyms'
 import { gymMapId, HUB, outdoorOf, TOWNS } from '@core/battles/hub/town'
 import { boutView, type BoutRow, type TurnClock } from '@core/battles/match'
@@ -32,6 +32,9 @@ import { charges, MAX_CHARGES } from '@core/battles/bank'
 import type { BattleType } from '@core/battles/types'
 import { petBouts } from '../../../battles/bouts'
 import { useGyms } from '../../../battles/gyms'
+import { useQuests } from '../../../battles/quests'
+import { allQuestsDone, doneQuests } from '@core/battles/hub/quest-rewards'
+import { QUESTS } from '@core/battles/hub/quests'
 import { baitInPen, STAGES, usePen, wakeInPen } from '../../../battles/pen'
 import { spendItem, useItemCount, usePriceOf } from '../../../battles/items'
 import { BAIT, BAIT_FINDS, baitLeft, FEED_BAG, SHAKE } from '@core/battles/items'
@@ -110,7 +113,7 @@ export function PetsScreen({
       (e: unknown) => setSaid(errorWords(e, 'That didn’t work. Nothing was spent.')),
     )
   const banked = Object.values(bank).reduce((a, n) => a + n, 0)
-  const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won'))
+  const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won') && !meetsNow(e, now))
   const hasStarter = pen.pets.some((p) => p.uid === 'starter')
   const ids = team.map((t) => t.uid)
   /** The rider's own on the team: the loaners give their place up to anyone added. */
@@ -852,39 +855,64 @@ export function StarterScreen({ onPick, onBack }: { onPick: (kind: string) => vo
 
 export function BadgesScreen({ onClose }: { onClose: () => void }) {
   const gyms = useGyms()
+  const quests = useQuests()
   const [at, setAt] = useState(0)
-  const g = GYMS[at]!
+  // the ninth is for finishing every side quest (quest-rewards.ts), after the eight gyms
+  const questTile = at === GYMS.length
+  const g = GYMS[Math.min(at, GYMS.length - 1)]!
   const won = (id: string) => id in gyms.badges
+  const questsDone = doneQuests(quests).length
+  const questBadge = allQuestsDone(quests)
   const town = HUB[outdoorOf(gymMapId(g.id))]?.map.name ?? ''
+  const tile = (key: string, mark: string, label: string, lit: string | null) => ({
+    key,
+    label: (
+      <span className="flex flex-col items-center gap-[0.15em] py-[0.2em]">
+        <span
+          className={`flex h-[2.2em] w-[2.2em] items-center justify-center rounded-full border-[0.18em] font-display ${lit ? `${lit} border-ink text-on-accent` : 'border-dashed border-line text-ink-faint'}`}
+        >
+          {mark}
+        </span>
+        <span className="text-center text-[0.75em]">{label}</span>
+      </span>
+    ),
+  })
   return (
-    <Panel title="Badge case" right={`${Object.keys(gyms.badges).length} of ${GYMS.length}`} onBack={onClose} hint="Arrows look · B back">
+    <Panel
+      title="Badge case"
+      right={`${Object.keys(gyms.badges).length + (questBadge ? 1 : 0)} of ${GYMS.length + 1}`}
+      onBack={onClose}
+      hint="Arrows look · B back"
+    >
       <MenuList
         columns={4}
         onMove={setAt}
-        items={GYMS.map((gy, i) => ({
-          key: gy.id,
-          label: (
-            <span className="flex flex-col items-center gap-[0.15em] py-[0.2em]">
-              <span
-                className={`flex h-[2.2em] w-[2.2em] items-center justify-center rounded-full border-[0.18em] font-display ${won(gy.id) ? `${TYPE_CLASS[gy.type]} border-ink text-on-accent` : 'border-dashed border-line text-ink-faint'}`}
-              >
-                {i + 1}
-              </span>
-              <span className="text-center text-[0.75em]">{won(gy.id) ? gy.place.replace(/^The /, '') : '???'}</span>
-            </span>
-          ),
-        }))}
+        items={[
+          ...GYMS.map((gy, i) => tile(gy.id, `${i + 1}`, won(gy.id) ? gy.place.replace(/^The /, '') : '???', won(gy.id) ? TYPE_CLASS[gy.type] : null)),
+          tile('quests', 'Q', questBadge ? 'Quests' : '???', questBadge ? 'bg-gold' : null),
+        ]}
         onPick={() => undefined}
         onBack={onClose}
       />
       <div className="mt-[0.5em] rounded-[0.35em] bg-panel-2 px-[0.6em] py-[0.35em] text-[0.85em]">
-        <span className="font-display">
-          Gym {at + 1}: {g.leader}
-        </span>{' '}
-        · {g.place}, {town} · {TYPE[g.type]} · level {g.level}
-        <span className="block text-[0.85em] text-ink-dim">
-          {won(g.id) ? 'Badge won. You can fight again any time.' : gymOpen(gyms, g.id) ? 'Open to you now.' : `Beat gym ${at} first.`}
-        </span>
+        {questTile ? (
+          <>
+            <span className="font-display">The quest badge</span> · every side quest in the world
+            <span className="block text-[0.85em] text-ink-dim">
+              {questBadge ? 'Every quest done.' : `${questsDone} of ${QUESTS.length} quests done. Finish them all for this badge.`}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="font-display">
+              Gym {at + 1}: {g.leader}
+            </span>{' '}
+            · {g.place}, {town} · {TYPE[g.type]} · level {g.level}
+            <span className="block text-[0.85em] text-ink-dim">
+              {won(g.id) ? 'Badge won. You can fight again any time.' : gymOpen(gyms, g.id) ? 'Open to you now.' : `Beat gym ${at} first.`}
+            </span>
+          </>
+        )}
       </div>
     </Panel>
   )
@@ -1105,12 +1133,24 @@ export function MapScreen({
 
 /* ---------- the post office: bouts with friends ---------- */
 
+/** On the bike a bout of one Hoggeymon each is the short one, about 8 minutes (idea 7 of the multiplayer playtest). */
+const SIZES: readonly { size: 1 | 3; label: string; hint: string }[] = [
+  { size: 1, label: 'One each', hint: 'Your first Hoggeymon against theirs. About 8 minutes.' },
+  { size: 3, label: 'Three each', hint: 'The whole team. Often 15 minutes or more.' },
+]
+
 const CLOCKS: readonly { clock: TurnClock; label: string; hint: string }[] = [
   { clock: 'quick', label: 'A minute a turn', hint: 'For when you’re both on now.' },
   { clock: 'sameDay', label: 'An hour a turn', hint: 'Back and forth through the day.' },
   { clock: 'relaxed', label: 'A day a turn', hint: 'Whenever you get to it.' },
   { clock: 'live', label: 'On the bike', hint: 'Both of you ride your moves live.' },
 ]
+
+/** How a bout is set up past its clock: one Hoggeymon each (a short one on the bike), and even levels. */
+export interface AskOpts {
+  readonly size?: 1 | 3
+  readonly even?: boolean
+}
 
 export function PostScreen({
   me,
@@ -1131,10 +1171,16 @@ export function PostScreen({
   whyNot?: string
   nameOf: (id: string) => string
   onBout: (id: string) => void
-  onAsk: (userId: string, clock: TurnClock, ranked: boolean) => void
+  onAsk: (userId: string, clock: TurnClock, ranked: boolean, opts?: AskOpts) => void
   onClose: () => void
 }) {
-  const [step, setStep] = useState<{ k: 'list' } | { k: 'friend' } | { k: 'clock'; userId: string } | { k: 'ranked'; userId: string; clock: TurnClock }>({
+  const [step, setStep] = useState<
+    | { k: 'list' }
+    | { k: 'friend' }
+    | { k: 'clock'; userId: string }
+    | { k: 'size'; userId: string; clock: TurnClock }
+    | { k: 'ranked'; userId: string; clock: TurnClock; size: 1 | 3 }
+  >({
     k: 'list',
   })
   const now = useNow(15_000)
@@ -1183,8 +1229,22 @@ export function PostScreen({
           <span className="block font-display text-[0.85em]">How long a turn?</span>
           <MenuList
             items={CLOCKS.map((c) => ({ key: c.clock, label: c.label, hint: c.hint }))}
-            onPick={(i) => setStep({ k: 'ranked', userId: step.userId, clock: CLOCKS[i]!.clock })}
+            onPick={(i) =>
+              CLOCKS[i]!.clock === 'live'
+                ? setStep({ k: 'size', userId: step.userId, clock: 'live' })
+                : setStep({ k: 'ranked', userId: step.userId, clock: CLOCKS[i]!.clock, size: 3 })
+            }
             onBack={() => setStep({ k: 'friend' })}
+          />
+        </GBox>
+      )}
+      {step.k === 'size' && (
+        <GBox className="absolute right-[4%] bottom-[10%] w-[50%] px-[0.6em] py-[0.4em]" label="How many">
+          <span className="block font-display text-[0.85em]">How many Hoggeymon each?</span>
+          <MenuList
+            items={SIZES.map((z) => ({ key: String(z.size), label: z.label, hint: z.hint }))}
+            onPick={(i) => setStep({ k: 'ranked', userId: step.userId, clock: step.clock, size: SIZES[i]!.size })}
+            onBack={() => setStep({ k: 'clock', userId: step.userId })}
           />
         </GBox>
       )}
@@ -1194,13 +1254,14 @@ export function PostScreen({
           <MenuList
             items={[
               { key: 'friendly', label: 'Friendly', hint: 'Your Hoggeymon at their own levels.' },
+              { key: 'even', label: 'Friendly, even levels', hint: 'Every Hoggeymon at the same level, the middle of both teams. Fair when one of you is newer.' },
               { key: 'ranked', label: 'Ranked', hint: 'Every Hoggeymon at level 50, and it moves your rating.' },
             ]}
             onPick={(i) => {
-              onAsk(step.userId, step.clock, i === 1)
+              onAsk(step.userId, step.clock, i === 2, { size: step.size, even: i === 1 })
               setStep({ k: 'list' })
             }}
-            onBack={() => setStep({ k: 'clock', userId: step.userId })}
+            onBack={() => (step.clock === 'live' ? setStep({ k: 'size', userId: step.userId, clock: step.clock }) : setStep({ k: 'clock', userId: step.userId }))}
           />
         </GBox>
       )}
@@ -1229,7 +1290,7 @@ export function DeskScreen({
   whyNot?: string
   nameOf: (id: string) => string
   onBout: (id: string) => void
-  onAsk: (userId: string, clock: TurnClock) => void
+  onAsk: (userId: string, clock: TurnClock, opts?: AskOpts) => void
   onClose: () => void
 }) {
   const [asking, setAsking] = useState<string | null>(null)
@@ -1268,11 +1329,12 @@ export function DeskScreen({
           <MenuList
             items={[
               { key: 'quick', label: 'A minute a turn', hint: 'Off the bike, with your banked moves.' },
-              { key: 'live', label: 'On the bike', hint: 'Both of you ride your moves there and then.' },
+              { key: 'short', label: 'On the bike, one each', hint: 'Both of you ride your moves there and then, your first Hoggeymon against theirs. About 8 minutes.' },
+              { key: 'live', label: 'On the bike, three each', hint: 'The whole team, ridden. Often 15 minutes or more.' },
               { key: 'no', label: 'Not now' },
             ]}
             onPick={(i) => {
-              if (i < 2) onAsk(asking, i === 0 ? 'quick' : 'live')
+              if (i < 3) onAsk(asking, i === 0 ? 'quick' : 'live', { size: i === 1 ? 1 : 3 })
               setAsking(null)
             }}
             onBack={() => setAsking(null)}

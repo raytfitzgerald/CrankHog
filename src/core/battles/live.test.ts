@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bandAt, EASY_SHARE, fitsClock, livePhase, liveTarget, openedIn, rideMove, secondsUnder, LIVE_EASY_S, LIVE_LEAD_S, LIVE_PICK_S } from './live'
+import { bandAt, EASY_SHARE, effortPct, fitsClock, livePhase, liveTarget, openedIn, rideMove, secondsUnder, LIVE_EASY_S, LIVE_LEAD_S, LIVE_PICK_S } from './live'
 import { LIVE_TURN_S, playTurns, readTurn, replay, startMatch, TURN_CLOCKS } from './match'
 import { askSeconds, CORE_MOVES, moveById } from './moves'
 
@@ -86,5 +86,16 @@ describe('turns ridden on the bike', () => {
   it('replays an off-bike bout exactly as before', () => {
     const r = replay(setup, [[{ kind: 'rest' }, { kind: 'rest' }]])
     expect(r.bout.round).toBe(2)
+  })
+})
+
+describe('effort for the other rider', () => {
+  it('is the share of what’s asked, held to 0–250, and unknown without a reading', () => {
+    expect(effortPct(300, 300)).toBe(100)
+    expect(effortPct(150, 300)).toBe(50)
+    expect(effortPct(2000, 300)).toBe(250)
+    expect(effortPct(0, 300)).toBe(0)
+    expect(effortPct(null, 300)).toBeNull()
+    expect(effortPct(200, 0)).toBeNull()
   })
 })

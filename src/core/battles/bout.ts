@@ -93,6 +93,8 @@ export interface Action {
 export type BoutEvent =
   | { readonly k: 'move'; readonly side: SideId; readonly pet: string; readonly move: string; readonly clean: number }
   | { readonly k: 'rest'; readonly side: SideId; readonly pet: string; readonly why: 'grit' | 'unknown' }
+  /** A friend bout's side missed the clock and was given a rest (match.ts; one forgiven, *_pet_bouts_together.sql). */
+  | { readonly k: 'missed'; readonly side: SideId }
   | {
       readonly k: 'hit'
       readonly side: SideId

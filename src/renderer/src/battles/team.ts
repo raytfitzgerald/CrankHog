@@ -23,7 +23,7 @@ const DEV_PREFIX = 'dev:'
  */
 const LOAN_PREFIX = 'loan:'
 const LOANERS = ['pet.pigeon', 'pet.dog', 'pet.crab'] as const
-const LOAN_LEVEL = 5
+export const LOAN_LEVEL = 5
 /**
  * A pet the rider took out of their three by hand is kept after the team's places as `out:<uid>`, so it stays out: it
  * never fills an empty place by itself (Mac test, 25 December 2026: taken out, it came straight back). Putting it back

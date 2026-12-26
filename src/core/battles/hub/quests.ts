@@ -1,8 +1,8 @@
 // Side quests in the walking world (Ray, 25 December 2026: "some of the cities and towns should be much bigger, maybe
 // have some side quests"). A quest grows out of the people of a town: someone asks for something, the rider walks about
-// the place for it, and the last step is moved by real riding, as everything in Hoggeymon is. A quest never pays XP or
-// a charged move (those come only from riding with your Hoggeymon); what it gives is the town changed and something to
-// find there. Where each rider is in each quest is kept in kv `battles.quests` (synced). Quest and part ids are save
+// the place for it, and the last step is moved by real riding, as everything in Hoggeymon is. A quest never pays a
+// charged move; it gives the town changed and something to find there, and once finished, Hogbucks, Hog balls and XP
+// (quest-rewards.ts; Ray, 26 December 2026). Where each rider is in each quest is kept in kv `battles.quests` (synced). Quest and part ids are save
 // keys: never rename one.
 
 import type { Habitat } from '../habitats'
@@ -16,6 +16,8 @@ export interface QuestState {
   readonly got?: readonly string[]
   /** How many times its find has been put out (a find wanders off after a day; the giver can put it out again). */
   readonly finds?: number
+  /** Its XP has been paid (quest-rewards.ts): once, whichever device finished it. */
+  readonly paid?: true
 }
 
 export type Quests = Readonly<Record<string, QuestState>>
@@ -1020,7 +1022,13 @@ export function readQuests(v: unknown): Quests {
     if (typeof r.step !== 'number' || !Number.isFinite(r.step) || typeof r.at !== 'number' || !Number.isFinite(r.at)) continue
     const got = Array.isArray(r.got) ? [...new Set(r.got.filter((g): g is string => typeof g === 'string'))] : undefined
     const finds = typeof r.finds === 'number' && Number.isFinite(r.finds) ? Math.max(0, Math.floor(r.finds)) : undefined
-    out[id] = { step: Math.max(0, Math.floor(r.step)), at: r.at, ...(got ? { got } : {}), ...(finds !== undefined ? { finds } : {}) }
+    out[id] = {
+      step: Math.max(0, Math.floor(r.step)),
+      at: r.at,
+      ...(got ? { got } : {}),
+      ...(finds !== undefined ? { finds } : {}),
+      ...(r.paid === true ? { paid: true as const } : {}),
+    }
   }
   return out
 }
@@ -1037,7 +1045,8 @@ export function mergeQuests(a: Quests, b: Quests): Quests {
     const ahead = y.step > x.step || (y.step === x.step && y.at > x.at) ? y : x
     const got = [...new Set([...(x.got ?? []), ...(y.got ?? [])])]
     const finds = Math.max(x.finds ?? 0, y.finds ?? 0)
-    out[id] = { ...ahead, ...(got.length ? { got } : {}), ...(finds ? { finds } : {}) }
+    const paid = x.paid || y.paid
+    out[id] = { ...ahead, ...(got.length ? { got } : {}), ...(finds ? { finds } : {}), ...(paid ? { paid: true as const } : {}) }
   }
   return out
 }

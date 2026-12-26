@@ -34,9 +34,11 @@ export interface LiveBoutState {
   readonly now: number
   /** Why the rider is no longer on the bike in it, for its page. */
   readonly left: string | null
+  /** Each side's effort this round as a share of what's asked, %: the rider's own and the other's, null when unheard. */
+  readonly efforts: { readonly me: number | null; readonly them: number | null }
 }
 
-export const NOT_ON: LiveBoutState = { boutId: null, holds: 'trainer', rider: null, round: null, now: 0, left: null }
+export const NOT_ON: LiveBoutState = { boutId: null, holds: 'trainer', rider: null, round: null, now: 0, left: null, efforts: { me: null, them: null } }
 export const liveBoutStore = createStore<LiveBoutState>(() => NOT_ON)
 export const useLiveBout = <T,>(pick: (s: LiveBoutState) => T): T => useStore(liveBoutStore, pick)
 /** Whether the rider is fighting on the bike now: friends' dares wait. */

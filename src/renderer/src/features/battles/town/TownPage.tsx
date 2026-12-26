@@ -7,7 +7,7 @@ import type { Habitat } from '@core/battles/habitats'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { Dir } from '@core/world/types'
-import { isOpen, replayWild, TIRED_RIDE_MIN, type Caught, type Encounter } from '@core/battles/catching'
+import { isOpen, meetsNow, replayWild, TIRED_RIDE_MIN, type Caught, type Encounter } from '@core/battles/catching'
 import { xpForLevel } from '@core/battles/xp'
 import { PetCard } from './PetCard'
 import { gymById, gymOpen, openRunAt, replayGym } from '@core/battles/gyms'
@@ -17,6 +17,7 @@ import { roamGuests } from '@core/battles/hub/roam'
 import type { HubPerson } from '@core/battles/hub/kit'
 import { HUB, outdoorOf, TOWNS, type HubAction } from '@core/battles/hub/town'
 import { boutView, isLiveBout, LUCK_FROM_RULES, TURN_CLOCKS, type BoutRow, type Turn, type TurnClock } from '@core/battles/match'
+import { clockOf, rivalWords, type Rival } from '@core/battles/together'
 import { kindWords, petKind, plainName } from '@core/battles/pets'
 import { landmarkState, questById, questHints, rodeSinceIn } from '@core/battles/hub/quests'
 import { gymTrainerPassed, isGuard, replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
@@ -30,6 +31,11 @@ import { useWardrobe } from '../../../wardrobe/store'
 import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
 import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
+import { endingLines } from '../bout-lines'
+import { payQuests, type QuestPaid } from '../../../battles/quest-rewards'
+import { ALL_QUESTS, QUEST_REWARDS, rewardWords } from '@core/battles/hub/quest-rewards'
+import { useBorrowed } from '../../../battles/borrow'
+import { borrowsLeft, finishedBouts, NEW_RIDER_BOUTS, newcomerWords, withBorrows, wouldBorrow } from '@core/battles/borrow'
 import { boutsStore, useBoutsState } from '../../../battles/bouts-store'
 import { gainWords, newsWords } from '../../../battles/runtime'
 import { sendWave } from '../../../community/waves'
@@ -62,7 +68,7 @@ import { EvolveScene } from './EvolveScene'
 import { ShopScreen } from './ShopScreen'
 import { sawNews, unseenNews } from '../../../battles/synced-rides'
 import { syncedNewsLines } from './training-words'
-import { picksOf, useTeam } from '../../../battles/team'
+import { LOAN_LEVEL, picksOf, useTeam } from '../../../battles/team'
 import { useItem as spendItem } from '../../../hogbucks/shop'
 import { spendItem as spendBattleItem, useItemCount, usePriceOf } from '../../../battles/items'
 import { GEL, GEL_TURN, gelProblem } from '@core/battles/items'
@@ -82,8 +88,8 @@ import { TrainingScreen } from './TrainingScreen'
 import { homeOf } from '@core/battles/areas'
 import { startWorkout } from '../../workouts/start'
 import { LiveBout } from './LiveBout'
-import { BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
-import { crossedAsk, crossedAsks, errorWords } from '../bout-rows'
+import { type AskOpts, BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
+import { crossedAsk, crossedAsks, errorWords, goneWords, shortWait } from '../bout-rows'
 
 /**
  * How a fight that just ended stands, held on screen: the round that ended it plays out in the arena, then what it
@@ -164,19 +170,6 @@ const writeKept = (k: Kept): void => {
 
 /** The chance a step finds a pet that followed the rider home, where one waits. */
 const GRASS_CHANCE = 0.18
-
-/** How a Hoggeymon comes out of where it was hiding. */
-const OUT_OF: Readonly<Record<Habitat, string>> = {
-  grass: 'jumps out of the grass',
-  water: 'splashes up out of the water',
-  mud: 'heaves itself out of the mud',
-  cave: 'comes out of the dark of the cave',
-  sand: 'bursts up out of the dunes',
-  rock: 'scrambles out from the rocks',
-  snow: 'digs its way out of the snow',
-  wood: 'crashes out of the bracken',
-  town: 'pops up out of the vegetable patch',
-}
 
 export function TownPage() {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -520,26 +513,9 @@ export function TownPage() {
         }
         setOver({ k: 'wild', rideId })
       })()
-    // a fight already under way picks up where it was (closing the app or going back to town isn't an ending)
-    if (e.turns.length) return fight()
-    // one fight is the one chance (Ray, 25 Dec 2026), and a ball can't be bought once it starts, so both are said first
-    const kn = k ? plainName(k.name) : 'Hoggeymon'
-    say(
-      undefined,
-      [
-        e.grass ? `A wild ${kn} jumps out. Fight it now, or run and it’s gone.` : `A wild ${kn} jumps out. ${leavesIn(e.endsAt)}`,
-        'This fight is your only chance at it: knock it out, lose or run, and it’s gone. Wear it down, then throw a Hog ball.',
-        ...(balls > 0
-          ? [`You have ${balls} Hog ball${balls === 1 ? '' : 's'}.`]
-          : ['You have no Hog balls, so you can’t catch it. Buy them in a town shop or the Trough before you fight.']),
-      ],
-      [
-        { label: balls > 0 ? 'Fight' : 'Fight anyway', run: fight },
-        // one met out walking is fought there and then, never kept for later; only one a ride brought waits (Ray, 26
-        // December 2026: "if you run into it in the world then you should only be able to battle then and there")
-        e.grass ? { label: 'Run', run: () => void act(() => letPetGo(rideId)).then(close) } : { label: 'Not now', run: close },
-      ],
-    )
+    // straight into the fight, as in the games (Ray, 26 December 2026: "a wild xyz appeared and immediately brings you
+    // into the fight"); the fight's first line says so, and Run is in its menu
+    fight()
   }
   /** Fen takes you out to the paddock, where everyone you've caught is out at once. */
   function walkAmongThem(name: string) {
@@ -555,11 +531,6 @@ export function TownPage() {
     ])
   }
 
-  /** How long until a find wanders off, in words: an hour for one found walking, a day for one from a ride. */
-  const leavesIn = (endsAt: number): string => {
-    const min = Math.max(1, Math.round((endsAt - now) / 60_000))
-    return min < 60 ? `It wanders off in ${min} min.` : `It wanders off in ${Math.round(min / 60)} h.`
-  }
   /** The wild fight's ribbon, with the Hog balls in the bag, since none can be bought once it's won. */
   const wildRibbon = (kn: string) =>
     `A WILD ${kn.toUpperCase()}  ·  ${balls > 0 ? 'WEAR IT DOWN, THEN THROW' : 'NO HOG BALLS'}  ·  ${balls} HOG BALL${balls === 1 ? '' : 'S'} IN THE BAG  ·  `
@@ -628,7 +599,10 @@ export function TownPage() {
     )
   }
 
-  const askFriend = (userId: string, clock: TurnClock, ranked: boolean) => {
+  // what's new to a rider's first bouts (idea 9): the Pen's lent Hoggeymon, and borrowed moves off the bike
+  const newcomer = (offBike: boolean): string | null =>
+    newcomerWords(team.some((m) => m.loan), offBike && !!mine && finishedBouts(bouts.rows ?? [], mine) < NEW_RIDER_BOUTS, LOAN_LEVEL)
+  const askFriend = (userId: string, clock: TurnClock, ranked: boolean, opts: AskOpts = {}) => {
     if (!ready) return say(undefined, [notReady])
     // they've challenged us already: answer theirs rather than cross it with a second bout (the players' test: two fights)
     const theirs = crossedAsk(bouts.rows, userId, mine ?? '', Date.now())
@@ -638,7 +612,7 @@ export function TownPage() {
         { label: 'Not now', run: close },
       ])
     void act(async () => {
-      await petBouts.ask(userId, picksOf(team), clock, ranked)
+      await petBouts.ask(userId, picksOf(team), clock, ranked, opts)
       await bouts.refresh()
     }).then(
       (ok) =>
@@ -647,6 +621,7 @@ export function TownPage() {
           clock === 'live'
             ? `Challenge sent. When ${nameOf(userId)} takes it, you both get on the bike.`
             : `Challenge sent to ${nameOf(userId)}. It’ll be in your bouts when they answer.`,
+          ...(newcomer(clock !== 'live') ? [newcomer(clock !== 'live')!] : []),
         ]),
     )
   }
@@ -672,6 +647,39 @@ export function TownPage() {
     gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : earners ? ' No XP: wins pay in the two days after a ride, five a day.' : ` ${NO_EARNERS}`
   /** Only the levels gone up, for after a box that already said the XP. */
   const levelLines = (gains: readonly Gain[]): string[] => gains.filter((g) => g.to > g.from).map((g) => `${g.name} grew to level ${g.to}.`)
+  /** What finished quests paid, a line each, and any level gone up. */
+  const rewardLines = (paid: readonly QuestPaid[]): string[] =>
+    paid.flatMap((p) => {
+      const name = p.quest === ALL_QUESTS ? null : (questById(p.quest)?.name ?? null)
+      const xp = p.quest === ALL_QUESTS ? 0 : (QUEST_REWARDS[p.quest]?.xp ?? 0)
+      const got = [
+        ...(p.hogbucks || p.balls ? [rewardWords(p)] : []),
+        ...(p.gains.length && xp ? [`${xp} XP for each of your team`] : []),
+      ]
+      if (p.quest === ALL_QUESTS) return [`Every quest done: the quest badge${got.length ? `, ${got.join(' and ')}` : ''}.`]
+      return got.length ? [`${name ? `${name}, done` : 'Quest done'}: ${got.join(', and ')}.`, ...levelLines(p.gains)] : []
+    })
+  // quests finished before rewards came in, or on another device, pay as the town opens
+  // once signed out and once signed in at most, so a sign-in landing after the town opens still pays the Hogbucks
+  const questsPaidAtOpen = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (questsPaidAtOpen.current === signedIn || questsPaidAtOpen.current === true || !pen.pets.length) return
+    questsPaidAtOpen.current = signedIn
+    void payQuests(signedIn).then((paid) => {
+      const said = rewardLines(paid)
+      if (said.length && !overRef.current) say(undefined, said)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pen.pets.length, signedIn])
+  // a fight with one met out walking is there and then (Ray): it isn't in the menu to put off, and a page left or an
+  // app closed mid-fight comes back straight into it, so nothing is lost and nothing waits
+  const walkingFight = pen.encounters.find((e) => meetsNow(e, now))?.rideId ?? null
+  useEffect(() => {
+    if (over || !walkingFight || !ready) return
+    const t = setTimeout(() => openWild(walkingFight), 0)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over, walkingFight, ready])
   // caught while the app closed before it was named: asked when the town is next free
   // (once a visit: backing out of the box keeps the name it came with until the next)
   const askedName = useRef(new Set<string>())
@@ -757,8 +765,10 @@ export function TownPage() {
     void act(async () => {
       await changeQuests(() => next)
       const e = find ? await putOutQuestFind(find, q.map, q.habitat ?? 'water') : null
-      if (!e) return say(name, lines)
-      say(name, lines, [
+      // a quest just finished pays its rewards (quest-rewards.ts), said after its own words
+      const paid = rewardLines(await payQuests(signedIn))
+      if (!e) return say(name, [...lines, ...paid])
+      say(name, [...lines, ...paid], [
         { label: 'Go and look', run: () => openWild(e.rideId, e) },
         { label: 'Later', run: close },
       ])
@@ -1009,23 +1019,14 @@ export function TownPage() {
       // a cave counts as the place outside it
       const area = outdoorOf(m)
       const w = waitingWild.filter((e) => !e.grass && homeOf(e.kind).map === area)
-      const jump = (e: Encounter, line: string) => {
-        const kn = kindWords(e.kind)
+      const jump = (e: Encounter) => {
         game.current?.pause(true)
-        say(
-          undefined,
-          [line.replace('{pet}', kn)],
-          [
-            { label: 'Fight', run: () => openWild(e.rideId, e) },
-            e.grass ? { label: 'Run', run: () => void act(() => letPetGo(e.rideId)).then(close) } : { label: 'Run', run: close },
-          ],
-        )
+        openWild(e.rideId, e)
       }
-      if (hide === 'grass' && w.length && Math.random() < GRASS_CHANCE)
-        return jump(w[0]!, 'A wild {pet} jumps out of the grass. It followed you home from your ride.')
+      if (hide === 'grass' && w.length && Math.random() < GRASS_CHANCE) return jump(w[0]!)
       finding.current = true
       void foundInGrass(area, hide)
-        .then((e) => e && !overRef.current && jump(e, `A wild {pet} ${OUT_OF[hide]}. Level ${e.level}.`))
+        .then((e) => e && !overRef.current && jump(e))
         .finally(() => (finding.current = false))
     }
   })
@@ -1057,6 +1058,30 @@ export function TownPage() {
   useEffect(() => {
     if (openBout) boutsStore.setState((x) => (x.news.some((n) => n.id === openBout) ? { news: x.news.filter((n) => n.id !== openBout) } : x))
   }, [openBout])
+  // open on this screen: on a short clock round 1's clock waits until both riders have the bout open (idea 1)
+  const openRow = openBout && mine ? (bouts.rows?.find((r) => r.id === openBout) ?? null) : null
+  const notInYet = !!openRow && openRow.status === 'on' && !(openRow.a === mine ? openRow.aIn : openRow.bIn)
+  // a rider new to bouts borrows a few moves a bout they haven't banked (idea 9)
+  const borrowed = useBorrowed(openBout)
+  useEffect(() => {
+    if (!notInYet || !openBout) return
+    void petBouts.here(openBout).then(() => bouts.refresh()).catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notInYet, openBout])
+  // a finished bout says where you stand with them now (idea 6): the record is read afresh each time one opens
+  const openOver = !!openRow && openRow.status === 'over'
+  const [record, setRecord] = useState<{ id: string; rivals: readonly Rival[] } | null>(null)
+  useEffect(() => {
+    if (!openOver || !openBout) return
+    let live = true
+    void petBouts
+      .rivals()
+      .then((rivals) => live && setRecord({ id: openBout, rivals }))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [openOver, openBout])
   const readNews = (open: boolean) => {
     boutsStore.setState((x) => ({ news: x.news.slice(1) }))
     if (open && firstNews) setOver({ k: 'bout', id: firstNews.id })
@@ -1230,7 +1255,7 @@ export function TownPage() {
             whyNot={notReady}
             nameOf={nameOf}
             onBout={(id) => setOver({ k: 'bout', id })}
-            onAsk={(u, c) => askFriend(u, c, false)}
+            onAsk={(u, c, o) => askFriend(u, c, false, o)}
             onClose={close}
           />
         )
@@ -1469,11 +1494,7 @@ export function TownPage() {
       },
       after: (caught: boolean) => {
         if (caught) return afterCatch(rideId, e.kind, thrown.gains)
-        if (thrown.lost)
-          say(undefined, [
-            `The ${kn} beat your team and got away. They’re worn out until a 20-minute ride or a recovery shake.`,
-            'Others like it still turn up.',
-          ])
+        if (thrown.lost) say(undefined, [`The ${kn} got away. Your team is worn out until a ${TIRED_RIDE_MIN}-minute ride or a recovery shake.`])
       },
     }
     const wildGo = (t: Turn, gel: boolean) =>
@@ -1486,18 +1507,8 @@ export function TownPage() {
         if (!res.won && !res.lost) return
         // knocked out, it earns as a trainer's win does (Ray, 25 Dec 2026), but can't be caught, and it's gone
         const gains = res.won ? await xpFromWin(`wild:${rideId}`, e.level) : []
-        const then = res.won
-          ? () =>
-              say(undefined, [
-                `The wild ${kn} is knocked out, so it can’t be caught, and it’s gone.`,
-                ...levelLines(gains),
-                'Others like it still turn up. Next time, throw a Hog ball once it’s worn down, before it’s beaten.',
-              ])
-          : () =>
-              say(undefined, [
-                `The ${kn} beat your team and got away. They’re worn out until a 20-minute ride or a recovery shake.`,
-                'Others like it still turn up.',
-              ])
+        // as few words as the games: only a level gone up has a box of its own
+        const then = () => (levelLines(gains).length ? say(undefined, levelLines(gains)) : close())
         if (!ended) return then()
         setOver({
           k: 'wild',
@@ -1505,7 +1516,7 @@ export function TownPage() {
           end: {
             ...ended,
             ...look,
-            said: res.won ? `The wild ${kn} is knocked out.${xpWords(gains)}` : 'Your team is out.',
+            said: res.won ? `The wild ${kn} is knocked out.${xpWords(gains)}` : `Your team is out, worn out until a ${TIRED_RIDE_MIN}-minute ride or a recovery shake.`,
             then,
           },
         })
@@ -1520,6 +1531,7 @@ export function TownPage() {
         them="The wild"
         theme="forest"
         ribbon={wildRibbon(kn)}
+        opening={`A wild ${kn} appeared.`}
         lucky={!!e.luck}
         bank={bank}
         note={fightNote}
@@ -1535,7 +1547,9 @@ export function TownPage() {
           {
             label: 'Run away',
             run: () => void act(() => letPetGo(rideId)).then(close),
-            warn: `This fight is your only chance at the ${kn}: run, and it’s gone for good. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`,
+            // met out walking, Run just runs, as in the games (the Mac's test of Ray's ask); one a ride brought could
+            // wait for later, so leaving it behind for good gets one line first
+            ...(e.grass ? {} : { warn: `Run, and the ${kn} is gone for good.` }),
           },
           // a fight with one met out walking is there and then (Ray); one a ride brought can wait for later
           ...(e.grass ? [] : [{ label: 'Back to town, keep the fight', run: close }]),
@@ -1586,9 +1600,14 @@ export function TownPage() {
         <TalkBox
           name={them}
           lines={[
-            `${them} wants a bout${isLiveBout(row) ? ' on the bike, both of you riding' : row.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''}${row.ranked ? ', ranked' : ''}.`,
+            `${them} wants a bout${isLiveBout(row) ? ' on the bike, both of you riding' : row.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''}${row.size === 1 ? ', one Hoggeymon each' : ''}${row.even ? ', every Hoggeymon at the same level' : ''}${row.ranked ? ', ranked' : ''}.`,
             // who'd fight it, or why they can't yet (a gray Take it said nothing: the players' test)
-            ready ? `You’d bring ${namesWords(team.map((m) => plainName(m.name)))}${team.some((m) => m.loan) ? ', some of them lent by the Pen' : ''}.` : notReady,
+            ready
+              ? row.size === 1
+                ? `You’d bring ${plainName(team[0]!.name)}${team[0]!.loan ? ', lent by the Pen' : ''}, the first of your team.`
+                : `You’d bring ${namesWords(team.map((m) => plainName(m.name)))}${team.some((m) => m.loan) ? ', some of them lent by the Pen' : ''}.`
+              : notReady,
+            ...(ready && newcomer(!isLiveBout(row)) ? [newcomer(!isLiveBout(row))!] : []),
           ]}
           choices={[
             {
@@ -1621,6 +1640,16 @@ export function TownPage() {
       )
     if (!view.bout) return <TalkBox name={them} lines={[sentence(boutWords(row, mine))]} onDone={close} />
     const done = row.status === 'over' || row.status === 'disputed' || view.next === 'settling' || view.next === 'report'
+    const friend = row.a === mine ? row.b : row.a
+    const left = isLiveBout(row) || row.status !== 'on' ? 0 : borrowsLeft(bouts.rows ?? [], mine, borrowed)
+    const borrowable = [...new Set(view.bout[view.side].pets.flatMap((p) => p.moves))]
+    // one press for the same bout again: the same clock, ranked or not, size and levels (idea 6)
+    const rematch = {
+      label: 'Rematch',
+      run: () => askFriend(friend, clockOf(row.turnS), row.ranked, { size: row.size, even: row.even }),
+    }
+    // round 1's clock waits for them to open it (this screen says I'm in)
+    const gathering = row.status === 'on' && !(view.side === 'a' ? row.bIn : row.aIn)
     return (
       <FightScreen
         names={fightNames}
@@ -1631,13 +1660,36 @@ export function TownPage() {
         lucky={row.rules >= LUCK_FROM_RULES}
         them={them}
         ribbon={`CRANKHOG PEN  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${view.logs.length + 1}  ·  `}
-        bank={bank}
+        bank={withBorrows(bank, borrowable, left)}
+        borrow={left > 0 ? { ids: borrowable.filter((id) => wouldBorrow(bank, id, left)), left } : undefined}
         note={fightNote}
         busy={busy}
-        onTurn={view.next === 'go' ? (t) => doit(() => takeTurn(row, t)) : undefined}
-        status={view.next === 'wait' ? `Round ${row.round}: waiting on ${them}.` : undefined}
-        dueAt={row.status === 'on' && (view.next === 'go' || view.next === 'wait') ? row.dueAt : undefined}
-        over={done ? sentence(boutWords(row, mine)) : undefined}
+        onTurn={view.next === 'go' ? (t) => doit(() => takeTurn(row, t, t.kind === 'move' && wouldBorrow(bank, t.moveId, left))) : undefined}
+        status={
+          gathering
+            ? `${them} isn’t in yet: the clock starts when they open the bout. They have ${shortWait(row.dueAt - Date.now())} to turn up.`
+            : view.next === 'wait'
+              ? `Round ${row.round}: waiting on ${them}.`
+              : undefined
+        }
+        dueAt={!gathering && row.status === 'on' && (view.next === 'go' || view.next === 'wait') ? row.dueAt : undefined}
+        forgiven={row.missed[view.side] === 0}
+        over={
+          done
+            ? [
+                sentence(boutWords(row, mine)),
+                ...(row.status === 'over'
+                  ? endingLines(
+                      { ranked: row.ranked, swing: row.swing, won: row.winner ? row.winner === view.side : null },
+                      view.logs,
+                      view.side,
+                      record?.id === row.id ? rivalWords(record.rivals.find((r) => r.friend === friend), them) : null,
+                      namesOfKinds,
+                    )
+                  : []),
+              ].join('\n')
+            : undefined
+        }
         run={
           done && row.status === 'over' && row.winner === view.side
             ? [
@@ -1645,9 +1697,10 @@ export function TownPage() {
                   label: 'Continue',
                   run: () => finishWin(`bout:${row.id}`, topLevel(view.bout!, view.side === 'a' ? 'b' : 'a'), undefined, `You beat ${them}.`),
                 },
+                rematch,
               ]
             : done
-              ? [{ label: 'Back to town', run: close }]
+              ? [{ label: 'Back to town', run: close }, ...(row.status === 'over' ? [rematch] : [])]
               : [
                   { label: 'Back to town', run: close },
                   {
@@ -1674,13 +1727,13 @@ function boutWords(r: BoutRow, me: string): string {
   if (r.status === 'over') {
     if (r.ended === 'resigned') return r.winner === mine ? 'they gave up, so you won' : 'you gave up'
     // a turn missed loses the bout: say so, or a loss on time reads as one lost in the arena
-    if (r.ended === 'timeout') return r.winner === mine ? 'you won on time: they didn’t pick in time' : 'you lost on time: a turn ran out before you picked'
+    if (r.ended === 'timeout') return r.winner === mine ? 'you won on time: they missed two turns running' : 'you lost on time: you missed two turns running'
     // a fight lost in the arena tires the three who fought it (tireForLostBouts), so it says so
     return r.winner === mine ? 'you won' : `you lost, and your three are worn out until a ${TIRED_RIDE_MIN}-minute ride or a recovery shake`
   }
   if (r.status === 'disputed') return 'your two CrankHogs disagreed on who won, so it counts for nobody'
   if (r.status === 'declined') return mine === 'b' ? 'you turned it down' : 'they turned it down'
-  if (r.status === 'gone') return 'nobody answered in time'
+  if (r.status === 'gone') return goneWords(r, mine)
   if (r.status === 'cancelled') return mine === 'a' ? 'you took it back' : 'they took it back'
   return 'you won, waiting for theirs to agree'
 }

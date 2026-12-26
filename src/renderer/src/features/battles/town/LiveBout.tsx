@@ -422,10 +422,51 @@ function Round({ row, bout, side, them, short = false, last = null }: { row: Bou
             </p>
           )}
           {phase.k === 'ride' && <p className="text-ink-dim">{phase.left} s left</p>}
+          {phase.k === 'ride' && <Efforts me={s.efforts.me} them={s.efforts.them} name={them} />}
         </div>
       )}
       {row.theirsIn && <p className="mt-2 text-sm text-ink-dim">{them} has picked their move.</p>}
     </Panel>
+  )
+}
+
+/** The fullest an effort bar draws, % of what's asked: past it the bar is simply full. */
+const EFFORT_FULL = 150
+
+/**
+ * Both riders' effort this second, each as a share of what their own move asks (idea 3), so a rider can see the other
+ * going for it whatever their FTPs. The tick marks 100 %: on target. The other side's bar waits while they aren't
+ * riding a move, and never shows their watts.
+ */
+export function Efforts({ me, them, name }: { me: number | null; them: number | null; name: string }) {
+  return (
+    <div className="mt-1 space-y-1" data-testid="live-efforts">
+      <EffortBar label="You" pct={me} idle="No power" />
+      <EffortBar label={name} pct={them} idle="Not riding a move right now" />
+    </div>
+  )
+}
+
+function EffortBar({ label, pct, idle }: { label: string; pct: number | null; idle: string }) {
+  const w = pct === null ? 0 : Math.min(pct, EFFORT_FULL) / EFFORT_FULL
+  const tone = pct === null ? '' : pct >= 100 ? 'bg-good' : pct >= 85 ? 'bg-warn' : 'bg-ink-faint'
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span className="w-20 shrink-0 truncate text-ink-dim">{label}</span>
+      <div
+        className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-panel-3"
+        role="meter"
+        aria-label={`${label}'s effort`}
+        aria-valuemin={0}
+        aria-valuemax={EFFORT_FULL}
+        aria-valuenow={pct ?? undefined}
+        aria-valuetext={pct === null ? idle : `${pct} % of the target`}
+      >
+        <div className={`h-full rounded-full ${tone}`} style={{ width: `${w * 100}%` }} />
+        <div className="absolute inset-y-0 w-px bg-ink" style={{ left: `${(100 / EFFORT_FULL) * 100}%` }} />
+      </div>
+      <span className="w-10 shrink-0 text-right font-display text-ink-dim">{pct === null ? '–' : `${pct} %`}</span>
+    </div>
   )
 }
 
