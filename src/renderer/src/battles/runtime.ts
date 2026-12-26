@@ -9,6 +9,7 @@ import type { BoutRow } from '@core/battles/match'
 import { afterEachSync, cloudStore } from '../cloud/runtime'
 import { communityStore } from '../community/runtime'
 import { isNative } from '../platform/native'
+import { profileKey } from '../platform/web-profiles'
 import { pushToast, rideStore } from '../stores/ride'
 import { windowShown } from '../stores/window-shown'
 import { pollMs, refreshBouts } from './bouts'
@@ -64,8 +65,37 @@ export function boutNews(before: readonly BoutRow[] | null, rows: readonly BoutR
   return out
 }
 
+/**
+ * Bouts that ended while the app was closed, said once at the next opening (a rating may have moved): those over now
+ * that weren't over when this device last read them, never one the rider gave up themselves. `seen` null: this device
+ * never kept a list, so nothing is said.
+ */
+export function endedAway(rows: readonly BoutRow[], me: string, seen: ReadonlySet<string> | null): BoutNews | null {
+  if (!seen) return null
+  const ended = rows.filter((r) => r.status === 'over' && !seen.has(r.id) && !(r.ended === 'resigned' && r.winner !== (r.a === me ? 'a' : 'b')))
+  if (!ended.length) return null
+  return { id: ended[0]!.id, kind: 'away', ...(ended.length > 1 ? { count: ended.length } : {}) }
+}
+
+const ENDED_KEY = 'battles.boutsEnded'
+function readEnded(): Set<string> | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(profileKey(ENDED_KEY)) ?? 'null') as unknown
+    return Array.isArray(v) ? new Set(v.filter((x): x is string => typeof x === 'string')) : null
+  } catch {
+    return null
+  }
+}
+function keepEnded(rows: readonly BoutRow[]): void {
+  try {
+    localStorage.setItem(profileKey(ENDED_KEY), JSON.stringify(rows.filter((r) => r.status === 'over').map((r) => r.id).slice(-200)))
+  } catch {
+    // a full or blocked store only means the next opening may not say what ended
+  }
+}
+
 /** A bout's news in words, with the friend's name. */
-export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string): { title: string; body: string } {
+export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string, me = ''): { title: string; body: string } {
   const quick = !!r && r.turnS <= 60
   switch (n.kind) {
     case 'asked':
@@ -81,6 +111,14 @@ export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string): { 
       return { title: `You lost on time to ${name}`, body: 'A turn ran out before you picked.' }
     case 'wonOnTime':
       return { title: `You won on time against ${name}`, body: 'Their turn ran out before they picked.' }
+    case 'away': {
+      if (n.count) return { title: `${n.count} of your bouts ended while you were away`, body: 'Your bouts list says how each went.' }
+      const won = !!r && r.winner !== null && r.winner === (r.a === me ? 'a' : 'b')
+      return {
+        title: won ? `You beat ${name} while you were away` : `${name} beat you while you were away`,
+        body: r?.ended === 'timeout' ? (won ? 'Their turn ran out before they picked.' : 'A turn ran out before you picked.') : 'Your bouts list has the fight.',
+      }
+    }
   }
 }
 
@@ -106,6 +144,12 @@ export function startPetBattles(): void {
     const { profile, friends } = communityStore.getState()
     if (!profile) return
     const news = boutNews(prev.rows, s.rows, profile.userId, Date.now())
+    // the first read since opening says what ended while the app was closed, once
+    if (!prev.rows) {
+      const away = endedAway(s.rows, profile.userId, readEnded())
+      if (away) news.push(away)
+    }
+    keepEnded(s.rows)
     if (!news.length) return
     if (s.watching > 0) {
       boutsStore.setState((x) => ({ news: [...x.news, ...news].slice(-8) }))
@@ -114,7 +158,7 @@ export function startPetBattles(): void {
     for (const n of news) {
       const r = s.rows.find((x) => x.id === n.id)
       const them = r ? (r.a === profile.userId ? r.b : r.a) : ''
-      pushToast({ tone: 'info', ...newsWords(n, r, friends.find((f) => f.userId === them)?.name ?? 'A friend') })
+      pushToast({ tone: 'info', ...newsWords(n, r, friends.find((f) => f.userId === them)?.name ?? 'A friend', profile.userId) })
     }
   })
   cloudStore.subscribe((s, prev) => {

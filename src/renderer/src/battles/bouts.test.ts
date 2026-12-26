@@ -7,7 +7,7 @@ vi.mock('../cloud/runtime', () => ({ cloudStore: {}, afterEachSync: vi.fn() }))
 vi.mock('../community/runtime', () => ({ communityStore: {} }))
 const { pollMs, settleDue } = await import('./bouts')
 const { waitingOnMe } = await import('./bouts-store')
-const { askWords, boutNews, newAsks, newsWords, readEvery } = await import('./runtime')
+const { askWords, boutNews, endedAway, newAsks, newsWords, readEvery } = await import('./runtime')
 const { readTeam, membersOf, teamOf, withLoaners, withLoanerPlaces } = await import('./team')
 
 const base = {
@@ -83,6 +83,17 @@ describe('pet bouts at runtime', () => {
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'timeout', winner: 'a' }], 'me', due - 1)).toEqual([{ id: 'on', kind: 'wonOnTime' }])
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'won', winner: 'b' }], 'me', due - 1)).toEqual([])
     expect(newsWords({ id: 'mine', kind: 'taken' }, mine, 'Sam')).toEqual({ title: 'Sam took your challenge', body: 'The bout is on, a minute a turn: a turn missed loses it.' })
+  })
+  it('says once at opening which bouts ended while the app was closed, counting several, never one given up here', () => {
+    const lost = row({ id: 'lost', status: 'over', ended: 'timeout', winner: 'b' })
+    const quit = row({ id: 'quit', status: 'over', ended: 'resigned', winner: 'b' })
+    const won = row({ id: 'won', status: 'over', ended: 'won', winner: 'a' })
+    expect(endedAway([lost], 'me', null)).toBeNull()
+    expect(endedAway([lost], 'me', new Set(['lost']))).toBeNull()
+    expect(endedAway([lost, quit], 'me', new Set())).toEqual({ id: 'lost', kind: 'away' })
+    expect(newsWords({ id: 'lost', kind: 'away' }, lost, 'Sam', 'me')).toEqual({ title: 'Sam beat you while you were away', body: 'A turn ran out before you picked.' })
+    expect(endedAway([lost, won], 'me', new Set())).toEqual({ id: 'lost', kind: 'away', count: 2 })
+    expect(newsWords({ id: 'lost', kind: 'away', count: 2 }, lost, 'Sam', 'me').title).toBe('2 of your bouts ended while you were away')
   })
   it('lends the Pen’s pets until there are three of the rider’s own', () => {
     const pen = (...kinds: string[]) => membersOf({ pets: kinds.map((kind, i) => ({ uid: `p${i}`, kind, name: kind, look: 'plain', xp: 500, caughtAt: i })), encounters: [], rides: [] }, false)

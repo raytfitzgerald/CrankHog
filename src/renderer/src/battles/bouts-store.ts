@@ -13,7 +13,9 @@ export const waitingOnMe = (rows: readonly BoutRow[], me: string, now: number): 
 /** Something about a bout the rider should hear of at once: in the town on its own banner, anywhere else as a note. */
 export interface BoutNews {
   readonly id: string
-  readonly kind: 'asked' | 'taken' | 'declined' | 'lostOnTime' | 'wonOnTime'
+  readonly kind: 'asked' | 'taken' | 'declined' | 'lostOnTime' | 'wonOnTime' | 'away'
+  /** For `away`: how many bouts ended while the app was closed (the id is the first of them). */
+  readonly count?: number
 }
 
 export interface BoutsState {

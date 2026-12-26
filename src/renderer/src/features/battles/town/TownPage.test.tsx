@@ -250,15 +250,21 @@ describe('the town', () => {
       delete searchNow.bout
     }
   })
-  it('tells the rider in town that their challenge was taken, over the town and never over the menu', async () => {
+  it('tells the rider in town that their challenge was taken, over a menu too; other news waits for the menu to close', async () => {
     const { boutsStore } = await import('../../../battles/bouts-store')
     boutsStore.setState({ news: [{ id: 'on', kind: 'taken' }] })
     try {
       render(<TownPage />)
       expect(screen.getByTestId('bout-news').textContent).toContain('Sam took your challenge')
+      // the clock is running, so it shows over the menu
       fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.getByTestId('bout-news')).toBeTruthy()
+      act(() => screen.getByText('OK').click())
+      expect(boutsStore.getState().news).toEqual([])
+      act(() => boutsStore.setState({ news: [{ id: 'on', kind: 'declined' }] }))
       expect(screen.queryByTestId('bout-news')).toBeNull()
       fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.getByTestId('bout-news').textContent).toContain('turned your challenge down')
       act(() => screen.getByText('OK').click())
       expect(screen.queryByTestId('bout-news')).toBeNull()
       expect(boutsStore.getState().news).toEqual([])

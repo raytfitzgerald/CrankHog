@@ -134,6 +134,9 @@ type Over =
   | { k: 'shop'; town: string; keeper: string }
   | { k: 'card'; uid: string }
 
+/** What a challenge taken may show over: a menu, shop, list or talk box, never a fight, a ride or an evolution. */
+const OVER_NEWS: ReadonlySet<Over['k']> = new Set(['talk', 'menu', 'pets', 'badges', 'board', 'map', 'post', 'desk', 'starter', 'name', 'shop', 'card'])
+
 /** Where you were and the towns you've been to, kept between visits (this device and profile). */
 interface Kept {
   readonly at: HubSpot | null
@@ -886,14 +889,35 @@ export function TownPage() {
   const news =
     firstNews && mine
       ? {
-          words: newsWords(firstNews, newsRow, newsRow ? nameOf(newsRow.a === mine ? newsRow.b : newsRow.a) : 'A friend'),
+          words: newsWords(firstNews, newsRow, newsRow ? nameOf(newsRow.a === mine ? newsRow.b : newsRow.a) : 'A friend', mine),
           open: !!newsRow && (firstNews.kind === 'asked' || firstNews.kind === 'taken'),
+          urgent: firstNews.kind === 'taken',
         }
       : null
   const readNews = (open: boolean) => {
     boutsStore.setState((x) => ({ news: x.news.slice(1) }))
     if (open && firstNews) setOver({ k: 'bout', id: firstNews.id })
   }
+  const newsBanner = news && (
+<div
+                  role="status"
+                  className="absolute top-[2.5%] left-1/2 z-30 flex max-w-[70%] -translate-x-1/2 items-center gap-[0.6em] rounded-[0.3em] border border-line bg-panel px-[0.7em] py-[0.25em] text-[0.8em] text-ink shadow-lg"
+                  data-testid="bout-news"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-display leading-tight">{news.words.title}</span>
+                    <span className="block text-[0.85em] leading-tight text-ink-dim">{news.words.body}</span>
+                  </span>
+                  {news.open && (
+                    <button type="button" className="shrink-0 rounded-[0.25em] bg-accent px-[0.5em] font-display text-on-accent" onClick={() => readNews(true)}>
+                      Open
+                    </button>
+                  )}
+                  <button type="button" className="shrink-0 font-display text-ink-dim hover:text-ink" onClick={() => readNews(false)}>
+                    OK
+                  </button>
+                </div>
+  )
   const liveRow = over?.k === 'bout' && mine ? (bouts.rows?.find((r) => r.id === over.id && isLiveBout(r) && r.status !== 'asked') ?? null) : null
 
   return (
@@ -929,28 +953,7 @@ export function TownPage() {
               <div className="pointer-events-none absolute top-[2.5%] left-[2%] rounded-[0.3em] bg-black/45 px-[0.5em] py-[0.1em] font-display text-[0.8em] text-white/90">
                 {place}
               </div>
-              {news && !sessionOver && (
-                // a bout's news while in town (a challenge taken, turned down, sent, or a bout lost on time): only over
-                // the walking town, never a fight, a ride or a talk box, which wait until it's read
-                <div
-                  role="status"
-                  className="absolute top-[2.5%] left-1/2 flex max-w-[70%] -translate-x-1/2 items-center gap-[0.6em] rounded-[0.3em] border border-line bg-panel px-[0.7em] py-[0.25em] text-[0.8em] text-ink shadow-lg"
-                  data-testid="bout-news"
-                >
-                  <span className="min-w-0">
-                    <span className="block font-display leading-tight">{news.words.title}</span>
-                    <span className="block text-[0.85em] leading-tight text-ink-dim">{news.words.body}</span>
-                  </span>
-                  {news.open && (
-                    <button type="button" className="shrink-0 rounded-[0.25em] bg-accent px-[0.5em] font-display text-on-accent" onClick={() => readNews(true)}>
-                      Open
-                    </button>
-                  )}
-                  <button type="button" className="shrink-0 font-display text-ink-dim hover:text-ink" onClick={() => readNews(false)}>
-                    OK
-                  </button>
-                </div>
-              )}
+              {news && !sessionOver && newsBanner}
               {sessionOver && (
                 <button
                   type="button"
@@ -974,6 +977,8 @@ export function TownPage() {
             </>
           )}
           {over && !liveRow && renderOver()}
+          {/* a challenge taken starts its clock, so that news comes over a menu, shop or talk box too (never a fight or a ride) */}
+          {news?.urgent && over && OVER_NEWS.has(over.k) && !liveRow && newsBanner}
           <Pad game={game} paused={over !== null} />
         </div>
         {upright && <p className="max-w-[20em] text-center text-sm text-white/70">Turn your phone sideways to play with a bigger picture.</p>}
