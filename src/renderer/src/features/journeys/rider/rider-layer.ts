@@ -151,6 +151,8 @@ const HEIGHT_SAMPLES = 48
 const HEIGHT_DRIFT_M = 0.5
 const REBASE_M = 600
 const TREES_EVERY_M = 250
+/** Planted again for land that has just come in this often at most, ms: at the start of a ride the tiles stream in for a while, each splitting the woods into more pieces. */
+const LAND_AGAIN_MS = 5_000
 /** Bridges are built from this far behind the rider to this far ahead, m. */
 const BRIDGES_BEHIND_M = 1500
 const BRIDGES_AHEAD_M = 3000
@@ -207,10 +209,14 @@ function inside(x: number, y: number, rings: number[][][]): boolean {
  */
 const nearSeaLevel = (f: RiderLayerFrame) => Math.abs(f.rider.ele) < 40
 
+let askedGl = false
+
 /** The depth range MapLibre has set for this layer: its own record of it, as asking WebGL holds the frame up (asked only if a version stops keeping one). */
 function depthRangeOf(map: MapLibre | null, renderer: THREE.WebGLRenderer): readonly [number, number] {
   const kept = (map as unknown as { painter?: { context?: { depthRange?: { current?: [number, number] } } } } | null)?.painter?.context?.depthRange?.current
   if (kept) return kept
+  if (import.meta.env.DEV && !askedGl) console.warn("MapLibre no longer keeps its depth range where depthRangeOf looks: WebGL is asked every frame, which is slow")
+  askedGl = true
   const gl = renderer.getContext()
   const [near = 0, far = 1] = gl.getParameter(gl.DEPTH_RANGE) as Float32Array
   return [near, far]
@@ -302,6 +308,7 @@ export function riderLayer(
   // how many buildings the town was last built from, and when to see whether newly arrived map tiles hold more
   let townCount = 0
   let landCount = 0
+  let landAgainAt = 0
   let townCheckAt = Infinity
   // a few of the heights the scenery stands at, and when to compare them with the ground as the map now has it. The
   // map's elevation comes in coarse first, and coarse tiles measure the tops of woods and towns (several metres up
@@ -691,6 +698,7 @@ export function riderLayer(
       return
     }
     landCount = land.length
+    landAgainAt = performance.now() + LAND_AGAIN_MS
     // the buildings first: trees are kept a crown's width clear of them, and the town is built from the same outlines
     const footprints = footprintsIn(map, townBox(f))
     const by = nearBuildings(footprints ?? [], TREE_CLEAR_M)
@@ -775,7 +783,9 @@ export function riderLayer(
   const checkTown = (f: RiderLayerFrame) => {
     if (!map) return
     // more of the woods in: without this, a ride that started before them had no trees for its first 250 m
-    if ((landIn(landBox(f))?.length ?? 0) > landCount) return growTrees(f)
+    // (one look once the wait is over, however many tiles came in meanwhile)
+    if (performance.now() < landAgainAt) townCheckAt = landAgainAt
+    else if ((landIn(landBox(f))?.length ?? 0) > landCount) return growTrees(f)
     const found = footprintsIn(map, townBox(f))
     if (found && found.length > townCount * 1.1 + 5) growTown(f, roadNear(f), found)
     // or a suspension bridge near the rider whose towers haven't been seen yet: built again, in case they've come in
@@ -1233,8 +1243,9 @@ export function riderLayer(
       birds.update(at, r.heading, wind, dt)
       meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3)
       nature.updateMatrixWorld()
-      trees.takePictures(renderer, depthRangeOf(map, renderer))
-      sunShadow.draw(renderer, scene, depthRangeOf(map, renderer))
+      const depth = depthRangeOf(map, renderer)
+      trees.takePictures(renderer, depth)
+      sunShadow.draw(renderer, scene, depth)
       if (!moon) renderer.render(groundScene, camera)
       setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
       renderer.render(scene, camera)

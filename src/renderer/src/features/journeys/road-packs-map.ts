@@ -48,7 +48,8 @@ const PHOTOS: Record<string, [number, number, number, number]> = {
   day: [0.14, 0, 1, 0.1],
   // grey dust under a hard sun
   moon: [-1, 0, 0.86, 0.25],
-  golden: [0.1, 0, 1, 0.08],
+  // richer again than an everyday ride's
+  golden: [0.22, 0, 1, 0.12],
   // washed out and lifted, as if under a dusting of snow
   snow: [-0.6, 0.28, 1, 0],
   rain: [-0.25, 0, 0.85, 0.04],

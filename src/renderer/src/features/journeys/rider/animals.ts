@@ -263,7 +263,7 @@ export class Birds {
     if (this.placed) move(this.middle)
   }
 
-  /** Once a frame: they keep over a spot ahead of the rider, drifting after it. */
+  /** Once a frame: they keep over a spot ahead of the rider, drifting after it (under Reduce Motion too, or they'd be left behind; only their wings and circling stop). */
   update(rider: THREE.Vector3, heading: number, seconds: number, dt: number): void {
     const h = (heading * Math.PI) / 180
     this.at.set(rider.x + Math.sin(h) * 130, rider.y, rider.z - Math.cos(h) * 130)
