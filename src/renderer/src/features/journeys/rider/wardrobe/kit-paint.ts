@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { BELLY, BONE, COSTUME_PATTERNS, darken, GLOVES, HIDE, HIDE_DARK, HOOF, shopCostume, SUIT, type CostumePattern, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
+import { leanBody } from './lean'
+import { tailor, type Piece } from './tailor'
 import { COACH_COSTUME_GLSL, COSTUME_LEGS, LONG_SLEEVES, SHOP_COSTUME_GLSL } from './costume-paints'
 
 // Paints the rider's body in a look. The model has no texture coordinates, so
@@ -402,6 +404,8 @@ export interface PaintOptions {
    * of the head bare, a fringe round the back and sides).
    */
   hair?: { colour: string; eyes: EyeLine; long: boolean; bald?: boolean } | null
+  /** Draws the eyes and brows here (none without: a face that's covered, or not a face). */
+  eyes?: EyeLine | null
 }
 
 // ---------- the minutes ladder's costumes ----------
@@ -521,8 +525,8 @@ const HOG_FLAT = 0.42
 
 /** The riders whose paint covers the whole body: its GLSL, the call, whether it paints the shoes, and how flat its light. */
 const SUITS: Partial<Record<JerseyLook['pattern'], { glsl: string; call: string; shoes: boolean; flat: number }>> = {
-  skeleton: { glsl: SKELETON_GLSL, call: 'skeleton(vRest, vKitRegion)', shoes: false, flat: 0 },
-  'hog-rider': { glsl: HOG_GLSL, call: 'hog(vRest, vKitRegion)', shoes: true, flat: HOG_FLAT },
+  skeleton: { glsl: SKELETON_GLSL, call: 'skeleton(vRest, vKitCloth.x)', shoes: false, flat: 0 },
+  'hog-rider': { glsl: HOG_GLSL, call: 'hog(vRest, vKitCloth.x)', shoes: true, flat: HOG_FLAT },
 }
 
 /**
@@ -532,79 +536,269 @@ const SUITS: Partial<Record<JerseyLook['pattern'], { glsl: string; call: string;
 export const costumeGlsl = (p: CostumePattern, skin = '#efb98f'): string =>
   `#define SKIN_TONE ${lin(skin)}\n#define SKIN_LINE ${lin(darken(skin, 0.82))}\nfloat jh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n${COSTUME_GLSL[p]}`
 
-/** Paints the skinned body in the look, with a jersey shader when the jersey has a pattern. */
+// ---------- the clothes ----------
+// The kit isn't only paint: the jersey, shorts, socks and gloves are cut out of the body and stood off it (tailor.ts),
+// and one shader paints them all, with each cloth's own sheen, its creases, and the seams, zip and pockets of a jersey.
+
+/** What each piece of the kit is to the shader. */
+export const PART = { skin: 0, jersey: 1, shorts: 2, socks: 3, gloves: 4, shoes: 5 } as const
+
+/** Costumes that are the rider's own skin, or show it: painted on, never stood off the body. */
+const PAINTED_ON: ReadonlySet<JerseyLook['pattern']> = new Set(['muscles', 'lifeguard', 'toga'])
+/** Patterns that aren't a cycling jersey: no zip, pockets or seams. */
+const NOT_LYCRA: ReadonlySet<JerseyLook['pattern']> = new Set([...COSTUME_PATTERNS, 'cuirass', 'skeleton', 'hog-rider'])
+
+/** Where the arm ends its parts out from the middle, m, in the paint's frame: the elbow and the wrist. */
+export interface Arm {
+  elbow: number
+  wrist: number
+}
+
+/** The jersey's lower edge, over the top of the shorts, and how high the shorts come up under it, m. */
+const JERSEY_HEM = 0.985
+const SHORTS_TOP = 1.045
+/** Where each pattern's legs end, m up from the ground: bibs above the knee, a tunic well above. */
+const LEG_HEM: Record<PantsLook['pattern'], number> = { ...CALF_PANTS, bibs: 0.605, panel: 0.605, greaves: 0.74 }
+/** Below this the leg is in its shoe, m. */
+const SHOE_TOP = 0.078
+/** How far one piece runs on under the next, m, so no gap opens between them as the body bends. */
+const UNDER = 0.03
+
+/** The collar's height, m: higher at the nape, dipping at the throat. */
+const collar = (p: { z: number }) => 1.527 + smoothstep(-0.02, 0.06, -p.z) * 0.034 - smoothstep(0, 0.07, p.z) * 0.022
+
+/** Whether the look goes in cycling shoes (rider-rig.ts puts them on), rather than sandals or hooves. */
+export const wearsShoes = (look: Look): boolean => look.pants.pattern !== 'greaves' && !SUITS[look.jersey.pattern]?.shoes
+
+/** The pieces of a look's kit, inside their hems, and the skin that shows between them. */
+function piecesOf(look: Look, arm: Arm, pal: Record<Region, THREE.Color>, trim: THREE.Color, skinColour: (corner: number) => THREE.Color): Piece[] {
+  const pants = look.pants
+  const pattern = look.jersey.pattern
+  const shop = shopCostume(look.jersey)
+  const painted = PAINTED_ON.has(pattern)
+  const legs = shop !== null && COSTUME_LEGS.has(shop)
+  const bareHands = pants.pattern === 'greaves'
+  const cuff = pattern === 'cuirass' ? 0.232 : shop !== null && LONG_SLEEVES.has(shop) ? arm.wrist - 0.008 : painted ? arm.elbow : ARM_X + (arm.elbow - ARM_X) * 0.8
+  const legHem = legs ? 0.12 : LEG_HEM[pants.pattern]
+  const sockTop = pants.pattern === 'greaves' ? SOCKS_TOP.greaves : Math.max(SOCKS_TOP[pants.pattern], legHem < 0.25 ? 0.22 : 0)
+  const loose = pants.pattern === 'baggies' ? 0.013 : pants.pattern === 'jeans' ? 0.008 : 0.0045
+  const ax = (p: { x: number }) => Math.abs(p.x)
+  // the skin tucks in under what covers it
+  const tuck = (d: number) => -0.012 * (1 - smoothstep(0, UNDER, d))
+  const flat = (c: THREE.Color) => () => c
+  const out: Piece[] = [
+    { from: 'skin', hems: [(p) => p.y - collar(p) + UNDER * 0.6, (p) => 0.12 - ax(p)], off: tuck, lip: 0, part: PART.skin, jersey: false, colour: skinColour },
+    { from: 'skin', hems: [(p) => ax(p) - cuff + UNDER, ...(bareHands ? [] : [(p: { x: number }) => arm.wrist + UNDER - ax(p)])], off: tuck, lip: 0, part: PART.skin, jersey: false, colour: skinColour },
+    { from: 'skin', hems: [(p) => legHem + UNDER - p.y, (p) => p.y - sockTop + UNDER * 0.6], off: tuck, lip: 0, part: PART.skin, jersey: false, colour: skinColour },
+    {
+      from: painted ? 'skin' : 'drape',
+      hems: [(p) => cuff - ax(p), (p) => (ax(p) > 0.17 ? 1 : collar(p) - p.y), (p) => p.y - JERSEY_HEM],
+      off: (d) => (painted ? 0.001 : 0.0065 + 0.004 * (1 - smoothstep(0, 0.12, d))),
+      lip: painted ? 0 : 0.006,
+      part: PART.jersey,
+      jersey: true,
+      colour: flat(pal.jersey),
+    },
+  ]
+  const side = (p: { x: number; y: number }) => (pants.pattern === 'panel' ? Math.min(ax(p) - 0.178, 0.95 - p.y) : pants.pattern === 'jeans' ? CALF_PANTS.jeans + CUFF_M - p.y : -1)
+  const leg = (colour: THREE.Color, extra: Piece['hems'], lip: number): Piece => ({
+    from: 'skin',
+    hems: [(p) => SHORTS_TOP - p.y, (p) => p.y - legHem, (p) => 0.3 - ax(p), ...extra],
+    // drawn in under the jersey
+    off: (_, p) => loose - (loose + 0.008) * smoothstep(0.95, 0.985, p.y),
+    lip,
+    part: PART.shorts,
+    jersey: legs,
+    colour: flat(colour),
+  })
+  const trimmed = pants.pattern === 'panel' || pants.pattern === 'jeans'
+  out.push(leg(pal.shorts, trimmed ? [(p) => -side(p)] : [], 0.004))
+  if (trimmed) out.push(leg(trim, [side], 0.004))
+  out.push({ from: 'skin', hems: [(p) => sockTop - p.y, ...(wearsShoes(look) ? [(p: { y: number }) => p.y - SHOE_TOP] : [])], off: () => 0.0032, lip: 0.003, part: PART.socks, jersey: false, colour: flat(pal.socks) })
+  if (!bareHands) out.push({ from: 'skin', hems: [(p) => ax(p) - arm.wrist], off: () => 0.0022, lip: 0.002, part: PART.gloves, jersey: false, colour: flat(pal.gloves) })
+  return out
+}
+
+const CLOTH_PARS = /* glsl */ `
+varying vec2 vKitCloth;
+uniform vec3 uKitEyes;
+uniform vec3 uKitHair;
+float kitHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float kitNoise(vec3 p) {
+  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(kitHash(i), kitHash(i + vec3(1, 0, 0)), f.x), mix(kitHash(i + vec3(0, 1, 0)), kitHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(kitHash(i + vec3(0, 0, 1)), kitHash(i + vec3(1, 0, 1)), f.x), mix(kitHash(i + vec3(0, 1, 1)), kitHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+// a line w wide at d = 0, no thinner than the screen can show, fading out where it's finer than a pixel
+float kitLine(float d, float w) { float px = fwidth(d) + 1e-5; return (1.0 - smoothstep(w, w + px, abs(d))) * min(1.0, w * 3.0 / px); }
+vec3 kitBump(vec3 n, vec3 view, float h) {
+  vec3 sx = dFdx(view); vec3 sy = dFdy(view);
+  vec3 r1 = cross(sy, n); vec3 r2 = cross(n, sx);
+  float d = dot(sx, r1);
+  return normalize(abs(d) * n - sign(d) * (dFdx(h) * r1 + dFdy(h) * r2));
+}
+`
+/** Seams and stitching over the paint; the zip and the three back pockets are a cycling jersey's. */
+const CLOTH_PAINT = /* glsl */ `
+int kitPart = int(vKitCloth.x + 0.5);
+float kitAx = abs(vRest.x);
+if (kitPart == ${PART.jersey}) {
+  float ln = 0.6 * kitLine(vKitCloth.y - 0.02, 0.0009);
+#ifdef KIT_LYCRA
+  float back = step(vRest.z, -0.03) * step(kitAx, 0.16);
+  ln = max(ln, back * kitLine(vRest.y - 1.112, 0.0013));
+  ln = max(ln, back * step(vRest.y, 1.112) * kitLine(kitAx - 0.05, 0.001));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), 0.8 * step(0.0, vRest.z) * kitLine(vRest.x, 0.0022));
+  diffuseColor.rgb *= 1.0 - 0.22 * back * smoothstep(1.095, 1.112, vRest.y) * step(vRest.y, 1.112);
+#endif
+  diffuseColor.rgb *= 1.0 - 0.5 * ln;
+} else if (kitPart == ${PART.shorts}) {
+  float ln = max(0.7 * kitLine(vKitCloth.y - 0.028, 0.0011), step(0.11, kitAx) * kitLine(vRest.z + 0.03, 0.0011));
+  diffuseColor.rgb *= 1.0 - 0.4 * ln;
+  diffuseColor.rgb += 0.05 * ln;
+} else if (kitPart == ${PART.socks}) {
+  diffuseColor.rgb *= 0.95 + 0.05 * sin(atan(vRest.z + 0.06, kitAx - 0.114) * 44.0) * (1.0 - smoothstep(0.0, 0.004, fwidth(vRest.y)));
+} else if (kitPart == ${PART.skin}) {
+  // a little life in the skin: warmer at the cheeks, nose, ears, elbows and knees; the lips; and the eyes and brows
+  vec3 e = vRest - uKitEyes;
+  e.x = kitAx - uKitEyes.x;
+  float face = step(uKitEyes.y - 0.12, vRest.y) * smoothstep(-0.05, 0.0, e.z);
+  float warm = face * (0.5 * (1.0 - smoothstep(0.012, 0.034, length(e - vec3(0.016, -0.036, 0.0)))) + 0.35 * (1.0 - smoothstep(0.006, 0.02, length(vec3(vRest.x, e.y + 0.034, 0.0)))));
+  warm += 0.35 * (1.0 - smoothstep(0.02, 0.07, abs(vRest.y - 0.545)));
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 0.8, 0.76), clamp(warm, 0.0, 1.0));
+  float lips = face * (1.0 - smoothstep(0.55, 1.0, length(vec2(vRest.x / 0.025, (e.y + 0.0685) / 0.0085))));
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 0.52, 0.5), lips * 0.75);
+  if (face > 0.0) {
+    float aa = fwidth(vRest.y) + 1e-5;
+    vec2 q = e.xy;
+    float lid = 0.0054 * sqrt(max(0.0, 1.0 - pow(q.x / 0.0138, 2.0)));
+    float open = step(abs(q.x), 0.0138) * (1.0 - smoothstep(-aa, aa, abs(q.y) - lid));
+    float iris = length(vec2(q.x, q.y - 0.0004));
+    vec3 eye = mix(vec3(0.9, 0.9, 0.88), uKitHair * 0.5 + vec3(0.05, 0.04, 0.03), 1.0 - smoothstep(0.0056 - aa, 0.0056 + aa, iris));
+    eye = mix(eye, vec3(0.01), 1.0 - smoothstep(0.0026 - aa, 0.0026 + aa, iris));
+    diffuseColor.rgb = mix(diffuseColor.rgb, eye, open);
+    float lash = step(abs(q.x), 0.0145) * (1.0 - smoothstep(0.0012, 0.0012 + aa, abs(q.y - lid - 0.0004)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.02, 0.02), lash * 0.85);
+    float arch = 0.0215 - 9.0 * (q.x - 0.003) * (q.x - 0.003);
+    float brow = smoothstep(0.021, 0.015, abs(q.x - 0.001)) * (1.0 - smoothstep(0.0024, 0.0024 + aa, abs(q.y - arch)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uKitHair, brow * 0.85);
+  }
+}
+`
+/** Creases across the waist and under the arms, and a soft unevenness to all of it. Gone where they'd be finer than a pixel. */
+const CLOTH_NORMAL = /* glsl */ `
+#ifndef KIT_PLATE
+if (kitPart > 0) {
+  float h = kitNoise(vRest * 30.0) * 0.0012;
+  if (kitPart == ${PART.jersey}) {
+    float waist = smoothstep(1.17, 1.03, vRest.y) * step(kitAx, 0.2);
+    float pit = smoothstep(0.13, 0.19, kitAx) * smoothstep(1.34, 1.45, vRest.y);
+    h += sin(vRest.y * 150.0 + kitNoise(vRest * 22.0) * 9.0 + vRest.x * 14.0) * 0.0006 * waist;
+    h += sin((kitAx - vRest.y * 0.7) * 170.0 + kitNoise(vRest * 24.0) * 8.0) * 0.0006 * pit;
+#ifdef KIT_LYCRA
+    h += 0.0025 * step(vRest.z, -0.03) * step(kitAx, 0.16) * smoothstep(1.112, 1.105, vRest.y);
+#endif
+  } else h *= 0.5;
+  normal = kitBump(normal, -vViewPosition, h * (1.0 - smoothstep(0.004, 0.012, fwidth(vRest.y))));
+}
+#endif
+`
+const CLOTH_ROUGHNESS = /* glsl */ `
+roughnessFactor = kitPart == ${PART.shorts} ? 0.55 : kitPart == ${PART.skin} ? 0.6 : kitPart == ${PART.gloves} ? 0.65 : 0.74;
+#ifdef KIT_PLATE
+if (kitPart == ${PART.jersey} && kitAx < 0.23) roughnessFactor = 0.42;
+#endif
+`
+/** Cloth scatters the sun rather than mirroring it: without this a low sun behind the rider bleaches dark kit to grey. */
+const CLOTH_GLARE = /* glsl */ `
+#ifdef KIT_PLATE
+if (kitPart != ${PART.jersey})
+#endif
+reflectedLight.directSpecular *= kitPart == ${PART.skin} ? 0.6 : 0.25;
+`
+/** Light caught along an edge: a bloom on cloth, a warm glow through skin. By the light that falls there, so never at night. */
+const CLOTH_RIM = /* glsl */ `
+float kitRim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
+outgoingLight += kitRim * (reflectedLight.indirectDiffuse + 0.35 * reflectedLight.directDiffuse) * (kitPart == ${PART.skin} ? vec3(1.1, 0.5, 0.35) : vec3(0.7));
+`
+
+/** Dresses the skinned body in the look: its clothes cut, stood off the body and painted, the jersey's pattern and all. */
 export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opts: PaintOptions = {}): void {
-  const g = mesh.geometry.clone()
-  const pos = g.getAttribute('position')
-  const idx = g.getAttribute('skinIndex')
-  const wt = g.getAttribute('skinWeight')
   const names = mesh.skeleton.bones.map((b) => b.name)
   const pants = look.pants
   const frame = opts.frame ?? null
-  // a shop costume paints the forearms too when its sleeves are long, and the legs when it covers them
-  const shop = shopCostume(look.jersey)
-  const sleeves = shop !== null && LONG_SLEEVES.has(shop)
-  const legs = shop !== null && COSTUME_LEGS.has(shop)
+  const suit = SUITS[look.jersey.pattern] ?? null
+  const joint = (n: string) => mesh.skeleton.bones[names.indexOf(n)]!.getWorldPosition(new THREE.Vector3())
+  const body = leanBody(mesh, joint, frame !== null)
   const pal: Record<Region, THREE.Color> = {
     jersey: new THREE.Color(look.jersey.base),
     shorts: new THREE.Color(pants.base),
     skin: new THREE.Color(skin),
     gloves: new THREE.Color(pants.pattern === 'greaves' ? skin : GLOVES),
-    // navy like the Pixel Road's: white ones read as bare feet on a rider standing
-    shoes: new THREE.Color(pants.pattern === 'greaves' ? pants.socks : (pants.shoes ?? '#1a2034')),
+    shoes: new THREE.Color(shoeColour(look)),
     socks: new THREE.Color(pants.socks),
   }
-  const trim = new THREE.Color(pants.trim)
-  const hair = opts.hair ? new THREE.Color(opts.hair.colour) : null
-  const colors = new Float32Array(pos.count * 3)
-  const jersey = new Float32Array(pos.count)
-  // a rider's suit (the skeleton's bones, the hog's hide) paints the whole body, and needs to know each part
-  const suit = SUITS[look.jersey.pattern] ?? null
-  const kitRegion = suit ? new Float32Array(pos.count) : null
   // the rest pose as the patterns see it: the body itself for the male, mapped onto his for anyone else
-  const rest = frame ? new Float32Array(pos.count * 3) : null
-  const v = { x: 0, y: 0, z: 0 }
-  for (let i = 0; i < pos.count; i++) {
-    let best = 0
-    for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, best)) best = k
-    const bone = names[idx.getComponent(i, best)] ?? ''
-    v.x = pos.getX(i)
-    v.y = pos.getY(i)
-    v.z = pos.getZ(i)
-    const p = toReference(v, bone, frame)
-    if (rest) rest.set([p.x, p.y, p.z], i * 3)
-    const region = regionOf(bone, p.y, pants.pattern)
-    const c = hair && opts.hair && region === 'skin' && bone === 'Head' && hairAt(v, opts.hair.eyes, opts.hair.long, opts.hair.bald) ? hair : region === 'shorts' && pantsTrimAt(p, bone, pants.pattern) ? trim : pal[region]
-    colors.set([c.r, c.g, c.b], i * 3)
-    const covered = region === 'jersey' || (sleeves && /^lowerarm/.test(bone)) || (legs && region !== 'shoes' && /^(thigh|calf|pelvis|root)/.test(bone))
-    jersey[i] = suit ? (region === 'shoes' && !suit.shoes ? 0 : 1) : covered ? 1 : 0
-    if (kitRegion) kitRegion[i] = KIT_REGION[region]
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  if (kitRegion) g.setAttribute('kitRegion', new THREE.BufferAttribute(kitRegion, 1))
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 })
-  if (look.jersey.pattern !== 'plain') {
-    g.setAttribute('rest', rest ? new THREE.BufferAttribute(rest, 3) : pos.clone())
-    g.setAttribute('kitJersey', new THREE.BufferAttribute(jersey, 1))
-    const uniforms = { uKit: { value: palette(look.jersey, skin) }, uKitPattern: { value: PATTERN_ID[look.jersey.pattern] } }
-    // a costume paints itself; every other pattern is the kit shader's
-    const dressed = (COSTUME_PATTERNS as readonly string[]).includes(look.jersey.pattern) ? (look.jersey.pattern as CostumePattern) : null
-    mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, uniforms)
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec3 rest;\nattribute float kitJersey;\nvarying vec3 vRest;\nvarying float vKitJersey;${suit ? '\nattribute float kitRegion;\nvarying float vKitRegion;' : ''}`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = rest;\nvKitJersey = kitJersey;${suit ? '\nvKitRegion = kitRegion;' : ''}`)
-      const paint = suit ? `varying vec3 vRest;\nvarying float vKitJersey;\nvarying float vKitRegion;\n${suit.glsl}` : dressed ? `varying vec3 vRest;\nvarying float vKitJersey;\n${costumeGlsl(dressed, skin)}` : GLSL
-      const call = suit ? suit.call : dressed ? 'costume(vRest)' : 'kitColour(vRest)'
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${paint}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${call};`)
-      if (suit?.flat) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (vKitJersey > 0.5) totalEmissiveRadiance += diffuseColor.rgb * ${suit.flat.toFixed(2)};`)
+  const at = (from: Float32Array, i: number) => ({ x: from[i * 3]!, y: from[i * 3 + 1]!, z: from[i * 3 + 2]! })
+  const mapped = (from: Float32Array) => {
+    const out = new Float32Array(body.count * 3)
+    for (let i = 0; i < body.count; i++) {
+      const p = toReference(at(from, i), names[body.main[i]!]!, frame)
+      out.set([p.x, p.y, p.z], i * 3)
     }
-    mat.customProgramCacheKey = () => (suit ? `crankhog-kit-${look.jersey.pattern}` : dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' || dressed === 'toga' || dressed === 'guard' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
+    return out
   }
+  const rest = mapped(body.rest)
+  const hair = opts.hair ? new THREE.Color(opts.hair.colour) : null
+  const scalp = (i: number) => (hair && opts.hair && names[body.main[i]!] === 'Head' && hairAt(at(body.rest, i), opts.hair.eyes, opts.hair.long, opts.hair.bald) ? hair : pal.skin)
+  const arm: Arm = { elbow: Math.abs(toReference(joint('lowerarm_l'), 'lowerarm_l', frame).x), wrist: Math.abs(toReference(joint('hand_l'), 'hand_l', frame).x) }
+  // a rider's suit (the skeleton's bones, the hog's hide) paints the whole body, and needs to know each part
+  const region = (i: number) => regionOf(names[body.main[i]!]!, rest[i * 3 + 1]!, pants.pattern)
+  const pieces: Piece[] = suit
+    ? [{ from: 'skin', hems: [], off: () => 0, lip: 0, part: (i) => KIT_REGION[region(i)], jersey: (i) => suit.shoes || region(i) !== 'shoes', colour: (i) => pal[region(i)] }]
+    : piecesOf(look, arm, pal, new THREE.Color(pants.trim), scalp)
+  const g = tailor(body, suit ? { skin: rest, drape: rest } : { skin: mapped(body.skin), drape: mapped(body.drape) }, pieces)
+
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 })
+  // a costume paints itself; every other pattern is the kit shader's
+  const dressed = (COSTUME_PATTERNS as readonly string[]).includes(look.jersey.pattern) ? (look.jersey.pattern as CostumePattern) : null
+  const lycra = !NOT_LYCRA.has(look.jersey.pattern)
+  const plate = look.jersey.pattern === 'cuirass'
+  const eyes = opts.eyes ? toReference(opts.eyes, 'Head', frame) : { x: 0, y: 99, z: 0 }
+  const uniforms = {
+    uKit: { value: palette(look.jersey, skin) },
+    uKitPattern: { value: PATTERN_ID[look.jersey.pattern] },
+    uKitEyes: { value: new THREE.Vector3(eyes.x, eyes.y, eyes.z) },
+    uKitHair: { value: new THREE.Color(look.body.hair) },
+  }
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 rest;\nattribute float kitJersey;\nattribute vec2 kitCloth;\nvarying vec3 vRest;\nvarying float vKitJersey;\nvarying vec2 vKitCloth;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = rest;\nvKitJersey = kitJersey;\nvKitCloth = kitCloth;')
+    const pars = 'varying vec3 vRest;\nvarying float vKitJersey;\n'
+    const paint = suit ? `${pars}varying vec2 vKitCloth;\n${suit.glsl}` : `${dressed ? `${pars}${costumeGlsl(dressed, skin)}` : GLSL}\n${CLOTH_PARS}`
+    const call = suit ? suit.call : dressed ? 'costume(vRest)' : 'kitColour(vRest)'
+    const defines = `${lycra ? '#define KIT_LYCRA\n' : ''}${plate ? '#define KIT_PLATE\n' : ''}`
+    let f = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${defines}${paint}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${call};\n${suit ? '' : CLOTH_PAINT}`)
+    if (suit?.flat) f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (vKitJersey > 0.5) totalEmissiveRadiance += diffuseColor.rgb * ${suit.flat.toFixed(2)};`)
+    if (!suit)
+      f = f
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${CLOTH_ROUGHNESS}`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${CLOTH_NORMAL}`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLOTH_GLARE}`)
+        .replace('#include <opaque_fragment>', `${CLOTH_RIM}\n#include <opaque_fragment>`)
+    shader.fragmentShader = f
+  }
+  mat.customProgramCacheKey = () =>
+    suit ? `crankhog-kit-${look.jersey.pattern}` : dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' || dressed === 'toga' || dressed === 'guard' ? `-${skin}` : ''}` : plate ? 'crankhog-kit-plate' : 'crankhog-kit-jersey'
   mesh.geometry = g
   mesh.material = mat
   mesh.frustumCulled = false
   mesh.castShadow = false
 }
+
+/** The shoes' colour: the pants' own, or navy like the Pixel Road's; a tunic's sandals go by its socks. */
+export const shoeColour = (look: Look): string => (look.pants.pattern === 'greaves' ? look.pants.socks : (look.pants.shoes ?? '#1a2034'))

@@ -75,6 +75,12 @@ export interface Piece {
 
 const WALLS = ['#f1ead9', '#e8dcc0', '#efe3cf', '#d9c7a4', '#f3efe6', '#e6d2b8', '#dcd6cc', '#cdbb98', '#e9d9c9', '#d8cfc2']
 const TILE_ROOFS = ['#a4543c', '#8e4a36', '#b0603f', '#4b5058', '#5a5f66', '#6a4d3b']
+const TIMBER = ['#7a5436', '#8c6442', '#64452e']
+const CHIMNEYS = ['#a8654c', '#c9bfae', '#8d8a84']
+const DOORS = ['#4f6b52', '#7a3f2e', '#3f5872', '#6b4a30', '#a08a5c']
+const TRIM = new THREE.Color('#e9e4d8')
+/** How deep the board along a roof's edge is, m. */
+const ROOF_DEEP_M = 0.2
 const FLAT_ROOFS = ['#8b8a86', '#9a948a', '#7f7d78']
 
 const hash = (n: number) => {
@@ -163,13 +169,51 @@ function facadeTexture(kind: Facade): THREE.CanvasTexture {
   return t
 }
 
+/** How big a stretch of roof its picture covers, m, and a spot in it that's plain. */
+const TILES_M = 2.4
+const PLAIN_ROOF_UV: [number, number, number, number, number, number] = [0.5, 0.02, 0.5, 0.02, 0.5, 0.02]
+let tiles: THREE.CanvasTexture | null = null
+/** Rows of roof tiles, each its own shade of white (the roof's colour tints them), with the shadow of the row above. */
+function roofTexture(): THREE.CanvasTexture {
+  if (tiles) return tiles
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const g = c.getContext('2d')!
+  g.fillStyle = '#ffffff'
+  g.fillRect(0, 0, 256, 256)
+  const rows = 8
+  const across = 10
+  for (let y = 0; y < rows; y++)
+    for (let x = -1; x <= across; x++) {
+      const w = 256 / across
+      const h = 256 / rows
+      const left = (x + (y % 2) / 2) * w
+      // the ends of a row are one tile, so the picture repeats
+      const shade = 226 + Math.round(hash(y * 31 + ((x + across) % across)) * 29)
+      g.fillStyle = `rgb(${shade}, ${shade}, ${shade})`
+      g.fillRect(left, y * h, w - 1.5, h)
+      g.fillStyle = 'rgba(0, 0, 0, 0.26)'
+      g.fillRect(left, y * h, w, 4)
+      g.fillStyle = 'rgba(0, 0, 0, 0.2)'
+      g.fillRect(left + w - 2, y * h, 2, h)
+    }
+  // the plain spot, along its bottom edge
+  g.fillStyle = '#ffffff'
+  g.fillRect(118, 244, 20, 12)
+  tiles = new THREE.CanvasTexture(c)
+  tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping
+  tiles.colorSpace = THREE.SRGBColorSpace
+  tiles.anisotropy = 8
+  return tiles
+}
+
 export function buildingMaterials() {
   const walls = {} as Record<Facade, THREE.MeshStandardMaterial>
   for (const f of FACADES) walls[f] = new THREE.MeshStandardMaterial({ map: facadeTexture(f), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })
   // roofs win a near tie with whatever they cross at a shallow angle (the map's ground, bumped up over towns in its
   // data; a neighbour's roof): from a distance the two are too close in depth to tell apart, and the roof flickered
   // (a constant nudge only: one scaled by the slope pushed roofs through the walls next to them at a glancing angle)
-  const roofs = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 })
+  const roofs = new THREE.MeshStandardMaterial({ map: roofTexture(), vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 })
   return { walls, roofs }
 }
 
@@ -457,7 +501,7 @@ function minRect(pts: [number, number][]) {
       best = { area, u, v, c: [ca * u[0] + cb * v[0], ca * u[1] + cb * v[1]], hl: (a1 - a0) / 2, hw: (b1 - b0) / 2 }
     }
   }
-  if (best && best.hw > best.hl) return { ...best, u: best.v, v: [-best.v[0], -best.v[1]] as [number, number], hl: best.hw, hw: best.hl }
+  if (best && best.hw > best.hl) return { ...best, u: best.v, v: [-best.u[0], -best.u[1]] as [number, number], hl: best.hw, hw: best.hl }
   return best
 }
 
@@ -611,20 +655,61 @@ export function buildTown(
       const W = rect.hw + ROOF_OVERHANG_M
       const drop = Math.tan(pitch) * ROOF_OVERHANG_M
       const roof = new THREE.Color(pick(TILE_ROOFS, hash(fp.seed + 5))).multiplyScalar(0.92 + hash(fp.seed + 6) * 0.16)
+      const wood = new THREE.Color(pick(TIMBER, hash(fp.seed + 8)))
+      const timber = hash(fp.seed + 7) < 0.45
+      const trim = timber ? wood.clone().multiplyScalar(0.8) : TRIM
+      /** A strip of plain colour from a to b, `deep` down. */
+      const strip = (a: THREE.Vector3, b: THREE.Vector3, deep: THREE.Vector3, colour: THREE.Color) => {
+        const c = a.clone().add(deep)
+        const d = b.clone().add(deep)
+        roofs.tri(a, b, d, PLAIN_ROOF_UV, colour)
+        roofs.tri(a, d, c, PLAIN_ROOF_UV, colour)
+      }
+      /** An upright box standing in the roof's own axes: its middle, its half sizes, and from where to where. */
+      const upright = (along: number, across: number, halfL: number, halfW: number, from: number, to: number, colour: THREE.Color) => {
+        const c = [at(along - halfL, across - halfW, to), at(along + halfL, across - halfW, to), at(along + halfL, across + halfW, to), at(along - halfL, across + halfW, to)]
+        const deep = v(0, from - to, 0)
+        for (let i = 0; i < 4; i++) strip(c[i]!, c[(i + 1) % 4]!, deep, colour)
+        roofs.tri(c[0]!, c[1]!, c[2]!, PLAIN_ROOF_UV, colour)
+        roofs.tri(c[0]!, c[2]!, c[3]!, PLAIN_ROOF_UV, colour)
+      }
+      // a chimney near one end of the ridge, with a lip round its top
+      if (hash(fp.seed + 9) < 0.8 && fp.minHeight === 0) {
+        const along = (hash(fp.seed + 10) < 0.5 ? -1 : 1) * rect.hl * 0.55
+        const brick = new THREE.Color(pick(CHIMNEYS, hash(fp.seed + 12)))
+        upright(along, rect.hw * 0.18, 0.32, 0.27, y1, ridge + 0.75, brick)
+        upright(along, rect.hw * 0.18, 0.4, 0.35, ridge + 0.75, ridge + 0.87, brick.clone().multiplyScalar(0.7))
+      }
+      // a door in the middle of a long side
+      if (fp.minHeight === 0 && rect.hl > 2.5) {
+        const side = hash(fp.seed + 13) < 0.5 ? -1 : 1
+        const door = new THREE.Color(pick(DOORS, hash(fp.seed + 14)))
+        // the ground by the door: on a slope, the door is on whichever floor meets it
+        const foot = toLocal(outer[0]![0]!, outer[0]![1]!, (low + uphill) / 2).y
+        upright(0, side * rect.hw, 0.6, 0.05, foot - 0.6, foot + 2.16, TRIM)
+        upright(0, side * rect.hw, 0.48, 0.08, foot - 0.6, foot + 2.05, door)
+      }
       for (const side of [-1, 1]) {
         const e0 = at(-L, side * W, y1 - drop)
         const e1 = at(L, side * W, y1 - drop)
         const r1 = at(L, 0, ridge)
         const r0 = at(-L, 0, ridge)
-        roofs.tri(e0, e1, r1, [0, 0, 1, 0, 1, 1], roof)
-        roofs.tri(e0, r1, r0, [0, 0, 1, 1, 0, 1], roof)
+        const across = (2 * L) / TILES_M
+        const down = Math.hypot(W, ridge - (y1 - drop)) / TILES_M
+        roofs.tri(e0, e1, r1, [0, 0, across, 0, across, down], roof)
+        roofs.tri(e0, r1, r0, [0, 0, across, down, 0, down], roof)
+        // the roof has a thickness: a board along the eaves, and one up each end
+        const deep = v(0, -ROOF_DEEP_M, 0)
+        strip(e0, e1, deep, trim)
+        strip(e0, r0, deep, trim)
+        strip(e1, r1, deep, trim)
         // the gable: a triangle of wall at each end, under the ridge
         const end = side * rect.hl
         const g0 = at(end, -rect.hw, y1)
         const g1 = at(end, rect.hw, y1)
         const g2 = at(end, 0, ridge)
         // plain plaster: the window grid would be cut on the slant by the roof line
-        walls.tri(g0, g1, g2, PLASTER_UV, wall)
+        walls.tri(g0, g1, g2, PLASTER_UV, timber ? wood : wall)
       }
     } else {
       // a flat roof, a touch above the walls (a piece at a time: they meet edge to edge)
@@ -637,7 +722,7 @@ export function buildTown(
           const a = all[i!]!
           const b = all[j!]!
           const c = all[k!]!
-          roofs.tri(v(a.x, y1 + 0.05, a.y), v(b.x, y1 + 0.05, b.y), v(c.x, y1 + 0.05, c.y), [0, 0, 1, 0, 0, 1], roof)
+          roofs.tri(v(a.x, y1 + 0.05, a.y), v(b.x, y1 + 0.05, b.y), v(c.x, y1 + 0.05, c.y), PLAIN_ROOF_UV, roof)
         }
       }
     }
