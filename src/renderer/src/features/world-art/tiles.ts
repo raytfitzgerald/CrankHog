@@ -138,6 +138,8 @@ function sandy(map: GameMap): boolean {
 /** On a town map, a patch of snow or ice ends in a ragged edge rather than the tile's square one: where a side meets
  * something else, a wavy strip of the ground beside it (scree in the mountains, else grass) is drawn back over it, and
  * deeper where two open sides meet, so the corners round off. The same every time, from the tile's place. */
+const STANDS_ON_GROUND = new Set(['rock', 'cliff', 'sign', 'waystone', 'pine', 'stonewall', 'slab', 'trough', 'woodpile', 'mark'])
+
 function fray(
   g: G,
   x: number,
@@ -153,7 +155,8 @@ function fray(
   const open = (dx: number, dy: number) => {
     const t = tileAt(map, tx + dx, ty + dy)
     // the map's edge and walls of rock carry on the patch rather than cutting it
-    return !!t && !same.includes(t.art) && t.art !== 'rock' && t.art !== 'cliff' && (!opts.only || opts.only.includes(t.art))
+    // (and so do the things standing on the ground: they stand on whatever's round them, so no edge is cut round them)
+    return !!t && !same.includes(t.art) && !STANDS_ON_GROUND.has(t.art) && (!opts.only || opts.only.includes(t.art))
   }
   const n = open(0, -1), so = open(0, 1), w = open(-1, 0), e = open(1, 0)
   if (!n && !so && !w && !e) return
@@ -191,16 +194,16 @@ function fray(
   g.restore()
 }
 
-type Ground = 'grass' | 'sand' | 'scree' | 'snow'
+type Ground = 'grass' | 'sand' | 'scree' | 'snow' | 'mud' | 'ice'
 const GROUND_OF: Readonly<Record<string, Ground>> = {
-  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree', drift: 'snow', ice: 'snow', veg: 'grass',
+  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree', drift: 'snow', ice: 'ice', veg: 'grass', mud: 'mud',
 }
 /** The plain ground most of the eight tiles round (tx, ty) are: grass, sand, scree or snow. */
 function groundAround(map: GameMap, tx: number, ty: number, skip: readonly string[] = []): Ground {
   // the eight round it, then further out, so the middle of a patch of long grass or a stand of pines in the scree still
   // knows it's in the scree
   for (let r = 1; r <= 3; r++) {
-    const n = { grass: 0, sand: 0, scree: 0, snow: 0 }
+    const n = { grass: 0, sand: 0, scree: 0, snow: 0, mud: 0, ice: 0 }
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
@@ -220,7 +223,29 @@ function plainGround(g: G, x: number, y: number, tx: number, ty: number, map: Ga
   if (kind === 'sand') sand(g, x, y, tx, ty)
   else if (kind === 'scree') scree(g, x, y, tx, ty, map)
   else if (kind === 'snow') snow(g, x, y, tx, ty)
+  else if (kind === 'mud') mud(g, x, y, tx, ty)
+  else if (kind === 'ice') ice(g, x, y, tx, ty)
   else grass(g, x, y, tx, ty)
+}
+
+function ice(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#c4e0f2')
+  dith(g, x, y, TILE, TILE, '#aed2ea', 0.25)
+  for (let i = 0; i < TILE; i++) if ((i + tx * 3 + ty * 5) % 11 === 0) rect(g, x + i, y + 3, 3, 1, '#eef8ff')
+  if (hash(tx, ty, 95) > 0.5) {
+    let cx = x + 2 + Math.floor(hash(tx, ty, 96) * 8), cy = y + 2 + Math.floor(hash(tx, ty, 97) * 8)
+    for (let k = 0; k < 6; k++) { px(g, cx, cy, '#8ab4d0'); cx += 1; cy += hash(tx, ty, k + 98) > 0.5 ? 1 : 0 }
+  }
+}
+
+function mud(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#5e4630')
+  dith(g, x, y, TILE, TILE, '#4a3422', 0.35)
+  dith(g, x, y, TILE, TILE, '#7a6044', 0.1)
+  // a puddle and the odd bubble
+  const px0 = x + 3 + Math.floor(hash(tx, ty, 60) * 6), py0 = y + 4 + Math.floor(hash(tx, ty, 61) * 6)
+  rect(g, px0, py0, 6, 3, '#3a2a1c'); rect(g, px0 + 1, py0, 3, 1, '#8a7a64')
+  for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 62) * 15), y + Math.floor(hash(tx, ty, k + 64) * 15), '#9a8668')
 }
 
 function snow(g: G, x: number, y: number, tx: number, ty: number): void {
@@ -407,7 +432,7 @@ function water(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
   if (wanders) fray(g, x, y, tx, ty, map, ['water', 'bridge', 'bridgerail', 'shallows'], { only: NATURAL_BANK, rim: '#6a5034' })
 }
 /** What a town's natural water meets on a bank that wanders. */
-const NATURAL_BANK: readonly string[] = ['grass', 'tallgrass', 'flowers', 'sand', 'dunes', 'bracken', 'mud', 'scree', 'oak', 'pine', 'tree']
+const NATURAL_BANK: readonly string[] = ['grass', 'tallgrass', 'flowers', 'sand', 'dunes', 'bracken', 'mud', 'scree', 'oak', 'pine', 'tree', 'ice', 'drift']
 /** Town maps whose water is laid out by hand and stays straight: the salt pans. */
 const STRAIGHT_WATER = new Set(['hub.saltpan'])
 
@@ -1079,13 +1104,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'mud': {
-      rect(g, x, y, TILE, TILE, '#5e4630')
-      dith(g, x, y, TILE, TILE, '#4a3422', 0.35)
-      dith(g, x, y, TILE, TILE, '#7a6044', 0.1)
-      // a puddle and the odd bubble
-      const px0 = x + 3 + Math.floor(hash(tx, ty, 60) * 6), py0 = y + 4 + Math.floor(hash(tx, ty, 61) * 6)
-      rect(g, px0, py0, 6, 3, '#3a2a1c'); rect(g, px0 + 1, py0, 3, 1, '#8a7a64')
-      for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 62) * 15), y + Math.floor(hash(tx, ty, k + 64) * 15), '#9a8668')
+      mud(g, x, y, tx, ty)
       fray(g, x, y, tx, ty, map, ['mud', 'water', 'shallows', 'bridge', 'roof', 'housewall', 'housewindow', 'housedoor'])
       return
     }
@@ -1127,13 +1146,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'ice': {
       // a frozen lake: pale blue, a sheen across it and a few hairline cracks
-      rect(g, x, y, TILE, TILE, '#c4e0f2')
-      dith(g, x, y, TILE, TILE, '#aed2ea', 0.25)
-      for (let i = 0; i < TILE; i++) if ((i + tx * 3 + ty * 5) % 11 === 0) rect(g, x + i, y + 3, 3, 1, '#eef8ff')
-      if (hash(tx, ty, 95) > 0.5) {
-        let cx = x + 2 + Math.floor(hash(tx, ty, 96) * 8), cy = y + 2 + Math.floor(hash(tx, ty, 97) * 8)
-        for (let k = 0; k < 6; k++) { px(g, cx, cy, '#8ab4d0'); cx += 1; cy += hash(tx, ty, k + 98) > 0.5 ? 1 : 0 }
-      }
+      ice(g, x, y, tx, ty)
       fray(g, x, y, tx, ty, map, ['ice', 'water', 'shallows', 'bridge'])
       return
     }
@@ -1182,7 +1195,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'drift': {
       // deep snow, with the light catching it
       snow(g, x, y, tx, ty)
-      fray(g, x, y, tx, ty, map, ['drift', 'ice', 'snow'])
+      fray(g, x, y, tx, ty, map, ['drift', 'ice', 'snow', 'water', 'shallows', 'mud', 'cavefloor', 'bracken'])
       return
     }
     case 'bracken': {

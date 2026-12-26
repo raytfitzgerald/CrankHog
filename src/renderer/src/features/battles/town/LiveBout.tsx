@@ -59,14 +59,22 @@ export function LiveBout({
     return (
       <div className="flex h-full min-h-0 flex-col gap-2" data-testid="live-bout">
         <div className="flex shrink-0 items-center justify-between gap-2">
-          <p className="font-display text-lg leading-tight">{`You vs ${them}, on the bike · round ${row.round}`}</p>
-          <Button size="sm" variant="ghost" onClick={onClose}>
-            Close
-          </Button>
+          <p className="font-display text-lg leading-tight">
+            {`You vs ${them}`}
+            <span className="max-md:hidden">, on the bike</span>
+            {` · round ${row.round}`}
+          </p>
+          {/* giving up is rare, so it waits up here beside Close and leaves the footer to what a rider reaches for */}
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            <GiveUp them={them} onGiveUp={() => void run(() => petBouts.resign(row.id))} />
+            <Button size="sm" variant="ghost" onClick={onClose}>
+              Close
+            </Button>
+          </div>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
           {/* the arena keeps its 16 by 9, as big as the space allows and centred in it, never stretched */}
-          <div className="grid min-h-[6em] flex-1 basis-0 place-items-center overflow-hidden" style={{ containerType: 'size' }}>
+          <div className="grid min-h-[4.5em] flex-1 basis-0 place-items-center overflow-hidden md:min-h-[6em]" style={{ containerType: 'size' }}>
             <div
               className="relative overflow-hidden rounded-xl"
               style={{ width: 'min(100cqw, calc(100cqh * 16 / 9))', aspectRatio: '16 / 9' }}
@@ -91,11 +99,11 @@ export function LiveBout({
         {/* what a rider mid-pedal reaches for (easier, harder, getting off) stays in view at every size: the round's
             panel above scrolls before this does */}
         <div className="flex shrink-0 flex-col gap-2">
-          <p className="font-display text-xs text-ink-dim">
-            Your Grit {bout[side].grit} / {MAX_GRIT} · {them}’s Grit {bout[foe].grit} / {MAX_GRIT}
-          </p>
           {on && riding && <RecordingBar compact />}
           <div className="flex flex-wrap items-center gap-2">
+            <p className="font-display text-xs text-ink-dim">
+              <span className="max-md:hidden">Your </span>Grit {bout[side].grit}/{MAX_GRIT} · {them}’s {bout[foe].grit}/{MAX_GRIT}
+            </p>
             {on && holds === 'me' && (
               <>
                 <Button size="sm" onClick={() => nudgeLevel(-2)}>
@@ -104,15 +112,15 @@ export function LiveBout({
                 <Button size="sm" onClick={() => nudgeLevel(2)}>
                   Harder
                 </Button>
-                <span className="text-xs text-ink-faint">or shift your own gears</span>
+                <span className="text-xs text-ink-faint max-md:hidden">or shift your own gears</span>
               </>
             )}
             {on && (
               <Button size="sm" variant="ghost" onClick={() => getOff()}>
-                Get off the bike
+                <span className="md:hidden">Get off</span>
+                <span className="max-md:hidden">Get off the bike</span>
               </Button>
             )}
-            <GiveUp them={them} onGiveUp={() => void run(() => petBouts.resign(row.id))} />
           </div>
         </div>
       </div>
@@ -241,9 +249,17 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
       )}
       {phase.k === 'pick' && (
         <div className="space-y-1.5">
-          <p className="font-display text-xl">
-            Pick a move <span className="text-ink-dim">· {phase.left} s</span>
-          </p>
+          {/* kept short so every move, Swap and Rest fit on a phone with the recording bar under them (the Mac's
+              check with the longest rides): the clock and the What they do switch on one line, what a move does only
+              when asked for, and the way out under the moves */}
+          <div className="flex items-center gap-2">
+            <p className="flex-1 font-display text-xl">
+              Pick a move <span className="text-ink-dim">· {phase.left} s</span>
+            </p>
+            <button type="button" aria-pressed={all} onClick={() => setAll((a) => !a)} className="shrink-0 rounded-md border border-line px-2 py-0.5 text-xs text-ink-dim hover:bg-panel-3">
+              {all ? 'Hide what they do' : 'What they do'}
+            </button>
+          </div>
           <div className="grid grid-cols-2 gap-1.5">
             {activePet(bout[side]).moves.map((id) => {
               const m = moveById(id)
@@ -258,25 +274,22 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
                   onMouseEnter={() => setHint(id)}
                   onFocus={() => setHint(id)}
                   onClick={() => pick({ kind: 'move', moveId: id })}
-                  className="min-h-11 rounded-xl border border-line-strong bg-panel px-2.5 py-1.5 text-left text-sm leading-tight hover:bg-panel-3 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="min-h-11 rounded-xl border border-line-strong bg-panel px-2 py-1 text-left text-sm leading-tight hover:bg-panel-3 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <div className="font-semibold">
-                    {m.name} <span className="eyebrow text-ink-faint">{TYPE_NAME[m.type]}</span>
+                  {/* the name and its Grit on one line, the ride under it; its type only on a wide window or with What they do */}
+                  <div className="flex items-baseline justify-between gap-1.5">
+                    <span className="font-semibold">
+                      {m.name} <span className={`eyebrow text-ink-faint ${all ? '' : 'max-md:hidden'}`}>{TYPE_NAME[m.type]}</span>
+                    </span>
+                    <span className="shrink-0 font-display text-xs text-ink-dim">{costOf(bout[side], m)} Grit</span>
                   </div>
                   {all && <div className="text-xs text-ink-dim">{m.does}</div>}
-                  <div className="font-display text-xs text-ink-dim">
-                    {askLine(m.ask, ftp)} · {costOf(bout[side], m)} Grit
-                  </div>
+                  <div className="font-display text-xs text-ink-dim">{askLine(m.ask, ftp)}</div>
                 </button>
               )
             })}
           </div>
-          <div className="flex items-start gap-2 text-xs">
-            <p className="min-h-[2.5em] flex-1 text-ink-dim">{all ? '' : shown ? `${shown.name}: ${shown.does}` : 'Point at or tab to a move to see what it does.'}</p>
-            <button type="button" aria-pressed={all} onClick={() => setAll((a) => !a)} className="shrink-0 rounded-md border border-line px-2 py-0.5 text-ink-dim hover:bg-panel-3">
-              {all ? 'Hide what they do' : 'What they do'}
-            </button>
-          </div>
+          {!all && shown && <p className="text-xs text-ink-dim">{`${shown.name}: ${shown.does}`}</p>}
           <div className="flex flex-wrap gap-2">
             {bout[side].pets.map((p, i) =>
               i === bout[side].active ? null : (
@@ -315,7 +328,7 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
 }
 
 function Panel({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-xl border border-line-strong bg-panel-2 p-3">{children}</div>
+  return <div className="rounded-xl border border-line-strong bg-panel-2 p-2 md:p-3">{children}</div>
 }
 
 const rpmWords = (min?: number, max?: number): string => (min && max ? `${min}–${max} rpm` : min ? `${min} rpm or more` : `${max} rpm or less`)
