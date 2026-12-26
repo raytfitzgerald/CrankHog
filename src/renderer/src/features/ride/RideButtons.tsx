@@ -16,7 +16,8 @@ import { formatDuration } from '../../ui/format'
  * narrow window.
  */
 /** `overlay`: the full-window view's copies. `compact`: icons only on a narrow window (a live bout's footer), the words kept for screen readers. */
-export function RideButtons({ overlay = false, compact = false }: { overlay?: boolean; compact?: boolean }) {
+/** `compact` 'tight': the narrow look whatever the window's width (a live bout's short side column). */
+export function RideButtons({ overlay = false, compact = false }: { overlay?: boolean; compact?: boolean | 'tight' }) {
   const active = useRide((s) => s.active)
   const state = useRide((s) => s.snapshot?.state ?? 'idle')
   const moving = useRide((s) => s.snapshot?.movingS ?? 0)
@@ -29,9 +30,9 @@ export function RideButtons({ overlay = false, compact = false }: { overlay?: bo
   const waiting = state === 'waiting'
   // the overlay's copies get their own test ids: the recording bar is still on the page underneath
   const id = (name: string) => (overlay ? `expanded-${name}` : name)
-  const fit = overlay ? 'shadow-lg max-md:w-8 max-md:px-0' : compact ? 'max-md:w-8 max-md:px-0' : undefined
+  const fit = overlay ? 'shadow-lg max-md:w-8 max-md:px-0' : compact === 'tight' ? 'w-8 px-0' : compact ? 'max-md:w-8 max-md:px-0' : undefined
   const look = cn(fit, overlay && 'bg-panel/85 backdrop-blur-sm')
-  const words = (text: string): ReactNode => (overlay || compact ? <span className="max-md:sr-only">{text}</span> : text)
+  const words = (text: string): ReactNode => (overlay || compact ? <span className={compact === 'tight' ? 'sr-only' : 'max-md:sr-only'}>{text}</span> : text)
   const pauseWord = waiting ? 'Start now' : state === 'paused' ? 'Resume' : 'Pause'
 
   return (

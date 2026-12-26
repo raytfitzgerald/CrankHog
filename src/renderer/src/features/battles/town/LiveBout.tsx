@@ -60,18 +60,67 @@ export function LiveBout({
   const now = useNow(1000)
   const riding = useRide((s) => s.active)
   const [quitting, setQuitting] = useState(false)
+  // a short, wide box (a phone held sideways, a laptop's window): the round's panel takes the whole height on the right, and the arena
+  // shares the left with the footer, so every move shows without scrolling (the players' test: 2 of 6 showed)
+  const [short, setShort] = useState(false)
+  // and under 430 px tall, every move and button a size smaller too
+  const [tiny, setTiny] = useState(false)
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!rootEl || typeof ResizeObserver === 'undefined') return
+    const fit = () => {
+      setShort(rootEl.clientHeight < 600 && rootEl.clientWidth >= 480)
+      setTiny(rootEl.clientHeight < 430 && rootEl.clientWidth >= 480)
+    }
+    fit()
+    const o = new ResizeObserver(fit)
+    o.observe(rootEl)
+    return () => o.disconnect()
+  }, [rootEl])
   const view = boutView(row, me)
   if (!view) return null
   const { side } = view
   const bout = view.bout ? named(view.bout, side, names, byKind) : view.bout
   const fighting = row.status === 'on' && (view.next === 'go' || view.next === 'wait')
   const foe: SideId = side === 'a' ? 'b' : 'a'
-  if (fighting && bout)
+  if (fighting && bout) {
     // During a bout the fight and the moves both stay in view with no scrolling (the Mac's check, December 2026): the
     // arena fills what the round's panel leaves, beside it on a wide window and over it on a narrow one, and the
     // panel is kept short (one line of words per move, what it does on hover)
+    const footer = (
+      <>
+        {/* what a rider mid-pedal reaches for (easier, harder, getting off) stays in view at every size: the round's
+              panel above scrolls before this does */}
+          <div className={`flex shrink-0 flex-col ${short ? 'gap-1' : 'gap-2'}`}>
+            {on && riding && <RecordingBar compact={short ? 'tight' : true} />}
+            {riding && <WatchCheers />}
+            <div className={`flex flex-wrap items-center ${short ? 'gap-1' : 'gap-2'}`}>
+              <p className={`font-display text-xs text-ink-dim ${short ? 'w-full' : ''}`}>
+                <span className={short ? 'hidden' : 'max-md:hidden'}>Your </span>Grit {bout[side].grit}/{MAX_GRIT} · {them}’s {bout[foe].grit}/{MAX_GRIT}
+              </p>
+              {on && holds === 'me' && (
+                <>
+                  <Button size="sm" className={short ? 'px-2' : undefined} onClick={() => nudgeLevel(-2)}>
+                    Easier
+                  </Button>
+                  <Button size="sm" className={short ? 'px-2' : undefined} onClick={() => nudgeLevel(2)}>
+                    Harder
+                  </Button>
+                  <span className={`text-xs text-ink-faint ${short ? 'hidden' : 'max-md:hidden'}`}>or shift your own gears</span>
+                </>
+              )}
+              {on && (
+                <Button size="sm" variant="ghost" className={short ? 'px-2' : undefined} onClick={() => getOff()}>
+                  <span className={short ? '' : 'md:hidden'}>Get off</span>
+                  <span className={short ? 'hidden' : 'max-md:hidden'}>Get off the bike</span>
+                </Button>
+              )}
+            </div>
+          </div>
+      </>
+    )
     return (
-      <div className="flex h-full min-h-0 flex-col gap-2" data-testid="live-bout">
+      <div ref={setRootEl} className="flex h-full min-h-0 flex-col gap-2" data-testid="live-bout" data-short={short || undefined}>
         {/* asking whether to give up takes the title's line, so nothing under it moves */}
         {quitting ? (
           <div className="shrink-0">
@@ -79,7 +128,7 @@ export function LiveBout({
           </div>
         ) : (
           <div className="flex shrink-0 items-center justify-between gap-2">
-            <p className="font-display text-lg leading-tight">
+            <p className={`font-display leading-tight ${tiny ? 'text-base' : 'text-lg'}`}>
               {`You vs ${them}`}
               <span className="max-md:hidden">, on the bike</span>
               {` · round ${row.round}`}
@@ -93,7 +142,32 @@ export function LiveBout({
             </div>
           </div>
         )}
-        <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
+        <div className={`flex min-h-0 flex-1 gap-2 ${short ? 'flex-row' : 'flex-col md:flex-row'}`}>
+          {short ? (
+            <div className="flex min-h-0 min-w-0 flex-1 basis-0 flex-col gap-2">
+              {/* the arena keeps its 16 by 9, as big as the space allows and centred in it, never stretched */}
+              <div className="grid min-h-[4.5em] flex-1 basis-0 place-items-center overflow-hidden md:min-h-[6em]" style={{ containerType: 'size' }}>
+                <div
+                  className="relative overflow-hidden rounded-xl"
+                  style={{ width: 'min(100cqw, calc(100cqh * 16 / 9))', aspectRatio: '16 / 9' }}
+                  data-testid="live-arena"
+                >
+                  <BattleArena
+                    fill
+                    boxed
+                    bout={bout}
+                    logs={view.logs}
+                    side={side}
+                    theirs={`${them}’s`}
+                    theme="pen"
+                    ribbon={`LIVE HALL  ·  ON THE BIKE  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${row.round}  ·  `}
+                  />
+                </div>
+              </div>
+              {footer}
+            </div>
+          ) : (
+          <>
           {/* the arena keeps its 16 by 9, as big as the space allows and centred in it, never stretched */}
           <div className="grid min-h-[4.5em] flex-1 basis-0 place-items-center overflow-hidden md:min-h-[6em]" style={{ containerType: 'size' }}>
             <div
@@ -113,40 +187,16 @@ export function LiveBout({
               />
             </div>
           </div>
-          <div className="flex min-h-0 shrink flex-col gap-2 overflow-y-auto md:w-[23em] md:shrink-0">
-            {on ? <Round row={row} bout={bout} side={side} them={them} /> : <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
+          </>
+          )}
+          <div className={`flex min-h-0 shrink flex-col gap-2 overflow-y-auto ${short ? 'w-[64%] shrink-0' : 'md:w-[23em] md:shrink-0'}`}>
+            {on ? <Round row={row} bout={bout} side={side} them={them} short={tiny} /> : <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
           </div>
         </div>
-        {/* what a rider mid-pedal reaches for (easier, harder, getting off) stays in view at every size: the round's
-            panel above scrolls before this does */}
-        <div className="flex shrink-0 flex-col gap-2">
-          {on && riding && <RecordingBar compact />}
-          {riding && <WatchCheers />}
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-display text-xs text-ink-dim">
-              <span className="max-md:hidden">Your </span>Grit {bout[side].grit}/{MAX_GRIT} · {them}’s {bout[foe].grit}/{MAX_GRIT}
-            </p>
-            {on && holds === 'me' && (
-              <>
-                <Button size="sm" onClick={() => nudgeLevel(-2)}>
-                  Easier
-                </Button>
-                <Button size="sm" onClick={() => nudgeLevel(2)}>
-                  Harder
-                </Button>
-                <span className="text-xs text-ink-faint max-md:hidden">or shift your own gears</span>
-              </>
-            )}
-            {on && (
-              <Button size="sm" variant="ghost" onClick={() => getOff()}>
-                <span className="md:hidden">Get off</span>
-                <span className="max-md:hidden">Get off the bike</span>
-              </Button>
-            )}
-          </div>
-        </div>
+        {!short && footer}
       </div>
     )
+  }
   return (
     <Card data-testid="live-bout">
       <CardHeader
@@ -246,7 +296,7 @@ function GetOn({ row, them, left }: { row: BoutRow; them: string; left: number }
 }
 
 /** One round as it's ridden. */
-function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: SideId; them: string }) {
+function Round({ row, bout, side, them, short = false }: { row: BoutRow; bout: Bout; side: SideId; them: string; short?: boolean }) {
   // what a move does: one line under the buttons for the one pointed at or focused, or every one with "What they do"
   // (touch riders can't hover, and a tap picks), so the buttons stay a line each and nothing scrolls by default
   const [hint, setHint] = useState<string | null>(null)
@@ -260,7 +310,7 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
   const ftp = s.rider?.ftp ?? null
   if (!round || !phase || phase.k === 'done') {
     return (
-      <Panel>
+      <Panel short={short}>
         {round?.eased && <p className="font-semibold text-warn">Easy now. This round is a rest: nothing else is lost.</p>}
         <p className="text-ink-dim">{round?.sent === 'sending' ? 'Sending your move…' : `Waiting on ${them}. Keep spinning easy.`}</p>
       </Panel>
@@ -274,26 +324,26 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
   const left = (row.dueAt - s.now) / 1000
   const shown = moveById(hint ?? '') ?? null
   return (
-    <Panel>
+    <Panel short={short}>
       {phase.k === 'easy' && (
         <p className="font-display text-2xl">
           Easy <span className="text-ink-dim">· {phase.left} s</span>
         </p>
       )}
       {phase.k === 'pick' && (
-        <div className="space-y-1.5">
+        <div className={short ? 'space-y-1' : 'space-y-1.5'}>
           {/* kept short so every move, Swap and Rest fit on a phone with the recording bar under them (the Mac's
               check with the longest rides): the clock and the What they do switch on one line, what a move does only
               when asked for, and the way out under the moves */}
           <div className="flex items-center gap-2">
-            <p className="flex-1 font-display text-xl">
+            <p className={`flex-1 font-display ${short ? 'text-base' : 'text-xl'}`}>
               Pick a move <span className="text-ink-dim">· {phase.left} s</span>
             </p>
             <button type="button" aria-pressed={all} onClick={() => setAll((a) => !a)} className="shrink-0 rounded-md border border-line px-2 py-0.5 text-xs text-ink-dim hover:bg-panel-3">
               {all ? 'Hide what they do' : 'What they do'}
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className={`grid grid-cols-2 ${short ? 'gap-1' : 'gap-1.5'}`}>
             {activePet(bout[side]).moves.map((id) => {
               const m = moveById(id)
               if (!m) return null
@@ -307,12 +357,12 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
                   onMouseEnter={() => setHint(id)}
                   onFocus={() => setHint(id)}
                   onClick={() => pick({ kind: 'move', moveId: id })}
-                  className="min-h-11 rounded-xl border border-line-strong bg-panel px-2 py-1 text-left text-sm leading-tight hover:bg-panel-3 disabled:cursor-not-allowed disabled:opacity-40"
+                  className={`min-h-11 rounded-xl border border-line-strong bg-panel text-left leading-tight hover:bg-panel-3 disabled:cursor-not-allowed disabled:opacity-40 ${short ? 'px-1.5 py-0.5 text-xs' : 'px-2 py-1 text-sm'}`}
                 >
                   {/* the name and its Grit on one line, the ride under it; its type only on a wide window or with What they do */}
                   <div className="flex items-baseline justify-between gap-1.5">
                     <span className="font-semibold">
-                      {m.name} <span className={`eyebrow text-ink-faint ${all ? '' : 'max-md:hidden'}`}>{TYPE_NAME[m.type]}</span>
+                      {m.name} <span className={`eyebrow text-ink-faint ${all ? '' : short ? 'hidden' : 'max-md:hidden'}`}>{TYPE_NAME[m.type]}</span>
                     </span>
                     <span className="shrink-0 font-display text-xs text-ink-dim">{costOf(bout[side], m)} Grit</span>
                   </div>
@@ -323,7 +373,7 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
             })}
           </div>
           {!all && shown && <p className="text-xs text-ink-dim">{`${shown.name}: ${shown.does}`}</p>}
-          <div className="flex flex-wrap gap-2">
+          <div className={`flex flex-wrap ${short ? 'gap-1' : 'gap-2'}`}>
             {bout[side].pets.map((p, i) =>
               i === bout[side].active ? null : (
                 <Button key={p.id + i} size="sm" disabled={p.legs <= 0} onClick={() => pick({ kind: 'swap', to: i })}>
@@ -355,13 +405,13 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
           {phase.k === 'ride' && <p className="text-ink-dim">{phase.left} s left</p>}
         </div>
       )}
-      {row.theirsIn && <p className="mt-2 text-sm text-ink-dim">{them} has gone.</p>}
+      {row.theirsIn && <p className="mt-2 text-sm text-ink-dim">{them} has picked their move.</p>}
     </Panel>
   )
 }
 
-function Panel({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-xl border border-line-strong bg-panel-2 p-2 md:p-3">{children}</div>
+function Panel({ children, short = false }: { children: React.ReactNode; short?: boolean }) {
+  return <div className={`rounded-xl border border-line-strong bg-panel-2 ${short ? 'p-1.5' : 'p-2 md:p-3'}`}>{children}</div>
 }
 
 const rpmWords = (min?: number, max?: number): string => (min && max ? `${min}–${max} rpm` : min ? `${min} rpm or more` : `${max} rpm or less`)

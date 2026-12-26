@@ -226,6 +226,15 @@ export function TownPage() {
   const here = useHall(where === 'hub.hall', !!mine)
   // everyone out in the town on the map you're on, walking; friends marked
   const roaming = useRoam(!!mine, () => game.current?.where() ?? null)
+  // who's in the town as a wave lands, read after it's sent
+  const roamingRef = useRef(roaming)
+  const hereRef = useRef<readonly { userId: string }[]>([])
+  useEffect(() => {
+    roamingRef.current = roaming
+  }, [roaming])
+  useEffect(() => {
+    hereRef.current = here
+  }, [here])
   const bouts = useBouts(mine)
   const boutNewsNow = useBoutsState((s) => s.news)
   const pen = usePen()
@@ -297,7 +306,11 @@ export function TownPage() {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const fit = () => {
-      const r = el.getBoundingClientRect()
+      // the room inside the padding, which grows under the top chips from md up
+      const b = el.getBoundingClientRect()
+      const cs = getComputedStyle(el)
+      const px = (v: string) => parseFloat(v) || 0
+      const r = { width: b.width - px(cs.paddingLeft) - px(cs.paddingRight), height: b.height - px(cs.paddingTop) - px(cs.paddingBottom) }
       const w = Math.min(r.width, (r.height * 16) / 9)
       setSize({ w: Math.max(320, Math.floor(w)), h: Math.max(180, Math.floor((w * 9) / 16)) })
       setUpright(r.height > r.width * 1.2 && r.width < 700)
@@ -641,22 +654,31 @@ export function TownPage() {
   }
 
   // a wave goes as Community's waves do: a note on their screen, wherever they are in CrankHog
-  const wave = (userId: string) =>
+  const wave = (userId: string, them: string) =>
     void sendWave(userId).then(
-      () => say(undefined, [`You waved at ${nameOf(userId)}.`]),
+      () =>
+        say(undefined, [
+          // gone from the town while the box was up: the wave still reaches them, wherever they are in CrankHog
+          roamingRef.current.some((f) => f.userId === userId) || hereRef.current.some((f) => f.userId === userId)
+            ? `You waved at ${them}.`
+            : `You waved at ${them}. They’ve left the town, so it reaches them wherever they are in CrankHog.`,
+        ]),
       (e: unknown) => say(undefined, [e instanceof Error && e.message ? e.message : 'That wave didn’t go. Try again in a moment.']),
     )
 
   const askToBeFriends = (userId: string, name: string) =>
     void community.askRider(userId).then(
-      (r) =>
+      (r) => {
+        // read again, so the next word with them knows it's been asked
+        void refreshCommunity().catch(() => undefined)
         say(undefined, [
           r === 'requested' || r === 'pending'
             ? `Asked ${name} to be friends.`
             : r === 'accepted' || r === 'already'
               ? `You and ${name} are friends.`
               : `${name} can’t be asked right now.`,
-        ]),
+        ])
+      },
       () => say(undefined, ['That didn’t go. Try again in a moment.']),
     )
 
@@ -710,12 +732,34 @@ export function TownPage() {
           { label: 'Leave it be', run: close },
         ],
       )
-    if (a.k === 'rider') {
+    if (a.k === 'rider' || a.k === 'friend') {
+      // by where things stand now, not when they came into view: just friended, or a request either way since
+      const row = everyone.find((f) => f.userId === a.userId)
+      const them = row?.name || (a.k === 'rider' ? a.name : t.name) || 'This rider'
+      if (row?.direction === 'friend') return friendHere(a.userId, them)
+      if (row?.direction === 'outgoing') return say(them, [`${them} is out here too.`, `You’ve asked ${them} to be friends. It’s up to them now.`])
+      if (row?.direction === 'incoming')
+        return say(
+          them,
+          [`${them} is out here too.`, `${them} has asked to be friends.`],
+          [
+            {
+              label: 'Say yes',
+              run: () =>
+                void act(async () => {
+                  await community.answerFriend(a.userId, true)
+                  await refreshCommunity()
+                  say(them, [`You and ${them} are friends.`])
+                }, them),
+            },
+            { label: 'Not now', run: close },
+          ],
+        )
       return say(
-        a.name,
-        [`${a.name} is out here too.`],
+        them,
+        [`${them} is out here too.`],
         [
-          { label: 'Ask to be friends', run: () => askToBeFriends(a.userId, a.name) },
+          { label: 'Ask to be friends', run: () => askToBeFriends(a.userId, them) },
           { label: 'Not now', run: close },
         ],
       )
@@ -858,20 +902,20 @@ export function TownPage() {
           { label: 'Not now', run: close },
         ],
       )
-    if (a.k === 'friend') {
-      const them = nameOf(a.userId)
-      const inHall = where === 'hub.hall'
-      return say(
-        them,
-        [inHall ? `${them} is here for a bout.` : `${them} is out here too.`, ...(ready ? [] : [notReady])],
-        [
-          { label: 'Wave', run: () => wave(a.userId) },
-          { label: 'A minute a turn', disabled: !ready, run: () => askFriend(a.userId, 'quick', false) },
-          { label: 'On the bike', disabled: !ready, run: () => askFriend(a.userId, 'live', false) },
-          { label: 'Not now', run: close },
-        ],
-      )
-    }
+  }
+  /** A friend met in the town: a wave, or a bout. */
+  const friendHere = (userId: string, them: string) => {
+    const inHall = where === 'hub.hall'
+    return say(
+      them,
+      [inHall ? `${them} is here for a bout.` : `${them} is out here too.`, ...(ready ? [] : [notReady])],
+      [
+        { label: 'Wave', run: () => wave(userId, them) },
+        { label: 'A minute a turn', disabled: !ready, run: () => askFriend(userId, 'quick', false) },
+        { label: 'On the bike', disabled: !ready, run: () => askFriend(userId, 'live', false) },
+        { label: 'Not now', run: close },
+      ],
+    )
   }
   useEffect(() => {
     talkRef.current = (t) => {
@@ -964,7 +1008,8 @@ export function TownPage() {
     >
       <div
         ref={box}
-        className={`flex min-h-0 flex-1 items-center p-[min(1.5vw,12px)] ${upright ? 'flex-col justify-start gap-[1em] pt-[1.5em]' : 'justify-center'}`}
+        // from md up the piggy bank and device chips sit over the page's top 44 px: the game starts under them (a phone sideways)
+        className={`flex min-h-0 flex-1 items-center p-[min(1.5vw,12px)] md:pt-11 ${upright ? 'flex-col justify-start gap-[1em] pt-[1.5em]' : 'justify-center'}`}
       >
         <div
           className="relative overflow-clip rounded-[6px] bg-black select-none"

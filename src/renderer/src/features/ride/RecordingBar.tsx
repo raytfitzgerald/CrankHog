@@ -11,8 +11,11 @@ import { distanceUnit, formatLongDistanceFixed } from '@core/units'
 import { RideButtons } from './RideButtons'
 
 /** Start/pause/lap/finish controls plus the running ride totals. */
-/** `compact` (a live bout's footer): on a narrow window only the state, moving time and buttons, so the fight keeps its room. */
-export function RecordingBar({ plan, startLabel = 'Start recording', compact = false }: { plan?: () => RidePlan; startLabel?: string; compact?: boolean }) {
+/**
+ * `compact` (a live bout's footer): on a narrow window only the state, moving time and buttons, so the fight keeps its
+ * room; 'tight' looks that way whatever the window's width (the bout's short side column, a phone held sideways).
+ */
+export function RecordingBar({ plan, startLabel = 'Start recording', compact = false }: { plan?: () => RidePlan; startLabel?: string; compact?: boolean | 'tight' }) {
   const active = useRide((s) => s.active)
   const state = useRide((s) => s.snapshot?.state ?? 'idle')
   const moving = useRide((s) => s.snapshot?.movingS ?? 0)
@@ -40,15 +43,15 @@ export function RecordingBar({ plan, startLabel = 'Start recording', compact = f
 
   return (
     <div
-      className={`flex flex-wrap items-center rounded-2xl border border-accent/40 bg-accent/5 md:px-5 ${compact ? 'gap-x-2 gap-y-1 px-3 py-1 md:gap-x-4 md:py-2' : 'gap-x-6 gap-y-3 px-4 py-3'}`}
+      className={`flex flex-wrap items-center rounded-2xl border border-accent/40 bg-accent/5 ${compact === 'tight' ? 'gap-x-2 gap-y-1 px-3 py-1' : compact ? 'gap-x-2 gap-y-1 px-3 py-1 md:gap-x-4 md:px-5 md:py-2' : 'gap-x-6 gap-y-3 px-4 py-3 md:px-5'}`}
       data-testid="recording-bar"
     >
       <div className="flex items-center gap-2 text-sm font-semibold">
         <span className={waiting ? 'size-2.5 rounded-full bg-ink-faint' : state === 'paused' ? 'size-2.5 rounded-full bg-warn' : 'size-2.5 animate-pulse rounded-full bg-bad'} />
         <span data-testid="ride-state">{waiting ? 'Start pedaling to begin' : state === 'paused' ? 'Paused' : 'Recording'}</span>
       </div>
-      <Stat label="Moving" value={formatDuration(moving)} testId="ride-moving" bare={compact} />
-      <div className={compact ? 'contents max-md:hidden' : 'contents'}>
+      <Stat label="Moving" value={formatDuration(moving)} testId="ride-moving" bare={!!compact} tight={compact === 'tight'} />
+      <div className={compact === 'tight' ? 'hidden' : compact ? 'contents max-md:hidden' : 'contents'}>
         <Stat label="Distance" value={`${formatLongDistanceFixed(distance, units, 2)} ${distanceUnit(units)}`} />
         <Stat label="NP" value={np === null ? '—' : `${np} W`} />
         <Stat label="TSS" value={tss === null ? '—' : tss.toFixed(0)} />
@@ -63,10 +66,10 @@ export function RecordingBar({ plan, startLabel = 'Start recording', compact = f
 }
 
 /** `bare`: the label left off on a narrow window, the value alone. */
-function Stat({ label, value, testId, bare = false }: { label: string; value: string; testId?: string; bare?: boolean }) {
+function Stat({ label, value, testId, bare = false, tight = false }: { label: string; value: string; testId?: string; bare?: boolean; tight?: boolean }) {
   return (
     <div className="text-sm">
-      <span className={bare ? 'text-ink-faint max-md:sr-only' : 'text-ink-faint'}>{label} </span>
+      <span className={tight ? 'sr-only' : bare ? 'text-ink-faint max-md:sr-only' : 'text-ink-faint'}>{label} </span>
       <span className="tabular font-semibold" data-testid={testId}>
         {value}
       </span>
