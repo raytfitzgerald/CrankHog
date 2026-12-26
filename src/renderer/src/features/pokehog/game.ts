@@ -2177,7 +2177,11 @@ export class Game {
     // (Chapter 8 round 19) someone sat down to be tied (Ivo held) has his hands tied in front of him, nothing in them
     const sat = who.endsWith('.sat')
     if (sat) who = who.slice(0, -'.sat'.length)
-    const tied = sat && TIED_SAT.has(who)
+    // (Chapter 8 round 22) `.tied`: stood up and led off with his hands tied in front of him, the same rope as sat, no
+    // book (Ivo and Fenn taken west in the Held branch)
+    const standingTied = who.endsWith('.tied')
+    if (standingTied) who = who.slice(0, -'.tied'.length)
+    const tied = (sat && TIED_SAT.has(who)) || standingTied
     // (Chapter 6 round 2) on a bike: both hands on the bars, so nothing in them (Agathe's spoon)
     const onBike = who.endsWith('.onbike')
     if (onBike) who = who.slice(0, -'.onbike'.length)

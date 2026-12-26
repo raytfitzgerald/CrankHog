@@ -1371,7 +1371,9 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         { narrate: 'Squall comes with you, and goes and sits against Gristle, on the cold side, and Gristle lets her.' },
         { walk: 'hask.pan', to: [[12, 5], [12, 4], [11, 4]], facing: 'left' },
         { say: 'squire', text: 'The bike as well, Captain? Evidence.', mood: 0 },
-        { look: 'ivo.held', as: 'ivo' },
+        // (round 22) stood up still roped, hands tied in front and no book (the Wardens have it), and Fenn roped the same
+        { look: 'ivo.held', as: 'ivo.tied' },
+        { look: 'fenn.held', as: 'fenn.tied' },
         // (round 3) each on a row of his own: Ivo along the top, his lurcher a tile behind him, Fenn below
         { walk: 'warden.pan', to: [[0, 6]], off: true, together: true },
         { walk: 'ivo.held', path: ['left', 'left', 'left', 'left'], off: true, together: true },
