@@ -229,6 +229,12 @@ const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9, kidlet
 const SITS_UP: Readonly<Record<string, number>> = { ivo: 12, 'ivo.held': 12 }
 /** (Chapter 8 round 17) A sat person's head, down to the chin, in art pixels from the top of their sprite: drawn again over the party on the row below. */
 const SAT_HEAD = grid(14.5)
+/**
+ * (Chapter 8 round 19) Those sat down with their hands out to be tied, in their `.sat` look: drawn with the wrists
+ * together in front of them and nothing in their hands, so all of them stays inside their own tile (Ivo held on the salt,
+ * and on the cart after).
+ */
+const TIED_SAT: ReadonlySet<string> = new Set(['ivo'])
 const sitsUp = (a: { npc: { id: string; who: string }; as?: string; w: Walker }): number =>
   (a.as ?? a.npc.who).endsWith('.sat') && !isWalking(a.w) ? -(SITS_UP[a.npc.id] ?? 0) : 0
 /** (Chapter 7 round 3) Someone lying in the road drawn this far along it from their tile (px), so all of them is on the road: the night rider, on his back, from his tile into his bike's (gone over on its side out of his way). */
@@ -2168,18 +2174,21 @@ export class Game {
   /** A sprite by cast id, drawn on a grid of `u` pixels to the unit (the game's 1.5; the fight screen's are bigger). */
   private spriteFor(who: string, dir: Dir, frame: number, u = S): HTMLCanvasElement {
     // (sat down where they stood: their own sprite, its legs put into the ground where it's drawn)
-    if (who.endsWith('.sat')) who = who.slice(0, -'.sat'.length)
+    // (Chapter 8 round 19) someone sat down to be tied (Ivo held) has his hands tied in front of him, nothing in them
+    const sat = who.endsWith('.sat')
+    if (sat) who = who.slice(0, -'.sat'.length)
+    const tied = sat && TIED_SAT.has(who)
     // (Chapter 6 round 2) on a bike: both hands on the bars, so nothing in them (Agathe's spoon)
     const onBike = who.endsWith('.onbike')
     if (onBike) who = who.slice(0, -'.onbike'.length)
-    const key = `${who}.${dir}.${frame}.${u}${onBike ? '.onbike' : ''}`
+    const key = `${who}.${dir}.${frame}.${u}${onBike ? '.onbike' : ''}${tied ? '.tied' : ''}`
     let s = this.sprites.get(key)
     if (!s) {
       const d = DIR_INDEX[dir]
       // (Chapter 7 round 2) `.lying`: on his back in the road, as asleep but with his eyes open (the night rider)
       const base = who.endsWith('.asleep') ? this.asleep(who.slice(0, -'.asleep'.length), u)
         : who.endsWith('.lying') && !PROPS.has(who) ? this.asleep(who.slice(0, -'.lying'.length), u, true)
-        : PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite(onBike ? { ...((C[who] ?? C.loin) as CastDef), item: undefined } : (C[who] ?? C.loin) as CastDef, d, frame)))
+        : PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite(onBike ? { ...((C[who] ?? C.loin) as CastDef), item: undefined } : tied ? { ...((C[who] ?? C.loin) as CastDef), item: undefined, tied: true } : (C[who] ?? C.loin) as CastDef, d, frame)))
       if (dir === 'right') {
         s = document.createElement('canvas')
         s.width = base.width
@@ -2565,28 +2574,17 @@ export class Game {
       const fromOpen = isWalking(w) && tileAt(this.map, w.fromX ?? w.x, w.fromY ?? w.y)?.walk !== false
       return fromOpen ? Math.max(0, 1 - w.t * 1.4) : 0
     }
-    // (Chapter 8 round 13) someone sat up on the ground (sitsUp) with Loin stood beside them on their row: they go in front
-    // of him and Pip on his shoulder, so his snout and head, and her, never cover their face from either side (Ivo held on
-    // the salt, talked to from east or west)
-    // (round 14) and all through a step along their row onto or off that tile, so the order never swaps at either end of it
-    // (round 15) and through any step onto or off that tile, up or down too (onto it from the tile below, or off it down),
-    // drawn in front of him the whole step however far down he is, so neither end swaps
-    // (round 18) and stood still on a tile diagonally below them too, facing up or down as the step up or down beside
-    // them leaves him (their hand is out over his head), so that step and the rest either end of it draw in one order.
-    // Facing along the row, as a step along it leaves him, keeps the plain order that step draws in, so the order only
-    // ever changes as he turns. Never straight under them, where their head alone is drawn again over him (coveredFromBelow)
-    const besideSat = (a: Actor) => {
-      if (sitsUp(a) === 0) return false
-      const nextTo = (x: number | undefined, y: number | undefined) => y === a.w.y && x !== undefined && Math.abs(x - a.w.x) === 1
-      const below = (x: number, y: number) => y === a.w.y + 1 && Math.abs(x - a.w.x) === 1 && (me.dir === 'up' || me.dir === 'down')
-      return nextTo(me.x, me.y) || (isWalking(me) ? nextTo(me.fromX, me.fromY) : below(me.x, me.y))
-    }
-    // (round 17) and from the row below, a tile either side or straight under (or a step onto or off it), Loin's head,
-    // Pip on his shoulder or head, and Gristle following along that row would cover their mouth and jaw: their head, down
+    // (Chapter 8 round 17) someone sat up on the ground (sitsUp, Ivo held on the salt): with Loin, Pip on him or Gristle
+    // following anywhere from beside them on their row to two rows below, a tile either side or straight under (or a step
+    // onto or off any of those), Loin's snout and head, Pip and Gristle's horns would cover their face: their head, down
     // to the chin, is drawn again over all of them. Where nothing covers it this draws nothing new, so it never swaps
+    // (round 19) and everything else is in the plain order, by rows, from every tile round them: their hands are tied in
+    // front of them inside their own tile (TIED_SAT), so below the chin nothing of them reaches Loin's face on the row
+    // below, and nothing changes order as he steps or turns beside them (rounds 13 to 18 drew them in front of him
+    // beside them, and each such rule swapped somewhere at the end of a step or a turn)
     const coveredFromBelow = (a: Actor) => {
       if (sitsUp(a) === 0) return false
-      const near = (p: { x: number; y: number }) => Math.abs(p.x - a.w.x) < 2 && p.y > a.w.y + 0.5 && p.y < a.w.y + 2.5
+      const near = (p: { x: number; y: number }) => Math.abs(p.x - a.w.x) < 2 && p.y > a.w.y - 0.5 && p.y < a.w.y + 2.5
       return near(mp) || (!!pal && near(position(pal.w)))
     }
     this.actors.forEach((a, i) => {
@@ -2602,7 +2600,7 @@ export class Game {
       const alpha = (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w)
       const sit = onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0
       const at = put(who, a.w, i * 3.7, alpha, true, (shifts.get(a) ?? 0) + standOff(a) + along(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + sitsUp(a) + wheelUp(a) - rise, sit,
-        lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : besideSat(a) ? Math.max(position(a.w).y, mp.y) + 0.05 : undefined)
+        lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : undefined)
       if (at && coveredFromBelow(a)) {
         const h = Math.min(SAT_HEAD, at.s.height - sit)
         people.push({ y: a.w.y + 2.9, draw: () => {

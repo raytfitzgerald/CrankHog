@@ -215,7 +215,15 @@ function sprite(o,dir,fr){
  if(o.kerchief){r(9,ty-1,6,1,o.kerchief)}
  // arms swing
  const ay=ty+3,ar=2+B*.35,ary=2.5+B*.35,arm=o.jumper?o.shirt:o.sleeve||o.hide;
- if(dir===1){e(12-step,ay+1,ar,ary,arm);if(o.jumper){r(10.6-step,ay+2.6,2.8,.8,o.shirt2);p(11.4-step,ay+3.4,o.hide)}else if(o.after){r(10.4-step,ay-.6,3.2,1.2,'#e8e2d2');p(11.6-step,ay-.4,'#9a4a3a')}}
+ /* (Chapter 8 round 19) sat on the ground with his hands out to be tied (Ivo held): the arms kept in at his sides and
+    the wrists together in front of his middle, a turn of rope round them, all of it inside his own tile's width (units
+    4 to 20) and above where the ground cuts him off, so nothing of him reaches over whoever stands beside him */
+ if(o.tied){const RP='#c8a86a',RD='#9a7a44';
+  if(dir===1){e(11.6,ay,1.6,1.8,arm);e(9.6,ay+1,1.6,1.1,arm);e(8.2,ay+1,1.3,1.1,o.hide);r(8.6,ay+.4,.8,1.3,RP);p(8.6,ay+1.4,RD)}
+  else if(dir===2){e(12-bw+1,ay+.6,1.3,2,arm);e(12+bw-1,ay+.6,1.3,2,arm)}
+  else{e(12-bw+1,ay-.2,1.4,1.8,arm);e(12+bw-1,ay-.2,1.4,1.8,arm);t([[12-bw+.4,ay+.6],[12-bw+2.2,ay-.4],[12,ay+.4],[12,ay+1.6]],arm);t([[12+bw-.4,ay+.6],[12+bw-2.2,ay-.4],[12,ay+.4],[12,ay+1.6]],arm);
+   e(10.8,ay+1,1.3,1.1,o.hide);e(13.2,ay+1,1.3,1.1,o.hide);r(11.2,ay+.3,1.6,1.5,RP);r(11.2,ay+1.4,1.6,.5,RD)}}
+ else if(dir===1){e(12-step,ay+1,ar,ary,arm);if(o.jumper){r(10.6-step,ay+2.6,2.8,.8,o.shirt2);p(11.4-step,ay+3.4,o.hide)}else if(o.after){r(10.4-step,ay-.6,3.2,1.2,'#e8e2d2');p(11.6-step,ay-.4,'#9a4a3a')}}
  else{e(12-bw-.5+B*.2,ay+step*.5,ar,ary,arm);e(12+bw+.5-B*.2,ay-step*.5,ar,ary,arm);
   if(o.jumper)for(const [x,sg] of [[12-bw-.5,1],[12+bw+.5,-1]]){r(x-1.6,ay+sg*step*.5+1.6,3.2,.8,o.shirt2);p(x-.3,ay+sg*step*.5+2.4,o.hide)}
   else if(o.after){const x=dir===2?12-bw-.5:12+bw+.5,sg=dir===2?1:-1;r(x-1.8,ay+sg*step*.5-1.6,3.6,1.2,'#e8e2d2');p(x-.2,ay+sg*step*.5-1.4,'#9a4a3a')}
