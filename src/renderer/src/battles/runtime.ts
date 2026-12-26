@@ -143,7 +143,7 @@ export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string, me 
   const quick = !!r && r.turnS <= 60
   switch (n.kind) {
     case 'asked':
-      return r ? askWords(r, name) : { title: `${name} wants a Hoggeymon bout`, body: 'Answer it under PokéHog, Multiplayer.' }
+      return r ? askWords(r, name) : { title: `${name} wants a Hoggeymon bout`, body: 'Answer it under Hoggeymon, Multiplayer.' }
     case 'taken':
       return {
         title: `${name} took your challenge`,
@@ -175,7 +175,7 @@ export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string, me 
 }
 
 export function askWords(r: BoutRow, name: string): { title: string; body: string } {
-  return { title: `${name} wants a Hoggeymon bout`, body: r.turnS === 210 ? 'On the bike, both at once. It stands for 15 minutes.' : r.turnS <= 60 ? 'A minute a turn. It stands for 15 minutes.' : 'Answer it under PokéHog, Multiplayer.' }
+  return { title: `${name} wants a Hoggeymon bout`, body: r.turnS === 210 ? 'On the bike, both at once. It stands for 15 minutes.' : r.turnS <= 60 ? 'A minute a turn. It stands for 15 minutes.' : 'Answer it under Hoggeymon, Multiplayer.' }
 }
 
 export function startPetBattles(): void {

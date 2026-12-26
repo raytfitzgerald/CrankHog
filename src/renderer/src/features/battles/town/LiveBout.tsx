@@ -456,7 +456,7 @@ function EffortBar({ label, pct, idle }: { label: string; pct: number | null; id
       <div
         className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-panel-3"
         role="meter"
-        aria-label={`${label}'s effort`}
+        aria-label={label === 'You' ? 'Your effort' : `${label}'s effort`}
         aria-valuemin={0}
         aria-valuemax={EFFORT_FULL}
         aria-valuenow={pct ?? undefined}

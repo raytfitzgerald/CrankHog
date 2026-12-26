@@ -1195,7 +1195,8 @@ export function TownPage() {
               <div className="pointer-events-none absolute top-[2.5%] left-[2%] rounded-[0.3em] bg-black/45 px-[0.5em] py-[0.1em] font-display text-[0.8em] text-white/90">
                 {place}
               </div>
-              {news && !sessionOver && newsBanner}
+              {/* never while a wild one met walking is being opened: the fight's menu would come up under it */}
+              {news && !sessionOver && !walkingFight && newsBanner}
               {sessionOver && (
                 <button
                   type="button"

@@ -1133,9 +1133,9 @@ export function MapScreen({
 
 /* ---------- the post office: bouts with friends ---------- */
 
-/** On the bike a bout of one Hoggeymon each is the short one, about 8 minutes (idea 7 of the multiplayer playtest). */
+/** On the bike a bout of one Hoggeymon each is the short one, usually 5 to 10 minutes (4 rounds ridden cleanly, 7 ridden badly) (idea 7 of the multiplayer playtest). */
 const SIZES: readonly { size: 1 | 3; label: string; hint: string }[] = [
-  { size: 1, label: 'One each', hint: 'Your first Hoggeymon against theirs. About 8 minutes.' },
+  { size: 1, label: 'One each', hint: 'Your first Hoggeymon against theirs. Usually 5 to 10 minutes.' },
   { size: 3, label: 'Three each', hint: 'The whole team. Often 15 minutes or more.' },
 ]
 
@@ -1329,7 +1329,7 @@ export function DeskScreen({
           <MenuList
             items={[
               { key: 'quick', label: 'A minute a turn', hint: 'Off the bike, with your banked moves.' },
-              { key: 'short', label: 'On the bike, one each', hint: 'Both of you ride your moves there and then, your first Hoggeymon against theirs. About 8 minutes.' },
+              { key: 'short', label: 'On the bike, one each', hint: 'Both of you ride your moves there and then, your first Hoggeymon against theirs. Usually 5 to 10 minutes.' },
               { key: 'live', label: 'On the bike, three each', hint: 'The whole team, ridden. Often 15 minutes or more.' },
               { key: 'no', label: 'Not now' },
             ]}
