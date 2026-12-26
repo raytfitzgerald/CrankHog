@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { BUBBLE_MS } from '@core/community/watch'
+import { useWatchHost } from '../../../community/watch-host'
 import { activePet, costOf, MAX_GRIT, type Bout, type SideId } from '@core/battles/bout'
 import { bandAt, fitsClock } from '@core/battles/live'
 import { boutView, turnProblem, type BoutRow } from '@core/battles/match'
@@ -17,9 +20,8 @@ import { useNow } from '../../../ui/useNow'
 import { RecordingBar } from '../../ride/RecordingBar'
 import { BattleArena } from '../arena/BattleArena'
 import { Arena, GiveUp, Log } from '../bout-words'
-import { rowWords } from '../bout-rows'
+import { errorWords, rowWords } from '../bout-rows'
 import { named, type FightName } from './fight-names'
-import { errorWords } from '../bout-rows'
 
 const TYPE_NAME = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' } as const
 const HOLD_OPTIONS = [
@@ -119,6 +121,7 @@ export function LiveBout({
             panel above scrolls before this does */}
         <div className="flex shrink-0 flex-col gap-2">
           {on && riding && <RecordingBar compact />}
+          {riding && <WatchCheers />}
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-display text-xs text-ink-dim">
               <span className="max-md:hidden">Your </span>Grit {bout[side].grit}/{MAX_GRIT} · {them}’s {bout[foe].grit}/{MAX_GRIT}
@@ -363,3 +366,27 @@ function Panel({ children }: { children: React.ReactNode }) {
 
 const rpmWords = (min?: number, max?: number): string => (min && max ? `${min}–${max} rpm` : min ? `${min} rpm or more` : `${max} rpm or less`)
 
+/**
+ * Friends watching this ride cheering: the ride screen's sky is under the fight, so their words show here, a line
+ * each while their bubble would be up (the players' test: cheers never reached the bike fight).
+ */
+function WatchCheers() {
+  const { cheers, watchers } = useWatchHost(useShallow((s) => ({ cheers: s.cheers, watchers: s.watchers })))
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!cheers.length) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [cheers.length])
+  const fresh = cheers.filter((c) => now - c.at < BUBBLE_MS).slice(-2)
+  if (!fresh.length) return null
+  return (
+    <div className="flex flex-col gap-0.5 rounded-md bg-panel-2 px-2 py-1 text-xs" aria-live="polite" data-testid="live-cheers">
+      {fresh.map((c) => (
+        <p key={c.id} className="truncate">
+          <span className="font-semibold">{watchers.find((w) => w.id === c.from)?.name ?? 'A friend'}</span> <span className="text-ink-dim">cheers:</span> {c.text}
+        </p>
+      ))}
+    </div>
+  )
+}
