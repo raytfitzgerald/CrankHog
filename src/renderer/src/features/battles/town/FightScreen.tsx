@@ -281,6 +281,7 @@ export function FightScreen(p: FightProps) {
         theme={p.theme}
         ribbon={p.ribbon}
         onPlayed={setPlayed}
+        what={p.ball ? 'wild fight' : p.practice ? 'practice fight' : p.dueAt !== undefined ? 'friend bout' : 'fight'}
         inBall={!!throwing && throwing.step !== 'fly' && (throwing.step !== 'done' || throwing.caught)}
       />
       {throwing && <ThrownBall throwing={throwing} reduce={reduce} />}

@@ -325,7 +325,7 @@ import { frameOf, Ink } from './pets'
     /** A pet, drawn on a layer of its own, so a flash or the arena's light only falls on the pet. */
     // a drawing that fails leaves that one out, said once, and never the whole fight black
     let failed = false
-    const oops = (e) => { if (!failed) { failed = true; console.error('battle arena: a drawing failed', e) } }
+    const oops = (e) => { if (!failed) { failed = true; console.error(`battle arena: a drawing failed (arena ${themeId}, ${me?.sp ?? '?'} against ${foe?.sp ?? '?'}${opts.what ? `, ${opts.what}` : ''})`, e) } }
     const drawPet = (p) => { try { drawPetNow(p) } catch (e) { oops(e); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' } }
     const drawPetNow = (p) => {
       const cx = p.at.x + p.ox, cy = p.at.y - p.lift + p.oy, half = p.reach, px = Math.ceil(half * S * Math.max(1, p.sc)) * 2, up = p.at.h * 0.5
@@ -390,7 +390,7 @@ import { frameOf, Ink } from './pets'
     document.fonts?.load(DISPLAY(20)).then((f) => { if (f.length && !stopped && !fresh) { fresh = true; redraw() } }, () => {})
     function resize() { if (T - checked < 0.4) return; checked = T; const want = fit(); if (want === shown) return
       shown = want; cv.width = AW * shown; cv.height = AH * shown }
-    let last = performance.now(), T = 0
+    let last = performance.now(), T = 0, drawnAt = 0
     const frame = (now) => { try { frameNow(now) } catch (e) { oops(e); if (visible && !stopped) requestAnimationFrame(frame); else running = false } }
     const frameNow = (now) => { if (stopped) { running = false; return } if (!me || !foe) { last = now; requestAnimationFrame(frame); return } const real = Math.min(0.05, (now - last) / 1000); last = now; const dt = real * speed; clock += dt; T += real
       for (let i = waits.length - 1; i >= 0; i--) if (clock >= waits[i][0]) { const r = waits[i][1]; waits.splice(i, 1); r() }
@@ -456,6 +456,7 @@ import { frameOf, Ink } from './pets'
         ctx.font = `700 ${5 * S}px "Atkinson Hyperlegible Next Variable", sans-serif`; ctx.fillStyle = '#eff4fa'; ctx.fillText('POWER SKILL', 0, -17 * S); ctx.restore() }
       // screen flash
       if (flashA > 0.01) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = flashA; ctx.fillStyle = flashC; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalAlpha = 1 }
+      drawnAt = now
       if (visible && !stopped) requestAnimationFrame(frame); else running = false }
     let running = true
     const api = { dark: 0, bars: 0 }
@@ -488,6 +489,15 @@ import { frameOf, Ink } from './pets'
     io?.observe(cv)
     const onVis = () => { visible = !document.hidden; wake() }
     document.addEventListener('visibilitychange', onVis)
+    // a canvas whose graphics were lost comes back blank, and the backdrop and pets' layers were painted once: paint
+    // everything again
+    const onRestored = () => {
+      redraw(); th = ARN.th; fans = new Map()
+      for (const p of [me, foe]) if (p) { p.painted = -9; p.layer.width = 0 }
+      console.warn(`battle arena: graphics came back, painted again (arena ${themeId}, ${me?.sp ?? '?'} against ${foe?.sp ?? '?'}${opts.what ? `, ${opts.what}` : ''})`)
+      wake()
+    }
+    cv.addEventListener('contextrestored', onRestored)
     requestAnimationFrame(frame)
     return {
       play, setPets, sync, setTheme, setGrit,
@@ -498,7 +508,9 @@ import { frameOf, Ink } from './pets'
         if (!ms) { f.sc = on ? 0.1 : 1; f.alpha = on ? 0 : 1; return }
         void Promise.all([tween(f, 'sc', on ? 0.1 : 1, ms), tween(f, 'alpha', on ? 0 : 1, ms)]) },
       busy: () => busy,
-      destroy: () => { stopped = true; visible = false; io?.disconnect(); document.removeEventListener('visibilitychange', onVis) },
+      drawnAt: () => drawnAt,
+      destroy: () => { stopped = true; visible = false; io?.disconnect(); document.removeEventListener('visibilitychange', onVis); cv.removeEventListener('contextrestored', onRestored) },
+      shown: () => visible && !stopped,
     }
   }
 

@@ -25,6 +25,7 @@ export function BattleArena({
   onPlayed,
   inBall = false,
   boxed = false,
+  what,
 }: {
   bout: Bout
   logs: readonly BoutEvent[][]
@@ -41,11 +42,15 @@ export function BattleArena({
   /** With `fill`, a box that keeps the arena's own 16 by 9 (a live bout's): nothing is drawn over its foot, so the
    * pets stand on their pads rather than lifted clear of the town window's boxes. */
   boxed?: boolean
+  /** The kind of fight, for the log lines when the picture goes wrong. */
+  what?: string
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<ArenaStage | null>(null)
   const seen = useRef<{ bout: Bout; rounds: number } | null>(null)
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1)
+  // bumped to make the stage afresh when it's on screen and hasn't drawn its Hoggeymon for a while (a black picture)
+  const [made, setMade] = useState(0)
   const foe: SideId = side === 'a' ? 'b' : 'a'
   // the fight as it stands, for a stage made afresh (a new arena with the same rounds): it starts with the pets on it
   const current = useRef({ bout, side, foe, rounds: logs.length })
@@ -63,6 +68,7 @@ export function BattleArena({
       ribbon,
       petView: stagePet,
       moveName: (id) => moveById(id)?.name,
+      what,
     })
     stage.current = s
     // a stage made again with nothing new to play (its arena changed, say) would otherwise wait for pets forever: black
@@ -70,11 +76,22 @@ export function BattleArena({
     s.setPets(stagePet(arenaPet(c.bout, c.side)), stagePet(arenaPet(c.bout, c.foe)))
     s.setGrit(c.bout[c.side].grit, c.bout[c.foe].grit, MAX_GRIT)
     seen.current = { bout: c.bout, rounds: c.rounds }
+    // the safety net: on screen with nothing drawn for over a second, the stage is made again in the same round
+    // (three times at most, so a canvas that can't draw never loops)
+    const born = performance.now()
+    const watch = setInterval(() => {
+      if (!s.shown() || made >= 3) return
+      if (performance.now() - (s.drawnAt() || born) < 1200) return
+      clearInterval(watch)
+      console.warn(`battle arena: nothing drawn for a second, made again (arena ${theme}, ${c.bout[c.side].pets[c.bout[c.side].active]?.id ?? '?'} against ${c.bout[c.foe].pets[c.bout[c.foe].active]?.id ?? '?'}${what ? `, ${what}` : ''})`)
+      setMade((n) => n + 1)
+    }, 500)
     return () => {
+      clearInterval(watch)
       s.destroy()
       stage.current = null
     }
-  }, [theme]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [theme, made]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // whoever has come out on the other side is met, for the index
   const out = cameOut(bout, foe).join(' ')

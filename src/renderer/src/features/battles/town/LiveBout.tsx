@@ -166,6 +166,7 @@ export function LiveBout({
                   data-testid="live-arena"
                 >
                   <BattleArena
+                    what="live bout"
                     fill
                     boxed
                     bout={bout}
@@ -189,6 +190,7 @@ export function LiveBout({
               data-testid="live-arena"
             >
               <BattleArena
+                    what="live bout"
                 fill
                 boxed
                 bout={bout}

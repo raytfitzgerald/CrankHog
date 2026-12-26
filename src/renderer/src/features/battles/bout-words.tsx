@@ -57,7 +57,7 @@ export function Arena({
   theme?: string
   ribbon?: string
 }) {
-  return <BattleArena bout={bout} logs={logs} side={side} theirs={theirs} theme={theme} ribbon={ribbon} />
+  return <BattleArena what="friend bout" bout={bout} logs={logs} side={side} theirs={theirs} theme={theme} ribbon={ribbon} />
 }
 
 /** `names`: the rider's own names by kind (fight-names.ts namesByKind), so the log says what the header does. */

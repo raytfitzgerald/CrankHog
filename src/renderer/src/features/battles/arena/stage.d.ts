@@ -27,10 +27,14 @@ export interface ArenaStage {
   /** The wild one drawn into a Hog ball where it stands (true), or back out (false). */
   inBall(on: boolean): void
   busy(): Promise<void>
+  /** performance.now() of the last frame drawn with both pets on it; 0 before the first. */
+  drawnAt(): number
+  /** Whether it's on screen and drawing. */
+  shown(): boolean
   destroy(): void
 }
 
 export function createArena(
   canvas: HTMLCanvasElement,
-  opts: { lift?: number; plateScale?: number; theme?: string; ribbon?: string; reduce?: boolean; petView: (p: ArenaPet) => StagePet; moveName?: (id: string) => string | undefined },
+  opts: { lift?: number; plateScale?: number; theme?: string; ribbon?: string; reduce?: boolean; petView: (p: ArenaPet) => StagePet; moveName?: (id: string) => string | undefined; /** The kind of fight, for the log lines (no personal details). */ what?: string },
 ): ArenaStage
