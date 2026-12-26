@@ -116,6 +116,22 @@ export function FightScreen(p: FightProps) {
   const menu: Menu = opened.round === logs.length && (pickable || opened.menu === 'sure' || opened.menu === 'run') ? opened.menu : 'main'
   const setMenu = (m: Menu) => setOpened({ menu: m, round: logs.length })
   const [tip, setTip] = useState(0)
+  // the boxes opened over the bottom one sit just above it, however tall its lines make it (the players' test: at
+  // 844x390 the moves box hid half the last round's damage)
+  const bottomBox = useRef<HTMLDivElement>(null)
+  const [bottomH, setBottomH] = useState(0)
+  useEffect(() => {
+    const el = bottomBox.current
+    if (!el) return
+    const read = () => setBottomH(el.offsetHeight)
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const overBottom = bottomH
+    ? { bottom: `calc(2% + ${bottomH}px + 0.4em)`, maxHeight: `calc(96% - ${bottomH}px - 0.4em)`, overflowY: 'auto' as const }
+    : { bottom: '31%' }
   const shownLines = useMemo(() => {
     const last = logs[logs.length - 1] ?? []
     const threw = !!p.throws?.includes(logs.length - 1)
@@ -261,7 +277,7 @@ export function FightScreen(p: FightProps) {
           {p.ball.have ? `${p.ball.have} Hog ball${p.ball.have === 1 ? '' : 's'}` : 'No Hog balls'}
         </span>
       )}
-      <GBox className="absolute inset-x-[2%] bottom-[2%] flex min-h-[18%] items-start gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
+      <GBox boxRef={bottomBox} className="absolute inset-x-[2%] bottom-[2%] flex min-h-[18%] items-start gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
           <span className="block text-[0.95em] leading-snug font-semibold">{prompt}</span>
           {/* the turn's clock in the box, on a line of its own, never over the arena's names and Legs */}
@@ -294,7 +310,7 @@ export function FightScreen(p: FightProps) {
         )}
       </GBox>
       {menu === 'fight' && (
-        <GBox className="absolute inset-x-[2%] bottom-[31%] px-[0.7em] py-[0.45em]" label="Moves">
+        <GBox className="absolute inset-x-[2%] px-[0.7em] py-[0.45em]" style={overBottom} label="Moves">
           <MenuList
             label="Moves"
             columns={2}
@@ -303,8 +319,11 @@ export function FightScreen(p: FightProps) {
               key: id,
               label: m?.name ?? id,
               right: m ? TYPE[m.type] : undefined,
+              // a gray move says why first, so the reason is what's read
               hint: m
-                ? `${costOf(mine, m)} Grit${m.power ? ` · ${hitWords(id, m.power)}` : ''} · ${m.free || p.practice ? 'free' : `${charges(p.bank, id)} banked`}${why ? ` · ${why}` : ''}`
+                ? why
+                  ? `${why} · ${m.free || p.practice ? 'free' : `${charges(p.bank, id)} banked`}`
+                  : `${costOf(mine, m)} Grit${m.power ? ` · ${hitWords(id, m.power)}` : ''} · ${m.free || p.practice ? 'free' : `${charges(p.bank, id)} banked`}`
                 : undefined,
               disabled: !!why,
             }))}
@@ -322,7 +341,7 @@ export function FightScreen(p: FightProps) {
         </GBox>
       )}
       {menu === 'swap' && (
-        <GBox className="absolute right-[2%] bottom-[31%] w-[50%] px-[0.7em] py-[0.45em]" label="Swap">
+        <GBox className="absolute right-[2%] w-[50%] px-[0.7em] py-[0.45em]" style={overBottom} label="Swap">
           <MenuList
             label="Swap"
             items={mine.pets.map((q, i) => ({
@@ -338,7 +357,7 @@ export function FightScreen(p: FightProps) {
         </GBox>
       )}
       {menu === 'gel' && p.gel && (
-        <GBox className="absolute right-[2%] bottom-[31%] w-[52%] px-[0.8em] py-[0.6em]" label="Energy gel">
+        <GBox className="absolute right-[2%] w-[52%] px-[0.8em] py-[0.6em]" style={overBottom} label="Energy gel">
           <p className="text-[0.95em] leading-snug font-semibold">Give {pet.name} an energy gel?</p>
           <p className="mt-[0.3em] mb-[0.5em] text-[0.85em] leading-snug">
             It gets 40 % of its Legs back, and that’s its turn. One gel a fight.{' '}
@@ -362,7 +381,7 @@ export function FightScreen(p: FightProps) {
         </GBox>
       )}
       {menu === 'ball' && p.ball && (
-        <GBox className="absolute right-[2%] bottom-[31%] w-[52%] px-[0.8em] py-[0.6em]" label="Hog ball">
+        <GBox className="absolute right-[2%] w-[52%] px-[0.8em] py-[0.6em]" style={overBottom} label="Hog ball">
           <p className="text-[0.95em] leading-snug font-semibold">Throw a Hog ball at the wild {kn}?</p>
           <div
             className="mt-[0.4em] flex items-center gap-[0.5em]"
@@ -395,7 +414,7 @@ export function FightScreen(p: FightProps) {
         </GBox>
       )}
       {menu === 'run' && (
-        <GBox className="absolute right-[2%] bottom-[31%] w-[40%] px-[0.7em] py-[0.45em]" label="Run">
+        <GBox className="absolute right-[2%] w-[40%] px-[0.7em] py-[0.45em]" style={overBottom} label="Run">
           <MenuList
             label="Run"
             items={[...p.run.map((c, i) => ({ key: `${i}`, label: c.label })), { key: 'stay', label: 'Fight on' }]}
@@ -405,7 +424,7 @@ export function FightScreen(p: FightProps) {
         </GBox>
       )}
       {sure && (
-        <GBox className="absolute right-[2%] bottom-[31%] w-[52%] px-[0.8em] py-[0.6em]" label="Are you sure?">
+        <GBox className="absolute right-[2%] w-[52%] px-[0.8em] py-[0.6em]" style={overBottom} label="Are you sure?">
           <p className="text-[0.95em] leading-snug font-semibold">Are you sure?</p>
           <p className="mt-[0.3em] mb-[0.5em] text-[0.85em] leading-snug">{sure.warn}</p>
           <MenuList

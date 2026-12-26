@@ -2,13 +2,27 @@
 // talk box at the bottom that types its words out, and menus picked with the arrow keys and A, or a tap. Everything
 // sits inside the town's own window (Ray, 24 December 2026: "it should all be contained in the window where the user
 // walks around"), sized in ems from the window's height so it scales with it.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { keyHint, useGameKeys } from './game-keys'
 
 /** A box with the games' heavy double edge. */
-export function GBox({ children, className = '', label }: { children: ReactNode; className?: string; label?: string }) {
+export function GBox({
+  children,
+  className = '',
+  label,
+  boxRef,
+  style,
+}: {
+  children: ReactNode
+  className?: string
+  label?: string
+  boxRef?: Ref<HTMLDivElement>
+  style?: CSSProperties
+}) {
   return (
     <div
+      ref={boxRef}
+      style={style}
       role={label ? 'dialog' : undefined}
       aria-label={label}
       className={`rounded-[0.5em] border-[0.28em] border-double border-ink bg-panel text-ink shadow-[0_0.2em_0_rgba(0,0,0,0.35)] ${className}`}
@@ -115,7 +129,8 @@ export function MenuList({
           <span className="min-w-0 flex-1">
             <span className="block font-display leading-tight">{it.label}</span>
             {it.hint && (
-              <span className="block truncate text-[0.72em] leading-snug text-ink-dim" title={typeof it.hint === 'string' ? it.hint : undefined}>
+              // why a choice is gray is never cut short: it wraps (the players' test: "3 banked · N…")
+              <span className={`block text-[0.72em] leading-snug text-ink-dim ${it.disabled ? 'break-words' : 'truncate'}`} title={typeof it.hint === 'string' ? it.hint : undefined}>
                 {it.hint}
               </span>
             )}
