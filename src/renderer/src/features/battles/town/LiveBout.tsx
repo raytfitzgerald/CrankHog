@@ -64,16 +64,24 @@ export function LiveBout({
           </Button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
-          <div className="relative min-h-[8em] flex-1 overflow-hidden rounded-xl" data-testid="live-arena">
-            <BattleArena
-              fill
-              bout={bout}
-              logs={view.logs}
-              side={side}
-              theirs={`${them}’s`}
-              theme="pen"
-              ribbon={`LIVE HALL  ·  ON THE BIKE  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${row.round}  ·  `}
-            />
+          {/* the arena keeps its 16 by 9, as big as the space allows and centred in it, never stretched */}
+          <div className="grid min-h-[8em] flex-1 place-items-center overflow-hidden" style={{ containerType: 'size' }}>
+            <div
+              className="relative overflow-hidden rounded-xl"
+              style={{ width: 'min(100cqw, calc(100cqh * 16 / 9))', aspectRatio: '16 / 9' }}
+              data-testid="live-arena"
+            >
+              <BattleArena
+                fill
+                boxed
+                bout={bout}
+                logs={view.logs}
+                side={side}
+                theirs={`${them}’s`}
+                theme="pen"
+                ribbon={`LIVE HALL  ·  ON THE BIKE  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${row.round}  ·  `}
+              />
+            </div>
           </div>
           <div className="flex shrink-0 flex-col gap-2 md:w-[23em] md:overflow-y-auto">
             {on ? <Round row={row} bout={bout} side={side} them={them} /> : <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
@@ -182,6 +190,10 @@ function GetOn({ row, them, left }: { row: BoutRow; them: string; left: number }
 
 /** One round as it's ridden. */
 function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: SideId; them: string }) {
+  // what a move does: one line under the buttons for the one pointed at or focused, or every one with "What they do"
+  // (touch riders can't hover, and a tap picks), so the buttons stay a line each and nothing scrolls by default
+  const [hint, setHint] = useState<string | null>(null)
+  const [all, setAll] = useState(false)
   const s = useLiveBout((x) => x)
   const watts = useLive((f) => f.power)
   const rpm = useLive((f) => f.cadence)
@@ -203,6 +215,7 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
   const spin = rpm === null || !band ? null : band.rpmMin && rpm < band.rpmMin ? 'spin faster' : band.rpmMax && rpm > band.rpmMax ? 'slow your legs' : null
   const scoring = inBand && !spin
   const left = (row.dueAt - s.now) / 1000
+  const shown = moveById(hint ?? '') ?? null
   return (
     <Panel>
       {phase.k === 'easy' && (
@@ -225,19 +238,28 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
                   key={id}
                   type="button"
                   disabled={!!no}
-                  title={no ?? m.does}
+                  title={no ?? undefined}
+                  onMouseEnter={() => setHint(id)}
+                  onFocus={() => setHint(id)}
                   onClick={() => pick({ kind: 'move', moveId: id })}
                   className="min-h-11 rounded-xl border border-line-strong bg-panel px-2.5 py-1.5 text-left text-sm leading-tight hover:bg-panel-3 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <div className="font-semibold">
                     {m.name} <span className="eyebrow text-ink-faint">{TYPE_NAME[m.type]}</span>
                   </div>
+                  {all && <div className="text-xs text-ink-dim">{m.does}</div>}
                   <div className="font-display text-xs text-ink-dim">
                     {askLine(m.ask, ftp)} · {costOf(bout[side], m)} Grit
                   </div>
                 </button>
               )
             })}
+          </div>
+          <div className="flex items-start gap-2 text-xs">
+            <p className="min-h-[2.5em] flex-1 text-ink-dim">{all ? '' : shown ? `${shown.name}: ${shown.does}` : 'Point at or tab to a move to see what it does.'}</p>
+            <button type="button" aria-pressed={all} onClick={() => setAll((a) => !a)} className="shrink-0 rounded-md border border-line px-2 py-0.5 text-ink-dim hover:bg-panel-3">
+              {all ? 'Hide what they do' : 'What they do'}
+            </button>
           </div>
           <div className="flex flex-wrap gap-2">
             {bout[side].pets.map((p, i) =>

@@ -22,6 +22,7 @@ export function BattleArena({
   fill = false,
   onPlayed,
   inBall = false,
+  boxed = false,
 }: {
   bout: Bout
   logs: readonly BoutEvent[][]
@@ -35,6 +36,9 @@ export function BattleArena({
   onPlayed?: (rounds: number) => void
   /** The wild one is in a Hog ball: drawn into it where it stands, and back out when this goes false. */
   inBall?: boolean
+  /** With `fill`, a box that keeps the arena's own 16 by 9 (a live bout's): nothing is drawn over its foot, so the
+   * pets stand on their pads rather than lifted clear of the town window's boxes. */
+  boxed?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<ArenaStage | null>(null)
@@ -46,7 +50,7 @@ export function BattleArena({
     const cv = canvas.current
     if (!cv || !cv.getContext('2d')) return // no canvas (tests): the words below still say it all
     const s = createArena(cv, {
-      lift: fill ? 24 : 0,
+      lift: fill && !boxed ? 24 : 0,
       plateScale: fill ? 0.68 : 1,
       theme,
       ribbon,
