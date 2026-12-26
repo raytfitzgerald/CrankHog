@@ -235,11 +235,6 @@ const SAT_HEAD = grid(14.5)
  * and on the cart after).
  */
 const TIED_SAT: ReadonlySet<string> = new Set(['ivo'])
-/**
- * (Chapter 8 round 20) Those sat on the ground with no lift (`SITS_UP`) whose head is still drawn again over the party
- * from the row below, as held Ivo's is on the Pan: Ivo tied on the cart at camp after "held".
- */
-const HEAD_OVER: ReadonlySet<string> = new Set(['ivo.cart'])
 const sitsUp = (a: { npc: { id: string; who: string }; as?: string; w: Walker }): number =>
   (a.as ?? a.npc.who).endsWith('.sat') && !isWalking(a.w) ? -(SITS_UP[a.npc.id] ?? 0) : 0
 /** (Chapter 7 round 3) Someone lying in the road drawn this far along it from their tile (px), so all of them is on the road: the night rider, on his back, from his tile into his bike's (gone over on its side out of his way). */
@@ -2587,10 +2582,15 @@ export class Game {
     // front of them inside their own tile (TIED_SAT), so below the chin nothing of them reaches Loin's face on the row
     // below, and nothing changes order as he steps or turns beside them (rounds 13 to 18 drew them in front of him
     // beside them, and each such rule swapped somewhere at the end of a step or a turn)
-    const coveredFromBelow = (a: Actor) => {
-      if (sitsUp(a) === 0 && !(HEAD_OVER.has(a.npc.id) && (a.as ?? a.npc.who).endsWith('.sat') && !isWalking(a.w))) return false
+    // (round 21) and the same for everyone sat on the ground in a `.sat` look, lifted or not (held Ivo and the cart Ivo,
+    // Wren at the camp fire at dusk and at the raid, the door guard in the gutter): one rule, no list. Pip rides on Loin,
+    // so she's covered with him. The head goes just over the party near them (half a row past the lowest of Loin and the
+    // follower), never further down the rows, so it never comes over a fire, a prop or anyone else as Loin walks up
+    const coveredFromBelow = (a: Actor): number | null => {
+      if (!(a.as ?? a.npc.who).endsWith('.sat') || isWalking(a.w)) return null
       const near = (p: { x: number; y: number }) => Math.abs(p.x - a.w.x) < 2 && p.y > a.w.y - 0.5 && p.y < a.w.y + 2.5
-      return near(mp) || (!!pal && near(position(pal.w)))
+      const ys = [mp, ...(pal ? [position(pal.w)] : [])].filter(near).map((p) => p.y)
+      return ys.length ? Math.min(a.w.y + 2.9, Math.max(...ys) + 0.5) : null
     }
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
@@ -2606,9 +2606,10 @@ export class Game {
       const sit = onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0
       const at = put(who, a.w, i * 3.7, alpha, true, (shifts.get(a) ?? 0) + standOff(a) + along(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + sitsUp(a) + wheelUp(a) - rise, sit,
         lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : undefined)
-      if (at && coveredFromBelow(a)) {
+      const over = at ? coveredFromBelow(a) : null
+      if (at && over !== null) {
         const h = Math.min(SAT_HEAD, at.s.height - sit)
-        people.push({ y: a.w.y + 2.9, draw: () => {
+        people.push({ y: over, draw: () => {
           pg.globalAlpha = alpha
           pg.drawImage(at.s, 0, 0, at.s.width, h, at.x, at.y + sit, at.s.width, h)
           pg.globalAlpha = 1
@@ -2797,7 +2798,9 @@ export class Game {
         // Gristle a corner above counts as anyone would)
         const cornerUp = (w: 1 | -1) => this.actors.some((a) => a.w.x === me.x + w && a.w.y === me.y - 1 && !isWalking(a.w)) ||
           (pal.w.x === me.x + w && pal.w.y === me.y - 1)
-        const sideOk = (w: 1 | -1) => this.walkable(me.x + w, me.y) && !tallOn(me.x + w, me.y) && !cornerUp(w) && !(pal.w.x === me.x + w && pal.w.y === me.y)
+        // (round 21) nor someone sat on the ground beside him on his row: low as they are, their face is at his shoulder
+        const satBeside = (w: 1 | -1) => this.actors.some((a) => a.w.x === me.x + w && a.w.y === me.y && !isWalking(a.w) && (a.as ?? a.npc.who).endsWith('.sat'))
+        const sideOk = (w: 1 | -1) => this.walkable(me.x + w, me.y) && !tallOn(me.x + w, me.y) && !cornerUp(w) && !satBeside(w) && !(pal.w.x === me.x + w && pal.w.y === me.y)
         const rump = me.dir === 'left' ? 1 : me.dir === 'right' ? -1 : 0
         // where each seat puts her, with Loin stood `ox`, `oy` off his tile: on a shoulder; up behind his head (face on,
         // and side on toward his rump) or on his back (from behind); low on his chest under his jaw
@@ -2838,7 +2841,8 @@ export class Game {
         at(this.spriteFor(pal.c.who, pal.w.dir, 0), pal.w, Math.round(toX) + (onMe ? grid(9) : 0), Math.round(toY) + (onMe ? -grid(3) : 0))
         for (const a of this.actors) {
           const who = a.as ?? a.npc.who
-          if (isLow(who) || Math.abs(a.w.x - me.x) > 2 || Math.abs(a.w.y - me.y) > 2) continue
+          // (round 21) someone sat on the ground counts too, from their head down (`GROUND_SIT` below), so no seat covers their face
+          if ((isLow(who) && !who.endsWith('.sat')) || Math.abs(a.w.x - me.x) > 2 || Math.abs(a.w.y - me.y) > 2) continue
           const seated = chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w)
           at(this.spriteFor(who, a.w.dir, 0), a.w, (shiftTo.get(a) ?? 0) + standOff(a) + along(a), (liftTo.get(a) ?? 0) + (LIES_LOW[a.npc.id] ?? 0) + sitsUp(a) + wheelUp(a),
             who.endsWith('.sat') ? GROUND_SIT : seated ? DESK_SIT[a.npc.id] ?? 5 : 0)
