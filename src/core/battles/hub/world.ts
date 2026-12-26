@@ -741,26 +741,26 @@ const pines = outdoors('hub.route3', 'Pinewood Climb', 54, 22, 'g', 'P')
 // its pool, down a switchback and up onto the high scree, with snow lying in the top corner, to Crag End.
 paintRows(pines, [
   'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP',
-  'PzzzzzzyyyzzzzzzzzzzzPPPPPPggggggwwgggggggggPPgggggggP',
+  'PzzzzzzyyyzzzzzzzzzzzggPPgPPgggggwwgggggggggPPgggggggP',
   'PzyyyyzyyyzzzzzzzzzzzPPPPPPgggggggwwggggggggPPgggggggP',
-  'PzyyyyzzzzzzzzzzzzzzgPPPPPPgggggggwwYggggggeeggeeegggP',
-  'Pzyyyyzzzzzkzzzzzzzzggggggggppppp==pppppppgeeggggggggP',
-  'Pyyyzzzzzzzzzzzzzzzgggggggggppppp==pppppppggggggggeggP',
-  'Pyyyzzzzzzzzzzzzzzzgg::::::gppgggwwgggggppggggUgggeggP',
+  'PzyyyyzzzzzzzzzzzzzzgggPPPggggggggwwYggggggeeggeeegggP',
+  'PzyyyyzzzzzkzzzzzzzzPgggggPgppppp==pppppppgeeggggggggP',
+  'Pyyyyyzzzzzzzzzzzzzgggggggggppppp==pppppppggggggggeggP',
+  'Pyyyyyzzzzzzzzzzzzzgg::::::gppgggwwgggggppggggUgggeggP',
   'Pzzzzzzzzzzzzzkzzzzzg::::::gppggwwgg:::gppgggggggggggP',
   'Pzzzzzzzzzzzzzzzzzppppppppppppggwwgg:::gppgggggggggggP',
   'Pzzzzzkzzzzzzzzzzzppppppppppppgggwwg:::gppgggggggggsgP',
   'PzzzzzzzzzzzzzzzzzppgggggPPPPggggwwg:::gpppppppppppppp',
-  'PzzszzzzzzzzzzzzzzppgggggPPPPggggwwgggggpppppppppppppp',
+  'PzzszzzzzzzzzzzzzzppggggggPgPggggwwgggggpppppppppppppp',
   'ppppppppppppppppppppgggggggggggggwwggggggggggggggggggP',
-  'ppppppppppppppppppppggggggggggggggwwgPPPPgg:::::::::gP',
-  'PzzzzzzzzzzzzzzzzzzzggPPPPPPgggwwwwwgPPPPgg:::::::::gP',
-  'Pzzzzzzzz:::::zzzzzzzgPPPPPPggwwwwwwwPPPPgg:::::::::gP',
-  'Pzzkkkzzz:::::zzzzzzzgPPPPPPggwwwwwwwPPPPgg:::::::::gP',
-  'Pzzkkkzzz:::::zzzzzzggPPPPPPggwwwwwwwPPPPgg:::::::::gP',
-  'Pzzkkkzzz:::::zzkzzzggPPPPPPggwwwwwwwPPPPgg:::::::::gP',
-  'PzzzzzzzzkzzzzzzzzzgggPPPPPPgggwwwwwgPPPPggggggggggggP',
-  'PzzzzzzzzzzzzzzzzzzggggggggggggggwwggggggggggggggggggP',
+  'ppppppppppppppppppppggPgggggggggggwwgPgPPgg:::::::::gP',
+  'PzzzzzzzzzzzzzzzzzzzgPPPPPPggggwwwwwgPPPPgg:::::::::gP',
+  'Pzzzzzzzz:::::zzzzzzzgPPPPPgggwwwwwwwPPPPgg:::::::::gP',
+  'Pzzkzkzzz:::::zzzzzzzggPPPPPggwwwwwwwPPPgPg:::::::::gP',
+  'Pzzzkzzkz:::::zzzzzzgggPPPPPggwwwwwwwPPPPgg:::::::::gP',
+  'Pzkzzzkzz:::::zzkzzzggPPPPPPggwwwwwwwPPPPPg:::::::::gP',
+  'PzzzkzzzzkzzzzzzzzzggPPPggPPgggwwwwwgPPPgggggggggggggP',
+  'PzzzzzzzzzzzzzzzzzzggggggggggggggwwgPggggPgggggggggggP',
   'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP',
 ])
 pines.thing(51, 9, 'PINEWOOD CLIMB. West to Crag End. Uphill. Sorry.', { k: 'map' })
@@ -896,21 +896,56 @@ caves.thing(22, 1, 'A cave lamp, at the very back.', { k: 'quest', questId: LAMP
 /* ---------- Switchback Pass, up to the Summit ---------- */
 
 const pass = outdoors('hub.route4', 'Switchback Pass', 24, 44, 'z', 'C')
-{
-  const p = pass.p
-  p.rect(10, 36, 2, 8, 'p')
-    .rect(3, 36, 9, 2, 'p')
-    .rect(3, 26, 2, 12, 'p')
-    .rect(3, 26, 17, 2, 'p')
-    .rect(18, 15, 2, 13, 'p')
-    .rect(5, 15, 15, 2, 'p')
-    .rect(5, 6, 2, 11, 'p')
-    .rect(5, 6, 7, 2, 'p')
-    .rect(10, 0, 2, 8, 'p')
-  p.rect(6, 29, 16, 6, 'C').rect(1, 18, 16, 7, 'C').rect(8, 8, 14, 6, 'C')
-  p.rect(13, 38, 8, 5, ':').rect(13, 1, 9, 4, ':').rect(1, 39, 2, 4, 'P').rect(21, 18, 2, 7, 'P').set(13, 42, 's')
-}
+// Up from Crag End in switchbacks (round 2): past the drovers' shelter and the tussock at the bottom, between three
+// cliff bands with rockfall under each, the snow thickening as it climbs, to the frozen tarn at the head of the pass.
+paintRows(pass, [
+  'CCCCCCCCCCppCCCCCCCCCCCC',
+  'CyyzzyyyyzppyzzyyyzyyyzC',
+  'CyyzzyyyyzppzzIIIIIIIyyC',
+  'CyykyyzzyzppyIIIIIIIIyyC',
+  'CyzzyyyykyppzzIIIIIIIyzC',
+  'CyzyyyyyyyppyzzyIIIzzzyC',
+  'CzzzzpppppppzzzzyyyzzzzC',
+  'CzkzzpppppppzZyzzzyzzzyC',
+  'CyyyzppzyCCCzzzzyCCCzkzC',
+  'CzyzzppzCCCCCzzzCCCCCyzC',
+  'CzyzzppyCCCCCCCCCCCCCCCC',
+  'CzyzzppyCCCCCCCCCCCCCCCC',
+  'CzzzzppyCCCCCCCCCCCCCCCC',
+  'CZzzzppzzzCCCCCyyzzCCCCC',
+  'CzzzzppzzzyCCCzzzkzzCCCC',
+  'CzzzzpppppppppppppppkzzC',
+  'CzzzzpppppppppppppppzzzC',
+  'CzyzzzzzzyzzzzzyzzppyzzC',
+  'CzzCCCzzzzzCCCzzzzppzzyC',
+  'CzCCCCCzzyCCCCCzzzppzzzC',
+  'CCCCCCCCCCCCCCCCCzppzzZC',
+  'CCCCCCCCCCCCCCCCCzppzzzC',
+  'CCCCCCCCCCCCCCCCCzppzzkC',
+  'CCCCCCCCCCCCCCCCCzppzzzC',
+  'CyzzCCCCCCzzzCCCCzppzzzC',
+  'CykzzCCCzkzzzzCCCzppzzzC',
+  'CzzpppppppppppppppppzzyC',
+  'CzzpppppppppppppppppYzzC',
+  'CzzppzzzzzzzzzzzZzzzzzzC',
+  'CzzppzzzzzzzCCCzzzzzCCCC',
+  'CkzppzyCCzzCCCCCyzzCCCCC',
+  'CzzppzzCCCCCCCCCCCCCCCCC',
+  'CzzppzzCCCCCCCCCCCCCCCCC',
+  'CzzppzzCCCCCCCCCCCCCCCCC',
+  'CzzppzzzCCCCCCzzzCCCCCCC',
+  'CzzppzzzzCCCzkzzzzCCCzzC',
+  'PzzpppppppppzzzzkzzzzzzC',
+  'PzzpppppppppzzkzzzzzzzzC',
+  'PPzzzzzzzzppzz:::::::zzC',
+  'Pzzzzzzzzzppzz::GGGG::zC',
+  'PPzzzzzkzzppz:::G::G:zzC',
+  'PPPzzzZzzzppzz::G::::kPC',
+  'PPPPzzzzzzppzsz:zzzzzPPC',
+  'CCCCCCCCCCppCCCCCCCCCCCC',
+])
 pass.thing(13, 42, 'SWITCHBACK PASS. The Summit is up there somewhere.', { k: 'map' })
+pass.thing(20, 27, 'A waystone at the hairpin, worn smooth by hands. Someone has balanced a pebble on top for luck.')
 trainer(pass, 'tr.rowan', 12, 25, 'down')
 trainer(pass, 'tr.quill', 9, 14, 'down')
 folk(pass, 'Hiker', 7, 4, 'right', 'Nearly there. I’ve said that four times now.')
