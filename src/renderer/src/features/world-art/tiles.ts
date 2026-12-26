@@ -143,8 +143,31 @@ function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap
   if (beach && beach >= lawn) { sand(g, x, y, tx, ty); return true }
   if (setts) { cobble(g, x, y, tx, ty); return true }
   if (sandy(map)) { sand(g, x, y, tx, ty); return true }
+  // a lamp or a sign in a cave stands on the cave's floor
+  if (map.id.startsWith('hub.') && beside('cavestone') > lawn) { paintTile(g, 'cavestone', x, y, tx, ty, map); return true }
+  if (map.id.startsWith('hub.') && stony(map) && !lawn) { scree(g, x, y, tx, ty, map); return true }
   grass(g, x, y, tx, ty)
   return false
+}
+
+const STONY = new WeakMap<GameMap, boolean>()
+/** A town map that's mostly scree (Crag End's quarry): its signs and odd tiles stand on scree, not a patch of lawn. The
+ * campaign's maps keep their look. */
+function stony(map: GameMap): boolean {
+  let v = STONY.get(map)
+  if (v === undefined) {
+    let screeN = 0
+    let grassN = 0
+    for (const row of map.rows)
+      for (const ch of row) {
+        const a = map.legend[ch]?.art
+        if (a === 'scree') screeN++
+        else if (a === 'grass') grassN++
+      }
+    v = screeN > grassN * 2
+    STONY.set(map, v)
+  }
+  return v
 }
 
 function grass(g: G, x: number, y: number, tx: number, ty: number): void {
@@ -1029,7 +1052,12 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'cobble': return cobble(g, x, y, tx, ty)
     case 'mark': {
-      // under a town's landmark: the nearest ground round it, which the landmark is then drawn over
+      // under a town's landmark: the nearest ground round it, which the landmark is then drawn over; one set into a
+      // cliff face (Crag End's dynamo) keeps the cliff behind it
+      if (at(-1, 0) === 'cliff' || at(1, 0) === 'cliff') {
+        const side = at(-1, 0) === 'cliff' ? -1 : 1
+        if (at(side * 2, 0) === 'cliff' || at(-side, 0) === 'cliff' || at(-side, 0) === 'mark') return paintTile(g, 'cliff', x, y, tx, ty, map)
+      }
       for (let r = 1; r < 6; r++)
         for (const [dx, dy] of [[0, r], [-r, 0], [r, 0], [0, -r]] as const) {
           const a = at(dx, dy)

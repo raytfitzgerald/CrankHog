@@ -382,6 +382,9 @@ export const GYM_TRAINERS: readonly Trainer[] = [
   gymTrainer('gym.flats', 1, 'Windman Kit', ['pet.tumblewheel', 'pet.sunskink', 'pet.geese'], 'ice', 'Wren built this tunnel to ride into a headwind. I stand in it so she has something to pass.', 'Blown away. Mind the door.', 'You held your line. Up to the sail loft.'),
   gymTrainer('gym.flats', 2, 'Sailmaker Ora', ['pet.mirage', 'pet.saltflamingo', 'pet.tumblewheel'], 'ice', 'I stitch every sail on the flats. I can stitch you up too.', 'Torn. I’ll patch you later.', 'Fair winds. One more of us before Wren.'),
   gymTrainer('gym.flats', 3, 'Skipper Dex', ['pet.sunskink', 'pet.constablecactus', 'pet.goose'], 'ice', 'I race the land yachts. They’re faster than you, and they don’t even pedal.', 'Left in the dust. Literally, it’s everywhere.', 'All right. Wren’s up there. Don’t blink.'),
+  gymTrainer('gym.quarry', 1, 'Sorter Moss', ['pet.chipshell', 'pet.cartlet', 'pet.potholer'], 'volcano', 'Good stone in the cart, rubbish on the heap. Guess where you’re going.', 'On the heap with you.', 'Good stone after all. Up the ladder to the wall.'),
+  gymTrainer('gym.quarry', 2, 'Climber Rhee', ['pet.gemback', 'pet.lampworm', 'pet.minecartmoll'], 'volcano', 'I’ve topped every route on this wall. You’re just a route.', 'Off the wall. Mind the mat.', 'You topped me. One more of us, then the man himself.'),
+  gymTrainer('gym.quarry', 3, 'Foreman Gault', ['pet.stalagmaw', 'pet.chipshell', 'pet.gemback'], 'volcano', 'Thirty years in the quarry. You’d be my first rider who didn’t walk.', 'Walk it home, then.', 'Rode it. Brannock’s up top. He’ll have a rock with him.'),
 ]
 
 function gymTrainer(

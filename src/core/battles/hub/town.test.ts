@@ -3,7 +3,7 @@ import { GYMS } from '../gyms'
 import { GUARDS, GYM_TRAINERS, TRAINERS, practiceLevel, replayPractice, takePracticeTurn } from '../trainers'
 import { tileAt } from '../../world/map'
 import { PROPS, PROP_SIZE } from './props'
-import { facing, gymMapId, HUB, HUB_START, hideAt, hubPlace, hubProblems, outdoorOf, TOWNS } from './town'
+import { facing, gymMapId, HUB, HUB_START, hideAt, hubPlace, hubProblems, outdoorOf, reachable, safeStart, TOWNS } from './town'
 
 describe('the town', () => {
   it('is well made: every door lands on floor, everyone and everything can be reached', () => {
@@ -62,6 +62,7 @@ describe('the town', () => {
     expect(HUB['hub.town']!.doors.some((d) => d.to.map === gymMapId('gym.yard'))).toBe(false)
     chain(['hub.gym.green.run', 'hub.gym.green.maze'], 'gym.green', [['tr.guard.gym.green.1'], ['tr.guard.gym.green.2', 'tr.guard.gym.green.3']])
     chain(['hub.gym.flats.tunnel', 'hub.gym.flats.sails'], 'gym.flats', [['tr.guard.gym.flats.1'], ['tr.guard.gym.flats.2', 'tr.guard.gym.flats.3']], 'hub.saltpan')
+    chain(['hub.gym.quarry.shed', 'hub.gym.quarry.wall'], 'gym.quarry', [['tr.guard.gym.quarry.1'], ['tr.guard.gym.quarry.2', 'tr.guard.gym.quarry.3']], 'hub.crag')
     chain(['hub.gym.mill.sacks', 'hub.gym.mill.stones', 'hub.gym.mill.gears'], 'gym.mill', [['tr.guard.gym.mill.1'], ['tr.guard.gym.mill.2'], ['tr.guard.gym.mill.3']])
   })
   it('makes every gym trainer one to beat: each door on from their room waits on everyone in it, and no open way gets round them', () => {
@@ -126,6 +127,17 @@ describe('the town', () => {
     const hall = hubPlace('hub.hall')!
     const clerk = hall.people[0]!
     expect(facing(hall, clerk.x, clerk.y + 2, 'up', [{ id: clerk.id, x: clerk.x, y: clerk.y }]).person?.id).toBe('clerk')
+  })
+})
+
+describe('where a save comes back', () => {
+  it('keeps Pen Town’s goose green shut, and walks a save left inside it out', () => {
+    const w = HUB['hub.town']!.map.rows[0]!.length
+    for (let y = 30; y <= 36; y++) for (let x = 28; x <= 42; x++) expect(reachable('hub.town').has(y * w + x)).toBe(false)
+    expect(reachable('hub.town').has(28 * w + 34)).toBe(true) // the way up to its gate
+    const back = safeStart({ map: 'hub.town', x: 30, y: 34, dir: 'down' })
+    expect(back.map === 'hub.town' && back.x === 30 && back.y === 34).toBe(false)
+    expect(safeStart({ map: 'hub.town', x: HUB_START.x, y: HUB_START.y, dir: 'down' })).toEqual({ ...HUB_START })
   })
 })
 

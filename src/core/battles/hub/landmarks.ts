@@ -2,7 +2,7 @@
 // walk in and nowhere else, standing on a footprint of tiles nobody walks through. Pen Town has its fountain already.
 // The renderer draws them (features/battles/town/landmarks.ts); they stand in the picture's depth by their bottom row.
 
-export type LandmarkKind = 'waterwheel' | 'lighthouse' | 'saltheaps' | 'hogstone' | 'cairn' | 'glowcaps' | 'aurora' | 'landyacht'
+export type LandmarkKind = 'waterwheel' | 'lighthouse' | 'saltheaps' | 'hogstone' | 'cairn' | 'glowcaps' | 'aurora' | 'landyacht' | 'dynamo'
 
 export interface Landmark {
   readonly map: string
@@ -54,6 +54,16 @@ export const LANDMARKS: readonly Landmark[] = [
     h: 3,
     // on her side in the dunes until a rider rigs her again (quests.ts YACHT): the quest says what she's like then
     says: 'A land yacht on her side in the dunes, SALT HOG on the hull.',
+  },
+  {
+    map: 'hub.crag',
+    kind: 'dynamo',
+    x: 23,
+    y: 36,
+    w: 2,
+    h: 2,
+    // bolted to the quarry's north face beside the cave mouth; it spins once a rider has charged it (quests.ts LAMPS)
+    says: 'The old dynamo, bolted to the rock, a belt off its wheel and its cables running into the cave.',
   },
   {
     map: 'hub.crag',

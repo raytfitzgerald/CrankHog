@@ -9,6 +9,8 @@ export interface Feel {
   readonly tint: string | null
   /** What drifts through the air. */
   readonly air: Air
+  /** The wash once a side quest has lit the place (Crag End's caves, quests.ts LAMPS), in place of `tint`. */
+  readonly lit?: string
 }
 
 export interface TownCard {
@@ -36,7 +38,7 @@ const FEELS: Readonly<Record<string, Feel>> = {
   'hub.fern': { tint: 'rgba(60,150,140,0.18)', air: 'pollen' },
   'hub.route7': { tint: 'rgba(170,200,255,0.26)', air: 'snow' },
   'hub.sky': { tint: 'rgba(200,180,255,0.2)', air: 'snow' },
-  'hub.cave.crag': { tint: 'rgba(12,8,24,0.32)', air: 'dust' },
+  'hub.cave.crag': { tint: 'rgba(12,8,24,0.32)', air: 'dust', lit: 'rgba(60,36,10,0.1)' },
 }
 
 const PLAIN: Feel = { tint: null, air: 'none' }
@@ -64,7 +66,7 @@ export const TOWN_CARDS: readonly TownCard[] = [
     here: ['Rook’s gym on the harbour wall', 'Iris’s gym at the radio mast'],
   },
   { map: 'hub.saltpan', name: 'Saltpan', tagline: 'Flat, white and fast as far as you can see.', here: ['Wren’s gym on the salt flats'] },
-  { map: 'hub.crag', name: 'Crag End', tagline: 'A quarry town at the end of the road, red with dust.', here: ['Brannock’s gym in the quarry'] },
+  { map: 'hub.crag', name: 'Crag End', tagline: 'A quarry town at the end of the road, red with dust.', here: ['Brannock’s gym, floor by floor', 'The quarry caves, dark until someone lights them'] },
   {
     map: 'hub.fern',
     name: 'Fernhollow',

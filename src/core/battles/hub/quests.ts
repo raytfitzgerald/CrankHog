@@ -552,6 +552,131 @@ export const yachtFindId = (n: number): string => `quest:${YACHT}:${n}`
 /** Whether Saltpan's land yacht is back on her wheels. */
 export const yachtHome = (qs: Quests): boolean => (qs[YACHT]?.step ?? 0) >= YACHT_STEP.home
 
+/* ---------- Crag End: light the quarry caves ---------- */
+
+export const LAMPS = 'quest.crag.lamps'
+/** What the cave lamps need before they'll light, and who has it. */
+export const CAVE_PARTS = ['oil', 'mantles'] as const
+const CAVE_PART_WORDS: Readonly<Record<(typeof CAVE_PARTS)[number], string>> = {
+  oil: 'lamp oil from the smith at the forge',
+  mantles: 'lamp mantles from the old climber',
+}
+/** The three lamps down in the caves. */
+export const CAVE_LAMPS = ['lamp1', 'lamp2', 'lamp3'] as const
+const CAVE_LAMP_WORDS: Readonly<Record<(typeof CAVE_LAMPS)[number], string>> = {
+  lamp1: 'the lamp by the cave’s first bend',
+  lamp2: 'the lamp by the underground pool',
+  lamp3: 'the lamp in the far chamber',
+}
+/** Moving minutes of riding that spin the dynamo up. */
+export const LAMPS_RIDE_MIN = 20
+/** What flutters in to the light once the caves are lit, and at what level. */
+export const LAMPS_FIND = { kind: 'pet.sootmoth', level: 34 } as const
+
+/** The steps: asked, collecting, fitting the lamps, spinning the dynamo, lit. */
+export const LAMPS_STEP = { collect: 1, fit: 2, spin: 3, lit: 4 } as const
+
+const cavePartsMissing = (s: QuestState) => CAVE_PARTS.filter((p) => !(s.got ?? []).includes(p))
+const caveLampsLeft = (s: QuestState) => CAVE_LAMPS.filter((p) => !(s.got ?? []).includes(p))
+
+const lamps: QuestDef = {
+  id: LAMPS,
+  name: 'Light the quarry caves',
+  map: 'hub.crag',
+  habitat: 'cave',
+  hint: (s) => {
+    if (!s) return null
+    if (s.step === LAMPS_STEP.collect) return `Find ${list(cavePartsMissing(s).map((p) => CAVE_PART_WORDS[p]))}.`
+    if (s.step === LAMPS_STEP.fit) return `Fit ${list(caveLampsLeft(s).map((p) => CAVE_LAMP_WORDS[p]))}, in the quarry caves.`
+    if (s.step === LAMPS_STEP.spin) return `Ride ${LAMPS_RIDE_MIN} minutes, any real ride, to spin up the dynamo. Then throw its switch by the cave mouth.`
+    return null
+  },
+  talk: (qs, part, w) => {
+    const s = qs[LAMPS]
+    if (part === 'lampman') {
+      if (!s)
+        return {
+          lines: [
+            'Thirty years I lit those caves. Then the dynamo seized and the mantles burnt through, and now it’s dark down there and things live in it.',
+            'The smith has oil. The old climber kept a box of mantles, I know he did. Fit the three lamps in the caves, then the dynamo wants spinning.',
+            'Not by hand. By legs. It runs off a belt. Ride long enough and it’ll hold a charge for a week.',
+          ],
+          quests: set(qs, LAMPS, { step: LAMPS_STEP.collect, at: w.now, got: [] }),
+        }
+      if (s.step === LAMPS_STEP.collect) return { lines: [`Still need ${list(cavePartsMissing(s).map((p) => CAVE_PART_WORDS[p]))}.`], quests: qs }
+      if (s.step === LAMPS_STEP.fit) return { lines: [`Down in the caves with it. Still dark: ${list(caveLampsLeft(s).map((p) => CAVE_LAMP_WORDS[p]))}.`], quests: qs }
+      if (s.step === LAMPS_STEP.spin)
+        return { lines: [`All three fitted. Now the dynamo: ${LAMPS_RIDE_MIN} minutes of real riding, anywhere, then throw the switch.`], quests: qs }
+      return null
+    }
+    if (part === 'dynamo') {
+      if (!s || s.step < LAMPS_STEP.spin)
+        return { lines: ['An old dynamo bolted to the cliff by the cave mouth, a belt hanging off it. Cables run down into the dark. The switch is OFF.'], quests: qs }
+      if (s.step === LAMPS_STEP.spin) {
+        if (!w.rodeSince(s.at, LAMPS_RIDE_MIN))
+          return { lines: [`The needle twitches and falls back. ${LAMPS_RIDE_MIN} minutes of real riding, after you fitted the lamps, and it’ll hold.`], quests: qs }
+        return {
+          lines: [
+            'The needle swings over to FULL. You throw the switch, and down the cave mouth the lamps come on one by one, round every bend.',
+            'Something dusty and grey comes fluttering up out of the dark to the first lamp, and bumps into it, and bumps into it again.',
+          ],
+          quests: set(qs, LAMPS, { ...s, step: LAMPS_STEP.lit, at: w.now, finds: (s.finds ?? 0) + 1 }),
+          find: { ...LAMPS_FIND, id: lampsFindId((s.finds ?? 0) + 1) },
+        }
+      }
+      return { lines: ['The dynamo hums. The switch is ON, and someone has scratched NO TOUCHING under it, in the lampman’s hand.'], quests: qs }
+    }
+    if ((CAVE_LAMPS as readonly string[]).includes(part)) {
+      if (!s || s.step < LAMPS_STEP.fit) return { lines: ['A cave lamp, dark, its mantle burnt to nothing.'], quests: qs }
+      if (s.step > LAMPS_STEP.fit) return { lines: ['A cave lamp, its new mantle fitted.' + (s.step >= LAMPS_STEP.lit ? ' It burns steady and white.' : ' It waits on the dynamo.')], quests: qs }
+      if ((s.got ?? []).includes(part)) return { lines: ['You’ve fitted this one. It waits on the dynamo.'], quests: qs }
+      const got = [...(s.got ?? []), part]
+      const left = CAVE_LAMPS.filter((p) => !got.includes(p))
+      return {
+        lines: [
+          'You fill the lamp with oil and tie on a new mantle.',
+          left.length ? `Still to fit: ${list(left.map((p) => CAVE_LAMP_WORDS[p]))}.` : 'That’s all three. Back out to the dynamo by the cave mouth.',
+        ],
+        quests: set(qs, LAMPS, { ...s, got, ...(left.length ? {} : { step: LAMPS_STEP.spin, at: w.now }) }),
+      }
+    }
+    if (s?.step !== LAMPS_STEP.collect || !(CAVE_PARTS as readonly string[]).includes(part)) return null
+    if ((s.got ?? []).includes(part)) return null
+    const got = [...(s.got ?? []), part]
+    const words: Record<string, string> = {
+      oil: 'Lamp oil? For the caves? About time. Here, a whole can. Don’t spill it near the forge.',
+      mantles: 'My box of mantles. Kept it forty years in case. This is the case, I suppose. Take them.',
+    }
+    const left = CAVE_PARTS.filter((p) => !got.includes(p))
+    return {
+      lines: [words[part]!, left.length ? `Still to find: ${list(left.map((p) => CAVE_PART_WORDS[p]))}.` : 'That’s everything. Down into the quarry caves, and fit the three lamps.'],
+      quests: set(qs, LAMPS, { ...s, got, ...(left.length ? {} : { step: LAMPS_STEP.fit, at: w.now }) }),
+    }
+  },
+  again: {
+    part: 'lampman',
+    kind: LAMPS_FIND.kind,
+    talk: (qs, now, waiting, caught) => {
+      const s = qs[LAMPS]
+      if (!s || s.step !== LAMPS_STEP.lit) return null
+      if (waiting) return { lines: ['Lit, every bend of them. And that grey moth thing’s still down there round the lamps. Go and look before it flutters off.'], quests: qs }
+      if (caught) return { lines: ['Lit, every bend of them. Thirty years, and it took a rider on a bike. I’m not bitter. I’m a bit bitter.'], quests: qs }
+      const n = (s.finds ?? 0) + 1
+      return {
+        lines: ['Another of those grey moths came up to the lamps last night. They can’t keep away. Go and have a look.'],
+        quests: set(qs, LAMPS, { ...s, at: now, finds: n }),
+        find: { ...LAMPS_FIND, id: lampsFindId(n) },
+      }
+    },
+  },
+}
+
+/** Whether Crag End's caves are lit. */
+export const cavesLit = (qs: Quests): boolean => (qs[LAMPS]?.step ?? 0) >= LAMPS_STEP.lit
+
+/** The lit caves' find, the nth time it's put out. */
+export const lampsFindId = (n: number): string => `quest:${LAMPS}:${n}`
+
 /** What side quests have changed about the towns' landmarks, for drawing them. */
 export interface LandmarkState {
   /** The Quay's lighthouse lit. */
@@ -560,11 +685,13 @@ export interface LandmarkState {
   readonly turning: boolean
   /** Saltpan's land yacht back on her wheels. */
   readonly yacht: boolean
+  /** Crag End's caves lit, the dynamo running. */
+  readonly caves: boolean
 }
-export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false }
-export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs) })
+export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false, caves: false }
+export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs), caves: cavesLit(qs) })
 
-export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht]
+export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht, lamps]
 
 export const questById = (id: string): QuestDef | undefined => QUESTS.find((q) => q.id === id)
 

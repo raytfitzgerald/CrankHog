@@ -502,7 +502,24 @@ export class HubGame {
     for (const l of landmarksOf(this.place.map.id)) who.push({ y: l.y + l.h - 1, draw: () => drawLandmark(g, l, ox + l.x * TP, oy + l.y * TP, S, lt, this.marks) })
     for (const pr of propsOf(this.place.map.id)) who.push({ y: propFoot(pr), draw: () => drawProp(g, pr, ox + pr.x * TP, oy + pr.y * TP, S, lt) })
     who.sort((a, b) => a.y - b.y).forEach((q) => q.draw())
-    if (!this.place.map.indoors || feelOf(this.place.map.id).tint) drawAir(g, feelOf(this.place.map.id), W, H, camX, camY, this.time, !!this.opts.still)
+    // a place a quest has lit (Crag End's caves) takes its lit wash, and its lamps glow over it
+    const base = feelOf(this.place.map.id)
+    const lit = base.lit !== undefined && this.marks.caves
+    const feel = lit ? { ...base, tint: base.lit! } : base
+    if (!this.place.map.indoors || feel.tint) drawAir(g, feel, W, H, camX, camY, this.time, !!this.opts.still)
+    if (lit)
+      this.place.map.rows.forEach((row, ty) =>
+        [...row].forEach((ch, tx) => {
+          if (ch !== 'L') return
+          const cx = ox + (tx + 0.5) * TP,
+            cy = oy + (ty + 0.3) * TP
+          const glow = g.createRadialGradient(cx, cy, 0, cx, cy, TP * 2.6)
+          glow.addColorStop(0, 'rgba(255,226,150,0.42)')
+          glow.addColorStop(1, 'rgba(255,226,150,0)')
+          g.fillStyle = glow
+          g.fillRect(cx - TP * 2.6, cy - TP * 2.6, TP * 5.2, TP * 5.2)
+        }),
+      )
     if (this.fade > 0) {
       g.fillStyle = `rgba(0,0,0,${this.fade})`
       g.fillRect(0, 0, W, H)

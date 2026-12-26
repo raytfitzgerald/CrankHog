@@ -254,8 +254,10 @@ function boat(g: G, X: number, Y: number, k: number): void {
 const SEA = new Set(['hub.quay'])
 /** Salt pans: brine, crusting white at the edges, with nothing growing in it. */
 const BRINE = new Set(['hub.saltpan'])
+/** Rain pools in the bottom of a quarry: deep, clear and cold, nothing growing in them. */
+const QUARRY = new Set(['hub.crag'])
 
-function waterLife(g: G, a: Art, s: number, sea = false, brine = false): void {
+function waterLife(g: G, a: Art, s: number, sea = false, brine = false, quarry = false): void {
   for (let ty = 0; ty < a.h; ty++)
     for (let tx = 0; tx < a.w; tx++) {
       if (!a.is(tx, ty, 'water')) continue
@@ -270,6 +272,17 @@ function waterLife(g: G, a: Art, s: number, sea = false, brine = false): void {
           box(g, X + i, Y + j, 6, 3, '#f4f2ea')
           box(g, X + i + 1, Y + j + 3, 4, 1, '#d8d0c4')
         } else if (r < 0.34) box(g, X + 2, Y + 4 + Math.floor(hash(tx, ty, 37, s) * 8), 12, 1, '#e8c8d0')
+        continue
+      }
+      if (quarry) {
+        // a quarry's rain pool: the cut rock showing pale under the water along its edges, and the odd ripple
+        if (!a.is(tx, ty - 1, 'water')) box(g, X, Y, TILE, 3, '#4a7a9a')
+        if (!a.is(tx - 1, ty, 'water')) box(g, X, Y, 2, TILE, '#4a7a9a')
+        if (r < 0.18) {
+          const i = 2 + Math.floor(hash(tx, ty, 35, s) * 10),
+            j = 3 + Math.floor(hash(tx, ty, 36, s) * 10)
+          box(g, X + i, Y + j, 4, 1, '#c8e0f0')
+        }
         continue
       }
       if (sea) {
@@ -425,7 +438,7 @@ export function drawDressing(g: G, place: HubPlace, s: number): void {
   grassLife(d, a, seed)
   pathLife(d, a, seed)
   if (!town) verges(d, a, seed)
-  waterLife(d, a, seed, SEA.has(place.map.id), BRINE.has(place.map.id))
+  waterLife(d, a, seed, SEA.has(place.map.id), BRINE.has(place.map.id), QUARRY.has(place.map.id))
   fountains(d, a)
   shadows(d, a, place.buildings ?? [])
   homes(d, a, place.buildings ?? [], seed)

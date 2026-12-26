@@ -1020,6 +1020,40 @@ const sailBags: Piece = (g, x, y) => {
   box(g, x + 9, y + 6, 4, 1, '#f4f0e6')
   box(g, x + 3, y + 8, 4, 1, '#f4f0e6')
 }
+const oreCart: Piece = (g, x, y) => {
+  // a little ore cart on a stub of rail, heaped with the good stone
+  box(g, x, y + 14, TILE, 1, '#5a4a40')
+  box(g, x + 3, y + 13, 1, 3, '#8a7a6a')
+  box(g, x + 12, y + 13, 1, 3, '#8a7a6a')
+  block(g, x + 2, y + 6, 12, 7, '#5a5e66', '#7a7e88')
+  box(g, x + 2, y + 9, 12, 1, '#3a3e46')
+  disc(g, x + 5, y + 13, 2, OUT)
+  disc(g, x + 11, y + 13, 2, OUT)
+  block(g, x + 3, y + 3, 5, 4, '#a88a7a', '#c8aa9a')
+  block(g, x + 7, y + 2, 5, 5, '#9a7a6a', '#b89a8a')
+}
+const chalkBags: Piece = (g, x, y) => {
+  // chalk bags and a coil of rope on the floor
+  disc(g, x + 10, y + 11, 4, '#c8a050')
+  disc(g, x + 10, y + 11, 2, '#8a6a30')
+  block(g, x + 2, y + 7, 5, 7, '#d84a4a', '#e86a6a')
+  box(g, x + 2, y + 6, 5, 1, '#f4f0e6')
+}
+const climbHolds: Piece = (g, x, y, tx, ty, run) => {
+  // a run of climbing boards, holds bolted on in every colour, a mat along its foot
+  box(g, x, y, TILE, TILE - 3, '#c8a878')
+  box(g, x, y, TILE, 1, '#a88858')
+  if (run.first) box(g, x, y, 1, TILE - 3, '#8a6a40')
+  if (run.last) box(g, x + TILE - 1, y, 1, TILE - 3, '#8a6a40')
+  const holds = ['#e8602e', '#4f86d8', '#f2c23a', '#5aa04a', '#d84a8a']
+  for (let k = 0; k < 3; k++) {
+    const hx = x + 2 + ((tx * 5 + k * 6 + ty) % 12)
+    const hy = y + 2 + ((tx * 3 + k * 4) % 9)
+    disc(g, hx, hy, 1.5, holds[(tx + k * 2 + ty) % holds.length]!)
+  }
+  box(g, x, y + TILE - 3, TILE, 3, '#3a5a8a')
+  box(g, x, y + TILE - 3, TILE, 1, '#5a7aaa')
+}
 
 /** Rooms with a look of their own, by map id: a gym's rooms on the way to its leader, each what it is. */
 const ROOM_LOOKS: Readonly<Record<string, Look>> = {
@@ -1048,6 +1082,16 @@ const ROOM_LOOKS: Readonly<Record<string, Look>> = {
     floor: planks('#d8ccb4', '#bcae94', '#e4d8c2'),
     wall: { base: '#f0ece2', kind: 'boards', mark: '#d8d0c0', skirt: '#4f86d8' },
     pieces: { d: sailRack, k: sailBags },
+  },
+  'hub.gym.quarry.shed': {
+    floor: flags('#8a6a5a', '#5a4238', '#a88a7a'),
+    wall: { base: '#7a6a5a', kind: 'boards', mark: '#5e5040', skirt: '#2e2018' },
+    pieces: { k: rockPile, d: oreCart },
+  },
+  'hub.gym.quarry.wall': {
+    floor: planks('#7a5e46', '#5a4232', '#8a6e56'),
+    wall: { base: '#7a5a4a', kind: 'stone', mark: '#5a4034', skirt: '#2e2018' },
+    pieces: { s: climbHolds, k: chalkBags },
   },
   'hub.gym.yard.hay': {
     floor: straw,

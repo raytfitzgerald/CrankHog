@@ -16,7 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
-import { GEESE, LAMP, WHEEL, YACHT } from './quests'
+import { GEESE, LAMP, LAMPS, WHEEL, YACHT } from './quests'
 import { PROPS, PROP_SIZE } from './props'
 import { WALL_BITS } from './inside'
 import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
@@ -170,7 +170,7 @@ const town = outdoors('hub.town', 'Pen Town', 48, 40)
   p.rect(4, 29, 12, 3, ':').rect(30, 28, 14, 1, 'F').rect(18, 29, 4, 3, 'O')
   p.rect(3, 32, 12, 1, 'f').rect(8, 32, 2, 1, 'g').rect(3, 33, 12, 5, 'V').rect(16, 37, 7, 1, 'p')
   p.rect(27, 29, 17, 1, 'f').rect(27, 37, 17, 1, 'f').rect(27, 29, 1, 9, 'f').rect(43, 29, 1, 9, 'f')
-  p.rect(33, 31, 7, 3, 'w').rect(35, 28, 1, 2, 'p').set(29, 35, 'O').set(41, 31, 'O').set(25, 31, 'O').set(45, 34, 'O')
+  p.rect(33, 31, 7, 3, 'w').rect(34, 28, 1, 1, 'p').set(29, 35, 'O').set(41, 31, 'O').set(25, 31, 'O').set(45, 34, 'O')
   p.rect(3, 18, 9, 1, 'h').rect(36, 13, 8, 1, 'h').rect(19, 24, 3, 1, 'h').rect(26, 24, 3, 1, 'h')
   p.set(20, 9, 'O').set(27, 9, 'O').set(13, 13, 'O').set(42, 9, 'O').set(29, 24, 'O')
 }
@@ -696,23 +696,59 @@ joinWE(pines, 10, town, 16)
 
 /* ---------- Crag End ---------- */
 
-const crag = outdoors('hub.crag', 'Crag End', 40, 30, 'z', 'C')
+let cragForge: Draft | undefined
+const crag = outdoors('hub.crag', 'Crag End', 56, 44, 'z', 'C')
 {
+  // Crag End: the town up on the rim, and south of it the quarry, cut down into the hill in three terraces, so the way
+  // to the caves goes back and forth: through the gap in the rim wall, along the top ledge to the first ramp, back
+  // along the middle ledge to the second, and along the pit floor to the cave mouth in its north face
   const p = crag.p
-  p.rect(4, 14, 36, 2, 'p').rect(19, 0, 2, 16, 'p').rect(4, 23, 33, 1, 'p').rect(4, 14, 1, 10, 'p').rect(36, 14, 1, 10, 'p')
-  p.rect(2, 25, 12, 3, 'C')
-    .rect(22, 25, 10, 3, ':')
-    .rect(30, 2, 7, 1, 'G')
+  p.rect(4, 14, 50, 2, 'p').rect(19, 0, 2, 16, 'p').rect(4, 23, 46, 1, 'p').rect(4, 14, 1, 10, 'p').rect(36, 14, 1, 10, 'p').rect(49, 14, 1, 10, 'p')
+  p.rect(30, 2, 7, 1, 'G')
     .rect(2, 10, 6, 1, 'G')
     .set(16, 4, 'k')
     .set(35, 9, 'k')
     .set(28, 19, 'P')
     .set(14, 19, 'P')
+    .set(52, 3, 'P')
+    .set(53, 9, 'P')
+    .set(39, 9, 'P')
+    .set(52, 19, 'P')
+  // the rim wall, with its one gap to the ramp down
+  p.rect(1, 24, 54, 1, 'G').rect(40, 24, 2, 1, 'p')
+  // the top ledge: cut blocks waiting for a cart, and the first ramp at its west end
+  p.rect(40, 25, 2, 4, 'p').rect(12, 28, 30, 1, 'p').rect(4, 26, 5, 1, 'Z').rect(4, 27, 3, 1, 'Z').rect(46, 26, 4, 1, 'Z')
+  p.rect(25, 25, 5, 2, ':').rect(33, 25, 6, 2, ':').rect(46, 10, 6, 3, ':')
+  p.set(24, 26, 'k').set(31, 26, 'k').set(51, 28, 'k')
+  p.rect(1, 30, 54, 2, 'C').rect(12, 30, 2, 2, 'p')
+  // the middle ledge, and the second ramp at its east end
+  p.rect(12, 32, 2, 2, 'p').rect(12, 33, 34, 1, 'p').rect(20, 35, 6, 1, 'Z').rect(34, 32, 3, 1, 'Z')
+  p.set(5, 34, 'k').set(50, 32, 'k').set(29, 35, 'k')
+  p.rect(1, 36, 54, 2, 'C').rect(44, 36, 2, 2, 'p')
+  // the pit floor: a pool where the rain collects, the cave mouth in the north face, and the old dynamo beside it
+  p.rect(44, 38, 2, 1, 'p').rect(26, 38, 20, 1, 'p').rect(10, 39, 9, 3, 'w').rect(11, 38, 6, 1, 'w')
+  p.set(5, 40, 'k').set(36, 41, 'k').set(48, 41, 'k').rect(50, 39, 3, 1, 'Z')
 }
-{
-  const door = house(crag, 4, 18, 8, 3, true)
-  gym(crag, 'gym.quarry', door, [12, 22])
-}
+gymRooms(crag, 'gym.quarry', house(crag, 4, 18, 8, 3, true), [12, 22], (out, leader, door) => {
+  // the sorting shed: rock in heaps the length of the floor, a gap at alternate ends, and one of Brannock's crew on the
+  // middle row
+  const shed = room('hub.gym.quarry.shed', 'Brannock’s gym: the sorting shed', 17, 11, 3)
+  shed.p.rect(1, 7, 12, 1, 'k').rect(4, 4, 12, 1, 'k').set(15, 9, 'd').set(1, 2, 'd')
+  trainer(shed, 'tr.guard.gym.quarry.1', 10, 5, 'left')
+  shed.thing(15, 9, 'An ore cart on a stub of rail, full of the good stone. Brannock picks it out himself.')
+  // the climbing wall, a floor up: holds bolted to boards in two long rows, and two more of the crew on the ledges
+  const wall = room('hub.gym.quarry.wall', 'Brannock’s gym: the climbing wall', 15, 11, 12)
+  wall.p.rect(1, 7, 9, 1, 's').rect(5, 4, 9, 1, 's').set(13, 1, 'k').set(1, 9, 'k')
+  trainer(wall, 'tr.guard.gym.quarry.2', 11, 8, 'left')
+  trainer(wall, 'tr.guard.gym.quarry.3', 2, 2, 'right')
+  wall.thing(13, 1, 'Chalk bags and a coil of rope. A label: BRANNOCK’S. A second label: NO, REALLY.')
+  enter(out, door[0], door[1], shed)
+  upTo(shed, 8, wall)
+  upTo(wall, 7, leader)
+  shed.gate(wall.id, 'tr.guard.gym.quarry.1')
+  wall.gate(leader.id, 'tr.guard.gym.quarry.2')
+  wall.gate(leader.id, 'tr.guard.gym.quarry.3')
+})
 {
   const door = house(crag, 24, 4, 6, 2)
   crag.p.rect(26, 8, 1, 6, 'p')
@@ -728,7 +764,7 @@ const crag = outdoors('hub.crag', 'Crag End', 40, 30, 'z', 'C')
 {
   const door = house(crag, 9, 4, 6, 3)
   crag.p.rect(12, 8, 1, 6, 'p')
-  home(crag, door, 'hub.forge', 'The forge', 'Smith', 'I used to shoe horses. Now I true wheels. Same hammer.', (d) => d.p.set(8, 4, 'k'))
+  cragForge = home(crag, door, 'hub.forge', 'The forge', 'Smith', 'I used to shoe horses. Now I true wheels. Same hammer.', (d) => d.p.set(8, 4, 'k'))
 }
 {
   const door = house(crag, 30, 18, 6, 3)
@@ -769,9 +805,14 @@ const CAVE_ROWS = [
 const caves = cave('hub.cave.crag', 'The quarry caves', 30, 22, 14)
 CAVE_ROWS.forEach((row, y) => [...row].forEach((ch, x) => caves.p.set(x, y, ch)))
 ROOMS.push(caves)
-enterCave(crag, 7, 27, caves)
-crag.p.set(6, 27, 's')
-crag.thing(6, 27, 'THE QUARRY CAVES. Mind your head. Something lives in the dark down there.')
+enterCave(crag, 26, 37, caves)
+crag.p.set(28, 37, 's')
+crag.thing(28, 37, 'THE QUARRY CAVES. Mind your head. Something lives in the dark down there.')
+// the cave lamps (quests.ts LAMPS): one by the way in, one by the pool, one in the far chamber
+caves.p.set(6, 19, 'L').set(12, 10, 'L').set(22, 1, 'L')
+caves.thing(6, 19, 'A cave lamp on a bracket.', { k: 'quest', questId: LAMPS, part: 'lamp1' })
+caves.thing(12, 10, 'A cave lamp on a post by the water.', { k: 'quest', questId: LAMPS, part: 'lamp2' })
+caves.thing(22, 1, 'A cave lamp, at the very back.', { k: 'quest', questId: LAMPS, part: 'lamp3' })
 
 /* ---------- Switchback Pass, up to the Summit ---------- */
 
@@ -1128,6 +1169,38 @@ inQuest(saltRaker, 'Salt raker', YACHT, 'sail')
 inQuest(hermitHut, 'Hermit', YACHT, 'wheel')
 folk(salt, 'Salt-pan walker', 12, 30, 'left', 'The pans go pink in summer. Something in the brine. Something else in the brine eats it.', 1)
 
+/* ---------- Crag End's east end and the lampman (26 December 2026) ---------- */
+
+{
+  const lampRoom = home(
+    crag,
+    house(crag, 42, 4, 6, 2),
+    'hub.house.c3',
+    'The lamp room',
+    'Lampman',
+    'Thirty years I lit those caves. Then the dynamo seized.',
+    (d) => d.p.set(9, 6, 'k'),
+  )
+  crag.p.rect(44, 8, 1, 6, 'p')
+  inQuest(lampRoom, 'Lampman', LAMPS, 'lampman')
+}
+{
+  home(
+    crag,
+    house(crag, 43, 18, 6, 3),
+    'hub.house.c4',
+    'The quarry office',
+    'Quarry clerk',
+    'Tons cut this week: none. Tons cut last week: none. Brannock says the quarry’s for training now. I still fill in the form.',
+  )
+  crag.p.set(46, 22, 'p')
+}
+inQuest(cragForge!, 'Smith', LAMPS, 'oil')
+inQuest(crag, 'Old climber', LAMPS, 'mantles')
+folk(crag, 'Block cutter', 7, 28, 'right', 'Brannock had us cut the ledges into steps so the climbers would have somewhere to suffer.', 1)
+folk(crag, 'Ledge walker', 30, 34, 'left', 'Back and forth, back and forth, all the way down. Good for the legs. Bad for the temper.', 1)
+folk(crag, 'Pool watcher', 20, 40, 'up', 'The rain fills the pit every spring. Something in the pool blinks up at you if you look long enough.')
+
 /* ---------- all of it ---------- */
 
 const OUTDOORS = [town, lane, mill, gravel, quay, flatsRoad, salt, pines, crag, pass, peak, bramble, fern, frost, sky]
@@ -1146,7 +1219,9 @@ for (const l of LANDMARKS) {
         ? { k: 'quest', questId: WHEEL, part: 'wheel' }
         : l.kind === 'landyacht'
           ? { k: 'quest', questId: YACHT, part: 'yacht' }
-          : undefined,
+          : l.kind === 'dynamo'
+            ? { k: 'quest', questId: LAMPS, part: 'dynamo' }
+            : undefined,
   )
 }
 

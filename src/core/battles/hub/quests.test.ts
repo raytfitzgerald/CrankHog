@@ -4,6 +4,10 @@ import {
   LAMP_FIND,
   LAMP_RIDE_MIN,
   LAMP_STEP,
+  LAMPS,
+  LAMPS_FIND,
+  LAMPS_RIDE_MIN,
+  LAMPS_STEP,
   lampFindAgain,
   lampLit,
   mergeQuests,
@@ -29,7 +33,7 @@ import {
   wheelTurning,
   type Quests,
 } from './quests'
-import { HUB, safeStart, HUB_START } from './town'
+import { HUB, HUB_START, outdoorOf, safeStart } from './town'
 import { GYM_TRAINERS, gymTrainerPassed } from '../trainers'
 
 const lamp = questById(LAMP)!
@@ -146,13 +150,42 @@ describe('Saltpan’s land yacht', () => {
     const done = yacht.talk(qs, 'yacht', world(20_000_000, [{ at: 6_000_000, s: YACHT_RIDE_MIN * 60 }]))!
     expect(done.find).toEqual({ ...YACHT_FIND, id: `quest:${YACHT}:1` })
     expect(yacht.habitat).toBe('sand')
-    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true })
+    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true, caves: false })
   })
   it('has the commodore, the salt raker, the hermit, the rope and the yacht in Saltpan', () => {
     const parts = Object.values(HUB).flatMap((p) =>
       [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === YACHT ? [q.action.part] : [])),
     )
     expect(parts.sort()).toEqual(['commodore', 'rope', 'sail', 'wheel', 'yacht'])
+  })
+})
+
+describe('Crag End’s cave lamps', () => {
+  const lamps = questById(LAMPS)!
+  it('collects oil and mantles, fits three lamps in the caves, waits on a ride for the dynamo, and a find comes to the light', () => {
+    let qs: Quests = NO_QUESTS
+    expect(lamps.talk(qs, 'oil', world(0))).toBeNull()
+    expect(lamps.talk(qs, 'lamp1', world(0))!.quests).toBe(qs)
+    qs = lamps.talk(qs, 'lampman', world(1))!.quests
+    expect(lamps.talk(qs, 'lamp1', world(2))!.quests).toBe(qs)
+    for (const part of ['oil', 'mantles']) qs = lamps.talk(qs, part, world(3))!.quests
+    expect(qs[LAMPS]!.step).toBe(LAMPS_STEP.fit)
+    for (const part of ['lamp1', 'lamp2']) qs = lamps.talk(qs, part, world(4))!.quests
+    expect(lamps.talk(qs, 'dynamo', world(4))!.quests).toBe(qs)
+    qs = lamps.talk(qs, 'lamp3', world(5_000_000))!.quests
+    expect(qs[LAMPS]!.step).toBe(LAMPS_STEP.spin)
+    expect(lamps.talk(qs, 'dynamo', world(10_000_000, [{ at: 0, s: 3600 }]))!.quests).toBe(qs)
+    const done = lamps.talk(qs, 'dynamo', world(20_000_000, [{ at: 6_000_000, s: LAMPS_RIDE_MIN * 60 }]))!
+    expect(done.find).toEqual({ ...LAMPS_FIND, id: `quest:${LAMPS}:1` })
+    expect(lamps.habitat).toBe('cave')
+    expect(landmarkState(qs).caves).toBe(false)
+    expect(landmarkState(done.quests).caves).toBe(true)
+  })
+  it('has the lampman, the smith, the old climber, the dynamo and three lamps in Crag End and its caves', () => {
+    const where = Object.values(HUB).flatMap((p) =>
+      [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === LAMPS ? [`${outdoorOf(p.map.id)}:${q.action.part}`] : [])),
+    )
+    expect(where.sort()).toEqual(['dynamo', 'lamp1', 'lamp2', 'lamp3', 'lampman', 'mantles', 'oil'].map((p) => `hub.crag:${p}`))
   })
 })
 

@@ -172,6 +172,69 @@ function saltheaps(g: G, w: number, h: number): void {
   box(g, w / 2 + 14, h - 28, 6, 2, '#5a3a20')
 }
 
+function dynamo(g: G, w: number, h: number, t: number, running: boolean): void {
+  // the cave lamps' dynamo, bolted to the quarry face: a green drum on a plate, a flywheel for the belt, a dial, and the
+  // cables away to the cave mouth with a lamp on a bracket; dead until a rider charges it, then the wheel spins, the
+  // needle sits on full and the lamp burns
+  shadow(g, w / 2, h - 2, 14, 3)
+  box(g, 3, h - 20, 26, 18, OUT)
+  box(g, 4, h - 19, 24, 16, '#5a5e66')
+  box(g, 4, h - 19, 24, 2, '#7a7e88')
+  for (const bx of [6, 25]) for (const by of [h - 17, h - 6]) box(g, bx, by, 1, 1, '#2a2e36')
+  // the drum
+  box(g, 8, h - 16, 12, 10, OUT)
+  box(g, 9, h - 15, 10, 8, '#3f7a4a')
+  box(g, 9, h - 15, 10, 2, '#5a9a64')
+  for (let k = 0; k < 3; k++) box(g, 11 + k * 3, h - 12, 1, 4, '#2a5a34')
+  // the flywheel, and its belt hanging off when dead
+  const cx = 22,
+    cy = h - 11
+  disc(g, cx, cy, 5, 5, OUT)
+  disc(g, cx, cy, 4, 4, '#8a8e96')
+  disc(g, cx, cy, 1.5, 1.5, OUT)
+  const a = running ? t * 0.012 : 0.4
+  g.strokeStyle = '#2a2e36'
+  g.lineWidth = 1
+  for (let k = 0; k < 3; k++) {
+    const r = a + (k * Math.PI * 2) / 3
+    g.beginPath()
+    g.moveTo(cx, cy)
+    g.lineTo(cx + Math.cos(r) * 4, cy + Math.sin(r) * 4)
+    g.stroke()
+  }
+  if (running) {
+    box(g, 12, cy - 5, 10, 1, '#2a2018')
+    box(g, 12, cy + 4, 10, 1, '#2a2018')
+  } else {
+    box(g, cx + 3, cy + 2, 1, 7, '#2a2018')
+    box(g, cx + 2, cy + 8, 3, 1, '#2a2018')
+  }
+  // the dial over the drum: the needle on empty, or on full
+  disc(g, 14, h - 23, 4, 4, OUT)
+  disc(g, 14, h - 23, 3, 3, '#f4f0e6')
+  box(g, 11, h - 23, 1, 1, '#d8402e')
+  box(g, 17, h - 23, 1, 1, '#3f8a3a')
+  g.strokeStyle = OUT
+  g.beginPath()
+  g.moveTo(14, h - 23)
+  g.lineTo(running ? 16.5 : 11.5, h - 24.5)
+  g.stroke()
+  // cables away to the cave, and the lamp over them
+  box(g, 28, h - 9, w - 28, 1, OUT)
+  box(g, 28, h - 6, w - 28, 1, '#3a2e22')
+  box(g, w - 4, h - 26, 1, 17, OUT)
+  box(g, w - 7, h - 26, 4, 1, OUT)
+  box(g, w - 8, h - 25, 3, 3, OUT)
+  if (running) {
+    const glow = 0.28 + 0.06 * Math.sin(t * 0.003)
+    g.fillStyle = `rgba(255,230,150,${glow})`
+    g.beginPath()
+    g.arc(w - 6.5, h - 23, 9, 0, Math.PI * 2)
+    g.fill()
+    box(g, w - 7, h - 24, 2, 2, '#fff2b0')
+  } else box(g, w - 7, h - 24, 2, 2, '#4a4438')
+}
+
 function hogstone(g: G, w: number, h: number): void {
   const mid = w / 2
   shadow(g, mid, h - 2, 18, 4)
@@ -407,6 +470,7 @@ export function drawLandmark(g: G, l: Landmark, px: number, py: number, scale: n
   else if (l.kind === 'lighthouse') lighthouse(g, w, h, t, marks.lit)
   else if (l.kind === 'landyacht') landyacht(g, w, h, t, marks.yacht)
   else if (l.kind === 'saltheaps') saltheaps(g, w, h)
+  else if (l.kind === 'dynamo') dynamo(g, w, h, t, marks.caves)
   else if (l.kind === 'hogstone') hogstone(g, w, h)
   else if (l.kind === 'glowcaps') glowcaps(g, w, h, t)
   else if (l.kind === 'aurora') aurora(g, w, h, t)
