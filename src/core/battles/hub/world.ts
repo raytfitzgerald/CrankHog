@@ -500,30 +500,39 @@ joinNS(mill, 22, lane, 12)
 /* ---------- Gravel Run, east to the sea ---------- */
 
 const gravel = outdoors('hub.route2', 'Gravel Run', 54, 20)
-{
-  const p = gravel.p
-  p.rect(2, 12, 8, 6, ':').rect(32, 5, 10, 8, ':').rect(46, 12, 6, 6, ':')
-  p.rect(0, 9, 13, 2, 'p')
-    .rect(11, 3, 2, 8, 'p')
-    .rect(11, 3, 20, 2, 'p')
-    .rect(29, 3, 2, 13, 'p')
-    .rect(29, 14, 16, 2, 'p')
-    .rect(43, 9, 2, 7, 'p')
-    .rect(43, 9, 11, 2, 'p')
-  // a farm, fenced
-  p.rect(14, 7, 13, 1, 'f').rect(14, 16, 13, 1, 'f').rect(14, 7, 1, 10, 'f').rect(26, 7, 1, 10, 'f')
-  p.rect(16, 9, 4, 2, 'e').set(23, 13, 'U').set(27, 12, 's').rect(17, 12, 5, 3, 'F')
-  // the farm gate, open, so you can go and look at the goats
-  p.set(20, 16, 'g')
-  p.rect(33, 17, 8, 2, 't').set(5, 4, 'k').set(37, 2, 'k').set(49, 4, 'O').set(50, 4, 'O').set(13, 10, 's').set(52, 7, 's')
-}
-gravel.thing(13, 10, 'GRAVEL RUN. East to Saltmarsh Quay, west to Pen Town.', { k: 'map' })
-gravel.thing(52, 7, 'GRAVEL RUN. West to Pen Town.', { k: 'map' })
-gravel.thing(27, 12, 'Goat farm. The trough says DO NOT DRINK, which means someone did.')
-trainer(gravel, 'tr.hollis', 20, 5, 'down')
-trainer(gravel, 'tr.sunny', 36, 13, 'down')
-folk(gravel, 'Farmer', 27, 5, 'down', 'Gravel’s fast if you stay off the soft bits. The soft bits are where the gravel is.')
-folk(gravel, 'Old rider', 48, 7, 'down', 'I rode this road when it was all gravel. It’s still all gravel. I just like saying it.')
+// A fast gravel road east to the sea (round 2): past the goat farm, round the old gravel pit with its pond down in the
+// floor, over the weighbridge, and out across the sandy verges where the coast starts. The long grass, the pit, the
+// muddy ditch, the copse and the sand are where things hide.
+paintRows(gravel, [
+  'tttttttttttttttttttttttttttttttttttttttttttttttttttttt',
+  'tggggggggggggggggCCCCCCCCCCCCCCCgggggtttttttttttttttgt',
+  'tgffffffffffffgggCzzzzzzzzzzzzzCgggggtttttttttttttttgt',
+  'tgfgeeeggggggfgggCzkzzzzzzzzkzzCgggggttggggtttttttttgt',
+  'tgfgeeegggUggfgggCzzzzwwwwwzzzzCgggggggggggggggggggggt',
+  'tgfggggFFFFggfgggCzzzzwwwwwzzzzCgppppppppppppppggggggt',
+  'tgfggggFFFFggfgggCzzzzwwwwwzzzzCgppppppppppppppggggggt',
+  'tgffffffgfffffgggCzzzzwwwwwzzzzCgppggggggggggppgOggggt',
+  'tggsgggggggggggggCzzzzzzzzzzzzzCgppgYggggggggppggggsgt',
+  'pppppppppppppppppCzzzzzzzzzzzkzCgppggggggggggppppppppp',
+  'pppppppppppppppppCzzzzzzzzzzzzzCgppggggggggggppppppppp',
+  'tggggggggggggggppCCCCCCzzCCCCCCCgppgggg_______gggggg_t',
+  'tg:::::::::::ggpp:::::gppggggggggppggg_______________t',
+  'tg:::::::::::ggpp:::::gppggggggggppg___::____________t',
+  'tg:::::::::::ggpppppppppppppppppppp____::::__________t',
+  'tg:::::::::::ggppppppppppppppppppppgg__________::_:__t',
+  'tg:::::::::::ggggggggggggggttttgggggggg_________::___t',
+  'tg:::::::::::mmmmmmgOggggggttttggggg________::_______t',
+  'tggggggggggggggggggggggggggggggggggg_________________t',
+  'tttttttttttttttttttttttttttttttttttttttttttttttttttttt',
+])
+gravel.thing(3, 8, 'GRAVEL RUN. East to Saltmarsh Quay, west to Pen Town.', { k: 'map' })
+gravel.thing(51, 8, 'GRAVEL RUN. West to Pen Town.', { k: 'map' })
+gravel.thing(10, 4, 'Goat farm. The trough says DO NOT DRINK, which means someone did.')
+gravel.thing(36, 8, 'The old weighbridge, where the gravel lorries stopped. A rider stood on it once to see what they weighed. It said NOT ENOUGH GRAVEL.')
+trainer(gravel, 'tr.hollis', 24, 13, 'down')
+trainer(gravel, 'tr.sunny', 40, 7, 'up')
+folk(gravel, 'Farmer', 9, 8, 'up', 'Gravel’s fast if you stay off the soft bits. The soft bits are where the gravel is.')
+folk(gravel, 'Old rider', 48, 11, 'up', 'I rode this road when it was all gravel. It’s still all gravel. I just like saying it.')
 joinWE(town, 16, gravel, 9)
 
 /* ---------- Saltmarsh Quay ---------- */
