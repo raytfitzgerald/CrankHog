@@ -527,7 +527,7 @@ export function TownPage() {
     say(
       undefined,
       [
-        `A wild ${kn} jumps out. ${leavesIn(e.endsAt)}`,
+        e.grass ? `A wild ${kn} jumps out. Fight it now, or run and it’s gone.` : `A wild ${kn} jumps out. ${leavesIn(e.endsAt)}`,
         'This fight is your only chance at it: knock it out, lose or run, and it’s gone. Wear it down, then throw a Hog ball.',
         ...(balls > 0
           ? [`You have ${balls} Hog ball${balls === 1 ? '' : 's'}.`]
@@ -535,7 +535,9 @@ export function TownPage() {
       ],
       [
         { label: balls > 0 ? 'Fight' : 'Fight anyway', run: fight },
-        { label: 'Not now', run: close },
+        // one met out walking is fought there and then, never kept for later; only one a ride brought waits (Ray, 26
+        // December 2026: "if you run into it in the world then you should only be able to battle then and there")
+        e.grass ? { label: 'Run', run: () => void act(() => letPetGo(rideId)).then(close) } : { label: 'Not now', run: close },
       ],
     )
   }
@@ -1535,7 +1537,8 @@ export function TownPage() {
             run: () => void act(() => letPetGo(rideId)).then(close),
             warn: `This fight is your only chance at the ${kn}: run, and it’s gone for good. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`,
           },
-          { label: 'Back to town, keep the fight', run: close },
+          // a fight with one met out walking is there and then (Ray); one a ride brought can wait for later
+          ...(e.grass ? [] : [{ label: 'Back to town, keep the fight', run: close }]),
         ]}
       />
     )
