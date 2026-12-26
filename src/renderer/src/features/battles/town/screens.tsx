@@ -32,6 +32,9 @@ import { charges, MAX_CHARGES } from '@core/battles/bank'
 import type { BattleType } from '@core/battles/types'
 import { petBouts } from '../../../battles/bouts'
 import { useGyms } from '../../../battles/gyms'
+import { useQuests } from '../../../battles/quests'
+import { allQuestsDone, doneQuests } from '@core/battles/hub/quest-rewards'
+import { QUESTS } from '@core/battles/hub/quests'
 import { baitInPen, STAGES, usePen, wakeInPen } from '../../../battles/pen'
 import { spendItem, useItemCount, usePriceOf } from '../../../battles/items'
 import { BAIT, BAIT_FINDS, baitLeft, FEED_BAG, SHAKE } from '@core/battles/items'
@@ -852,39 +855,64 @@ export function StarterScreen({ onPick, onBack }: { onPick: (kind: string) => vo
 
 export function BadgesScreen({ onClose }: { onClose: () => void }) {
   const gyms = useGyms()
+  const quests = useQuests()
   const [at, setAt] = useState(0)
-  const g = GYMS[at]!
+  // the ninth is for finishing every side quest (quest-rewards.ts), after the eight gyms
+  const questTile = at === GYMS.length
+  const g = GYMS[Math.min(at, GYMS.length - 1)]!
   const won = (id: string) => id in gyms.badges
+  const questsDone = doneQuests(quests).length
+  const questBadge = allQuestsDone(quests)
   const town = HUB[outdoorOf(gymMapId(g.id))]?.map.name ?? ''
+  const tile = (key: string, mark: string, label: string, lit: string | null) => ({
+    key,
+    label: (
+      <span className="flex flex-col items-center gap-[0.15em] py-[0.2em]">
+        <span
+          className={`flex h-[2.2em] w-[2.2em] items-center justify-center rounded-full border-[0.18em] font-display ${lit ? `${lit} border-ink text-on-accent` : 'border-dashed border-line text-ink-faint'}`}
+        >
+          {mark}
+        </span>
+        <span className="text-center text-[0.75em]">{label}</span>
+      </span>
+    ),
+  })
   return (
-    <Panel title="Badge case" right={`${Object.keys(gyms.badges).length} of ${GYMS.length}`} onBack={onClose} hint="Arrows look · B back">
+    <Panel
+      title="Badge case"
+      right={`${Object.keys(gyms.badges).length + (questBadge ? 1 : 0)} of ${GYMS.length + 1}`}
+      onBack={onClose}
+      hint="Arrows look · B back"
+    >
       <MenuList
         columns={4}
         onMove={setAt}
-        items={GYMS.map((gy, i) => ({
-          key: gy.id,
-          label: (
-            <span className="flex flex-col items-center gap-[0.15em] py-[0.2em]">
-              <span
-                className={`flex h-[2.2em] w-[2.2em] items-center justify-center rounded-full border-[0.18em] font-display ${won(gy.id) ? `${TYPE_CLASS[gy.type]} border-ink text-on-accent` : 'border-dashed border-line text-ink-faint'}`}
-              >
-                {i + 1}
-              </span>
-              <span className="text-center text-[0.75em]">{won(gy.id) ? gy.place.replace(/^The /, '') : '???'}</span>
-            </span>
-          ),
-        }))}
+        items={[
+          ...GYMS.map((gy, i) => tile(gy.id, `${i + 1}`, won(gy.id) ? gy.place.replace(/^The /, '') : '???', won(gy.id) ? TYPE_CLASS[gy.type] : null)),
+          tile('quests', 'Q', questBadge ? 'Quests' : '???', questBadge ? 'bg-gold' : null),
+        ]}
         onPick={() => undefined}
         onBack={onClose}
       />
       <div className="mt-[0.5em] rounded-[0.35em] bg-panel-2 px-[0.6em] py-[0.35em] text-[0.85em]">
-        <span className="font-display">
-          Gym {at + 1}: {g.leader}
-        </span>{' '}
-        · {g.place}, {town} · {TYPE[g.type]} · level {g.level}
-        <span className="block text-[0.85em] text-ink-dim">
-          {won(g.id) ? 'Badge won. You can fight again any time.' : gymOpen(gyms, g.id) ? 'Open to you now.' : `Beat gym ${at} first.`}
-        </span>
+        {questTile ? (
+          <>
+            <span className="font-display">The quest badge</span> · every side quest in the world
+            <span className="block text-[0.85em] text-ink-dim">
+              {questBadge ? 'Every quest done.' : `${questsDone} of ${QUESTS.length} quests done. Finish them all for this badge.`}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="font-display">
+              Gym {at + 1}: {g.leader}
+            </span>{' '}
+            · {g.place}, {town} · {TYPE[g.type]} · level {g.level}
+            <span className="block text-[0.85em] text-ink-dim">
+              {won(g.id) ? 'Badge won. You can fight again any time.' : gymOpen(gyms, g.id) ? 'Open to you now.' : `Beat gym ${at} first.`}
+            </span>
+          </>
+        )}
       </div>
     </Panel>
   )

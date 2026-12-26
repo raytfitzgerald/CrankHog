@@ -32,6 +32,8 @@ import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
 import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
 import { endingLines } from '../bout-lines'
+import { payQuests, type QuestPaid } from '../../../battles/quest-rewards'
+import { ALL_QUESTS, QUEST_REWARDS, rewardWords } from '@core/battles/hub/quest-rewards'
 import { useBorrowed } from '../../../battles/borrow'
 import { borrowsLeft, finishedBouts, NEW_RIDER_BOUTS, newcomerWords, withBorrows, wouldBorrow } from '@core/battles/borrow'
 import { boutsStore, useBoutsState } from '../../../battles/bouts-store'
@@ -645,6 +647,30 @@ export function TownPage() {
     gains.length ? ` ${gains.map((g) => `${g.name} +${g.gained} XP`).join(', ')}.` : earners ? ' No XP: wins pay in the two days after a ride, five a day.' : ` ${NO_EARNERS}`
   /** Only the levels gone up, for after a box that already said the XP. */
   const levelLines = (gains: readonly Gain[]): string[] => gains.filter((g) => g.to > g.from).map((g) => `${g.name} grew to level ${g.to}.`)
+  /** What finished quests paid, a line each, and any level gone up. */
+  const rewardLines = (paid: readonly QuestPaid[]): string[] =>
+    paid.flatMap((p) => {
+      const name = p.quest === ALL_QUESTS ? null : (questById(p.quest)?.name ?? null)
+      const xp = p.quest === ALL_QUESTS ? 0 : (QUEST_REWARDS[p.quest]?.xp ?? 0)
+      const got = [
+        ...(p.hogbucks || p.balls ? [rewardWords(p)] : []),
+        ...(p.gains.length && xp ? [`${xp} XP for each of your team`] : []),
+      ]
+      if (p.quest === ALL_QUESTS) return [`Every quest done: the quest badge${got.length ? `, ${got.join(' and ')}` : ''}.`]
+      return got.length ? [`${name ? `${name}, done` : 'Quest done'}: ${got.join(', and ')}.`, ...levelLines(p.gains)] : []
+    })
+  // quests finished before rewards came in, or on another device, pay as the town opens
+  // once signed out and once signed in at most, so a sign-in landing after the town opens still pays the Hogbucks
+  const questsPaidAtOpen = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (questsPaidAtOpen.current === signedIn || questsPaidAtOpen.current === true || !pen.pets.length) return
+    questsPaidAtOpen.current = signedIn
+    void payQuests(signedIn).then((paid) => {
+      const said = rewardLines(paid)
+      if (said.length && !overRef.current) say(undefined, said)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pen.pets.length, signedIn])
   // caught while the app closed before it was named: asked when the town is next free
   // (once a visit: backing out of the box keeps the name it came with until the next)
   const askedName = useRef(new Set<string>())
@@ -730,8 +756,10 @@ export function TownPage() {
     void act(async () => {
       await changeQuests(() => next)
       const e = find ? await putOutQuestFind(find, q.map, q.habitat ?? 'water') : null
-      if (!e) return say(name, lines)
-      say(name, lines, [
+      // a quest just finished pays its rewards (quest-rewards.ts), said after its own words
+      const paid = rewardLines(await payQuests(signedIn))
+      if (!e) return say(name, [...lines, ...paid])
+      say(name, [...lines, ...paid], [
         { label: 'Go and look', run: () => openWild(e.rideId, e) },
         { label: 'Later', run: close },
       ])

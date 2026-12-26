@@ -237,6 +237,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.petBouts.cheers(op.id, op.after)
     case 'petBelt':
       return api.petBouts.belt()
+    case 'petQuestReward':
+      return api.petBouts.questReward(op.quest)
     case 'petHallHere':
       return api.petBouts.hallHere(op.on)
     case 'petHallNow':

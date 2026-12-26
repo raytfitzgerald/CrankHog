@@ -1294,6 +1294,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('petBoutCheer'), id: Uuid, sticker: z.string().regex(/^[a-z0-9-]{1,32}$/) }),
   z.object({ op: z.literal('petBoutCheers'), id: Uuid, after: z.number().int().min(0) }),
   z.object({ op: z.literal('petBelt') }),
+  // a finished side quest's Hogbucks and Hog balls (*_hoggeymon_quest_rewards.sql)
+  z.object({ op: z.literal('petQuestReward'), quest: z.string().regex(/^[a-z0-9.]{1,64}$/) }),
   z.object({ op: z.literal('petHallHere'), on: z.boolean() }),
   z.object({ op: z.literal('petHallNow') }),
   z.object({

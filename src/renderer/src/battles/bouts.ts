@@ -32,6 +32,7 @@ export const petBouts = {
   cheer: (id: string, sticker: string) => call<void>({ op: 'petBoutCheer', id, sticker }),
   cheers: (id: string, after: number) => call<Cheer[]>({ op: 'petBoutCheers', id, after }),
   belt: () => call<Belt | null>({ op: 'petBelt' }),
+  questReward: (quest: string) => call<{ hogbucks: number; balls: number } | null>({ op: 'petQuestReward', quest }),
   answer: (id: string, team: readonly TeamPick[] | null, rules?: number) => call<void>({ op: 'petBoutAnswer', id, team: team ? [...team] : null, rules }),
   turn: (id: string, round: number, turn: Turn) => call<void>({ op: 'petBoutTurn', id, round, turn }),
   result: (id: string, winner: SideId) => call<string>({ op: 'petBoutResult', id, winner }),

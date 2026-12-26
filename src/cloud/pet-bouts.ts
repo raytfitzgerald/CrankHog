@@ -73,6 +73,13 @@ export class PetBoutsApi {
     return readCheers(await this.rpc<unknown>('pet_bout_cheers_since', { p_id: boutId, p_after: after }))
   }
 
+  /** A finished side quest's Hogbucks and Hog balls, paid once: what it paid, or null when it had paid already. */
+  async questReward(quest: string): Promise<{ hogbucks: number; balls: number } | null> {
+    const rows = await this.rpc<unknown>('hoggeymon_quest_reward', { p_quest: quest })
+    const r = (Array.isArray(rows) ? rows[0] : rows) as { hogbucks?: unknown; balls?: unknown } | undefined
+    return r && typeof r.hogbucks === 'number' && typeof r.balls === 'number' ? { hogbucks: r.hogbucks, balls: r.balls } : null
+  }
+
   /** Who holds the fight-night belt among the rider and their friends. */
   async belt(): Promise<Belt | null> {
     return readBelt(await this.rpc<unknown>('pet_belt', {}))

@@ -204,7 +204,7 @@ describe('the town', () => {
     render(<TownPage />)
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.click(screen.getByText('BADGES'))
-    expect(screen.getByRole('dialog', { name: 'Badge case' }).textContent).toContain('1 of 8')
+    expect(screen.getByRole('dialog', { name: 'Badge case' }).textContent).toContain('1 of 9')
   })
 
   it('has Fen greet a brand new player, with nothing saved, and offer a starter', () => {

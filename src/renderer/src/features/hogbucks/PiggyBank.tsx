@@ -365,7 +365,7 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
     case 'side': {
       // a Hog Day double's ref is `hogday:` + the first payment's
       const ref = r.ref.replace(/^hogday:/, '')
-      return hogDayDouble(r.detail, ref.startsWith('hogweek:') ? 'Hog of the week' : ref.startsWith('race:') ? `Finished ${typeof r.detail?.name === 'string' ? r.detail.name : 'the crew race'}` : 'A bonus')
+      return hogDayDouble(r.detail, ref.startsWith('hogweek:') ? 'Hog of the week' : ref.startsWith('race:') ? `Finished ${typeof r.detail?.name === 'string' ? r.detail.name : 'the crew race'}` : ref === 'quest:all' ? 'Finished every Hoggeymon quest' : ref.startsWith('quest:') ? 'Finished a Hoggeymon quest' : 'A bonus')
     }
   }
 }
