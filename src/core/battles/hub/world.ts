@@ -1021,10 +1021,10 @@ let skyHut: Draft | undefined
   p.rect(11, 15, 5, 2, '=').rect(31, 8, 4, 2, '=').rect(32, 22, 4, 2, '=')
   // roads: in from the Frostfall, across the citadel's square, up to the arch, down to the grotto
   p.rect(0, 15, 11, 2, 'p').rect(16, 15, 15, 2, 'c').rect(20, 13, 8, 6, 'c').rect(23, 6, 2, 7, 'c').rect(25, 8, 6, 2, 'c')
-  p.rect(35, 8, 4, 2, 'z').rect(38, 5, 2, 5, 'p').rect(28, 17, 2, 6, 'c').rect(30, 22, 2, 2, 'c').rect(36, 22, 4, 2, 'p').rect(39, 22, 1, 6, 'p')
+  p.rect(35, 8, 4, 2, 'p').rect(38, 5, 2, 5, 'p').rect(28, 17, 2, 6, 'c').rect(30, 22, 2, 2, 'c').rect(36, 22, 4, 2, 'p').rect(39, 22, 1, 6, 'p')
   // crumbling stone, long grass in the lee of the walls, drifts, ice, the grotto's rock
   p.rect(17, 20, 4, 4, ':').set(21, 21, ':').rect(26, 24, 4, 2, ':').rect(3, 18, 4, 3, ':').rect(41, 9, 3, 3, ':')
-  p.rect(38, 27, 5, 3, 'C').set(37, 29, 'k').set(43, 26, 'k').set(17, 7, 'k').set(2, 11, 'k').set(36, 3, 'k')
+  p.set(37, 29, 'k').set(43, 26, 'k').set(17, 7, 'k').set(2, 11, 'k').set(36, 3, 'k')
   p.rect(33, 4, 2, 2, 'y').rect(42, 2, 2, 3, 'y').rect(18, 25, 3, 2, 'y').set(9, 20, 'y').rect(40, 19, 3, 2, 'I')
   p.set(20, 13, 'Z').set(27, 13, 'Z').set(20, 18, 'Z').set(27, 18, 'Z')
   // what's left of the old walls and the gate's two pillars
@@ -1037,8 +1037,9 @@ let skyHut: Draft | undefined
   skyHut = home(sky, door, 'hub.house.sky', 'The last hut', 'Hut keeper', 'Nobody lives up here. I just keep the kettle on in case.')
 }
 mapSign(sky, 2, 17, 'SKYHOLD. The top of the world. The Frostfall back west.')
-sky.thing(41, 26, 'A bell clapper, as long as your arm, half buried in the drift by the grotto. It must have fallen years ago.', { k: 'quest', questId: BELL, part: 'clapper' })
-sky.p.set(41, 26, 'k')
+sky.thing(40, 28, 'A bell clapper, as long as your arm, half buried in what’s left of the old belfry. It must have fallen with it, years ago.', { k: 'quest', questId: BELL, part: 'clapper' })
+// the old belfry that fell off the low crag's edge: a broken ring of its walls, the clapper lying inside
+sky.p.rect(38, 27, 2, 1, 'G').rect(41, 27, 2, 1, 'G').set(38, 28, 'G').set(42, 28, 'G').rect(38, 29, 5, 1, 'G').set(40, 28, 'k').rect(39, 26, 2, 1, 'p')
 trainer(sky, 'tr.vesper', 17, 16, 'right')
 trainer(sky, 'tr.aldous', 38, 6, 'down')
 joinWE(frost, 15, sky, 15)
@@ -1341,6 +1342,8 @@ inQuest(skyHut!, 'Hut keeper', BELL, 'rope')
   sky.p.rect(24, 24, 5, 1, 'c').rect(28, 23, 1, 2, 'c')
   home(sky, door, 'hub.house.sky2', 'The keepers’ hall', 'Hall steward', 'Every keeper of Skyhold is painted on these walls. There are eleven. The twelfth frame is empty. It has your size written on it.')
 }
+// Skyhold's shop, down onto the square
+sky.p.rect(19, 13, 1, 2, 'c')
 // Fernhollow's woodcutter, up the west path from the ring
 {
   const door = house(fern, 7, 6, 6, 3)

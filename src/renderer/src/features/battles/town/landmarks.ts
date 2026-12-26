@@ -436,11 +436,29 @@ function glowcaps(g: G, w: number, h: number, t: number, lit: boolean): void {
 function aurora(g: G, w: number, h: number, t: number, lit: boolean): void {
   // northern lights pouring down through an arch of old ice, a bell hanging under it; the light drifts slowly. Only
   // once a rider rings the bell (quests.ts BELL): until then the arch stands dark
-  for (let i = 0; i < (lit ? 6 : 0); i++) {
-    const x = 8 + (i * (w - 16)) / 5 + Math.sin(t * 0.4 + i) * 2
-    const c = i % 2 ? 'rgba(140,255,190,0.18)' : 'rgba(170,140,255,0.16)'
-    g.fillStyle = c
-    g.fillRect(x - 3, -30, 6, h + 22)
+  // Lit, it's the payoff for a long ride, so it's big and bright: curtains wider than the arch, reaching high over
+  // it, each fading out at its top and swaying slowly (a curtain drifts a few pixels over several seconds, and its
+  // light swells and dims over about ten, never flashing), with a glow pooled on the ground under the arch
+  if (lit) {
+    const curtains = 9
+    for (let i = 0; i < curtains; i++) {
+      const x = -10 + (i * (w + 20)) / (curtains - 1) + Math.sin(t * 0.35 + i * 1.3) * 4
+      const top = -64 - (i % 3) * 10
+      const a = 0.32 + Math.sin(t * 0.6 + i) * 0.08
+      const col = i % 3 === 1 ? '190,150,255' : i % 3 === 2 ? '120,230,255' : '120,255,170'
+      const grad = g.createLinearGradient(0, top, 0, h)
+      grad.addColorStop(0, `rgba(${col},0)`)
+      grad.addColorStop(0.35, `rgba(${col},${a.toFixed(3)})`)
+      grad.addColorStop(1, `rgba(${col},${(a * 0.6).toFixed(3)})`)
+      g.fillStyle = grad
+      g.fillRect(x - 5, top, 10, h - top)
+      g.fillStyle = `rgba(255,255,255,${(a * 0.5).toFixed(3)})`
+      g.fillRect(x - 1, top + 20, 2, h - top - 20)
+    }
+    g.fillStyle = 'rgba(150,255,200,0.25)'
+    g.beginPath()
+    g.ellipse(w / 2, h - 3, w / 2 + 6, 6, 0, 0, Math.PI * 2)
+    g.fill()
   }
   shadow(g, w / 2, h - 2, w / 2 - 2, 4)
   // the two legs and the curve over them
