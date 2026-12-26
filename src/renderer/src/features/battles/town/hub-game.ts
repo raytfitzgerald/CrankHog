@@ -49,6 +49,8 @@ const isRider = (id: string): boolean => id.startsWith('friend:')
 export const stopsWalker = (walkerIsRider: boolean, standerId: string): boolean => !(walkerIsRider && isRider(standerId))
 
 const ASLEEP = ':asleep'
+/** How long a direction is held before it walks through a rider standing in the way, seconds. */
+const HOLD_THROUGH_S = 0.35
 /**
  * A Hoggeymon's sprite: its drawing a tile and a quarter across, facing the way it walks, hopping as it steps. One
  * asleep (`<kind>:asleep`) lies down instead: eyes shut, flattened onto the ground, a little wider, never hopping.
@@ -151,6 +153,8 @@ export class HubGame {
   private guests = new Map<string, readonly HubPerson[]>()
   private readonly held = new Set<Dir>()
   private order: Dir[] = []
+  /** When the newest direction went down (game time): a tap toward a rider faces them, a hold walks on through. */
+  private pressedAt = 0
   private readonly maps = new Map<string, HTMLCanvasElement>()
   private readonly sprites = new Map<string, HTMLCanvasElement>()
   /** Riders drawn as their own avatars: 'you', and friends by their person id (friend:<user id>). */
@@ -261,6 +265,8 @@ export class HubGame {
       return
     }
     if (down) {
+      // a key's repeats keep its first press's time, so a held key reads as held
+      if (!this.held.has(k)) this.pressedAt = this.time
       this.held.add(k)
       this.order = [k, ...this.order.filter((d) => d !== k)]
     } else {
@@ -370,7 +376,12 @@ export class HubGame {
       this.enter(on.to.map, on.to.x, on.to.y, on.to.dir)
       return
     }
-    if (dir && !isWalking(this.me)) this.me = tryStep(this.me, dir, this.place.map, this.taken, !wasWalking)
+    // another rider just ahead: a tap faces them (to talk), only holding the way walks on through them (the players'
+    // test: tapping toward a rider stepped onto them)
+    const [ax, ay] = dir ? STEP[dir] : [0, 0]
+    const riderAhead = !!dir && !wasWalking && this.actors.some((a) => isRider(a.p.id) && a.w.x === this.me.x + ax && a.w.y === this.me.y + ay)
+    if (dir && !isWalking(this.me) && riderAhead && this.time - this.pressedAt < HOLD_THROUGH_S) this.me = { ...this.me, dir }
+    else if (dir && !isWalking(this.me)) this.me = tryStep(this.me, dir, this.place.map, this.taken, !wasWalking)
     // the people wander a little round home; friends walk to where they really are
     for (const a of this.actors) {
       a.w = advance(a.w, dt, 2)
@@ -455,6 +466,8 @@ export class HubGame {
     g.fillRect(0, 0, W, H)
     g.drawImage(art, ox, oy)
     const who: { y: number; draw: () => void }[] = []
+    // names already up this frame: one that would sit on another (two riders on a door's tile) goes over it instead
+    const names: Box[] = []
     // the paddock is crowded, so only the Hoggeymon nearest you wears its name (within three tiles)
     let nearestPet: string | null = null
     let nearestD = 3
@@ -490,7 +503,8 @@ export class HubGame {
           // other players always wear their names, friends in green; the town's people only when you're near, as a
           // game would; and only inside the picture
           const near = !!player || (id.startsWith(PET_WHO) ? id === nearestPet : Math.abs(pos.x - p.x) <= 4 && Math.abs(pos.y - p.y) <= 3)
-          if (name && near && y >= 18 && y + s.height <= H + 4) label(g, name, x + s.width / 2, y - 3, player)
+          // a name that would go off the top (someone on the top row) goes under their feet instead
+          if (name && near && y + s.height <= H + 4) label(g, name, x + s.width / 2, y >= 18 ? y - 3 : y + s.height + 15, player, names, H)
         },
       })
     }
@@ -529,15 +543,36 @@ export class HubGame {
   }
 }
 
+interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Where a name's box goes: at `bottom`, or moved up (or down, near the top) clear of the names already placed. */
+export function clearOf(box: Box, placed: readonly Box[], height: number): Box {
+  const hits = (b: Box) => placed.some((p) => b.x < p.x + p.w && p.x < b.x + b.w && b.y < p.y + p.h && p.y < b.y + b.h)
+  let b = box
+  for (let i = 0; i < 6 && hits(b); i++) b = { ...b, y: b.y - (box.h + 1) }
+  if (b.y < 0) {
+    b = box
+    for (let i = 0; i < 6 && hits(b); i++) b = { ...b, y: b.y + box.h + 1 }
+  }
+  return b.y + b.h > height ? box : b
+}
+
 /** A name over someone's head: a friend's in green with a dot before it, anyone else's plain. */
-function label(g: CanvasRenderingContext2D, text: string, cx: number, top: number, player?: 'friend' | 'rider'): void {
-  const y = top
+function label(g: CanvasRenderingContext2D, text: string, cx: number, top: number, player: 'friend' | 'rider' | undefined, placed: Box[], height: number): void {
   g.font = '700 13px Saira, sans-serif'
   g.textAlign = 'center'
   g.textBaseline = 'bottom'
   const dot = player === 'friend' ? 9 : 0
   const w = g.measureText(text).width + 8 + dot
-  const left = Math.round(cx - w / 2)
+  const box = clearOf({ x: Math.round(cx - w / 2), y: top - 15, w: Math.round(w), h: 15 }, placed, height)
+  placed.push(box)
+  const y = box.y + 15
+  const left = box.x
   g.fillStyle = player === 'friend' ? 'rgba(10,48,24,.78)' : 'rgba(5,7,15,.6)'
   g.fillRect(left, y - 15, Math.round(w), 15)
   if (dot) {

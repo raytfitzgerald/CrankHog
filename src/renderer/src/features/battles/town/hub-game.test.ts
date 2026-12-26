@@ -10,3 +10,14 @@ describe('who stops a walker in the town', () => {
     expect(stopsWalker(false, 'friend:sam')).toBe(true)
   })
 })
+
+describe('names over heads', () => {
+  it('stacks a name over one already there, and below it near the top', async () => {
+    const { clearOf } = await import('./hub-game')
+    const a = { x: 10, y: 40, w: 50, h: 15 }
+    expect(clearOf(a, [], 200)).toEqual(a)
+    expect(clearOf(a, [a], 200).y).toBe(24)
+    const top = { x: 10, y: 2, w: 50, h: 15 }
+    expect(clearOf(top, [top], 200).y).toBe(18)
+  })
+})
