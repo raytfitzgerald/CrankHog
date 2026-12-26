@@ -1546,7 +1546,12 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   'c8.gristle.with.twice': [{ narrate: 'Gristle paws the road.' }],
   'c8.gristle.with.heath': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle sniffs where the Family riders stood, and snorts, and looks east.' }],
   'c8.gristle.with.heath.twice': [{ narrate: 'Gristle is chewing a bit of bracken, not very interested.' }],
-  'c8.gristle.with.camp': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle doesn\u2019t like the Wardens and the Wardens don\u2019t like Gristle. He\u2019ll lie down across the tent door anyway.' }],
+  // (round 13) from first light on, the night's been had: he did lie across the door
+  'c8.gristle.with.camp': [{ say: 'gristle', text: '...', mood: 0 }, { if: ['c8.isolde.morning'], then: [
+    { narrate: 'Gristle lay across the tent door all night. Every Warden who got up had to step over him.' },
+  ], else: [
+    { narrate: 'Gristle doesn\u2019t like the Wardens and the Wardens don\u2019t like Gristle. He\u2019ll lie down across the tent door anyway.' },
+  ] }],
   'c8.gristle.with.camp.twice': [{ narrate: 'Gristle watches Hask polish the banner pole, and Hask can feel it.' }],
   'c8.gristle.with.pan': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle sniffs the salt, sneezes, and looks offended.' }],
   'c8.gristle.with.pan.twice': [{ narrate: 'Gristle keeps an eye on the lurcher. The lurcher keeps an eye on Gristle.' }],

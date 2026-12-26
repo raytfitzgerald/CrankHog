@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerSoon, namedFirst, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerSoon, namedFirst, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, untilStopped, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -19,6 +19,7 @@ import { drawMap, mapPainter, tileOnly } from '../world-art/tiles'
 import { objectiveInCanvas, rideCopy, type RideCopyLine } from './phone-room'
 import { FightScreen } from './fight'
 import { ART_K, PICTURE_H, RIDER_ART_X, RideView } from './ride-view'
+import { faceLook } from './face-look'
 import { chip, cockpit, eyebrow, glass, gradeTok, gradeWords, roadAhead, tok, type PowerPod, type Progress, type Readout } from './ride-hud'
 import { PX_PER_M } from '@core/pixel-road'
 
@@ -1056,38 +1057,43 @@ export class Game {
   finishRide(well?: boolean): void {
     const r = this.ride
     if (!r) return
-    const share = well === undefined ? rideShare(r.samples, r.ride) : well ? 1 : 0
+    // (Chapter 8 round 13) a ride with no end that asks to be ridden a while (the chase) is over where he stopped
+    // pedalling for good (untilStopped): every judgement of it, and how long it was ridden for its good flag, from those
+    // seconds only (Act I's road out and Chapter 7's shadow, which ask for no time, judged as they were)
+    const samples = well === undefined && r.ride.open && r.ride.goodAfter ? untilStopped(r.samples) : r.samples
+    const share = well === undefined ? rideShare(samples, r.ride) : well ? 1 : 0
     // what was really ridden, for the end card: the time on the clock (a skip counts the ride as written)
     const secs = well === undefined ? r.done : r.ride.open ? Math.max(r.done, r.ride.open.stopAfter * 60) : r.ride.minutes * 60
+    const ridden = samples === r.samples ? secs : samples.length
     this.flags = withRidden(this.flags, secs, r.ride.fury ? r.fury : 0)
     if (r.ride.open) this.flags = withRoadOut(this.flags, secs)
     this.flags.add(r.ride.flag)
     // (Chapter 8 round 1) an open ride counts as ridden well only once ridden as long as it asks (`goodAfter`)
-    if (share >= r.ride.goodShare && (!r.ride.goodAfter || secs >= r.ride.goodAfter * 60)) this.flags.add(r.ride.goodFlag)
+    if (share >= r.ride.goodShare && (!r.ride.goodAfter || ridden >= r.ride.goodAfter * 60)) this.flags.add(r.ride.goodFlag)
     else this.flags.delete(r.ride.goodFlag)
-    if (well === undefined && rodeOver(r.samples, r.ride)) this.flags.add(overFlag(r.ride))
+    if (well === undefined && rodeOver(samples, r.ride)) this.flags.add(overFlag(r.ride))
     else this.flags.delete(overFlag(r.ride))
     // the dev panel's Finish badly counts as riding it too easy
-    if (well === undefined ? rodeUnder(r.samples, r.ride) : !well) this.flags.add(underFlag(r.ride))
+    if (well === undefined ? rodeUnder(samples, r.ride) : !well) this.flags.add(underFlag(r.ride))
     else this.flags.delete(underFlag(r.ride))
-    if (well === undefined && wentOver(r.samples, r.ride)) this.flags.add(aheadFlag(r.ride))
+    if (well === undefined && wentOver(samples, r.ride)) this.flags.add(aheadFlag(r.ride))
     else this.flags.delete(aheadFlag(r.ride))
     // (Chapter 8 round 4) paced, never out over the top early (the dev panel's skip counts as ridden as written)
     if (r.ride.evenFlag) {
-      if (well === undefined && !surgedEarly(r.samples)) this.flags.add(r.ride.evenFlag)
+      if (well === undefined && !surgedEarly(samples)) this.flags.add(r.ride.evenFlag)
       else this.flags.delete(r.ride.evenFlag)
     }
     // (Chapter 8 round 9) stayed up to the end, not out hard and faded (a skip counts as ridden as written: neither)
     if (r.ride.keptFlag) {
-      if (well === undefined && keptUp(r.samples, r.ride)) this.flags.add(r.ride.keptFlag)
+      if (well === undefined && keptUp(samples, r.ride)) this.flags.add(r.ride.keptFlag)
       else this.flags.delete(r.ride.keptFlag)
     }
     // how often it went off the band each way, so a line can count it
     for (const f of [...this.flags]) if (isTimesFlag(r.ride, f)) this.flags.delete(f)
-    if (well === undefined) for (const f of timesFlags(r.samples, r.ride)) this.flags.add(f)
+    if (well === undefined) for (const f of timesFlags(samples, r.ride)) this.flags.add(f)
     // (Chapter 8 round 6) the bracket's drags, judged on their own: sat up in, or sprinted
     for (const f of [...this.flags]) if (isDragFlag(r.ride, f)) this.flags.delete(f)
-    if (well === undefined) for (const f of dragFlags(r.samples, r.ride)) this.flags.add(f)
+    if (well === undefined) for (const f of dragFlags(samples, r.ride)) this.flags.add(f)
     this.ride = null
     this.snapDark = true
     this.saveAfter(`${r.ride.id}.done`)
@@ -2546,6 +2552,10 @@ export class Game {
       const fromOpen = isWalking(w) && tileAt(this.map, w.fromX ?? w.x, w.fromY ?? w.y)?.walk !== false
       return fromOpen ? Math.max(0, 1 - w.t * 1.4) : 0
     }
+    // (Chapter 8 round 13) someone sat up on the ground (sitsUp) with Loin stood beside them on their row: they go in front
+    // of him and Pip on his shoulder, so his snout and head, and her, never cover their face from either side (Ivo held on
+    // the salt, talked to from east or west)
+    const besideSat = (a: Actor) => sitsUp(a) !== 0 && !isWalking(me) && me.y === a.w.y && Math.abs(me.x - a.w.x) === 1
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
       const who = a.as ?? a.npc.who, onGround = who.endsWith('.sat') && !isWalking(a.w)
@@ -2557,7 +2567,7 @@ export class Game {
       // of heave, still under Reduce Motion
       const rise = rise0 + (a.npc.id === 'hogfather.road' && !isWalking(a.w) && !REDUCED ? Math.round(Math.max(0, Math.sin(this.time * 5))) : 0)
       put(who, a.w, i * 3.7, (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w), true, (shifts.get(a) ?? 0) + standOff(a) + along(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + sitsUp(a) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
-        lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : undefined)
+        lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : besideSat(a) ? position(a.w).y + 0.05 : undefined)
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
     const bn = this.actors.find((a) => a.npc.id === 'brannock'), gs = this.actors.find((a) => a.npc.id === 'gristle')
@@ -2868,8 +2878,9 @@ export class Game {
    */
   lookOf(who: string): string {
     const states = ['loin.hurt', 'loin.branded', 'loin.after']
-    // (lying in the road, the night rider's face is still his own)
-    if (who !== 'loin' && !states.includes(who)) return (this.actors.find((a) => a.as && a.npc.who === who)?.as ?? who).replace(/\.lying$/, '')
+    // (lying in the road, the night rider's face is still his own; Chapter 8 round 13: and so is anyone's in a look that's
+    // only how they're placed, sat or held, with no face of its own in the cast: Ivo sat on the salt is still Ivo)
+    if (who !== 'loin' && !states.includes(who)) return faceLook(this.actors.find((a) => a.as && a.npc.who === who)?.as, who, (l) => !!C[l])
     // Act II: the hunter, whatever the closeup (the closeups are Act I's)
     if (who === 'loin' && this.flags.has('c5')) return 'loin2'
     const close = this.closeup?.who

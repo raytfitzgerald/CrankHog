@@ -278,7 +278,8 @@ describe('after the Pan', () => {
     expect(words('c8.to.pan', C8_PAN)).toContain('half the night')
   })
   it('Gristle at dusk will lie across the tent door, not lies there already', () => {
-    expect(words('c8.gristle.with.camp', CAMP)).toContain('He\u2019ll lie down')
+    // (round 13: at dusk, before the night; CAMP is the morning after)
+    expect(words('c8.gristle.with.camp', CAMP.filter((f) => f !== 'c8.isolde.morning'))).toContain('He\u2019ll lie down')
   })
 })
 

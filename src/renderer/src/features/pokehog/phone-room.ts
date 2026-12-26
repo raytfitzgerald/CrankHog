@@ -155,3 +155,23 @@ export function turnScroll(o: { short: boolean; padColumn: boolean; top: number;
   const by = o.top - (o.short ? o.shortStrip : o.chipStrip)
   return Math.abs(by) < 1 ? 0 : by
 }
+
+/** (Chapter 8 round 13) A window's shape, for telling a turn from a toolbar coming or going. */
+export interface Shape { readonly w: number; readonly h: number }
+/**
+ * (Chapter 8 round 13) Whether a resize is a real change of shape, the phone turned or the window made wider or
+ * narrower, that the scroll settles after. A phone's toolbar collapsing or coming back as the page scrolls changes
+ * only the height: that's not one, and the scroll stays where the player put it.
+ */
+export function newShape(was: Shape, now: Shape): boolean {
+  return Math.round(was.w) !== Math.round(now.w) || (was.w > was.h) !== (now.w > now.h)
+}
+/** (Chapter 8 round 13) How soon after a resize a scroll is still the browser keeping the page in bounds, not the player. */
+export const TURN_CLAMP_MS = 60
+/**
+ * (Chapter 8 round 13) Whether the settle after a turn goes ahead: never once the player has scrolled the page
+ * themselves since the turn (a scroll that comes with the resize itself, the browser's, doesn't count).
+ */
+export function settlesAfterTurn(o: { turnedAt: number; handAt: number }): boolean {
+  return o.handAt <= o.turnedAt + TURN_CLAMP_MS
+}

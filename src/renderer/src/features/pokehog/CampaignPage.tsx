@@ -8,7 +8,7 @@ import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
 import { MOVE_LINE, MoveList } from './MoveList'
-import { besidePadWidth, besidePicture, HELP_BESIDE, PAD_COLUMN, padColumn, phoneFitWidth, roomKept, roomShows, shortPhone as isShortPhone, sidePad, turnScroll, type RideCopyLine } from './phone-room'
+import { besidePadWidth, besidePicture, HELP_BESIDE, PAD_COLUMN, padColumn, phoneFitWidth, roomKept, roomShows, shortPhone as isShortPhone, sidePad, settlesAfterTurn, turnScroll, newShape, TURN_CLAMP_MS, type RideCopyLine, type Shape } from './phone-room'
 import { TouchPad, type Pad } from './TouchPad'
 import { useCoarsePointer } from './use-coarse-pointer'
 
@@ -518,11 +518,35 @@ export function CampaignPage() {
   // (Chapter 8 round 12) the phone turned, or the window resized, into another shape: once it settles, the picture's top
   // goes where a fresh load at that size puts it (just under the bar on a short phone, else clear of the devices chip),
   // never left where the old shape's scroll had it (under the chip, on a bigger phone held sideways)
+  // (Chapter 8 round 13) only a real change of shape, never a toolbar coming or going as the page scrolls (that changes
+  // only the height), and never once the player has scrolled the page themselves since the turn
   useEffect(() => {
     let wait = 0
+    let shape: Shape = { w: window.innerWidth, h: window.innerHeight }
+    let turnedAt = -1e9, handAt = -1e9, watch = 0
+    // how far the page can scroll, as last seen: a scroll that comes with it changing is the browser keeping the page in
+    // bounds as the new shape lays out, not the player
+    const extent = () => { const sc = room.current?.closest('.overflow-auto'); return sc ? sc.scrollHeight - sc.clientHeight : 0 }
+    let seen = 0
+    const onScroll = () => {
+      const now = performance.now(), was = seen
+      seen = extent()
+      // (the page's own scrolls, and the browser's as the resize itself lands, aren't the player's)
+      if (now - weScrolled.current > 400 && now - turnedAt > TURN_CLAMP_MS && seen === was) handAt = now
+    }
     const onResize = () => {
+      const now: Shape = { w: window.innerWidth, h: window.innerHeight }
+      const turned = newShape(shape, now)
+      shape = now
+      if (!turned) return
+      turnedAt = performance.now()
       clearTimeout(wait)
+      cancelAnimationFrame(watch)
+      // (while it settles, how far the page can scroll is looked at every frame, so a scroll is judged against the last)
+      const look = () => { seen = extent(); if (performance.now() - turnedAt < 400) watch = requestAnimationFrame(look) }
+      look()
       wait = window.setTimeout(() => {
+        if (!settlesAfterTurn({ turnedAt, handAt })) return
         const el = room.current, view = canvas.current
         const scroller = el?.closest('.overflow-auto')
         if (!el || !view || !scroller) return
@@ -536,7 +560,8 @@ export function CampaignPage() {
       }, 250)
     }
     window.addEventListener('resize', onResize)
-    return () => { clearTimeout(wait); window.removeEventListener('resize', onResize) }
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => { clearTimeout(wait); cancelAnimationFrame(watch); window.removeEventListener('resize', onResize); window.removeEventListener('scroll', onScroll, { capture: true }) }
   }, [])
   const playing = view.riding || view.busy
   useEffect(() => {

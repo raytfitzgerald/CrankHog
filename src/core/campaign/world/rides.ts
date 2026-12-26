@@ -746,6 +746,23 @@ export function keptUp(samples: readonly number[], ride: Pick<StoryRide, 'low' |
   return last.reduce((a, b) => a + b, 0) / last.length >= (ride.fury ?? 1) && timesOff(samples, ride, 'easy') === null
 }
 
+/**
+ * (Chapter 8 round 13) A ride with no end (`open`) is over where the rider stopped: STOPPED_S seconds in a row with no
+ * power (under NO_POWER of FTP) count as stopping, so the chase ridden hard for two minutes and then coasted to the clock
+ * is told as two minutes, never the whole heath. Shorter freewheels are still riding.
+ */
+export const STOPPED_S = 60
+export const NO_POWER = 0.05
+/** The seconds of an open ride up to where the rider stopped (all of them when they never did). */
+export function untilStopped(samples: readonly number[], stop = STOPPED_S): readonly number[] {
+  let run = 0
+  for (let i = 0; i < samples.length; i++) {
+    if (samples[i]! < NO_POWER) { if (++run >= stop) return samples.slice(0, i + 1 - run) }
+    else run = 0
+  }
+  return samples
+}
+
 /** The flag a ride leaves when it was ridden too easy: `<id>.under`. */
 export const underFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.under`
 
