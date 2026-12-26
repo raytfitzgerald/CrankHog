@@ -382,9 +382,13 @@ export const GYM_TRAINERS: readonly Trainer[] = [
   gymTrainer('gym.flats', 1, 'Windman Kit', ['pet.tumblewheel', 'pet.sunskink', 'pet.geese'], 'ice', 'Wren built this tunnel to ride into a headwind. I stand in it so she has something to pass.', 'Blown away. Mind the door.', 'You held your line. Up to the sail loft.'),
   gymTrainer('gym.flats', 2, 'Sailmaker Ora', ['pet.mirage', 'pet.saltflamingo', 'pet.tumblewheel'], 'ice', 'I stitch every sail on the flats. I can stitch you up too.', 'Torn. I’ll patch you later.', 'Fair winds. One more of us before Wren.'),
   gymTrainer('gym.flats', 3, 'Skipper Dex', ['pet.sunskink', 'pet.constablecactus', 'pet.goose'], 'ice', 'I race the land yachts. They’re faster than you, and they don’t even pedal.', 'Left in the dust. Literally, it’s everywhere.', 'All right. Wren’s up there. Don’t blink.'),
-  gymTrainer('gym.quarry', 1, 'Sorter Moss', ['pet.chipshell', 'pet.cartlet', 'pet.potholer'], 'volcano', 'Good stone in the cart, rubbish on the heap. Guess where you’re going.', 'On the heap with you.', 'Good stone after all. Up the ladder to the wall.'),
+  gymTrainer('gym.quarry', 1, 'Sorter Bede', ['pet.chipshell', 'pet.cartlet', 'pet.potholer'], 'volcano', 'Good stone in the cart, rubbish on the heap. Guess where you’re going.', 'On the heap with you.', 'Good stone after all. Up the ladder to the wall.'),
   gymTrainer('gym.quarry', 2, 'Climber Rhee', ['pet.gemback', 'pet.lampworm', 'pet.minecartmoll'], 'volcano', 'I’ve topped every route on this wall. You’re just a route.', 'Off the wall. Mind the mat.', 'You topped me. One more of us, then the man himself.'),
   gymTrainer('gym.quarry', 3, 'Foreman Gault', ['pet.stalagmaw', 'pet.chipshell', 'pet.gemback'], 'volcano', 'Thirty years in the quarry. You’d be my first rider who didn’t walk.', 'Walk it home, then.', 'Rode it. Brannock’s up top. He’ll have a rock with him.'),
+  gymTrainer('gym.peak', 1, 'Guide Fell', ['pet.ptarmageddon', 'pet.drifter', 'pet.coldsnap'], 'summit', 'I bring riders up the last mile. Most of them I carry.', 'Down you go. Mind the ice.', 'You walked it. Up the ladder to the bunks.', 57),
+  gymTrainer('gym.peak', 2, 'Hutkeeper Bryn', ['pet.avalanchehound', 'pet.iceskua', 'pet.erminecount'], 'summit', 'Lights out was an hour ago. You’re keeping the whole hut up.', 'Back to your bunk.', 'Fine. The lookout’s up the ladder. Two more up there.', 59),
+  gymTrainer('gym.peak', 3, 'Spotter Wynn', ['pet.whiteout', 'pet.ptarmageddon', 'pet.avalanchehound'], 'summit', 'I watched you all the way up the switchbacks. You stopped twice.', 'I’ll note that in the logbook.', 'Noted: didn’t stop this time.', 61),
+  gymTrainer('gym.peak', 4, 'Ranger Tarn', ['pet.glaciersaint', 'pet.erminecount', 'pet.whiteout'], 'summit', 'The Warden taught me everything. Not everything. Enough for you.', 'Too much wind for you.', 'The Warden’s through there. Nobody rides up here by accident.', 63),
 ]
 
 function gymTrainer(

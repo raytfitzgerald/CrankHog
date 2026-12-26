@@ -507,10 +507,12 @@ export class HubGame {
     const lit = base.lit !== undefined && this.marks.caves
     const feel = lit ? { ...base, tint: base.lit! } : base
     if (!this.place.map.indoors || feel.tint) drawAir(g, feel, W, H, camX, camY, this.time, !!this.opts.still)
-    if (lit)
+    // and a lit stove glows in the warm bothy (quests.ts STOVE)
+    const glowAt = lit ? 'L' : this.place.map.id === 'hub.house.p1' && this.marks.warm ? 'v' : null
+    if (glowAt)
       this.place.map.rows.forEach((row, ty) =>
         [...row].forEach((ch, tx) => {
-          if (ch !== 'L') return
+          if (ch !== glowAt) return
           const cx = ox + (tx + 0.5) * TP,
             cy = oy + (ty + 0.3) * TP
           const glow = g.createRadialGradient(cx, cy, 0, cx, cy, TP * 2.6)

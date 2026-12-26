@@ -677,6 +677,107 @@ export const cavesLit = (qs: Quests): boolean => (qs[LAMPS]?.step ?? 0) >= LAMPS
 /** The lit caves' find, the nth time it's put out. */
 export const lampsFindId = (n: number): string => `quest:${LAMPS}:${n}`
 
+/* ---------- The Summit: light the bothy stove ---------- */
+
+export const STOVE = 'quest.peak.stove'
+/** What the bothy's stove needs before it'll run: the hiker's kettle and the coil from the old supply cache. */
+export const STOVE_PARTS = ['kettle', 'coil'] as const
+const STOVE_PART_WORDS: Readonly<Record<(typeof STOVE_PARTS)[number], string>> = {
+  kettle: 'the kettle the summit hiker borrowed',
+  coil: 'a heating coil from the old supply cache below the rock bands',
+}
+/** Moving minutes of riding that charge the stove's battery. */
+export const STOVE_RIDE_MIN = 25
+/** What comes in out of the snow once the stove is warm, and at what level. */
+export const STOVE_FIND = { kind: 'pet.erminecount', level: 56 } as const
+
+/** The steps: asked, collecting, charging the battery, warm. */
+export const STOVE_STEP = { collect: 1, charge: 2, warm: 3 } as const
+
+const stovePartsMissing = (s: QuestState) => STOVE_PARTS.filter((p) => !(s.got ?? []).includes(p))
+
+const stove: QuestDef = {
+  id: STOVE,
+  name: 'Warm the bothy',
+  map: 'hub.peak',
+  habitat: 'snow',
+  hint: (s) => {
+    if (!s) return null
+    if (s.step === STOVE_STEP.collect) return `Find ${list(stovePartsMissing(s).map((p) => STOVE_PART_WORDS[p]))}.`
+    if (s.step === STOVE_STEP.charge) return `Ride ${STOVE_RIDE_MIN} minutes, any real ride, to charge the stove’s battery. Then light it in the bothy.`
+    return null
+  },
+  talk: (qs, part, w) => {
+    const s = qs[STOVE]
+    if (part === 'keeper') {
+      if (!s)
+        return {
+          lines: [
+            'The bothy’s here for anyone caught out on the top. It’s no good to them cold, and the stove’s been out since the coil went.',
+            'The hiker borrowed my kettle and never brought it back. There’s a spare coil in the old supply cache, below the rock bands.',
+            'And the stove runs off a battery that wants charging. Pedal power. Ride a good while and it’ll keep the place warm a week.',
+          ],
+          quests: set(qs, STOVE, { step: STOVE_STEP.collect, at: w.now, got: [] }),
+        }
+      if (s.step === STOVE_STEP.collect) return { lines: [`Still need ${list(stovePartsMissing(s).map((p) => STOVE_PART_WORDS[p]))}.`], quests: qs }
+      if (s.step === STOVE_STEP.charge)
+        return { lines: [`Kettle on the hob, coil in. Now the battery: ${STOVE_RIDE_MIN} minutes of real riding, anywhere, then light it.`], quests: qs }
+      return null
+    }
+    if (part === 'stove') {
+      if (!s || s.step < STOVE_STEP.charge)
+        return { lines: ['The bothy stove, stone cold, its coil burnt out. A battery box beside it, its lamp dark.'], quests: qs }
+      if (s.step === STOVE_STEP.charge) {
+        if (!w.rodeSince(s.at, STOVE_RIDE_MIN))
+          return { lines: [`The battery lamp flickers and goes out. ${STOVE_RIDE_MIN} minutes of real riding, after you fitted the coil, and it’ll hold.`], quests: qs }
+        return {
+          lines: [
+            'The battery lamp comes on green. You turn the knob and the coil ticks, then glows, and the kettle starts to sing.',
+            'Something white scratches at the door, slips in out of the snow and curls up by the stove as if it owns the place.',
+          ],
+          quests: set(qs, STOVE, { ...s, step: STOVE_STEP.warm, at: w.now, finds: (s.finds ?? 0) + 1 }),
+          find: { ...STOVE_FIND, id: stoveFindId((s.finds ?? 0) + 1) },
+        }
+      }
+      return { lines: ['The stove glows, the kettle on the hob. Someone has left a pair of socks to dry on it. Several pairs.'], quests: qs }
+    }
+    if (s?.step !== STOVE_STEP.collect || !(STOVE_PARTS as readonly string[]).includes(part)) return null
+    if ((s.got ?? []).includes(part)) return null
+    const got = [...(s.got ?? []), part]
+    const words: Record<string, string> = {
+      kettle: 'The keeper’s kettle? I was going to give it back. I was going to give it back today, in fact. Here.',
+      coil: 'You prise the cache open. Under the frozen tins, wrapped in a sock, a heating coil, good as new.',
+    }
+    const left = STOVE_PARTS.filter((p) => !got.includes(p))
+    return {
+      lines: [words[part]!, left.length ? `Still to find: ${list(left.map((p) => STOVE_PART_WORDS[p]))}.` : 'That’s everything. Back up to the bothy and fit them.'],
+      quests: set(qs, STOVE, { ...s, got, ...(left.length ? {} : { step: STOVE_STEP.charge, at: w.now }) }),
+    }
+  },
+  again: {
+    part: 'keeper',
+    kind: STOVE_FIND.kind,
+    talk: (qs, now, waiting, caught) => {
+      const s = qs[STOVE]
+      if (!s || s.step !== STOVE_STEP.warm) return null
+      if (waiting) return { lines: ['Warm as toast. And that white thing’s still curled up by the stove. Go and see it before it wanders back out.'], quests: qs }
+      if (caught) return { lines: ['Warm as toast, and three riders sheltered here last night. All of them complaining about the wind. All of them alive.'], quests: qs }
+      const n = (s.finds ?? 0) + 1
+      return {
+        lines: ['Another of those white ones came in out of the snow last night. They know where the warm is. Go and look.'],
+        quests: set(qs, STOVE, { ...s, at: now, finds: n }),
+        find: { ...STOVE_FIND, id: stoveFindId(n) },
+      }
+    },
+  },
+}
+
+/** The warm bothy's find, the nth time it's put out. */
+export const stoveFindId = (n: number): string => `quest:${STOVE}:${n}`
+
+/** Whether the Summit's bothy is warm. */
+export const bothyWarm = (qs: Quests): boolean => (qs[STOVE]?.step ?? 0) >= STOVE_STEP.warm
+
 /** What side quests have changed about the towns' landmarks, for drawing them. */
 export interface LandmarkState {
   /** The Quay's lighthouse lit. */
@@ -687,11 +788,13 @@ export interface LandmarkState {
   readonly yacht: boolean
   /** Crag End's caves lit, the dynamo running. */
   readonly caves: boolean
+  /** The Summit's bothy warm, its stove lit. */
+  readonly warm: boolean
 }
-export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false, caves: false }
-export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs), caves: cavesLit(qs) })
+export const NO_LANDMARK_STATE: LandmarkState = { lit: false, turning: false, yacht: false, caves: false, warm: false }
+export const landmarkState = (qs: Quests): LandmarkState => ({ lit: lampLit(qs), turning: wheelTurning(qs), yacht: yachtHome(qs), caves: cavesLit(qs), warm: bothyWarm(qs) })
 
-export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht, lamps]
+export const QUESTS: readonly QuestDef[] = [lamp, wheel, geese, yacht, lamps, stove]
 
 export const questById = (id: string): QuestDef | undefined => QUESTS.find((q) => q.id === id)
 

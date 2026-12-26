@@ -77,8 +77,8 @@ export const LANDMARKS: readonly Landmark[] = [
   {
     map: 'hub.peak',
     kind: 'cairn',
-    x: 22,
-    y: 11,
+    x: 24,
+    y: 2,
     w: 2,
     h: 2,
     says: 'The summit cairn. Everyone who rides up here adds a stone. The flags are for the ones who said they would and didn’t.',

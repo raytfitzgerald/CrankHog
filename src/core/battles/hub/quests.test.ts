@@ -8,6 +8,11 @@ import {
   LAMPS_FIND,
   LAMPS_RIDE_MIN,
   LAMPS_STEP,
+  STOVE,
+  STOVE_FIND,
+  STOVE_RIDE_MIN,
+  STOVE_STEP,
+  bothyWarm,
   lampFindAgain,
   lampLit,
   mergeQuests,
@@ -150,7 +155,7 @@ describe('Saltpan’s land yacht', () => {
     const done = yacht.talk(qs, 'yacht', world(20_000_000, [{ at: 6_000_000, s: YACHT_RIDE_MIN * 60 }]))!
     expect(done.find).toEqual({ ...YACHT_FIND, id: `quest:${YACHT}:1` })
     expect(yacht.habitat).toBe('sand')
-    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true, caves: false })
+    expect(landmarkState(done.quests)).toEqual({ lit: false, turning: false, yacht: true, caves: false, warm: false })
   })
   it('has the commodore, the salt raker, the hermit, the rope and the yacht in Saltpan', () => {
     const parts = Object.values(HUB).flatMap((p) =>
@@ -186,6 +191,32 @@ describe('Crag End’s cave lamps', () => {
       [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === LAMPS ? [`${outdoorOf(p.map.id)}:${q.action.part}`] : [])),
     )
     expect(where.sort()).toEqual(['dynamo', 'lamp1', 'lamp2', 'lamp3', 'lampman', 'mantles', 'oil'].map((p) => `hub.crag:${p}`))
+  })
+})
+
+describe('the Summit’s bothy stove', () => {
+  const stove = questById(STOVE)!
+  it('collects the kettle and the coil, waits on a ride for the battery, and a find comes in out of the snow', () => {
+    let qs: Quests = NO_QUESTS
+    expect(stove.talk(qs, 'kettle', world(0))).toBeNull()
+    expect(stove.talk(qs, 'stove', world(0))!.quests).toBe(qs)
+    qs = stove.talk(qs, 'keeper', world(1))!.quests
+    qs = stove.talk(qs, 'kettle', world(2))!.quests
+    expect(qs[STOVE]!.step).toBe(STOVE_STEP.collect)
+    qs = stove.talk(qs, 'coil', world(5_000_000))!.quests
+    expect(qs[STOVE]!.step).toBe(STOVE_STEP.charge)
+    expect(stove.talk(qs, 'stove', world(10_000_000, [{ at: 0, s: 3600 }]))!.quests).toBe(qs)
+    const done = stove.talk(qs, 'stove', world(20_000_000, [{ at: 6_000_000, s: STOVE_RIDE_MIN * 60 }]))!
+    expect(done.find).toEqual({ ...STOVE_FIND, id: `quest:${STOVE}:1` })
+    expect(stove.habitat).toBe('snow')
+    expect(bothyWarm(qs)).toBe(false)
+    expect(bothyWarm(done.quests)).toBe(true)
+  })
+  it('has the keeper, the hiker, the cache and the stove at the Summit', () => {
+    const where = Object.values(HUB).flatMap((p) =>
+      [...p.people, ...p.things].flatMap((q) => (q.action?.k === 'quest' && q.action.questId === STOVE ? [`${outdoorOf(p.map.id)}:${q.action.part}`] : [])),
+    )
+    expect(where.sort()).toEqual(['coil', 'keeper', 'kettle', 'stove'].map((p) => `hub.peak:${p}`))
   })
 })
 

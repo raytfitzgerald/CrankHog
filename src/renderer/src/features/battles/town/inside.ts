@@ -1055,6 +1055,47 @@ const climbHolds: Piece = (g, x, y, tx, ty, run) => {
   box(g, x, y + TILE - 3, TILE, 1, '#5a7aaa')
 }
 
+const bootRack: Piece = (g, x, y, tx, _ty, run) => {
+  // a bench of boots in pairs, frost on the toes, crampons hung over the back rail
+  box(g, x, y + 3, TILE, 2, OUT)
+  box(g, x, y + 3, TILE, 1, '#8a6a4a')
+  box(g, x, y + 11, TILE, 3, '#6a4e36')
+  box(g, x, y + 11, TILE, 1, '#8a6a4a')
+  if (run.first) box(g, x + 1, y + 3, 1, 12, OUT)
+  if (run.last) box(g, x + TILE - 2, y + 3, 1, 12, OUT)
+  const c = ['#4a3a2a', '#7a2e22', '#2e3e5a'][tx % 3]!
+  for (const bx of [2, 8]) {
+    block(g, x + bx, y + 6, 3, 5, c)
+    block(g, x + bx + 3, y + 7, 3, 4, c)
+    box(g, x + bx, y + 6, 6, 1, '#e8f4ff')
+  }
+  box(g, x + 4, y + 1, 7, 1, '#9aa0aa')
+  box(g, x + 4, y + 2, 1, 2, '#9aa0aa')
+  box(g, x + 10, y + 2, 1, 2, '#9aa0aa')
+}
+const bunk: Piece = (g, x, y, tx, _ty, run) => {
+  // bunks end to end: a wooden frame, a grey blanket with a stripe, a pillow at the start of each
+  box(g, x, y + 2, TILE, 13, OUT)
+  box(g, x, y + 3, TILE, 11, '#8a6a4a')
+  box(g, x, y + 4, TILE, 9, '#7a7e88')
+  box(g, x, y + 7, TILE, 2, tx % 2 ? '#a8402e' : '#4f86d8')
+  if (run.first) block(g, x + 2, y + 5, 5, 6, '#f4f0e6')
+  if (run.last) box(g, x + TILE - 2, y + 2, 2, 13, '#6a4e36')
+}
+const telescope: Piece = (g, x, y, tx) => {
+  // a brass telescope on a tripod, pointed out of the window, and a stool
+  box(g, x + 4, y + 9, 1, 6, OUT)
+  box(g, x + 8, y + 9, 1, 6, OUT)
+  box(g, x + 11, y + 9, 1, 6, OUT)
+  g.save()
+  g.translate(x + 8, y + 8)
+  g.rotate(tx % 2 ? -0.5 : -0.3)
+  box(g, -6, -2, 12, 4, OUT)
+  box(g, -5, -1, 10, 2, '#d8a840')
+  box(g, 3, -1, 2, 2, '#f2d070')
+  g.restore()
+}
+
 /** Rooms with a look of their own, by map id: a gym's rooms on the way to its leader, each what it is. */
 const ROOM_LOOKS: Readonly<Record<string, Look>> = {
   'hub.gym.quay.loft': {
@@ -1092,6 +1133,21 @@ const ROOM_LOOKS: Readonly<Record<string, Look>> = {
     floor: planks('#7a5e46', '#5a4232', '#8a6e56'),
     wall: { base: '#7a5a4a', kind: 'stone', mark: '#5a4034', skirt: '#2e2018' },
     pieces: { s: climbHolds, k: chalkBags },
+  },
+  'hub.gym.peak.boots': {
+    floor: planks('#6a4e38', '#4a3424', '#7a5e46'),
+    wall: { base: '#7a6a5a', kind: 'logs', mark: '#5a4a3a', skirt: '#2e241a' },
+    pieces: { b: bootRack, k: iceBlock },
+  },
+  'hub.gym.peak.bunks': {
+    floor: planks('#6a4e38', '#4a3424', '#7a5e46'),
+    wall: { base: '#7a6a5a', kind: 'logs', mark: '#5a4a3a', skirt: '#2e241a' },
+    pieces: { B: bunk },
+  },
+  'hub.gym.peak.lookout': {
+    floor: planks('#7a5e46', '#5a4232', '#8a6e56'),
+    wall: { base: '#8a7a6a', kind: 'logs', mark: '#6a5a4a', skirt: '#2e241a' },
+    pieces: { T: telescope, k: iceBlock },
   },
   'hub.gym.yard.hay': {
     floor: straw,

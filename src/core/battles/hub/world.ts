@@ -16,7 +16,7 @@ import { paintHiding } from './hiding'
 import { GYMS } from '../gyms'
 import { trainerById } from '../trainers'
 import { LANDMARKS } from './landmarks'
-import { GEESE, LAMP, LAMPS, WHEEL, YACHT } from './quests'
+import { GEESE, LAMP, LAMPS, STOVE, WHEEL, YACHT } from './quests'
 import { PROPS, PROP_SIZE } from './props'
 import { WALL_BITS } from './inside'
 import { PADDOCK_ID, PADDOCK_IN, PADDOCK_W, PADDOCK_H } from './paddock'
@@ -840,19 +840,50 @@ joinNS(pass, 10, crag, 19)
 
 /* ---------- The Summit ---------- */
 
-const peak = outdoors('hub.peak', 'The Summit', 30, 22, 'z', 'k')
+const peak = outdoors('hub.peak', 'The Summit', 34, 30, 'z', 'k')
 {
+  // the Summit: the road up from the pass climbs in switchbacks between two rock bands, west, east and west again, to
+  // the plateau at the top: the Warden's hut, the shop, the bothy, and the cairn
   const p = peak.p
-  p.rect(14, 7, 2, 14, 'p').rect(3, 12, 3, 4, 'Z').rect(24, 3, 3, 3, 'Z').set(22, 9, 'Y')
-  // tussock grass in the lee of the rocks, where the Summit's pets keep out of the wind
-  p.rect(18, 16, 7, 3, ':').rect(4, 17, 6, 2, ':')
+  p.rect(14, 24, 2, 6, 'p').rect(4, 24, 12, 2, 'p').rect(4, 18, 2, 8, 'p').rect(4, 18, 26, 2, 'p').rect(28, 12, 2, 8, 'p')
+  p.rect(14, 12, 16, 2, 'p').rect(14, 7, 2, 7, 'p').rect(14, 9, 20, 2, 'p').rect(5, 8, 10, 1, 'p')
+  // the rock bands, each with one way through at the end the road takes
+  p.rect(7, 21, 26, 2, 'C').rect(1, 15, 26, 2, 'C')
+  // tussock grass in the lee of the rocks, snow drifting into the corners, and ice where the spring froze
+  p.rect(18, 25, 8, 3, ':').rect(26, 26, 2, 1, ':').set(17, 26, ':').set(25, 25, 'z').set(18, 27, 'z')
+  p.rect(1, 1, 2, 5, 'y').rect(30, 1, 3, 3, 'y').rect(29, 23, 4, 4, 'I')
+  p.set(9, 2, 'k').set(31, 14, 'k').set(2, 22, 'Z').set(12, 26, 'k').set(22, 17, 'k').set(8, 13, 'Z').set(9, 13, 'Z')
 }
-gym(peak, 'gym.peak', house(peak, 11, 3, 8, 3), [19, 7])
-peak.thing(22, 9, 'A cairn at the very top. Someone has balanced a water bottle on it.')
-peak.p.set(17, 15, 's')
-peak.thing(17, 15, 'Tussock grass. The Hoggeymon that live up here hide in it out of the wind.')
-mapSign(peak, 7, 10, 'THE SUMMIT. On a clear day you can see Pen Town, the sea at the Quay, and the salt shining at Saltpan.')
-folk(peak, 'Summit hiker', 20, 13, 'left', 'The Warden’s Hoggeymon have never lost up here. Neither has the wind.', 1)
+gymRooms(peak, 'gym.peak', house(peak, 11, 3, 8, 3), [17, 7], (out, leader, door) => {
+  // the boot room: racks of frozen boots, and the first of the Warden's mountain crew
+  const boots = room('hub.gym.peak.boots', 'The Warden’s hut: the boot room', 13, 10, 6)
+  boots.p.rect(1, 6, 8, 1, 'b').rect(4, 3, 8, 1, 'b').set(11, 8, 'k').set(1, 1, 'k')
+  trainer(boots, 'tr.guard.gym.peak.1', 7, 4, 'left')
+  boots.thing(11, 8, 'A crate of crampons. A note: ONE PAIR EACH. THE WARDEN COUNTS.')
+  // the bunk room, a floor up: bunks end to end, and a second of the crew who doesn't sleep
+  const bunks = room('hub.gym.peak.bunks', 'The Warden’s hut: the bunk room', 15, 9, 2)
+  bunks.p.rect(4, 5, 10, 1, 'B').rect(1, 2, 10, 1, 'B').set(13, 1, 'v')
+  trainer(bunks, 'tr.guard.gym.peak.2', 7, 3, 'right')
+  bunks.thing(13, 1, 'The hut stove, just about lit. The Warden says a warm rider is a slow rider.')
+  // the lookout, up the last ladder: telescopes at the windows, and two more between you and the Warden
+  const lookout = room('hub.gym.peak.lookout', 'The Warden’s hut: the lookout', 15, 11, 12)
+  lookout.p.rect(1, 7, 9, 1, 'T').rect(5, 4, 9, 1, 'T').set(13, 9, 'k').set(1, 1, 'k')
+  trainer(lookout, 'tr.guard.gym.peak.3', 11, 8, 'left')
+  trainer(lookout, 'tr.guard.gym.peak.4', 2, 2, 'right')
+  lookout.thing(13, 9, 'A logbook: every rider who made it up here, and the weather. Most entries just say WIND.')
+  enter(out, door[0], door[1], boots)
+  upTo(boots, 10, bunks)
+  upTo(bunks, 12, lookout)
+  upTo(lookout, 7, leader)
+  boots.gate(bunks.id, 'tr.guard.gym.peak.1')
+  bunks.gate(lookout.id, 'tr.guard.gym.peak.2')
+  lookout.gate(leader.id, 'tr.guard.gym.peak.3')
+  lookout.gate(leader.id, 'tr.guard.gym.peak.4')
+})
+peak.p.set(9, 27, 's')
+peak.thing(9, 27, 'Tussock grass. The Hoggeymon that live up here hide in it out of the wind.')
+mapSign(peak, 12, 27, 'THE SUMMIT. On a clear day you can see Pen Town, the sea at the Quay, and the salt shining at Saltpan.')
+folk(peak, 'Summit hiker', 22, 20, 'left', 'The Warden’s Hoggeymon have never lost up here. Neither has the wind.', 1)
 joinNS(peak, 14, pass, 10)
 
 /* ---------- the road guards ---------- */
@@ -958,7 +989,7 @@ joinWE(frost, 15, sky, 15)
 
 guard(mill, 'tr.guard.bramble', 24, 1, 'left', bramble)
 guard(bramble, 'tr.guard.fern', 14, 1, 'left', fern)
-guard(peak, 'tr.guard.frost', 27, 8, 'down', frost)
+guard(peak, 'tr.guard.frost', 31, 8, 'down', frost)
 guard(frost, 'tr.guard.sky', 50, 13, 'down', sky)
 
 // (last, so nobody added before them changes number)
@@ -1204,6 +1235,27 @@ folk(crag, 'Block cutter', 7, 28, 'right', 'Brannock had us cut the ledges into 
 folk(crag, 'Ledge walker', 30, 34, 'left', 'Back and forth, back and forth, all the way down. Good for the legs. Bad for the temper.', 1)
 folk(crag, 'Pool watcher', 20, 40, 'up', 'The rain fills the pit every spring. Something in the pool blinks up at you if you look long enough.')
 
+/* ---------- the Summit's bothy (26 December 2026) ---------- */
+
+{
+  const bothy = home(
+    peak,
+    house(peak, 23, 5, 6, 3),
+    'hub.house.p1',
+    'The bothy',
+    'Bothy keeper',
+    'Anyone caught out on the top can sleep here. Nobody’s been caught out since the stove went. They just don’t come up.',
+    (d) => d.thing(8, 1, 'The bothy stove.', { k: 'quest', questId: STOVE, part: 'stove' }),
+  )
+  inQuest(bothy, 'Bothy keeper', STOVE, 'keeper')
+}
+inQuest(peak, 'Summit hiker', STOVE, 'kettle')
+peak.p.set(2, 20, 'Z')
+peak.thing(2, 20, 'An old supply cache, its lid frozen shut. A label: SUMMIT RESCUE. DO NOT EAT THE TINS.', { k: 'quest', questId: STOVE, part: 'coil' })
+peak.p.set(5, 7, 'p')
+folk(peak, 'Windblown rider', 20, 25, 'right', 'Three switchbacks, they said. It’s three switchbacks the way a hog is three pigs.', 1)
+folk(peak, 'Cairn builder', 26, 3, 'down', 'Everyone who rides up adds a stone. I add two. One for the rider who said they would and didn’t.')
+
 /* ---------- all of it ---------- */
 
 const OUTDOORS = [town, lane, mill, gravel, quay, flatsRoad, salt, pines, crag, pass, peak, bramble, fern, frost, sky]
@@ -1289,7 +1341,7 @@ export const TOWNS: readonly { readonly map: string; readonly x: number; readonl
   { map: 'hub.quay', x: 16, y: 10 },
   { map: 'hub.saltpan', x: 19, y: 13 },
   { map: 'hub.crag', x: 21, y: 16 },
-  { map: 'hub.peak', x: 14, y: 9 },
+  { map: 'hub.peak', x: 14, y: 11 },
   { map: 'hub.fern', x: 21, y: 19 },
   { map: 'hub.sky', x: 17, y: 12 },
 ]
