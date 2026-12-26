@@ -61,6 +61,10 @@ export function LiveBout({
         }
       />
       <CardBody className="space-y-3 py-4">
+        {/* what to do this round comes first, over the arena: under it, the move buttons started below the fold at
+            every size, and a round only gives 15 seconds to find them (the Mac's check, December 2026) */}
+        {fighting && !on && <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
+        {fighting && on && bout && <Round row={row} bout={bout} side={side} them={them} />}
         {bout && (
           <Arena
             bout={bout}
@@ -70,8 +74,6 @@ export function LiveBout({
             ribbon={`LIVE HALL  ·  ON THE BIKE  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${row.round}  ·  `}
           />
         )}
-        {fighting && !on && <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
-        {fighting && on && bout && <Round row={row} bout={bout} side={side} them={them} />}
         {!(fighting && !on) && riding && <RecordingBar />}
         {!fighting && <p className="font-semibold">{`${rowWords(row, me).charAt(0).toUpperCase()}${rowWords(row, me).slice(1)}.`}</p>}
         {view.logs.length > 0 && <Log logs={view.logs} side={side} them={them} />}

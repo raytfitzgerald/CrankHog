@@ -66,7 +66,7 @@ function MoveCard({ m, have, ftp }: { m: Move; have: number; ftp: number | null 
   const empty = !free && have === 0
   const ride = m.ask.length ? askLine(m.ask, ftp) : ''
   return (
-    <div className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[0.35em] border-[0.15em] ${TYPE_BORDER[m.type]} bg-panel ${empty ? 'opacity-75' : ''}`}>
+    <div className={`flex min-w-0 flex-col overflow-hidden rounded-[0.35em] border-[0.15em] ${TYPE_BORDER[m.type]} bg-panel ${empty ? 'opacity-75' : ''}`}>
       <div className={`flex items-center justify-between gap-[0.3em] px-[0.4em] py-[0.1em] ${TYPE_WASH[m.type]}`}>
         <span className="flex min-w-0 flex-wrap items-center gap-x-[0.5em] text-[0.62em]">
           <span className={`flex items-center gap-[0.25em] font-display tracking-wide uppercase ${TYPE_TEXT[m.type]}`}>
@@ -321,7 +321,11 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
           </div>
           {side === 'moves' ? (
             <div className={`flex flex-col pt-[0.4em] ${roomy ? '' : 'min-h-0 flex-1'}`}>
-              <div className={`grid gap-[0.4em] ${roomy ? 'grid-cols-2' : 'min-h-0 flex-1 auto-rows-fr grid-cols-3'}`}>
+              {/* rows grow to fit their move's whole ride (75 characters for the longest), and the moves scroll if that's more
+                  than the card has room for: nothing is ever cut off */}
+              <div
+                className={`grid gap-[0.4em] ${roomy ? 'grid-cols-2' : 'min-h-0 flex-1 auto-rows-[minmax(min-content,1fr)] grid-cols-3 overflow-y-auto'}`}
+              >
                 {moves.map((m) => (
                   <MoveCard key={m.id} m={m} have={charges(bank, m.id)} ftp={ftp} />
                 ))}

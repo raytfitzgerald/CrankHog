@@ -3,7 +3,7 @@
 // hold the band, with your power against the band and the time left. battles/training.ts follows the ride.
 import { useNavigate } from '@tanstack/react-router'
 import { MAX_CHARGES } from '@core/battles/bank'
-import { moveById } from '@core/battles/moves'
+import { bandWatts, moveById } from '@core/battles/moves'
 import { chargesAfter, repVerdict, trainingMoves, type Training } from '@core/battles/track-live'
 import type { TrackStep } from '@core/battles/track'
 import { clearTraining, useTraining } from '../../../battles/training'
@@ -202,8 +202,8 @@ function PowerGauge({ training: t, step }: { training: Training; step: TrackStep
   const power = useLive((f) => f.power3s ?? f.power)
   const target = useRide((s) => s.plan?.targetW ?? null)
   const part = step?.kind === 'move' ? moveById(step.moveId)?.ask[step.part] : undefined
-  const lo = part ? Math.round((part.lo * t.ftp) / 100) : null
-  const hi = part && part.hi !== null ? Math.round((part.hi * t.ftp) / 100) : null
+  const lo = part ? bandWatts(part.lo, t.ftp, 'lo') : null
+  const hi = part && part.hi !== null ? bandWatts(part.hi, t.ftp, 'hi') : null
   const top = Math.max(hi ?? (lo ?? target ?? 200) * 1.3, power ?? 0, target ?? 0) * 1.15 || 1
   const at = (w: number) => `${Math.min(100, Math.max(0, (w / top) * 100))}%`
   const cadence = useLive((f) => f.cadence)

@@ -197,9 +197,20 @@ export function rpmWords(p: Pick<AskPart, 'rpmMin' | 'rpmMax'>): string | null {
 }
 
 /** A band in words: in watts from the rider's battle FTP ("260–290 W", "375 W or more"), else in % of FTP. */
+/**
+ * A band's edge in whole watts, as shown: the bottom rounded up and the top down, so riding the number shown always
+ * counts. The bank judges against the exact share of FTP: at an FTP of 137, 130 % is 178.1 W, and a bottom shown as
+ * 178 left a rider holding 178 with nothing banked (the Mac's check, December 2026). The tiny allowance keeps a share
+ * that comes out whole (110 % of 200) from going a watt up on floating point.
+ */
+export function bandWatts(pct: number, ftp: number, edge: 'lo' | 'hi'): number {
+  const w = (pct * ftp) / 100
+  return edge === 'lo' ? Math.ceil(w - 1e-9) : Math.floor(w + 1e-9)
+}
+
 export function bandWords(p: Pick<AskPart, 'lo' | 'hi'>, ftp: number | null): string {
-  const w = (pct: number) => Math.round((pct * ftp!) / 100)
-  if (ftp && ftp > 0) return p.hi === null ? `${w(p.lo)} W or more` : `${w(p.lo)}–${w(p.hi)} W`
+  if (ftp && ftp > 0)
+    return p.hi === null ? `${bandWatts(p.lo, ftp, 'lo')} W or more` : `${bandWatts(p.lo, ftp, 'lo')}–${bandWatts(p.hi, ftp, 'hi')} W`
   return p.hi === null ? `${p.lo} % of FTP or more` : `${p.lo}–${p.hi} % of FTP`
 }
 

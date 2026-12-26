@@ -357,13 +357,25 @@ function EvolveLine({ kind, level, seen }: { kind: string; level: number; seen: 
 
 /* ---------- a pet's moves ---------- */
 
-/** What a move does, its cost, and the ride that charges it: time, watts (from `ftp`) and cadence. */
-function moveLine(id: string, ftp: number | null): string {
+/** A move's type and cost, short enough for the end of its row. */
+function moveStats(id: string): string {
+  const m = moveById(id)
+  return m ? `${TYPE[m.type]} · ${m.grit} grit` : ''
+}
+
+/**
+ * What a move does and the ride that charges it, in full: time, watts (from `ftp`) and cadence. Always on a line of its
+ * own that wraps, never cut off: a long ride ("From the clouds") runs to 75 characters, and a cut-off ride can't be
+ * read on a phone or with the keys, where there's no hover.
+ */
+function moveRide(id: string, ftp: number | null): string {
   const m = moveById(id)
   if (!m) return ''
   const ride = m.ask.length ? `ride ${askLine(m.ask, ftp)}` : 'charged by riding'
-  return `${TYPE[m.type]} · ${effectWords(m)} · ${m.grit} grit · ${ride}${m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S ? ' · off bike' : ''}`
+  return `${effectWords(m)} · ${ride}${m.ask.length > 0 && askSeconds(m) > LIVE_ASK_MAX_S ? ' · off bike' : ''}`
 }
+
+const moveLine = (id: string, ftp: number | null): string => `${moveStats(id)} · ${moveRide(id, ftp)}`
 
 /** A pet's five moves, and the move it wants to learn: forget one to make room, or let it go. */
 export function MovesScreen({ member, onBack }: { member: Member; onBack: () => void }) {
@@ -382,15 +394,16 @@ export function MovesScreen({ member, onBack }: { member: Member; onBack: () => 
     return {
       key: id,
       label: (
-        <span className="flex min-w-0 items-baseline gap-[0.5em]">
-          <span className="shrink-0">
+        <span className="block min-w-0">
+          <span className="block">
             {next && mem.moves.length >= PICK_MAX ? 'Forget ' : ''}
             {m?.name ?? id}
           </span>
-          <span className="truncate font-sans text-[0.68em] text-ink-dim">{problem ?? m?.does}</span>
+          <span className="block font-sans text-[0.68em] leading-snug text-ink-dim">{problem ?? m?.does}</span>
+          <span className="block font-sans text-[0.62em] leading-snug text-ink-dim">{moveRide(id, ftp)}</span>
         </span>
       ),
-      right: moveLine(id, ftp),
+      right: moveStats(id),
       disabled: !next || mem.moves.length < PICK_MAX || !!problem,
     }
   })
@@ -705,9 +718,8 @@ function TrackMoveRow({
               ))}
             </span>
           ) : null}
-          <span className="truncate" title={repWords(id, ftp)}>
-            {repWords(id, ftp)}
-          </span>
+          {/* the whole ride, wrapping: cut off, it hid its watts, and a hover is no use on a phone or with the keys */}
+          <span className="min-w-0">{repWords(id, ftp)}</span>
         </span>
       </span>
       <span className="shrink-0 [&>div]:mt-0 [&>div]:gap-[0.12em] [&_span]:h-[0.4em] [&_span]:w-[0.75em]">
