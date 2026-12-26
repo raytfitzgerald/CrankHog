@@ -16,7 +16,12 @@ export const usePriceOf = (item: string): number => useHogbucks((s) => s.prices?
  * was used. Throws the database's words when it won't.
  */
 export async function spendItem(item: string, have: number, where: string): Promise<void> {
-  if (have <= 0) await buyItem(item, tapKey())
+  if (have <= 0)
+    await buyItem(item, tapKey()).catch((e: unknown) => {
+      // the shop's "30 to go" says what's short: in a fight, say it's Hogbucks
+      const short = e instanceof Error ? /^([\d,]+) to go\.?$/.exec(e.message.trim()) : null
+      throw short ? new Error(`${short[1]} more Hogbucks to go.`) : e
+    })
   if (!(await spendUse(item, tapKey()))) throw new Error('That didn’t go through. Nothing was spent.')
   track('battles.item', { item, where, bought: have <= 0 })
 }

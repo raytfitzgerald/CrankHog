@@ -10,7 +10,7 @@ import type { Dir } from '@core/world/types'
 import { isOpen, replayWild, TIRED_RIDE_MIN, type Caught, type Encounter } from '@core/battles/catching'
 import { xpForLevel } from '@core/battles/xp'
 import { PetCard } from './PetCard'
-import { gymById, gymOpen, replayGym } from '@core/battles/gyms'
+import { gymById, gymOpen, openRunAt, replayGym } from '@core/battles/gyms'
 import { hallGuests } from '@core/battles/hub/hall'
 import { inTheBarn, PADDOCK_ID, PADDOCK_IN, paddockGuests } from '@core/battles/hub/paddock'
 import { roamGuests } from '@core/battles/hub/roam'
@@ -829,12 +829,32 @@ export function TownPage() {
       if (!g) return close()
       // a rematch left open at a gym already beaten holds nothing back: walking into another gym drops it (the players'
       // test: one started by accident blocked the next leader)
-      if (gyms.run && gyms.run.gymId !== a.gymId && !(gyms.run.gymId in gyms.badges))
-        return say(name, [
-          t.says,
-          `You’re still in the middle of a fight at ${gymById(gyms.run.gymId)?.place.toLowerCase() ?? 'another gym'}. Finish that first.`,
-        ])
-      if (gyms.run)
+      const open = openRunAt(gyms, a.gymId)
+      // a first try under way at another gym: named, with a way to leave it, so nobody's stuck (coordinator's ask)
+      if (open === 'elsewhere') {
+        const there = gymById(gyms.run!.gymId)
+        return say(
+          name,
+          [t.says, `You’re still in the middle of a fight at ${there?.place.toLowerCase() ?? 'another gym'}. Finish that first, or walk out of it.`],
+          [
+            { label: `Back to ${there?.leader ?? 'that fight'}`, run: () => setOver({ k: 'gym' }) },
+            {
+              label: 'Walk out of it',
+              run: () =>
+                say(
+                  name,
+                  [`Walk out, and you lose that fight and start ${there?.leader ?? 'that'}’s gym from the first round next time. Your Hoggeymon aren’t worn out, and moves you spent stay spent.`],
+                  [
+                    { label: 'Not now', run: close },
+                    { label: 'Walk out', run: () => void act(walkOut, name).then((ok) => ok && close()) },
+                  ],
+                ),
+            },
+            { label: 'Not now', run: close },
+          ],
+        )
+      }
+      if (open === 'here')
         return say(
           name,
           ['Back for more?'],

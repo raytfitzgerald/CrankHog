@@ -79,6 +79,18 @@ export interface Gyms {
 
 export const NO_GYMS: Gyms = { badges: {}, run: null }
 
+/**
+ * The fight left open, as a leader sees it: `here` at their own gym (back for more), `elsewhere` a first try under way
+ * at another, or null. A rematch left open at a gym already beaten holds nothing back, so it's null to every other
+ * leader, and walking in there replaces it (the players' test: one started by accident blocked the next leader).
+ */
+export function openRunAt(gyms: Gyms, gymId: string): 'here' | 'elsewhere' | null {
+  const run = gyms.run
+  if (!run) return null
+  if (run.gymId === gymId) return 'here'
+  return run.gymId in gyms.badges ? null : 'elsewhere'
+}
+
 /** A gym is open once the one before it is beaten. */
 export function gymOpen(gyms: Gyms, id: string): boolean {
   const i = GYMS.findIndex((g) => g.id === id)
