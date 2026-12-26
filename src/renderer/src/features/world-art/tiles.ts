@@ -147,7 +147,7 @@ function fray(
   map: GameMap,
   same: readonly string[],
   /** Only sides meeting these are cut (natural banks, for water), and the edge left gets a rim of this colour. */
-  opts: { readonly only?: readonly string[]; readonly rim?: string; readonly under?: 'grass' | 'sand' | 'scree' } = {},
+  opts: { readonly only?: readonly string[]; readonly rim?: string; readonly under?: Ground } = {},
 ): void {
   if (!map.id.startsWith('hub.')) return
   const open = (dx: number, dy: number) => {
@@ -186,26 +186,47 @@ function fray(
   g.clip()
   // what shows where the edge is cut: the ground round it, whichever there's most of (a pond on a gravel pit's floor
   // shows gravel, not a lawn), else the map's own
-  const under = opts.under ?? groundAround(map, tx, ty)
-  if (under === 'sand') sand(g, x, y, tx, ty)
-  else if (under === 'scree') scree(g, x, y, tx, ty, map)
-  else grass(g, x, y, tx, ty)
+  const under = opts.under ?? groundAround(map, tx, ty, same)
+  plainGround(g, x, y, tx, ty, map, under)
   g.restore()
 }
 
-const GROUND_OF: Readonly<Record<string, 'grass' | 'sand' | 'scree'>> = {
-  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree',
+type Ground = 'grass' | 'sand' | 'scree' | 'snow'
+const GROUND_OF: Readonly<Record<string, Ground>> = {
+  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree', drift: 'snow', ice: 'snow',
 }
-/** The plain ground most of the eight tiles round (tx, ty) are: grass, sand or scree. */
-function groundAround(map: GameMap, tx: number, ty: number): 'grass' | 'sand' | 'scree' {
-  const n = { grass: 0, sand: 0, scree: 0 }
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++) {
-      const k = GROUND_OF[tileAt(map, tx + dx, ty + dy)?.art ?? '']
-      if (k && (dx || dy)) n[k]++
-    }
-  const best = (Object.keys(n) as (keyof typeof n)[]).reduce((a, b) => (n[b] > n[a] ? b : a), 'grass')
-  return n[best] ? best : stony(map) ? 'scree' : 'grass'
+/** The plain ground most of the eight tiles round (tx, ty) are: grass, sand, scree or snow. */
+function groundAround(map: GameMap, tx: number, ty: number, skip: readonly string[] = []): Ground {
+  // the eight round it, then further out, so the middle of a patch of long grass or a stand of pines in the scree still
+  // knows it's in the scree
+  for (let r = 1; r <= 3; r++) {
+    const n = { grass: 0, sand: 0, scree: 0, snow: 0 }
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
+        const art = tileAt(map, tx + dx, ty + dy)?.art ?? ''
+        const k = skip.includes(art) ? undefined : GROUND_OF[art]
+        if (k) n[k]++
+      }
+    const best = (Object.keys(n) as (keyof typeof n)[]).reduce((a, b) => (n[b] > n[a] ? b : a), 'grass')
+    if (n[best]) return best
+  }
+  return stony(map) ? 'scree' : 'grass'
+}
+
+/** Plain ground of one kind under something standing on it: no edges of its own. */
+function plainGround(g: G, x: number, y: number, tx: number, ty: number, map: GameMap, kind: Ground): void {
+  if (kind === 'sand') sand(g, x, y, tx, ty)
+  else if (kind === 'scree') scree(g, x, y, tx, ty, map)
+  else if (kind === 'snow') snow(g, x, y, tx, ty)
+  else grass(g, x, y, tx, ty)
+}
+
+function snow(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#e8eef4')
+  dith(g, x, y, TILE, TILE, '#c8d4e2', 0.25)
+  for (let i = 0; i < TILE; i++) px(g, x + i, y + 6 + Math.round(Math.sin((tx * TILE + i) / 4) * 1.5), '#b0c0d4')
+  for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 100) * 15), y + Math.floor(hash(tx, ty, k + 103) * 15), '#ffffff')
 }
 
 function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): boolean {
@@ -218,7 +239,13 @@ function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap
   if (sandy(map)) { sand(g, x, y, tx, ty); return true }
   // a lamp or a sign in a cave stands on the cave's floor
   if (map.id.startsWith('hub.') && beside('cavestone') > lawn) { paintTile(g, 'cavestone', x, y, tx, ty, map); return true }
-  if (map.id.startsWith('hub.') && stony(map) && !lawn) { scree(g, x, y, tx, ty, map); return true }
+  // on a town's map, anything standing on the ground stands on the ground round it: a sign in the scree on scree, a
+  // boulder in the snow on snow, never a square of lawn
+  if (map.id.startsWith('hub.')) {
+    const kind = groundAround(map, tx, ty)
+    plainGround(g, x, y, tx, ty, map, kind)
+    return kind !== 'grass'
+  }
   grass(g, x, y, tx, ty)
   return false
 }
@@ -382,7 +409,8 @@ function scree(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
   const grassy = (dx: number, dy: number) => {
     const art = tileAt(map, tx + dx, ty + dy)?.art ?? ''
     // (a town in the mountains stands its signs on the scree, so they bring no grass with them)
-    if (art === 'sign' && map.id.startsWith('hub.') && stony(map)) return false
+    // (a town's signs and waystones stand on the ground round them, so they bring no grass with them)
+    if ((art === 'sign' || art === 'waystone') && map.id.startsWith('hub.')) return false
     return ['grass', 'flowers', 'tree', 'cross', 'sign', 'waystone'].includes(art) || (art === 'trough' && !troughOnScree(map, tx + dx, ty + dy))
   }
   const edge = (side: number, along: (i: number, d: number) => [number, number]) => {
@@ -425,7 +453,8 @@ function troughOnScree(map: GameMap, tx: number, ty: number): boolean {
 function rockGround(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   const stony = [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => ['scree', 'rock', 'slab', 'rail', 'path'].includes(tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art ?? '')).length
   const scree0 = map.rows.some((row) => [...row].some((ch) => map.legend[ch]?.art === 'scree'))
-  if (scree0 && stony >= 2) scree(g, x, y, tx, ty, map)
+  if (map.id.startsWith('hub.')) ground(g, x, y, tx, ty, map)
+  else if (scree0 && stony >= 2) scree(g, x, y, tx, ty, map)
   else ground(g, x, y, tx, ty, map)
 }
 
@@ -882,7 +911,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'cliff': return cliff(g, x, y, tx, ty, map)
     case 'pine': {
       // a mountain pine, dark and narrow, in tiers, on whatever it grows from
-      if ([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => ['scree', 'rock', 'cliff', 'drop'].includes(at(dx ?? 0, dy ?? 0) ?? ''))) scree(g, x, y, tx, ty, map)
+      if (map.id.startsWith('hub.')) plainGround(g, x, y, tx, ty, map, groundAround(map, tx, ty))
+      else if ([[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => ['scree', 'rock', 'cliff', 'drop'].includes(at(dx ?? 0, dy ?? 0) ?? ''))) scree(g, x, y, tx, ty, map)
       else grass(g, x, y, tx, ty)
       dith(g, x + 3, y + 13, 10, 3, '#0a140a', 0.55)
       rect(g, x + 7, y + 12, 2, 4, '#4a3020')
@@ -994,7 +1024,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         }
         return
       }
-      if (map.id.startsWith('hub.') && stony(map)) {
+      if (map.id.startsWith('hub.') && (stony(map) || ['scree', 'snow'].includes(groundAround(map, tx, ty)))) {
         // in the mountains it's rough grass: tussocks on the scree, thinner towards the edge of a patch so it frays
         // out rather than stopping in a straight line
         scree(g, x, y, tx, ty, map)
@@ -1048,6 +1078,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         const bx = x + Math.floor(hash(tx, ty, k + 70) * 13), by = y + Math.floor(hash(tx, ty, k + 73) * 13)
         rect(g, bx, by, 3, 2, '#55504a'); px(g, bx, by, '#7a746c')
       }
+      // out in the open (a hiding patch in the scree), the dark's edge wanders like the rest
+      if (!map.indoors) fray(g, x, y, tx, ty, map, ['cavefloor', 'cavestone', 'cavemouth', 'drop'])
       return
     }
     case 'cloud': {
@@ -1129,10 +1161,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'drift': {
       // deep snow, with the light catching it
-      rect(g, x, y, TILE, TILE, '#e8eef4')
-      dith(g, x, y, TILE, TILE, '#c8d4e2', 0.25)
-      for (let i = 0; i < TILE; i++) px(g, x + i, y + 6 + Math.round(Math.sin((tx * TILE + i) / 4) * 1.5), '#b0c0d4')
-      for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 100) * 15), y + Math.floor(hash(tx, ty, k + 103) * 15), '#ffffff')
+      snow(g, x, y, tx, ty)
       fray(g, x, y, tx, ty, map, ['drift', 'ice', 'snow'])
       return
     }
