@@ -608,15 +608,26 @@ joinNS(quay, 20, flatsRoad, 10)
 const salt = outdoors('hub.saltpan', 'Saltpan', 48, 32, '_', 'k')
 {
   const p = salt.p
-  p.rect(19, 0, 2, 14, 'p').rect(2, 12, 44, 2, 'p').rect(45, 14, 1, 15, 'p').rect(42, 28, 4, 1, 'p')
+  // the road in from the Flats Road, then the boardwalk street, and a sandy track out to the hermit's
+  p.rect(19, 0, 2, 12, 'p').rect(2, 12, 44, 2, '=').rect(45, 14, 1, 15, 'p').rect(42, 28, 4, 1, 'p')
   // the pans: brine in a rim of shallows, a boardwalk down the middle and one across
   p.rect(2, 16, 16, 13, 'q').rect(3, 17, 14, 11, 'w').rect(9, 14, 2, 15, '=').rect(3, 22, 14, 1, '=').set(2, 22, 'k')
   // the scrub, and the dunes out past it where the land yacht went over
-  p.rect(24, 17, 8, 7, ':').rect(32, 16, 12, 8, 'u').rect(32, 24, 7, 5, 'u')
+  for (const [y, x0, x1] of [
+    [17, 26, 30],
+    [18, 25, 31],
+    [19, 24, 30],
+    [20, 24, 31],
+    [21, 25, 29],
+    [22, 26, 30],
+    [23, 27, 28],
+  ] as const)
+    p.rect(x0, y, x1 - x0 + 1, 1, ':')
+  p.set(28, 19, '_').set(25, 21, '_').rect(32, 16, 12, 8, 'u').rect(32, 24, 7, 5, 'u')
   p.set(14, 4, 'k').set(35, 2, 'k').set(22, 27, 'k').set(28, 29, 'k').set(3, 3, 'k').set(21, 9, 'Y')
 }
 const flatsGym = house(salt, 23, 4, 10, 4, true)
-salt.p.rect(27, 8, 1, 4, 'p')
+salt.p.rect(27, 8, 1, 4, '=')
 gymRooms(salt, 'gym.flats', flatsGym, [28, 9], (out, leader, door) => {
   // the wind tunnel: a long room with the fans along the far end, streamer posts to weave between, and one of Wren's
   // riders holding their line in the middle
@@ -637,7 +648,7 @@ gymRooms(salt, 'gym.flats', flatsGym, [28, 9], (out, leader, door) => {
   sails.gate(leader.id, 'tr.guard.gym.flats.2')
   sails.gate(leader.id, 'tr.guard.gym.flats.3')
 })
-salt.p.rect(6, 10, 1, 2, 'p')
+salt.p.rect(6, 10, 1, 2, '=')
 const saltRaker = home(
   salt,
   house(salt, 4, 6, 5, 2),
@@ -651,7 +662,7 @@ salt.thing(21, 9, 'A cairn. Every rider who beats Wren puts a stone on it. It is
 salt.thing(2, 22, 'A coil of rope on a post at the end of the boardwalk, salt-white.', { k: 'quest', questId: YACHT, part: 'rope' })
 mapSign(salt, 21, 2, 'SALTPAN. Wren’s gym on the flats. The Flats Road north to the Quay.')
 folk(salt, 'Dust-covered rider', 18, 18, 'left', 'Salt in my teeth, salt in my chain. Worth it for the badge.', 2)
-joinNS(flatsRoad, 10, salt, 19, 2, '_')
+joinNS(flatsRoad, 10, salt, 19)
 
 /* ---------- Pinewood Climb, west to Crag End ---------- */
 
@@ -953,7 +964,7 @@ function shop(out: Draft, tail: string, x: number, y: number, w: number, doorDx:
   for (const sx of [1, 2, 3, 7, 8, 9]) d.thing(sx, 1, 'Shelves of everything: shakes, bait, bikes, hats. All for Hogbucks.', { k: 'shop' })
   const door = house(out, x, y, w, doorDx)
   out.callIt(door, 'shop')
-  out.p.set(door[0], door[1] + 1, out === salt ? '_' : out === crag || out === peak || out === sky ? 'z' : 'p')
+  out.p.set(door[0], door[1] + 1, out === salt ? '=' : out === crag || out === peak || out === sky ? 'z' : 'p')
   enter(out, door[0], door[1], d)
 }
 shop(town, 'town', 18, 2, 5, 2, 'Pip', 'Shakes, gels, bait and Hog balls. And everything the Trough sells. All for Hogbucks.')
@@ -1099,7 +1110,7 @@ folk(town, 'Scarecrow fan', 9, 28, 'down', 'That field’s full of things that h
 
 /* ---------- Saltpan's land yacht club (25 December 2026) ---------- */
 
-salt.p.rect(39, 9, 1, 3, 'p')
+salt.p.rect(39, 9, 1, 3, '=')
 home(
   salt,
   house(salt, 36, 5, 8, 3),

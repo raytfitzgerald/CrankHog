@@ -116,6 +116,25 @@ function sand(g: G, x: number, y: number, tx: number, ty: number): void {
  * The ground under something standing on it (a lamp, a sign, a rock): the salt, cobbles or sand beside it where there
  * are any, else grass, so nothing stands on a square of lawn in a square or on a beach. True on a hard surface.
  */
+const SANDY = new WeakMap<GameMap, boolean>()
+/** A map mostly of sand (Saltpan, the beaches): its leftover ground, verges and long grass go sandy, never lawn green. */
+function sandy(map: GameMap): boolean {
+  let v = SANDY.get(map)
+  if (v === undefined) {
+    let sandN = 0
+    let grassN = 0
+    for (const row of map.rows)
+      for (const ch of row) {
+        const a = map.legend[ch]?.art
+        if (a === 'sand' || a === 'dunes') sandN++
+        else if (a === 'grass') grassN++
+      }
+    v = sandN > grassN * 2
+    SANDY.set(map, v)
+  }
+  return v
+}
+
 function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): boolean {
   if (onSalt(map, tx, ty)) { salt(g, x, y, tx, ty); return true }
   const beside = (art: string) => [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === art).length
@@ -123,6 +142,7 @@ function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap
   if (setts && setts >= beach) { cobble(g, x, y, tx, ty); return true }
   if (beach && beach >= lawn) { sand(g, x, y, tx, ty); return true }
   if (setts) { cobble(g, x, y, tx, ty); return true }
+  if (sandy(map)) { sand(g, x, y, tx, ty); return true }
   grass(g, x, y, tx, ty)
   return false
 }
@@ -159,6 +179,7 @@ function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
   // (up the Sawtooth the verge is stones, not grass: the scree's colour, and a cut edge against the cliff or the drop)
   const verge = (dx: number, dy: number) => {
     const a = tileAt(map, tx + dx, ty + dy)?.art
+    if (a === 'sand' || a === 'dunes' || (sandy(map) && a !== 'grass' && a !== 'tallgrass')) return '#d0b878'
     return a === 'scree' || a === 'rock' || a === 'slab' || a === 'rail' || a === 'pine' ? '#8a8270' : a === 'cliff' ? '#4e4a44' : a === 'drop' ? '#6a645a' : '#5b8a3c'
   }
   if (!isPath(-1, 0)) dith(g, x, y, 2, TILE, verge(-1, 0), 0.6)
@@ -848,6 +869,17 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     // the town's own (pet battles' hub): long grass where pets hide, sand by the sea, a street lamp and a post box
     case 'tallgrass': {
+      if (sandy(map)) {
+        // on the flats it's scrub: dry tufts on sand, in clumps with gaps, never a lawn
+        sand(g, x, y, tx, ty)
+        for (let k = 0; k < 4; k++) {
+          if (hash(tx, ty, k + 60) < 0.3) continue
+          const bx = x + 1 + (k % 2) * 8 + Math.floor(hash(tx, ty, k + 30) * 3), by = y + 3 + Math.floor(k / 2) * 6 + Math.floor(hash(tx, ty, k + 64) * 2)
+          dith(g, bx, by + 5, 6, 2, '#8a7040', 0.45)
+          for (let b = 0; b < 3; b++) { rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 6, b % 2 ? '#8a8a3a' : '#a89a4a'); rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 1.2, '#d8c878') }
+        }
+        return
+      }
       grass(g, x, y, tx, ty)
       for (let k = 0; k < 4; k++) {
         const bx = x + 1 + (k % 2) * 8 + Math.floor(hash(tx, ty, k + 30) * 2), by = y + 3 + Math.floor(k / 2) * 6
