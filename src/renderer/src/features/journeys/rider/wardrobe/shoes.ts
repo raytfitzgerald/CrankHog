@@ -19,8 +19,6 @@ const SECTIONS: readonly (readonly [number, number, number, number])[] = [
   [0.192, 0.022, 0.017, 0.01],
   [0.199, 0.002, 0.004, 0.004],
 ]
-/** Heel to toe, m: what a foot's own length is measured against. */
-export const SHOE_M = 0.267
 const ROUND = 20
 
 /** A skin over rings of points, each ring the same number round. */

@@ -114,7 +114,11 @@ describe('joinPieces', () => {
     const built = buildTown(joinPieces(pieces), toMetres, () => 0)
     const roof = built.roofs.getAttribute('position')!
     // two slopes of two triangles each: one roof, not one per piece
-    expect(roof.count).toBe(12)
+    // (the rest, its edges, chimney and door, are plain: one spot of the roof's picture for all three corners)
+    const uv = built.roofs.getAttribute('uv')
+    let tiled = 0
+    for (let i = 0; i < roof.count; i += 3) if (uv.getX(i) !== uv.getX(i + 1) || uv.getY(i) !== uv.getY(i + 1)) tiled++
+    expect(tiled).toBe(4)
     // no wall lies in the tile edge's plane (x = 0): the long walls meet there, nothing stands across the house
     let across = 0
     for (const f of FACADES) {
@@ -204,5 +208,30 @@ describe('buildTown in a town the map measured from its roofs', () => {
     const ys = wallHeights(buildTown([tower], toLocal, (lon, lat) => (inside(lon, lat) ? 100 : 40)))
     expect(Math.min(...ys)).toBeCloseTo(40 - 3, 1)
     expect(Math.max(...ys)).toBeCloseTo(40 + 60, 1)
+  })
+})
+
+describe('a house whose long side comes second in its outline', () => {
+  it('has its roof over its walls', () => {
+    // 8 m by 14 m, at an angle, its short wall first
+    const t = 0.4
+    const ring = [
+      [-4, -7],
+      [4, -7],
+      [4, 7],
+      [-4, 7],
+      [-4, -7],
+    ].map(([a = 0, b = 0]) => [a * Math.cos(t) - b * Math.sin(t), a * Math.sin(t) + b * Math.cos(t)])
+    const built = buildTown([{ parts: [{ rings: [ring] }], height: 6, minHeight: 0, seed: 5 }], (x, y, ele) => new THREE.Vector3(x, ele, -y), () => 0)
+    built.roofs.computeBoundingBox()
+    const { min, max } = built.roofs.boundingBox!
+    const wide = Math.max(...ring.map(([x = 0]) => x))
+    const deep = Math.max(...ring.map(([, y = 0]) => y))
+    // past the walls by its overhang, no more
+    expect(max.x).toBeGreaterThan(wide)
+    expect(max.x).toBeLessThan(wide + 0.6)
+    expect(min.x).toBeCloseTo(-max.x, 1)
+    expect(max.z).toBeGreaterThan(deep)
+    expect(max.z).toBeLessThan(deep + 0.6)
   })
 })

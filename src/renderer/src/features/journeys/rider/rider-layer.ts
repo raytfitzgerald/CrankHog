@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import type { Emote } from '@core/avatar/animate'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { MercatorCoordinate, type CustomLayerInterface, type Map as MapLibre, type MapSourceDataEvent } from 'maplibre-gl'
+import { MercatorCoordinate, type CustomLayerInterface, type GeoJSONFeature, type Map as MapLibre, type MapSourceDataEvent } from 'maplibre-gl'
 import type { RoutePoint } from '@core/routes/model'
 import { bridgeAt, type Bridge } from '@core/journeys/course'
 import { headingAt, pointAt } from '@core/journeys/map'
@@ -11,9 +10,14 @@ import { buildingMaterials, buildTown, FACADES, footprintsIn, nearBuildings, typ
 import { disposeTree } from './dispose'
 import { RoadClearance } from './clearance'
 import { featuresNear } from './features'
+import { Birds, Herds } from './animals'
 import { Clouds, cloudsIn } from './clouds'
 import { FAR_GROUND, FAR_WATER, GroundDetail, NEAR_GROUND, NEAR_WATER, type Cover, type CoverPolygon, type GroundSource, type LonLat } from './ground'
 import { ShadowCatcher, shadowIn, ShadowPace, shadows, SUN_AT, SunShadow } from './light'
+import { Meadow } from './meadow'
+import { plant, type Land, type Site } from './planting'
+import { RoadsideThings } from './roadside'
+import { Trees, treesNearM } from './trees'
 import { currentPace } from '../frame-pace'
 import { naturalHeight } from '../terrain'
 import { PhotoHead } from './photo-head'
@@ -134,6 +138,11 @@ const BUILDING_SET_BACK_M = 1
 const RETRY_MS = 3_000
 /** How far trees are kept from a building's box, m: about a crown's width. */
 const TREE_CLEAR_M = 4
+/** This near a building's box is in among them, m: no walls, signs or herds there. */
+const AMONG_M = 9
+/** How finely other roads are noted, m, and how near the journey's line one is taken for the journey's own. */
+const OTHER_ROAD_CELL_M = 3
+const OWN_ROAD_M = 6
 /** After a map tile arrives, how long before the buildings are counted again (so a burst of tiles is one count), ms. */
 const TOWN_CHECK_MS = 1_000
 /** How many of the heights the trees and buildings were set at are kept, to see whether the ground has since moved. */
@@ -151,13 +160,12 @@ const ID = 'ch-riders'
 /** The sun's shadows start at this on a phone or tablet, px, and at full size with a pointer (light.ts). */
 const MAX_SHADOW_PX = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 1024 : 2048
 
-const UP = new THREE.Vector3(0, 1, 0)
-
 /** OpenMapTiles land cover classes, as the ground detail draws them (anything else gets a fine grain). */
 const COVER: Record<string, Cover> = { grass: 'grass', farmland: 'grass', wetland: 'grass', rock: 'rock', sand: 'rock', wood: 'wood' }
 
-/** A wood from the land cover: its outline (and holes), and the box around it for a quick first check. */
-interface Woods {
+/** A piece of the land cover: what it is, its outline (and holes), and the box around it for a quick first check. */
+interface LandPiece {
+  land: Land
   bbox: [number, number, number, number]
   rings: number[][][]
 }
@@ -192,29 +200,6 @@ function inside(x: number, y: number, rings: number[][][]): boolean {
   return hit
 }
 
-/** A spruce, one unit tall from its base: three cones, each narrower, stacked. */
-function spruceGeometry(): THREE.BufferGeometry {
-  const tiers = [
-    [1, 0.5, 0.25],
-    [0.76, 0.46, 0.52],
-    [0.5, 0.4, 0.78],
-  ].map(([r, h, y]) => new THREE.ConeGeometry(r, h, 8).translate(0, y!, 0))
-  return mergeGeometries(tiers)!
-}
-
-/** A broadleaf crown: a ball with its surface pushed in and out so it doesn't look turned on a lathe. */
-function broadleafGeometry(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 1)
-  const p = g.getAttribute('position')
-  for (let i = 0; i < p.count; i++) {
-    const k = Math.round(p.getX(i) * 97 + p.getY(i) * 57 + p.getZ(i) * 31)
-    const f = 0.85 + hash(k) * 0.3
-    p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f)
-  }
-  g.computeVertexNormals()
-  return g
-}
-
 /**
  * MapLibre answers 0 for the height of ground whose terrain hasn't loaded yet,
  * so a 0 means "not yet", unless the rider is down near sea level anyway
@@ -229,12 +214,6 @@ function depthRangeOf(map: MapLibre | null, renderer: THREE.WebGLRenderer): read
   const gl = renderer.getContext()
   const [near = 0, far = 1] = gl.getParameter(gl.DEPTH_RANGE) as Float32Array
   return [near, far]
-}
-
-/** A deterministic 0..1 from an integer, so the same stretch of road always grows the same trees. */
-const hash = (n: number) => {
-  const s = Math.sin(n * 12.9898) * 43758.5453
-  return s - Math.floor(s)
 }
 
 export function riderLayer(
@@ -322,7 +301,7 @@ export function riderLayer(
   let treesAgainAt = Infinity
   // how many buildings the town was last built from, and when to see whether newly arrived map tiles hold more
   let townCount = 0
-  let woodsCount = 0
+  let landCount = 0
   let townCheckAt = Infinity
   // a few of the heights the scenery stands at, and when to compare them with the ground as the map now has it. The
   // map's elevation comes in coarse first, and coarse tiles measure the tops of woods and towns (several metres up
@@ -378,19 +357,16 @@ export function riderLayer(
     sunAt = at
   }
 
-  // the scenery: trees where the map has woods, instanced. Spruces (three stacked cones) up in the
-  // mountains, broadleaves (a lumpy ball) lower down, each in its own green
-  const MAX_TREES = 900
-  const leaves = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, flatShading: true })
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.22, 1, 6), new THREE.MeshStandardMaterial({ color: '#4e3b2a', roughness: 0.95 }), MAX_TREES)
-  const spruces = new THREE.InstancedMesh(spruceGeometry(), leaves, MAX_TREES)
-  const broadleaves = new THREE.InstancedMesh(broadleafGeometry(), leaves, MAX_TREES)
-  for (const m of [trunks, spruces, broadleaves]) {
-    m.count = 0
-    m.frustumCulled = false
-    shadows(m)
-  }
-  scene.add(trunks, spruces, broadleaves)
+  // what grows and lives beside the road, and what lines it (planting.ts says where): the trees, the animals, the
+  // walls and signs, laid again as the rider goes on; and the grass and birds, which go along with them
+  const nature = new THREE.Group()
+  const trees = new Trees()
+  const herds = new Herds()
+  const roadside = new RoadsideThings()
+  const birds = new Birds()
+  const planted = [trees.group, herds.group, roadside.group]
+  nature.add(...planted, birds.mesh)
+  scene.add(nature)
 
   // the buildings along the road, walls and roofs (see buildings.ts)
   const town = buildingMaterials()
@@ -477,6 +453,12 @@ export function riderLayer(
   groundScene.add(clouds.mesh)
   const catcher = new ShadowCatcher(grounds[0]!)
   scene.add(catcher.mesh)
+  // the grass and flowers close by, on the same patch
+  const meadow = new Meadow(grounds[0]!)
+  nature.add(meadow.group)
+  /** The wind's clock, s: it stands still under Reduce Motion. And the scale the ground's own metres go by, fixed once. */
+  let wind = 0
+  let groundK: number | null = null
 
   // the shop's statues and named climbs, made the first time there's one on this journey (silly-3d.ts)
   let silly3d: Silly3D | null = null
@@ -492,7 +474,7 @@ export function riderLayer(
   const setPacksDown = () => (packsFrom = { ...anchor! })
   const packsFrame: PacksFrame = { packs: NO_PACKS, names: [], bursts: [], rider: new THREE.Vector3(), camAt: new THREE.Vector3(), heading: 0, speedMps: 0, atM: 0, dir: 1, still: false, t: 0 }
   // what the moon takes away: the trees and the town
-  const scenery: THREE.Object3D[] = [trunks, spruces, broadleaves, townRoofs, ...townWalls.map((w) => w.mesh)]
+  const scenery: THREE.Object3D[] = [nature, townRoofs, ...townWalls.map((w) => w.mesh)]
   const packsRoad: PacksRoad = {
     beside(m, side, out) {
       if (!map || !anchor) return null
@@ -582,6 +564,9 @@ export function riderLayer(
         frame: () => frame,
         anchor: () => anchor,
         map: () => map,
+        renderer: () => renderer,
+        nature,
+        grounds,
         // the road packs' view of the road (a summit can be added to look at the band)
         packsRoad: () => packsRoad,
         packs: () => packs3d,
@@ -629,24 +614,58 @@ export function riderLayer(
     for (const f of frame?.friends ?? []) one(friendRigs.get(f.id)?.rig ?? null, f.placed.deck)
   }
 
-  /** The woods around a stretch of road, from the base map's land cover; null while its tiles are still on the way. */
-  const woodsIn = (box: [number, number, number, number]): Woods[] | null => {
-    const found = map && featuresNear(map, 'landcover', box, ['==', ['get', 'class'], 'wood'])
+  /** The land around a stretch of road, from the base map's land cover (the water last, over the rest); null while its tiles are still on the way. */
+  const landIn = (box: [number, number, number, number]): LandPiece[] | null => {
+    const found = map && featuresNear(map, 'landcover', box)
     if (!found) return null
-    const out: Woods[] = []
-    for (const f of found) {
+    const out: LandPiece[] = []
+    const add = (f: GeoJSONFeature, land: Land) => {
       const g = f.geometry
       const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
       for (const rings of polys) {
         const b = bboxOf(rings[0] ?? [])
-        if (b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1]) out.push({ bbox: b, rings })
+        if (b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1]) out.push({ land, bbox: b, rings })
       }
     }
+    for (const land of ['grass', 'rock', 'wood'] as const) for (const f of found) if (COVER[String(f.properties.class)] === land) add(f, land)
+    for (const f of (map && featuresNear(map, 'water', box)) ?? []) add(f, 'water')
     return out
   }
 
+  /** The other roads and paths near the journey's, as cells of a few metres: walls stop for them, and no tree stands in one. */
+  const otherRoadsIn = (box: [number, number, number, number], road: RoadClearance): ((x: number, z: number) => boolean) => {
+    const cells = new Set<string>()
+    const key = (x: number, z: number) => `${Math.floor(x / OTHER_ROAD_CELL_M)},${Math.floor(z / OTHER_ROAD_CELL_M)}`
+    const p = new THREE.Vector3()
+    const q = new THREE.Vector3()
+    for (const f of (map && featuresNear(map, 'transportation', box)) ?? []) {
+      const g = f.geometry
+      const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []
+      for (const line of lines)
+        for (let i = 1; i < line.length; i++) {
+          const [ax = 0, ay = 0] = line[i - 1]!
+          const [bx = 0, by = 0] = line[i]!
+          if (Math.max(ax, bx) < box[0] || Math.min(ax, bx) > box[2] || Math.max(ay, by) < box[1] || Math.min(ay, by) > box[3]) continue
+          local(ax, ay, 0, p)
+          local(bx, by, 0, q)
+          const steps = Math.min(400, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / OTHER_ROAD_CELL_M))
+          for (let k = 0; k <= steps; k++) {
+            const x = p.x + ((q.x - p.x) * k) / Math.max(1, steps)
+            const z = p.z + ((q.z - p.z) * k) / Math.max(1, steps)
+            // the journey's own road is in there too, a few metres off its line at most
+            if (road.distance(x, z) > OWN_ROAD_M) cells.add(key(x, z))
+          }
+        }
+    }
+    return (x, z) => {
+      if (cells.size === 0) return false
+      for (const dx of [-OTHER_ROAD_CELL_M, 0, OTHER_ROAD_CELL_M]) for (const dz of [-OTHER_ROAD_CELL_M, 0, OTHER_ROAD_CELL_M]) if (cells.has(key(x + dx, z + dz))) return true
+      return false
+    }
+  }
+
   /** Where the trees are looked for: round the road from a little behind to a good way ahead. */
-  const woodsBox = (f: RiderLayerFrame): [number, number, number, number] => {
+  const landBox = (f: RiderLayerFrame): [number, number, number, number] => {
     const [w0, s0] = pointAt(points, f.atM - f.dir * 150)
     const [w1, s1] = pointAt(points, f.atM + f.dir * 1400)
     const pad = 0.01
@@ -655,92 +674,73 @@ export function riderLayer(
 
   const growTrees = (f: RiderLayerFrame) => {
     if (!map) return
-    const started = performance.now()
+    const started = import.meta.env.DEV ? performance.now() : 0
     // this pass counts as done here, even if it has to stop short: only the retry timer brings it back early,
     // never every frame (asking the map for its features is too slow for that)
     treesAtM = f.atM
     treesAgainAt = Infinity
     heightSamples = []
     heightsSeen = 0
-    const step = 6
-    const fromM = f.atM - f.dir * 150
-    const toM = f.atM + f.dir * 1400
-    const woods = woodsIn(woodsBox(f))
+    const box = landBox(f)
+    const land = landIn(box)
     const road = roadNear(f)
-    if (!woods) {
+    if (!land) {
       // the land cover isn't in yet: the buildings can still go up, and the trees come on the retry
       treesAgainAt = performance.now() + RETRY_MS
       growTown(f, road)
       return
     }
-    woodsCount = woods.length
+    landCount = land.length
     // the buildings first: trees are kept a crown's width clear of them, and the town is built from the same outlines
     const footprints = footprintsIn(map, townBox(f))
-    const builtOver = nearBuildings(footprints ?? [], TREE_CLEAR_M)
-    const m4 = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    const color = new THREE.Color()
-    const pos = new THREE.Vector3()
-    let t = 0
-    let sp = 0
-    let bl = 0
-    let missing = 0
-    const lo = Math.floor(Math.min(fromM, toM) / step)
-    const hi = Math.floor(Math.max(fromM, toM) / step)
-    for (let i = lo; i <= hi && t < MAX_TREES - 1; i++) {
-      for (const side of [-1, 1]) {
-        for (let row = 0; row < 3; row++) {
-          const k = (i * 2 + (side > 0 ? 1 : 0)) * 3 + row
-          if (hash(k) > 0.75) continue
-          const alongM = i * step + hash(k + 7) * step
-          const off = 6.5 + row * 13 + hash(k + 13) * 11
-          const [lon, lat] = pointAt(points, alongM)
-          const brg = ((headingAt(points, alongM, 10) + 90 * side) * Math.PI) / 180
-          const tlat = lat + (Math.cos(brg) * off) / M_PER_DEG
-          const tlon = lon + (Math.sin(brg) * off) / (M_PER_DEG * Math.cos((lat * Math.PI) / 180))
-          // only where the map has woods: not in fields, lakes or towns
-          if (!woods.some((w) => tlon >= w.bbox[0] && tlon <= w.bbox[2] && tlat >= w.bbox[1] && tlat <= w.bbox[3] && inside(tlon, tlat, w.rings))) continue
-          // nor through a building (the map's woods often run over the buildings in a park)
-          if (builtOver(tlon, tlat)) continue
-          const ele = map.queryTerrainElevation([tlon, tlat])
-          // no height yet (its terrain tile hasn't loaded): left for the next pass rather than planted at sea level
-          if (ele === null || (ele === 0 && !nearSeaLevel(f))) {
-            missing++
-            continue
-          }
-          noteHeight(tlon, tlat, ele)
-          local(tlon, tlat, ele, pos)
-          q.setFromAxisAngle(UP, hash(k + 3) * 6.3)
-          // up in the mountains it's mostly spruce, lower down mostly broadleaf
-          const spruce = hash(k + 31) < (ele > 1300 ? 0.88 : 0.3)
-          const h = spruce ? 12 + hash(k + 21) * 13 : 9 + hash(k + 21) * 8
-          // clear of the road (this bend, or the one above on a hairpin), crown and all
-          if (road.distance(pos.x, pos.z) < ROAD_HALF_M + 1 + h * (spruce ? 0.24 : 0.33) * 0.8) continue
-          m4.compose(pos.clone().setY(pos.y + h * 0.15), q, new THREE.Vector3(1 + h * 0.02, h * 0.3, 1 + h * 0.02))
-          trunks.setMatrixAt(t++, m4)
-          if (spruce) {
-            m4.compose(pos.clone().setY(pos.y + h * 0.18), q, new THREE.Vector3(h * 0.24, h * 0.86, h * 0.24))
-            spruces.setMatrixAt(sp, m4)
-            spruces.setColorAt(sp++, color.setHSL(0.34 + hash(k + 5) * 0.06, 0.38, 0.13 + hash(k + 9) * 0.07))
-          } else {
-            m4.compose(pos.clone().setY(pos.y + h * 0.62), q, new THREE.Vector3(h * 0.33, h * 0.36, h * 0.33))
-            broadleaves.setMatrixAt(bl, m4)
-            broadleaves.setColorAt(bl++, color.setHSL(0.22 + hash(k + 5) * 0.08, 0.42, 0.2 + hash(k + 9) * 0.1))
-          }
+    const by = nearBuildings(footprints ?? [], TREE_CLEAR_M)
+    const among = nearBuildings(footprints ?? [], AMONG_M)
+    const m = map
+    const sea = nearSeaLevel(f)
+    const a = anchor!
+    const spot = new THREE.Vector3()
+    const site: Site = {
+      atM: f.atM,
+      dir: f.dir,
+      lengthM: points[points.length - 1]?.distM ?? 0,
+      beside: (along, off) => {
+        const [lon0, lat0] = pointAt(points, along)
+        const h = (headingAt(points, along - 5, 10) * Math.PI) / 180
+        const lon = lon0 + (Math.cos(h) * off) / (M_PER_DEG * Math.cos((lat0 * Math.PI) / 180))
+        const lat = lat0 - (Math.sin(h) * off) / M_PER_DEG
+        local(lon, lat, 0, spot)
+        return { lon, lat, x: spot.x, z: spot.z }
+      },
+      headingAt: (along) => headingAt(points, along - 5, 10),
+      ground: (lon, lat) => {
+        const e = m.queryTerrainElevation([lon, lat])
+        // no height yet (its terrain tile hasn't loaded): left for the next pass rather than planted at sea level
+        if (e === null || e === undefined || (e === 0 && !sea)) return null
+        noteHeight(lon, lat, e)
+        return e - a.ele
+      },
+      above: (y) => y + a.ele,
+      land: (lon, lat) => {
+        // the last over it wins, as they're painted
+        for (let i = land.length - 1; i >= 0; i--) {
+          const w = land[i]!
+          if (lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)) return w.land
         }
-      }
+        return null
+      },
+      built: (lon, lat, how) => (how === 'by' ? by : among)(lon, lat),
+      offRoad: (x, z) => road.distance(x, z),
+      otherRoad: otherRoadsIn(box, road),
+      bridged: (along) => !!bridgeAt(journey.bridges, along),
     }
-    trunks.count = t
-    spruces.count = sp
-    broadleaves.count = bl
-    treesFrom = { ...anchor! }
-    for (const m of [trunks, spruces, broadleaves]) {
-      m.instanceMatrix.needsUpdate = true
-      if (m.instanceColor) m.instanceColor.needsUpdate = true
-    }
-    if (missing > t * 0.25) treesAgainAt = performance.now() + RETRY_MS
+    const up = plant(site)
+    trees.lay(up.trees)
+    herds.lay(up.grazers)
+    roadside.lay(up.roadside)
+    treesFrom = { ...a }
+    if (up.missing > (up.trees.length + up.missing) * 0.2) treesAgainAt = performance.now() + RETRY_MS
     growTown(f, road, footprints ?? undefined)
-    if (import.meta.env.DEV) Object.assign(window, { __sceneryMs: Math.round(performance.now() - started) })
+    if (import.meta.env.DEV) Object.assign(window, { __sceneryMs: Math.round(performance.now() - started), __planted: up })
   }
 
   /**
@@ -775,7 +775,7 @@ export function riderLayer(
   const checkTown = (f: RiderLayerFrame) => {
     if (!map) return
     // more of the woods in: without this, a ride that started before them had no trees for its first 250 m
-    if ((woodsIn(woodsBox(f))?.length ?? 0) > woodsCount) return growTrees(f)
+    if ((landIn(landBox(f))?.length ?? 0) > landCount) return growTrees(f)
     const found = footprintsIn(map, townBox(f))
     if (found && found.length > townCount * 1.1 + 5) growTown(f, roadNear(f), found)
     // or a suspension bridge near the rider whose towers haven't been seen yet: built again, in case they've come in
@@ -1011,6 +1011,8 @@ export function riderLayer(
       coachFace?.dispose()
       // the rest of the scene: the trees and the town (their geometry, materials and the facades' textures)
       disposeTree(scene)
+      trees.dispose()
+      meadow.dispose()
       renderer?.dispose()
       renderer = null
       map = null
@@ -1039,6 +1041,7 @@ export function riderLayer(
             local(lon, lat, p.y + was.ele, p)
           }
           riderExtras?.rebase(move)
+          birds.moved(move)
           for (const f of friendRigs.values()) f.extras?.rebase(move)
         }
       }
@@ -1084,7 +1087,7 @@ export function riderLayer(
       }
       const at = rider?.root.position ?? local(r.lon, r.lat, r.ele)
       for (const g of grounds) g.update(pointAt(points, frame.atM + frame.dir * g.level.aheadM), r.ele, local, at)
-      if (treesFrom) for (const m of [trunks, spruces, broadleaves]) local(treesFrom.lon, treesFrom.lat, treesFrom.ele, m.position)
+      if (treesFrom) for (const g of planted) local(treesFrom.lon, treesFrom.lat, treesFrom.ele, g.position)
       if (townFrom) for (const m of [...townWalls.map((w) => w.mesh), townRoofs]) local(townFrom.lon, townFrom.lat, townFrom.ele, m.position)
       if (bridgesFrom) local(bridgesFrom.lon, bridgesFrom.lat, bridgesFrom.ele, bridgeGroup.position)
       const a = anchor!
@@ -1219,6 +1222,18 @@ export function riderLayer(
       // map sizes its canvas): told each frame, without touching the canvas
       const canvas = renderer.domElement
       renderer.setViewport(0, 0, canvas.width, canvas.height)
+      if (!still) wind += dt
+      // under the snow pack the grass is under the snow, and the herds are in
+      const snow = lightFor === 'snow'
+      herds.group.visible = !snow
+      const o = anchor!
+      groundK ??= Math.cos((o.lat * Math.PI) / 180)
+      trees.update(camAt, wind, treesNearM(shadowPx), sky.color, sunAt)
+      herds.update(wind)
+      birds.update(at, r.heading, wind, dt)
+      meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3)
+      nature.updateMatrixWorld()
+      trees.takePictures(renderer, depthRangeOf(map, renderer))
       sunShadow.draw(renderer, scene, depthRangeOf(map, renderer))
       if (!moon) renderer.render(groundScene, camera)
       setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
