@@ -143,3 +143,12 @@ export function liveTarget(phase: LivePhase, move: Move | null, ftp: number, slo
   }
   return easy
 }
+
+/**
+ * How hard the rider is going this second as a share of what the round asks of them now, %, for the other rider's
+ * effort bar (idea 3). Null with no reading: missing is never zero. Held to 0–250, the database's own range.
+ */
+export function effortPct(watts: number | null, target: number | null): number | null {
+  if (watts === null || !target || target <= 0) return null
+  return Math.max(0, Math.min(250, Math.round((watts / target) * 100)))
+}

@@ -15,10 +15,12 @@ let desired: { mode: string; watts?: number; pct?: number; gradePct?: number } =
 let kind = 'free'
 let safety: (() => void) | null = null
 const turn = vi.fn(async (_id: string, _round: number, _t: Turn) => undefined)
+const effort = vi.fn(async (_id: string, _round: number, _pct: number) => undefined)
+const efforts = vi.fn(async (_id: string) => ({ a: 120 as number | null, b: 90 as number | null }))
 
 vi.mock('../db/athlete-repo', () => ({ athleteSnapshot: async () => ({ ftpW: 250, weightKg: 75, maxHr: 190 }) }))
 vi.mock('../community/runtime', () => ({ communityStore: { getState: () => ({ profile: { userId: 'me' } }) } }))
-vi.mock('./bouts', () => ({ petBouts: { turn: (id: string, round: number, t: Turn) => turn(id, round, t) }, refreshBouts: async () => undefined }))
+vi.mock('./bouts', () => ({ petBouts: { turn: (id: string, round: number, t: Turn) => turn(id, round, t), effort: (id: string, round: number, pct: number) => effort(id, round, pct), efforts: (id: string) => efforts(id) }, refreshBouts: async () => undefined }))
 vi.mock('../stores/live', () => ({ liveStore: { getState: () => live } }))
 vi.mock('../stores/ride', () => ({ rideStore: { getState: () => ride } }))
 vi.mock('../journeys/road', () => ({ dropRoadThisRide: vi.fn() }))
@@ -73,6 +75,33 @@ describe('a live bout on the bike', () => {
     expect((turn.mock.calls[0]![2] as { clean: number }).clean).toBe(1)
     expect(liveBoutStore.getState().round?.sent).toBe('in')
     expect(desired).toEqual({ mode: 'erg', watts: 138 })
+  })
+
+  it('sends the rider’s effort once a second while a move is ridden, reads the other side’s, and clears both after', async () => {
+    efforts.mockImplementation(async () => ({ a: 120, b: 90 }))
+    await getOn(row(), 'trainer')
+    pick({ kind: 'move', moveId: 'snap' })
+    expect(effort).not.toHaveBeenCalled()
+    while (phaseNow(liveBoutStore.getState())?.k !== 'ride') await go(250)
+    await go(3_000)
+    expect(effort.mock.calls.length).toBeGreaterThanOrEqual(3)
+    expect(effort.mock.calls.length).toBeLessThanOrEqual(5)
+    expect(effort.mock.calls[0]!.slice(0, 2)).toEqual(['live', 1])
+    expect(effort.mock.calls[0]![2]).toBeGreaterThan(0)
+    expect(liveBoutStore.getState().efforts.them).toBe(90)
+    expect(liveBoutStore.getState().efforts.me).toBe(effort.mock.calls.at(-1)![2])
+    await go(20_000)
+    expect(liveBoutStore.getState().efforts).toEqual({ me: null, them: null })
+  })
+
+  it('says no effort without a power reading', async () => {
+    await getOn(row(), 'trainer')
+    pick({ kind: 'move', moveId: 'snap' })
+    live = { ...live, power: null }
+    while (phaseNow(liveBoutStore.getState())?.k !== 'ride') await go(250)
+    await go(2_000)
+    expect(effort).not.toHaveBeenCalled()
+    expect(liveBoutStore.getState().efforts.me).toBeNull()
   })
 
   it('sends again until it’s in, and starts the next round with an easy spell', async () => {

@@ -14,7 +14,7 @@
 import type { Desired } from '@core/control/trainer-controller'
 import { gradeForWatts } from '@core/control/trainer-controller'
 import { battleFtp } from '@core/battles/clean'
-import { fitsClock, livePhase, liveTarget, openedIn, rideMove, type LivePhase, type LiveSample } from '@core/battles/live'
+import { effortPct, fitsClock, livePhase, liveTarget, openedIn, rideMove, type LivePhase, type LiveSample } from '@core/battles/live'
 import { boutView, isLiveBout, LIVE_TURN_S, type BoutRow, type Turn } from '@core/battles/match'
 import { moveById, type Move } from '@core/battles/moves'
 import { communityStore } from '../community/runtime'
@@ -35,6 +35,10 @@ const RESEND_MS = 2_000
 const START_LEVEL_PCT = 20
 /** The level a safety line eases to, %. */
 const EASED_LEVEL_PCT = 10
+/** The rider's effort goes to the other side this often while they ride a move… */
+const EFFORT_SEND_MS = 1_000
+/** …and theirs is read this often. */
+const EFFORT_READ_MS = 2_000
 
 export async function readRider(): Promise<LiveRider> {
   const a = await athleteSnapshot()
@@ -75,6 +79,9 @@ let timer: ReturnType<typeof setInterval> | null = null
 let offSafety: (() => void) | null = null
 let sendAt = 0
 let sending = false
+let effortSentAt = 0
+let effortReadAt = 0
+let effortBusy = false
 /** The sprint slope set for this part, so it's set once and the rider spins up against it. */
 let slopeFor: { key: string; gradePct: number } | null = null
 
@@ -107,6 +114,8 @@ function stop(): void {
   offSafety = null
   samples = []
   slopeFor = null
+  effortSentAt = 0
+  effortReadAt = 0
   setBoutTarget(null)
 }
 
@@ -196,6 +205,40 @@ function send(row: BoutRow, r: LiveRound): void {
     })
 }
 
+/**
+ * Both riders' effort while a move is ridden (idea 3): the rider's own share of what's asked goes to the database once
+ * a second and the other's is read every two, each best effort (a missed one is just a bar that waits). Between moves
+ * both bars clear.
+ */
+function effortsNow(s: LiveBoutState, row: BoutRow, phase: LivePhase | null, me: string): LiveBoutState['efforts'] {
+  if (phase?.k !== 'ride' || !s.round || !s.rider?.ftp) return { me: null, them: null }
+  const now = s.now
+  const target = liveTarget(phase, moveOf(s.round), s.rider.ftp, false).watts
+  const mine = effortPct(liveStore.getState().power, target)
+  const round = s.round.round
+  if (mine !== null && now - effortSentAt >= EFFORT_SEND_MS) {
+    effortSentAt = now
+    void petBouts.effort(row.id, round, mine).catch(() => undefined)
+  }
+  if (!effortBusy && now - effortReadAt >= EFFORT_READ_MS) {
+    effortReadAt = now
+    effortBusy = true
+    const side = row.a === me ? 'a' : 'b'
+    void petBouts
+      .efforts(row.id)
+      .then((e) => {
+        const t = liveBoutStore.getState()
+        if (t.boutId !== row.id || t.round?.round !== round) return
+        liveBoutStore.setState({ efforts: { ...t.efforts, them: side === 'a' ? e.b : e.a } })
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        effortBusy = false
+      })
+  }
+  return { me: mine, them: s.efforts.them }
+}
+
 function tick(): void {
   const s = liveBoutStore.getState()
   if (!s.boutId || !s.rider) return
@@ -224,6 +267,7 @@ function tick(): void {
     sendAt = 0
     state = { ...state, round }
   }
+  state = { ...state, efforts: effortsNow(state, row, phase, me) }
   liveBoutStore.setState(state)
   hold(state)
   if (round && round.sent === 'sending' && round.round === row.round) send(row, round)
