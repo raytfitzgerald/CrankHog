@@ -8,7 +8,7 @@ import battle from './battle.jpg'
 const PICTURE = 'block size-full object-cover opacity-90 transition-[opacity,transform] duration-500 group-hover:scale-[1.03] group-hover:opacity-100 motion-reduce:transition-none'
 
 /**
- * PokéHog's front door, where the sidebar's Play card leads (Ray, December 2026): the rider picks the campaign (Sir
+ * Hoggeymon's front door, where the sidebar's Play card leads (Ray, December 2026): the rider picks the campaign (Sir
  * Loin's story, `/pokehog/campaign`, its title screen) or multiplayer, Hoggeymon battles against other riders, which
  * isn't built yet and says so (its picture is a bout in the pet battles draft's arena).
  */
@@ -17,7 +17,7 @@ export function PokeHogHome() {
   const battles = useRef<HTMLButtonElement>(null)
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-8 bg-night px-4 pb-10 pt-14 text-board">
-      <h1 className="font-display text-4xl font-bold uppercase tracking-[0.2em] sm:text-5xl">PokéHog</h1>
+      <h1 className="font-display text-4xl font-bold uppercase tracking-[0.2em] sm:text-5xl">Hoggeymon</h1>
       <div className="grid w-full max-w-5xl gap-5 md:grid-cols-2">
         <Link
           to="/pokehog/campaign"
