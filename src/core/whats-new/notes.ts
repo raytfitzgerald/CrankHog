@@ -24,6 +24,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       'Have a CLIMB? Turn it on in Devices, then pick Follow the hills or Stay level for each route ride.',
       'Home talks about the session on your calendar, never a spin over a planned run.',
       'Form shows Still learning for your first six weeks, so it doesn’t call you very tired.',
+      'Your coach rides smoothly in the 3D view, and PokéHog is now Hoggeymon.',
     ],
   },
   {
