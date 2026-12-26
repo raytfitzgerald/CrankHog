@@ -1167,14 +1167,38 @@ joinNS(fern, 25, bramble, 12)
 // For the strongest: finds from 62 to 74 on the ice, and only epic and legendary ones up at Skyhold.
 
 const frost = outdoors('hub.route7', 'The Frostfall', 52, 22, 'z', 'k')
-{
-  const p = frost.p
-  p.rect(0, 9, 14, 2, 'p').rect(12, 3, 2, 8, 'p').rect(12, 3, 20, 2, 'p').rect(30, 3, 2, 14, 'p').rect(30, 15, 22, 2, 'p')
-  p.rect(16, 8, 10, 7, 'I').rect(19, 10, 4, 3, 'w').rect(36, 6, 8, 4, 'C').rect(4, 14, 6, 4, 'C').rect(40, 18, 6, 2, 'Z').set(22, 18, 'k').set(44, 12, 'k')
-  p.set(2, 8, 's').set(47, 14, 's')
-}
+// East from the Summit to Skyhold (round 2): under the north cliff and over the stream from the Frostfall, a waterfall
+// frozen where it fell, its lake iced over but for a hole the spring keeps open, the steaming hot spring in the south,
+// snow-laden pines, and the crags with a cave under them before the last stretch to Skyhold.
+paintRows(frost, [
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+  'kCCCCCCCCCCCCCCCCCCCCIIIICCCCCCCCCCCCCCCCCCCCCCCCCCk',
+  'kyyCyCCCyCyyCyyCyCyyCIIIIyCyyCCyyCCCCyyyyyCyyCCCCCCk',
+  'kyPPPyyyyyyypppppppppp==ppppppppyyyyyyyyykyzzzzPPyyk',
+  'kPPPPPyyyyyypppppppppp==ppppppppyyyyyyyyyyyzzPPPPPPk',
+  'kPPPPPyyyyyyppyyyyyyyyIIyyyyyyppyyyyyCCCCCyzzPPPPPPk',
+  'kyyyyyyyyyyyppyyyyyyyyIIyykyyyppyyyyCCCCCCCCyPPPPPPk',
+  'kyyyyyyyyykyppZyyyyyyyIIyyyyyyppyyyyCCCCCCCCyPPPPPyk',
+  'kysyyyyyyyyyppyyyyyIyyIIyyyyyyppyyyyCCCCCCCCyyyyyyyk',
+  'ppppppppppppppyyyyIIIIIIIIIyyyppyyyyCCCCCCCCyyyyyyyk',
+  'ppppppppppppppyyyIIIIIIIIIIyyyppyyyyyyyyyyyCyykyyyyk',
+  'kyyyyyzzzzzyyyyyyIIIwwIIIIIIIyppyyyzzzzzzyyyyyyyyyyk',
+  'kyyyyzzzzzzzyyyyyIIIwwIIIIIIIkppyyyzzzzzzzzykyyyyyyk',
+  'kyyyyzzzzCzyyyyyyyyIIIIIIIyIyyppyykzzzzzzyyyyyyyyyyk',
+  'kyyyCCCCCCyyyyyyykyyIyyIyyyyyyppyyyyyyyyyYyyyyysyyyk',
+  'kyyyCCCCCCyyyyyyyyyyyyyyyyyyyypppppppppppppppppppppp',
+  'kyyyCCCCCCyyyyyyyyyyyyyyyyyyyypppppppppppppppppppppp',
+  'kyyyyCyyyyyyyzzzzzzyyyyyyyPyPyyyyyyyyykyyyyPyyyyyyyk',
+  'kyzzzzzyyyyyymmwwwmzzzkyPPPPPPyyzzzzzyyyZZPPPyyPPPyk',
+  'kyzzzzzyyyyyzmmmwmmzzyyyPPPPPPyzzzzzzyyyyyyPyyPPPPPk',
+  'kyzzzzzyykyyyzzzzzzzzyyyyyyPPyyyyyzzyyyyyyyyyyPPPPyk',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+])
 frost.thing(2, 8, 'THE FROSTFALL. East to Skyhold. West, back down to the Summit.', { k: 'map' })
 frost.thing(47, 14, 'THE FROSTFALL. Skyhold ahead. Nobody comes back the same.', { k: 'map' })
+frost.thing(23, 2, 'The Frostfall: a waterfall that froze where it fell. You can hear it still running somewhere inside the ice.')
+frost.thing(41, 14, 'A cairn. Every rider who makes it this far adds a stone. It’s taller than you.')
+frost.thing(16, 19, 'A hot spring, steaming in the snow. The mud round it is warm. A Hoggeymon has clearly been sleeping in it.')
 trainer(frost, 'tr.halvard', 20, 5, 'down')
 trainer(frost, 'tr.sigrun', 33, 10, 'left')
 joinWE(peak, 9, frost, 9, 2, 'z')

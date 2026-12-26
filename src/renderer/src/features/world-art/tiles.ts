@@ -193,7 +193,7 @@ function fray(
 
 type Ground = 'grass' | 'sand' | 'scree' | 'snow'
 const GROUND_OF: Readonly<Record<string, Ground>> = {
-  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree', drift: 'snow', ice: 'snow', bracken: 'grass', veg: 'grass',
+  grass: 'grass', flowers: 'grass', sand: 'sand', dunes: 'sand', scree: 'scree', rubble: 'scree', cavestone: 'scree', drift: 'snow', ice: 'snow', veg: 'grass',
 }
 /** The plain ground most of the eight tiles round (tx, ty) are: grass, sand, scree or snow. */
 function groundAround(map: GameMap, tx: number, ty: number, skip: readonly string[] = []): Ground {
@@ -205,7 +205,8 @@ function groundAround(map: GameMap, tx: number, ty: number, skip: readonly strin
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
         const art = tileAt(map, tx + dx, ty + dy)?.art ?? ''
-        const k = skip.includes(art) ? undefined : GROUND_OF[art]
+        // bracken is the forest floor's: grass in a green wood, nothing to go by in the snow or the scree
+        const k = skip.includes(art) ? undefined : art === 'bracken' ? (greenMap(map) ? 'grass' : undefined) : GROUND_OF[art]
         if (k) n[k]++
       }
     const best = (Object.keys(n) as (keyof typeof n)[]).reduce((a, b) => (n[b] > n[a] ? b : a), 'grass')
@@ -248,6 +249,25 @@ function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap
   }
   grass(g, x, y, tx, ty)
   return false
+}
+
+const GREEN = new WeakMap<GameMap, boolean>()
+/** A town map with more grass than scree and snow together. */
+function greenMap(map: GameMap): boolean {
+  let v = GREEN.get(map)
+  if (v === undefined) {
+    let green = 0
+    let bare = 0
+    for (const row of map.rows)
+      for (const ch of row) {
+        const a = map.legend[ch]?.art
+        if (a === 'grass' || a === 'flowers') green++
+        else if (a === 'scree' || a === 'drift') bare++
+      }
+    v = green > bare
+    GREEN.set(map, v)
+  }
+  return v
 }
 
 const STONY = new WeakMap<GameMap, boolean>()
@@ -1114,7 +1134,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         let cx = x + 2 + Math.floor(hash(tx, ty, 96) * 8), cy = y + 2 + Math.floor(hash(tx, ty, 97) * 8)
         for (let k = 0; k < 6; k++) { px(g, cx, cy, '#8ab4d0'); cx += 1; cy += hash(tx, ty, k + 98) > 0.5 ? 1 : 0 }
       }
-      fray(g, x, y, tx, ty, map, ['ice', 'water', 'drift'])
+      fray(g, x, y, tx, ty, map, ['ice', 'water', 'shallows', 'bridge'])
       return
     }
     case 'cavestone': {
@@ -1166,16 +1186,18 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'bracken': {
-      // undergrowth under the trees: ferns over dark grass
-      grass(g, x, y, tx, ty)
-      dith(g, x, y, TILE, TILE, '#1e3a14', 0.3)
+      // undergrowth under the trees: ferns over dark grass (on a town map in the snow or the scree, dead bracken over
+      // that instead, never a square of lawn)
+      const floor = map.id.startsWith('hub.') ? groundAround(map, tx, ty, ['bracken', 'pine', 'oak', 'tree']) : 'grass'
+      plainGround(g, x, y, tx, ty, map, floor)
+      if (floor === 'grass') dith(g, x, y, TILE, TILE, '#1e3a14', 0.3)
       for (let k = 0; k < 3; k++) {
         const bx = x + 1 + Math.floor(hash(tx, ty, k + 110) * 11), by = y + 2 + Math.floor(hash(tx, ty, k + 113) * 8)
         rect(g, bx + 2, by, 1, 7, '#4a6a22')
         for (let b = 0; b < 3; b++) { rect(g, bx, by + 1 + b * 2, 2, 1, '#6a8a2e'); rect(g, bx + 3, by + 1 + b * 2, 2, 1, '#86a63a') }
       }
       // where the undergrowth gives out into open grass its edge wanders
-      fray(g, x, y, tx, ty, map, ['bracken', 'oak', 'pine', 'tree'], { only: ['grass', 'flowers', 'tallgrass'], under: 'grass' })
+      fray(g, x, y, tx, ty, map, ['bracken', 'oak', 'pine', 'tree'], { only: ['grass', 'flowers', 'tallgrass', 'drift', 'scree', 'sand'] })
       return
     }
     case 'veg': {
