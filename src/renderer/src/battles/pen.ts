@@ -79,8 +79,19 @@ export async function changePen<T>(f: (pen: Pen) => { pen: Pen; out: T }): Promi
   })
 }
 
+/**
+ * What usePen gives before the pen is read: a pen of its own, never EMPTY_PEN, which is also what a player with nothing
+ * saved reads (anything waiting for the read to land and comparing with EMPTY_PEN waited for ever; 26 December 2026).
+ */
+export const PEN_LOADING: Pen = { pets: [], encounters: [], rides: [] }
+
 export function usePen(): Pen {
-  return useLiveQuery(readPenNow, [], EMPTY_PEN)
+  return useLiveQuery(readPenNow, [], PEN_LOADING)
+}
+
+/** Whether Fen should greet the player with a starter to pick: the pen has been read and holds nobody. */
+export function fenGreets(pen: Pen): boolean {
+  return pen !== PEN_LOADING && !pen.pets.length
 }
 
 /** Minutes ridden for real, ever: what makes a pet possible. */

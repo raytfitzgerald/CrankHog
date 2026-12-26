@@ -47,6 +47,7 @@ export function LiveBout({
   const holds = useLiveBout((s) => s.holds)
   const now = useNow(1000)
   const riding = useRide((s) => s.active)
+  const [quitting, setQuitting] = useState(false)
   const view = boutView(row, me)
   if (!view) return null
   const { bout, side } = view
@@ -58,20 +59,27 @@ export function LiveBout({
     // panel is kept short (one line of words per move, what it does on hover)
     return (
       <div className="flex h-full min-h-0 flex-col gap-2" data-testid="live-bout">
-        <div className="flex shrink-0 items-center justify-between gap-2">
-          <p className="font-display text-lg leading-tight">
-            {`You vs ${them}`}
-            <span className="max-md:hidden">, on the bike</span>
-            {` · round ${row.round}`}
-          </p>
-          {/* giving up is rare, so it waits up here beside Close and leaves the footer to what a rider reaches for */}
-          <div className="flex flex-wrap items-center justify-end gap-1">
-            <GiveUp them={them} onGiveUp={() => void run(() => petBouts.resign(row.id))} />
-            <Button size="sm" variant="ghost" onClick={onClose}>
-              Close
-            </Button>
+        {/* asking whether to give up takes the title's line, so nothing under it moves */}
+        {quitting ? (
+          <div className="shrink-0">
+            <GiveUp them={them} asking onAsking={setQuitting} onGiveUp={() => void run(() => petBouts.resign(row.id))} />
           </div>
-        </div>
+        ) : (
+          <div className="flex shrink-0 items-center justify-between gap-2">
+            <p className="font-display text-lg leading-tight">
+              {`You vs ${them}`}
+              <span className="max-md:hidden">, on the bike</span>
+              {` · round ${row.round}`}
+            </p>
+            {/* giving up is rare, so it waits up here beside Close and leaves the footer to what a rider reaches for */}
+            <div className="flex flex-wrap items-center justify-end gap-1">
+              <GiveUp them={them} asking={false} onAsking={setQuitting} onGiveUp={() => void run(() => petBouts.resign(row.id))} />
+              <Button size="sm" variant="ghost" onClick={onClose}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
           {/* the arena keeps its 16 by 9, as big as the space allows and centred in it, never stretched */}
           <div className="grid min-h-[4.5em] flex-1 basis-0 place-items-center overflow-hidden md:min-h-[6em]" style={{ containerType: 'size' }}>

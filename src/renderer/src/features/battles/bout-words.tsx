@@ -7,8 +7,21 @@ import { Button } from '../../ui/Button'
 import { BattleArena } from './arena/BattleArena'
 
 /** Give up a bout, asked twice. */
-export function GiveUp({ them, onGiveUp }: { them: string; onGiveUp: () => void }) {
-  const [asking, setAsking] = useState(false)
+export function GiveUp({
+  them,
+  onGiveUp,
+  asking: held,
+  onAsking,
+}: {
+  them: string
+  onGiveUp: () => void
+  /** Who asks can be held by the caller, which then gives the question the whole line (a live fight's header). */
+  asking?: boolean
+  onAsking?: (asking: boolean) => void
+}) {
+  const [own, setOwn] = useState(false)
+  const asking = held ?? own
+  const setAsking = onAsking ?? setOwn
   if (!asking)
     return (
       <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>
@@ -17,7 +30,9 @@ export function GiveUp({ them, onGiveUp }: { them: string; onGiveUp: () => void 
     )
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span>{them} wins it, and your three are worn out. Give up?</span>
+      <span>
+        {them} wins it<span className="max-md:hidden">, and your three are worn out</span>. Give up?
+      </span>
       <Button size="sm" variant="danger" onClick={onGiveUp}>
         Give up
       </Button>

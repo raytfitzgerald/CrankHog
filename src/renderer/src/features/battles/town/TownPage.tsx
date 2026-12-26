@@ -7,7 +7,7 @@ import type { Habitat } from '@core/battles/habitats'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { Dir } from '@core/world/types'
-import { EMPTY_PEN, isOpen, replayWild, TIRED_RIDE_MIN, type Caught, type Encounter } from '@core/battles/catching'
+import { isOpen, replayWild, TIRED_RIDE_MIN, type Caught, type Encounter } from '@core/battles/catching'
 import { xpForLevel } from '@core/battles/xp'
 import { PetCard } from './PetCard'
 import { gymById, gymOpen, replayGym } from '@core/battles/gyms'
@@ -38,9 +38,11 @@ import { changeQuests, useQuests } from '../../../battles/quests'
 import {
   chooseStarter,
   evolveInPen,
+  fenGreets,
   foundInGrass,
   HOG_BALL,
   nameCaught,
+  PEN_LOADING,
   throwAtWild,
   letPetGo,
   notNowInPen,
@@ -370,9 +372,9 @@ export function TownPage() {
   // no starter yet: Fen says so the first time the town opens
   const greeted = useRef(false)
   useEffect(() => {
-    if (greeted.current || pen === EMPTY_PEN) return
+    if (greeted.current || pen === PEN_LOADING) return
     greeted.current = true
-    if (!pen.pets.some((p) => p.uid === 'starter') && !pen.pets.length)
+    if (fenGreets(pen))
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the pen is read after the town opens
       say(
         'Fen',
@@ -383,7 +385,7 @@ export function TownPage() {
         ],
       )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pen === EMPTY_PEN])
+  }, [pen === PEN_LOADING])
 
   // a Hoggeymon that has reached its next stage asks to evolve as soon as nothing else is open (once a visit each:
   // a not now that didn't save never asks twice in a row)

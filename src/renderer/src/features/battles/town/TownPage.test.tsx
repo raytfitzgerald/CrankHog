@@ -65,8 +65,13 @@ vi.mock('../../../battles/bouts', () => ({
   takeTurn: (...a: unknown[]) => turn(...(a as [])),
 }))
 vi.mock('../../../battles/gyms', () => ({ useGyms: () => ({ badges: { 'gym.yard': 1 }, run: null }), walkIn: vi.fn(), walkOut: vi.fn(), gymTurn: vi.fn() }))
+// the pen as read: a starter by default, nobody for a brand new player (penNow.pets emptied)
+const penNow = { pets: [{ uid: 'starter', kind: 'pet.dog', name: 'Biscuit', xp: 0, look: 'plain' }] as unknown[], encounters: [], rides: [] }
+const PEN_LOADING = { pets: [], encounters: [], rides: [] }
 vi.mock('../../../battles/pen', () => ({
-  usePen: () => ({ pets: [{ uid: 'starter', kind: 'pet.dog', name: 'Biscuit', xp: 0, look: 'plain' }], encounters: [], rides: [] }),
+  usePen: () => penNow,
+  PEN_LOADING,
+  fenGreets: (p: { pets: unknown[] }) => p !== PEN_LOADING && !p.pets.length,
   HOG_BALL: 'hog-ball',
   chooseStarter: vi.fn(),
   keepPet: vi.fn(),
@@ -180,5 +185,16 @@ describe('the town', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.click(screen.getByText('BADGES'))
     expect(screen.getByRole('dialog', { name: 'Badge case' }).textContent).toContain('1 of 8')
+  })
+
+  it('has Fen greet a brand new player, with nothing saved, and offer a starter', () => {
+    const was = penNow.pets
+    penNow.pets = []
+    try {
+      render(<TownPage />)
+      expect(document.body.textContent).toContain('Nobody walks this country without a Hoggeymon')
+    } finally {
+      penNow.pets = was
+    }
   })
 })
