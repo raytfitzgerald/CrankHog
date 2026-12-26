@@ -28,3 +28,13 @@ export function rowWords(r: BoutRow, me: string): string {
       return nextOf(r, me) === 'go' ? `round ${r.round}, your turn` : `round ${r.round}, their turn`
   }
 }
+
+/**
+ * What to say where friends are needed and the rider's Community profile isn't here: sign in only to a rider who
+ * isn't signed in; a signed-in one is told it's loading, or that CrankHog can't be reached while the read fails (the
+ * players' test: a failed first read told a signed-in rider to sign in). The town reads it again meanwhile.
+ */
+export function noProfileWords(signedIn: boolean, failed: boolean, why: string): string {
+  if (!signedIn) return `Sign in to CrankHog in Settings, Account, ${why}`
+  return failed ? 'Can’t reach CrankHog right now. Trying again…' : 'Loading your friends…'
+}

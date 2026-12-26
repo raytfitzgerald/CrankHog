@@ -46,6 +46,9 @@ import { GBox, MenuList, Panel } from './game-ui'
 import { PetCard } from './PetCard'
 import { PetIcon } from './PetIcon'
 import { useGameKeys } from './game-keys'
+import { useCloud } from '../../../cloud/runtime'
+import { noProfileWords } from '../bout-rows'
+import { useCommunity } from '../../../community/runtime'
 
 const TYPE: Record<BattleType, string> = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' }
 const TYPE_CLASS: Record<BattleType, string> = { sprint: 'bg-bad', climb: 'bg-good', diesel: 'bg-warn', spin: 'bg-accent' }
@@ -896,6 +899,7 @@ export function BoardScreen({ me, nameOf, onClose }: { me: string | null; nameOf
   const [by, setBy] = useState<BoardBy>('rating')
   const [error, setError] = useState<string | null>(null)
   const card = cardOf(pen, Object.keys(gyms.badges).length)
+  const boardNoProfile = useNoProfileWords('to see your friends on the board.')
   const cardKey = `${card.badges}.${card.caught}.${card.kinds}`
   useEffect(() => {
     if (!me) return
@@ -950,7 +954,7 @@ export function BoardScreen({ me, nameOf, onClose }: { me: string | null; nameOf
         ))}
       </div>
       {!me ? (
-        <p className="text-[0.85em] text-ink-dim">Sign in to CrankHog in Settings, Account, to see your friends on the board.</p>
+        <p className="text-[0.85em] text-ink-dim">{boardNoProfile}</p>
       ) : error ? (
         <p className="text-[0.85em] text-bad">{error}</p>
       ) : rows === null ? (
@@ -1263,9 +1267,16 @@ function SignInPanel({ title, onClose }: { title: string; onClose: () => void })
   useGameKeys(true, (k) => {
     if (k === 'a' || k === 'b') onClose()
   })
+  const words = useNoProfileWords('to fight your friends. Trainers, the gyms and the wild Hoggeymon don’t need it.')
   return (
     <Panel title={title} onBack={onClose} hint="B back">
-      <p className="text-[0.9em]">Sign in to CrankHog in Settings, Account, to fight your friends. Trainers, the gyms and the wild Hoggeymon don’t need it.</p>
+      <p className="text-[0.9em]">{words}</p>
     </Panel>
   )
+}
+
+function useNoProfileWords(why: string): string {
+  const signedIn = useCloud((s) => s.status.signedIn)
+  const failed = useCommunity((s) => s.error !== null)
+  return noProfileWords(signedIn, failed, why)
 }

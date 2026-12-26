@@ -24,7 +24,7 @@ import { beatGuard, useGuards } from '../../../battles/guards'
 import { townCard, type TownCard } from '@core/battles/hub/feel'
 import { profileKey } from '../../../platform/web-profiles'
 import { useCloud } from '../../../cloud/runtime'
-import { useCommunity } from '../../../community/runtime'
+import { refreshCommunity, useCommunity } from '../../../community/runtime'
 import { community } from '../../../community/client'
 import { useWardrobe } from '../../../wardrobe/store'
 import { friendLook } from '../../../wardrobe/friend-look'
@@ -214,6 +214,14 @@ export function TownPage() {
   const nameOf = (id: string) => everyone.find((f) => f.userId === id)?.name ?? 'A friend'
   const knownName = (id: string) => everyone.find((f) => f.userId === id)?.name ?? null
   const mine = signedIn ? me : null
+  // signed in with no Community profile yet (a first read that failed, or still under way): read it again every 10 s
+  // while in the town, so the bouts and the board come back once CrankHog can be reached (the players' test)
+  useEffect(() => {
+    if (!signedIn || me) return
+    void refreshCommunity()
+    const t = setInterval(() => void refreshCommunity(), 10_000)
+    return () => clearInterval(t)
+  }, [signedIn, me])
   const here = useHall(where === 'hub.hall', !!mine)
   // everyone out in the town on the map you're on, walking; friends marked
   const roaming = useRoam(!!mine, () => game.current?.where() ?? null)
