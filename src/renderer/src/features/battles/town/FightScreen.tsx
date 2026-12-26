@@ -32,6 +32,8 @@ export interface FightProps {
   theme?: string
   ribbon?: string
   bank: Bank
+  /** Said before the first round, ahead of the question: "A wild Drizzle Newt appeared." */
+  opening?: string
   /** Moves a rider new to bouts would borrow, with no charge banked (core/battles/borrow.ts), and how many borrows this bout has left. */
   borrow?: { readonly ids: readonly string[]; readonly left: number }
   /** Nothing spent (a practice fight). */
@@ -150,17 +152,17 @@ export function FightScreen(p: FightProps) {
   const [played, setPlayed] = useState(p.over ? logs.length - 1 : logs.length)
   // a round's words wait for the arena too, so the box never tells the end before the picture shows it
   const playing = played < logs.length
-  // with a box open over the fight (moves, swap, a ball) there's room for one line: the round in short, both sides'
-  // hits in it (the players' test: the other side's hit was out of sight); the whole round otherwise
   const lastRound = logs[logs.length - 1]
-  const short = menu !== 'main' && !p.over && !!lastRound?.length && !p.throws?.includes(logs.length - 1)
-  const lines = playing ? [] : short && lastRound ? [`Last round: ${roundSummary(lastRound, side)}`] : shownLines
+  // one short line for what just happened, as in the games (Ray, 26 December 2026: "get rid of all the text"); a throw
+  // that missed says so, and the round's whole log stays in the bout's log
+  const threwLast = !!p.throws?.includes(logs.length - 1)
+  const lines = playing || !lastRound?.length ? [] : threwLast ? shownLines.slice(-1) : [roundSummary(lastRound, side)]
   const over = p.over && !playing ? p.over : undefined
   const ending = !!p.over && !over
   const canAct = !!p.onTurn && !bout.winner && !p.busy && !p.over && !throwing && !playing
   const kn = kindWords(activePet(bout[side === 'a' ? 'b' : 'a'])?.id ?? '')
   const throwWords = throwing && throwSays(throwing, kn)
-  const prompt = throwWords || (over ?? (ending || playing ? '' : canAct ? `What will ${plainName(pet.name)} do?` : (p.status ?? '')))
+  const prompt = throwWords || (over ?? (ending || playing ? '' : canAct ? `${!logs.length && p.opening ? `${p.opening} ` : ''}What will ${plainName(pet.name)} do?` : (p.status ?? '')))
   const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
   const throwBall = async () => {

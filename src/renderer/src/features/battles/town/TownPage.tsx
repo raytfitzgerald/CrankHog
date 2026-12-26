@@ -169,19 +169,6 @@ const writeKept = (k: Kept): void => {
 /** The chance a step finds a pet that followed the rider home, where one waits. */
 const GRASS_CHANCE = 0.18
 
-/** How a Hoggeymon comes out of where it was hiding. */
-const OUT_OF: Readonly<Record<Habitat, string>> = {
-  grass: 'jumps out of the grass',
-  water: 'splashes up out of the water',
-  mud: 'heaves itself out of the mud',
-  cave: 'comes out of the dark of the cave',
-  sand: 'bursts up out of the dunes',
-  rock: 'scrambles out from the rocks',
-  snow: 'digs its way out of the snow',
-  wood: 'crashes out of the bracken',
-  town: 'pops up out of the vegetable patch',
-}
-
 export function TownPage() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -524,26 +511,9 @@ export function TownPage() {
         }
         setOver({ k: 'wild', rideId })
       })()
-    // a fight already under way picks up where it was (closing the app or going back to town isn't an ending)
-    if (e.turns.length) return fight()
-    // one fight is the one chance (Ray, 25 Dec 2026), and a ball can't be bought once it starts, so both are said first
-    const kn = k ? plainName(k.name) : 'Hoggeymon'
-    say(
-      undefined,
-      [
-        e.grass ? `A wild ${kn} jumps out. Fight it now, or run and it’s gone.` : `A wild ${kn} jumps out. ${leavesIn(e.endsAt)}`,
-        'This fight is your only chance at it: knock it out, lose or run, and it’s gone. Wear it down, then throw a Hog ball.',
-        ...(balls > 0
-          ? [`You have ${balls} Hog ball${balls === 1 ? '' : 's'}.`]
-          : ['You have no Hog balls, so you can’t catch it. Buy them in a town shop or the Trough before you fight.']),
-      ],
-      [
-        { label: balls > 0 ? 'Fight' : 'Fight anyway', run: fight },
-        // one met out walking is fought there and then, never kept for later; only one a ride brought waits (Ray, 26
-        // December 2026: "if you run into it in the world then you should only be able to battle then and there")
-        e.grass ? { label: 'Run', run: () => void act(() => letPetGo(rideId)).then(close) } : { label: 'Not now', run: close },
-      ],
-    )
+    // straight into the fight, as in the games (Ray, 26 December 2026: "a wild xyz appeared and immediately brings you
+    // into the fight"); the fight's first line says so, and Run is in its menu
+    fight()
   }
   /** Fen takes you out to the paddock, where everyone you've caught is out at once. */
   function walkAmongThem(name: string) {
@@ -559,11 +529,6 @@ export function TownPage() {
     ])
   }
 
-  /** How long until a find wanders off, in words: an hour for one found walking, a day for one from a ride. */
-  const leavesIn = (endsAt: number): string => {
-    const min = Math.max(1, Math.round((endsAt - now) / 60_000))
-    return min < 60 ? `It wanders off in ${min} min.` : `It wanders off in ${Math.round(min / 60)} h.`
-  }
   /** The wild fight's ribbon, with the Hog balls in the bag, since none can be bought once it's won. */
   const wildRibbon = (kn: string) =>
     `A WILD ${kn.toUpperCase()}  ·  ${balls > 0 ? 'WEAR IT DOWN, THEN THROW' : 'NO HOG BALLS'}  ·  ${balls} HOG BALL${balls === 1 ? '' : 'S'} IN THE BAG  ·  `
@@ -1017,23 +982,14 @@ export function TownPage() {
       // a cave counts as the place outside it
       const area = outdoorOf(m)
       const w = waitingWild.filter((e) => !e.grass && homeOf(e.kind).map === area)
-      const jump = (e: Encounter, line: string) => {
-        const kn = kindWords(e.kind)
+      const jump = (e: Encounter) => {
         game.current?.pause(true)
-        say(
-          undefined,
-          [line.replace('{pet}', kn)],
-          [
-            { label: 'Fight', run: () => openWild(e.rideId, e) },
-            e.grass ? { label: 'Run', run: () => void act(() => letPetGo(e.rideId)).then(close) } : { label: 'Run', run: close },
-          ],
-        )
+        openWild(e.rideId, e)
       }
-      if (hide === 'grass' && w.length && Math.random() < GRASS_CHANCE)
-        return jump(w[0]!, 'A wild {pet} jumps out of the grass. It followed you home from your ride.')
+      if (hide === 'grass' && w.length && Math.random() < GRASS_CHANCE) return jump(w[0]!)
       finding.current = true
       void foundInGrass(area, hide)
-        .then((e) => e && !overRef.current && jump(e, `A wild {pet} ${OUT_OF[hide]}. Level ${e.level}.`))
+        .then((e) => e && !overRef.current && jump(e))
         .finally(() => (finding.current = false))
     }
   })
@@ -1501,11 +1457,7 @@ export function TownPage() {
       },
       after: (caught: boolean) => {
         if (caught) return afterCatch(rideId, e.kind, thrown.gains)
-        if (thrown.lost)
-          say(undefined, [
-            `The ${kn} beat your team and got away. They’re worn out until a 20-minute ride or a recovery shake.`,
-            'Others like it still turn up.',
-          ])
+        if (thrown.lost) say(undefined, [`The ${kn} got away. Your team is worn out until a ${TIRED_RIDE_MIN}-minute ride or a recovery shake.`])
       },
     }
     const wildGo = (t: Turn, gel: boolean) =>
@@ -1518,18 +1470,8 @@ export function TownPage() {
         if (!res.won && !res.lost) return
         // knocked out, it earns as a trainer's win does (Ray, 25 Dec 2026), but can't be caught, and it's gone
         const gains = res.won ? await xpFromWin(`wild:${rideId}`, e.level) : []
-        const then = res.won
-          ? () =>
-              say(undefined, [
-                `The wild ${kn} is knocked out, so it can’t be caught, and it’s gone.`,
-                ...levelLines(gains),
-                'Others like it still turn up. Next time, throw a Hog ball once it’s worn down, before it’s beaten.',
-              ])
-          : () =>
-              say(undefined, [
-                `The ${kn} beat your team and got away. They’re worn out until a 20-minute ride or a recovery shake.`,
-                'Others like it still turn up.',
-              ])
+        // as few words as the games: only a level gone up has a box of its own
+        const then = () => (levelLines(gains).length ? say(undefined, levelLines(gains)) : close())
         if (!ended) return then()
         setOver({
           k: 'wild',
@@ -1537,7 +1479,7 @@ export function TownPage() {
           end: {
             ...ended,
             ...look,
-            said: res.won ? `The wild ${kn} is knocked out.${xpWords(gains)}` : 'Your team is out.',
+            said: res.won ? `The wild ${kn} is knocked out.${xpWords(gains)}` : `Your team is out, worn out until a ${TIRED_RIDE_MIN}-minute ride or a recovery shake.`,
             then,
           },
         })
@@ -1552,6 +1494,7 @@ export function TownPage() {
         them="The wild"
         theme="forest"
         ribbon={wildRibbon(kn)}
+        opening={`A wild ${kn} appeared.`}
         lucky={!!e.luck}
         bank={bank}
         note={fightNote}
