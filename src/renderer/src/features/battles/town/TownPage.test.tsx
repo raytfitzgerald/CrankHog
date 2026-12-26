@@ -37,7 +37,9 @@ const rows = readBoutRows([
 const liveAsked = readBoutRows([
   { ...base, id: 'live-to-me', a: 'sam', b: 'me', b_team: null, status: 'asked', turn_s: LIVE_TURN_S },
   { ...base, id: 'live-from-me', b_team: null, status: 'asked', turn_s: LIVE_TURN_S },
+  { ...base, id: 'live-won', status: 'over', winner: 'a', ended: 'won', turn_s: LIVE_TURN_S },
 ])
+const xpFromWin = vi.fn(async () => [])
 const searchNow: { bout?: string } = {}
 const turn = vi.fn(async () => undefined)
 const resign = vi.fn(async () => undefined)
@@ -78,6 +80,7 @@ const penNow = { pets: [{ uid: 'starter', kind: 'pet.dog', name: 'Biscuit', xp: 
 const PEN_LOADING = { pets: [], encounters: [], rides: [] }
 vi.mock('../../../battles/pen', () => ({
   usePen: () => penNow,
+  xpFromWin,
   PEN_LOADING,
   fenGreets: (p: { pets: unknown[] }, syncing = false) => p !== PEN_LOADING && !syncing && !p.pets.length,
   mayStillSync: (c: { signedIn: boolean; available: boolean; lastSyncAt: number | null; lastError: string | null }) =>
@@ -96,7 +99,7 @@ vi.mock('../../../battles/pen', () => ({
 vi.mock('../../../hogbucks/shop', () => ({ buyItem: vi.fn(), tapKey: () => 'k', useItem: vi.fn() }))
 vi.mock('../../../hogbucks/store', () => ({ useHogbucks: <T,>(pick: (s: { owned: never[] }) => T) => pick({ owned: [] }) }))
 vi.mock('../arena/BattleArena', () => ({ BattleArena: () => <div data-testid="arena" /> }))
-vi.mock('./LiveBout', () => ({ LiveBout: () => null }))
+vi.mock('./LiveBout', () => ({ LiveBout: (p: { onWon?: () => void }) => (p.onWon ? <button onClick={p.onWon}>live won</button> : null) }))
 vi.mock('@tanstack/react-router', () => ({ useSearch: () => searchNow, useNavigate: () => vi.fn() }))
 
 const { TownPage } = await import('./TownPage')
@@ -261,6 +264,16 @@ describe('the town', () => {
       expect(boutsStore.getState().news).toEqual([])
     } finally {
       boutsStore.setState({ news: [] })
+    }
+  })
+  it('pays a win on the bike as a turn fight’s, once by the bout’s key', async () => {
+    try {
+      searchNow.bout = 'live-won'
+      render(<TownPage />)
+      await act(async () => screen.getByText('live won').click())
+      expect(xpFromWin).toHaveBeenCalledWith('bout:live-won', 50)
+    } finally {
+      delete searchNow.bout
     }
   })
 })

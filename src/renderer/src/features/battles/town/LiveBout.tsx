@@ -35,12 +35,15 @@ export function LiveBout({
   me,
   them,
   onClose,
+  onWon,
   run,
 }: {
   row: BoutRow
   me: string
   them: string
   onClose: () => void
+  /** The bout won: the way on, which pays its XP (Close does too). */
+  onWon?: () => void
   run: (f: () => Promise<unknown>) => Promise<void>
 }) {
   const on = useLiveBout((s) => s.boutId === row.id)
@@ -137,7 +140,7 @@ export function LiveBout({
     <Card data-testid="live-bout">
       <CardHeader
         title={`You vs ${them}, on the bike`}
-        subtitle="Live: pick a move, then ride it. How you ride it is how hard it hits."
+        subtitle={fighting ? 'Live: pick a move, then ride it. How you ride it is how hard it hits.' : 'The bout is over.'}
         actions={
           <Button size="sm" variant="ghost" onClick={onClose}>
             Close
@@ -149,6 +152,17 @@ export function LiveBout({
             every size, and a round only gives 15 seconds to find them (the Mac's check, December 2026) */}
         {fighting && !on && <GetOn row={row} them={them} left={Math.max(0, Math.round((row.dueAt - now) / 1000))} />}
         {fighting && on && bout && <Round row={row} bout={bout} side={side} them={them} />}
+        {/* how it ended, and the way on, at the top where it's seen without scrolling (the players' test at 1280x800) */}
+        {!fighting && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="font-semibold">{`${rowWords(row, me).charAt(0).toUpperCase()}${rowWords(row, me).slice(1)}.`}</p>
+            {onWon && (
+              <Button size="sm" onClick={onWon} data-testid="live-won">
+                Continue
+              </Button>
+            )}
+          </div>
+        )}
         {bout && (
           <Arena
             bout={bout}
@@ -159,7 +173,6 @@ export function LiveBout({
           />
         )}
         {!(fighting && !on) && riding && <RecordingBar />}
-        {!fighting && <p className="font-semibold">{`${rowWords(row, me).charAt(0).toUpperCase()}${rowWords(row, me).slice(1)}.`}</p>}
         {view.logs.length > 0 && <Log logs={view.logs} side={side} them={them} />}
         {fighting && (
           <div className="flex flex-wrap items-center gap-2">

@@ -1366,9 +1366,21 @@ export function TownPage() {
   function liveBoutBox(row: BoutRow) {
     if (!mine) return null
     const them = nameOf(row.a === mine ? row.b : row.a)
+    // a win on the bike pays as a turn fight's does (the players' test: it paid nothing): the same key, so once a bout
+    // whichever device sees it end, the same five paid wins a day and the 48 hours after a ride (earnFromWin)
+    const view = boutView(row, mine)
+    const won = row.status === 'over' && !!view?.bout && row.winner === view.side
+    const payWin = () => finishWin(`bout:${row.id}`, topLevel(view!.bout!, view!.side === 'a' ? 'b' : 'a'), undefined, `You beat ${them} on the bike.`)
     return (
       <GBox className="absolute inset-[min(1.5vw,12px)] z-10 overflow-y-auto px-3 py-2 text-sm" label={`On the bike with ${them}`}>
-        <LiveBout row={row} me={mine} them={them} onClose={close} run={async (f) => void (await act(async () => (await f(), await bouts.refresh())))} />
+        <LiveBout
+          row={row}
+          me={mine}
+          them={them}
+          onClose={won ? payWin : close}
+          onWon={won ? payWin : undefined}
+          run={async (f) => void (await act(async () => (await f(), await bouts.refresh())))}
+        />
       </GBox>
     )
   }
