@@ -176,9 +176,10 @@ export const GLOAM_EDGE: GameMap = {
     // Sable at her far gate, with the owls, as the night ends (a tile in from the posts, so the owls are clear of her)
     { id: 'sable.far', who: 'sable', x: 17, y: 5, dir: 'left', keepsFacing: true, when: ['c7.shadow', '!c7.choice'], talk: [{ when: ['c7-sable.lost'], script: 'c7.sable.again' }, { when: ['c7.sable.2'], script: 'c7.sable.ready' }, { script: 'c7.sable' }] },
     // Jem, out on the heath, who went in ahead of him at dusk
-    { id: 'jem.heath', who: 'jem', x: 21, y: 9, dir: 'left', when: ['c7.done'], talk: [{ when: ['c7.jem.heath.1'], script: 'c7.jem.heath.again' }, { script: 'c7.jem.heath' }] },
+    // (Chapter 8 round 1) till the heath's taken up: he's gone on his way once Loin has been out on it
+    { id: 'jem.heath', who: 'jem', x: 21, y: 9, dir: 'left', when: ['c7.done', '!c8'], talk: [{ when: ['c7.jem.heath.1'], script: 'c7.jem.heath.again' }, { script: 'c7.jem.heath' }] },
     // (round 2) and the bike he wheeled through at dusk, beside him
-    { id: 'jem.heath.bike', who: 'bike.rider', x: 22, y: 9, dir: 'left', keepsFacing: true, when: ['c7.done'], talk: [{ script: 'c7.jem.bike' }] },
+    { id: 'jem.heath.bike', who: 'bike.rider', x: 22, y: 9, dir: 'left', keepsFacing: true, when: ['c7.done', '!c8'], talk: [{ script: 'c7.jem.bike' }] },
   ],
   decor: [
     ...owls,

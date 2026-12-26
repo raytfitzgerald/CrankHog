@@ -1,9 +1,9 @@
 // Chapter 8, The road company: played through as the game plays it, and its fights against the engine.
 import { describe, expect, it } from 'vitest'
 import { activePet, BEATS, canUse, moveById, swapIn } from '../battles'
-import { fightById, menuCursor } from './fights'
+import { fightById } from './fights'
 import { answer, call, companionNow, isCheckpoint, MAPS, withPlace, next, npcsShown, objective, pick, RIDES, SCRIPTS, start, timeOfDay, type Beat, type Run } from './world'
-import { benched, loinMoves, playStoryRound, setUpFight, storyTeam, type StoryFight } from './story'
+import { benched, fansOn, loinMoves, playStoryRound, setUpFight, storyTeam, type StoryFight } from './story'
 
 /** Plays scripts as the game does: every fight won and every ride ridden well, the chosen answers, warps followed. */
 function runAll(id: string, flags: Set<string>, choose: (o: readonly string[]) => number = () => 0, at: { map: string } = { map: '' }): void {
@@ -86,7 +86,8 @@ describe('Chapter 8, The road company', () => {
     expect(at.map).toBe('heath.camp')
     expect(timeOfDay(flags)).toBe('dusk')
     expect(shown('heath.road', flags)).not.toContain('heath.rider')
-    expect(shown('heath.camp', flags)).toEqual(expect.arrayContaining(['isolde.camp', 'wren', 'hask']))
+    // (round 2) Wren sat by the fire at dusk, up for the line in the morning
+    expect(shown('heath.camp', flags)).toEqual(expect.arrayContaining(['isolde.camp', 'wren.dusk', 'hask']))
     // bed, then the line in the morning
     talk('heath.camp', 'isolde.camp', flags)
     expect(flags.has('c8.isolde.morning')).toBe(true)
@@ -118,13 +119,19 @@ describe('Chapter 8, The road company', () => {
     expect(flags.has('c8.bracket')).toBe(true)
     expect(flags.has('c8-twins.p1.won') && flags.has('c8-twins.won')).toBe(true)
     expect(flags.has('squall')).toBe(true)
+    // (round 1) the raid stops at Isolde's question; the twins can be heard out first
+    expect(flags.has('c8.raid.ask') && !flags.has('c8.choice')).toBe(true)
+    expect(shown('pan.flats', flags)).toEqual(expect.arrayContaining(['isolde.pan', 'ivo.held', 'fenn.held', 'lurcher.held', 'hask.pan', 'warden.pan']))
+    expect(shown('pan.flats', flags)).not.toContain('ivo')
+    talk('pan.flats', 'isolde.pan', flags, () => 0, at)
     expect(flags.has('c8.raid') && flags.has('c8.twins.held') && flags.has('c8.choice')).toBe(true)
     expect(flags.has('c8.done')).toBe(true)
-    expect(shown('pan.flats', flags)).toEqual(['isolde.pan'])
+    // (round 2) Isolde rides back to camp with the company, so she's never in two places
+    expect(shown('pan.flats', flags)).toEqual([])
     expect(loinMoves(flags).map((m) => m.id)).toEqual(expect.arrayContaining(['pace-line', 'warden-pull', 'standing-start', 'drag-race', 'into-the-wind']))
     expect(storyTeam(flags).length).toBe(3)
     expect(benched(flags).length).toBe(2)
-    expect(pick(MAPS['pan.flats']!.triggers!.filter((t) => t.x === 27 && t.y === 7), flags)?.script).toBe('c8.east.later')
+    expect(pick(MAPS['pan.flats']!.triggers!.filter((t) => t.x === 26 && t.y === 7), flags)?.script).toBe('c8.east.later') // (round 10) a tile in from the edge
     // back to the camp, and from there to the Pan again
     trigger('pan.flats', 0, 7, flags, at)
     expect(at.map).toBe('heath.camp')
@@ -135,8 +142,10 @@ describe('Chapter 8, The road company', () => {
 
   it('lets the twins go home, fined', () => {
     const flags = new Set([...C8_PAN, 'c8.bracket', 'c8-twins.p1.won', 'c8-twins.won', 'squall'])
-    runAll('c8.raid', flags, (o) => o.length - 1)
+    runAll('c8.raid', flags)
+    runAll('c8.raid.ask', flags, () => 1)
     expect(flags.has('c8.twins.fined')).toBe(true)
+    expect(flags.has('c8.fans.gone') && flags.has('c8.squall.given')).toBe(true)
     expect(flags.has('c8.twins.held')).toBe(false)
     expect(flags.has('c8.done')).toBe(true)
   })
@@ -144,8 +153,10 @@ describe('Chapter 8, The road company', () => {
   it('the way back west through the camp and the heath to Gloamwood stays open', () => {
     const flags = new Set([...C8_PAN, 'c8.done'])
     const at = { map: 'heath.camp' }
-    const w = MAPS['heath.camp']!.warps.find((x) => x.x === 0 && x.y === 7)!
-    expect(w.to.map).toBe('heath.road')
+    // (round 2) the camp's west edge goes back through a fade, as its way in does
+    const w = MAPS['heath.camp']!.triggers!.find((x) => x.x === 0 && x.y === 7)!
+    expect(w.script).toBe('c8.camp.west')
+    expect(JSON.stringify(SCRIPTS['c8.camp.west'])).toContain('heath.road')
     const back = MAPS['heath.road']!.warps.find((x) => x.x === 0 && x.y === 6)!
     expect(back.to.map).toBe('gloamwood.edge')
     trigger('gloamwood.edge', 23, 6, flags, at)
@@ -153,7 +164,7 @@ describe('Chapter 8, The road company', () => {
   })
 
   it('every question is a scene of its own, so a reload in a fight or ride comes back to it', () => {
-    for (const id of ['c8.holdup.ask', 'c8.form.ask', 'c8.drills.ask', 'c8.wren.ask', 'c8.crab.ask', 'c8.bracket.ask', 'c8.dogs.ask']) {
+    for (const id of ['c8.holdup.ask', 'c8.bed.ask', 'c8.form.go', 'c8.drills.go', 'c8.brief.go', 'c8.wren.ask', 'c8.crab.ask', 'c8.bracket.ask', 'c8.dogs.ask', 'c8.raid.ask']) {
       expect(SCRIPTS[id]!.some((s) => isCheckpoint([s])), id).toBe(true)
     }
   })
@@ -189,7 +200,7 @@ describe('Chapter 8, The road company', () => {
   })
 })
 
-describe('Chapter 8\u2019s fights: mashing loses, the hint wins', () => {
+describe('Chapter 8\u2019s fights: the hint wins', () => {
   type Act = { m: string | null; sw?: number }
   const pw = (id: string) => moveById(id)?.power ?? 0
   const step = (f: StoryFight, a: Act) => (a.sw !== undefined ? playStoryRound({ ...f, bout: swapIn(f.bout, 'a', a.sw) }, null) : playStoryRound(f, a.m ? { moveId: a.m, clean: 1 } : null))
@@ -201,14 +212,6 @@ describe('Chapter 8\u2019s fights: mashing loses, the hint wins', () => {
       if (out.over) return out.over
     }
     return 'long'
-  }
-  const mash = (f: StoryFight, mem: { picked?: string }): Act => {
-    const s = f.bout.a
-    const opts = activePet(s).moves.map((id) => ({ label: moveById(id)?.name ?? id, ok: canUse(s, id), a: { m: id } as Act }))
-    s.pets.forEach((p, i) => { if (i !== s.active && p.legs > 0) opts.push({ label: `Swap to ${p.name}`, ok: true, a: { m: null, sw: i } }) })
-    const i = menuCursor(opts, mem.picked ?? null)
-    mem.picked = opts[i]!.label
-    return opts[i]!.a
   }
   const best = (f: StoryFight): Act => {
     const me = activePet(f.bout.a)
@@ -225,11 +228,11 @@ describe('Chapter 8\u2019s fights: mashing loses, the hint wins', () => {
     return best(f)
   }
   const teams = [[], ['c8-crab.won', 'c8.crab.moth'], ['c8-wren.won']]
-  it('the twins\u2019 dogs: mashing Z and the free Push on lose; spinners on them, as the hint says, win', () => {
+  // (round 1) Pip leads and is a spinner, so mashing Z is the hint's own play; what loses is the free Push on
+  it('the twins\u2019 dogs: the free Push on loses; spinners on them, as the hint says, win', () => {
     for (const t of teams) {
       const flags = new Set([...C8_PAN, ...t])
       const dogs = () => setUpFight('c8-twins', 1, flags, 8) as StoryFight
-      expect(play(dogs(), mash), t.join('+')).toBe('lost')
       expect(play(dogs(), () => ({ m: 'push-on' })), t.join('+')).toBe('lost')
       expect(play(dogs(), hint('spin')), t.join('+')).toBe('won')
     }
@@ -250,23 +253,48 @@ describe('Chapter 8\u2019s fights: mashing loses, the hint wins', () => {
     }
     return { over: 'long', rounds: 80 }
   }
-  it('the hold-up and Wren each take more than one ride and can be ridden down at 70 %; Fenn takes more than three', () => {
+  it('the hold-up and Wren each take more than one ride and can be ridden down at 70 %; Fenn takes more than three, and the fans', () => {
     const flags = new Set([...C7_DONE, 'c8'])
     const ids = loinMoves(flags).map((m) => m.moveId)
     expect(ride(setUpFight('c8-heath', 2, flags, 8) as StoryFight, ids, 1).rounds).toBeGreaterThan(1)
-    expect(ride(setUpFight('c8-heath', 2, flags, 8) as StoryFight, ids, 0.7).over).toBe('won')
+    // (round 2) ridden down at 70 % by the hint, Bean Carry; c8round2.test.ts holds that nothing else wins it
+    expect(ride(setUpFight('c8-heath', 2, flags, 8) as StoryFight, ['whirl', 'push-on'], 0.7).over).toBe('won')
     const camp = new Set([...flags, 'c8-heath.won', 'c8.form'])
     const more = loinMoves(camp).map((m) => m.moveId)
     expect(ride(setUpFight('c8-wren', 2, camp, 8) as StoryFight, more, 1).rounds).toBeGreaterThan(1)
-    expect(ride(setUpFight('c8-wren', 2, camp, 8) as StoryFight, more, 0.7).over).toBe('won')
+    // (Chapter 8 round 3) Wren's own shape: her saved start taken on a guard (Hedge Line, once), then Bean Carry
+    const first = (f: StoryFight, ids: readonly string[], clean: number) => {
+      for (let i = 0; i < 80; i++) {
+        const m = (i === 0 ? ids : ids.slice(1)).find((x) => canUse(f.bout.a, x)) ?? null
+        const out = playStoryRound(f, m ? { moveId: m, clean } : null)
+        f = out.fight
+        if (out.over) return out.over
+      }
+      return 'long'
+    }
+    expect(first(setUpFight('c8-wren', 2, camp, 8) as StoryFight, ['smooth-operator', 'whirl', 'push-on'], 0.7)).toBe('won')
     const pan = new Set([...C8_PAN, 'c8-twins.p1.won', 'c8-twins.down.0', 'c8-twins.down.1'])
     const all = loinMoves(pan).map((m) => m.moveId)
     expect(ride(setUpFight('c8-twins', 2, pan, 8) as StoryFight, all, 1).rounds).toBeGreaterThan(3)
-    expect(ride(setUpFight('c8-twins', 2, pan, 8) as StoryFight, all, 0.7).over).toBe('won')
+    // (round 1) Fenn on the fans: biggest-move riding loses him, a diesel move into the fans and Bean Carry otherwise wins
+    expect(ride(setUpFight('c8-twins', 2, pan, 8) as StoryFight, all, 0.75).over).toBe('lost')
+    const smart = (f: StoryFight, clean: number) => {
+      for (let i = 0; i < 80; i++) {
+        const ok = f.moves.map((m) => m.moveId).filter((x) => canUse(f.bout.a, x))
+        const m = fansOn(f) ? (['dx.crosswind', 'long-pull', 'steady-drip', 'push-on'].find((w) => ok.includes(w)) ?? null) : (['whirl', 'push-on'].find((w) => ok.includes(w)) ?? null)
+        const out = playStoryRound(f, m ? { moveId: m, clean } : null)
+        f = out.fight
+        if (out.over) return out.over
+      }
+      return 'long'
+    }
+    expect(smart(setUpFight('c8-twins', 2, pan, 8) as StoryFight, 1)).toBe('won')
+    expect(smart(setUpFight('c8-twins', 2, pan, 8) as StoryFight, 0.75)).toBe('won')
     expect(ride(setUpFight('c8-twins', 2, pan, 8) as StoryFight, ['push-on'], 1).over).toBe('lost')
   })
   it('Squall joins at a level that puts her on the team', () => {
-    const flags = new Set([...C8_PAN, 'squall'])
+    // (round 2) once she's given over at the raid, never while she's still at Fenn's wheel
+    const flags = new Set([...C8_PAN, 'squall', 'c8.squall.given'])
     expect(storyTeam(flags).map((p) => p.id)).toContain('squall')
   })
   it('the bracket is ridden on the Pan, the line and drills at the camp', () => {

@@ -102,6 +102,8 @@ export type BoutEvent =
       readonly blocked: boolean
       /** A critical hit (luck.ts), in a fight played with luck. */
       readonly crit?: true
+      /** Struck into a raised guard (`guardUp`); only there when true. */
+      readonly guarded?: true
     }
   | { readonly k: 'reflect'; readonly side: SideId; readonly target: string; readonly damage: number }
   | { readonly k: 'heal'; readonly side: SideId; readonly amount: number; /** One pet healed by this share of its Legs; without, the whole team by 40 %. */ readonly pet?: string; readonly share?: number }
@@ -303,7 +305,9 @@ export function playRound(
           dmg = Math.round(dmg / 2)
           blocked = true
         }
-        log.push({ k: 'hit', side, target: target.id, damage: dmg, eff, blocked, ...(luck?.crit && dmg > 0 ? { crit: true as const } : {}) })
+        // a raised guard (guardUp) already took its share in the sum; said so, never in the numbers
+        const raised = !pierce && foe.mods.guardUp > 0
+        log.push({ k: 'hit', side, target: target.id, damage: dmg, eff, blocked, ...(luck?.crit && dmg > 0 ? { crit: true as const } : {}), ...(raised ? { guarded: true as const } : {}) })
         hurt(live, foeId, dmg, log)
         if (!pierce && guard[foeId].reflect && dmg > 0) {
           const back = Math.round(dmg / 4)

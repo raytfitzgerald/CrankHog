@@ -6,7 +6,11 @@
 import { bike, trike, withGrid, type SpriteDir } from '../../world-art/cast'
 import { S } from '../../world-art/grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down', 'tent', 'tent.big', 'banner', 'fan'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'trestle.bare', 'trestle.bare.l', 'trestle.bare.r', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down', 'tent', 'tent.big', 'banner', 'fan',
+  // (Chapter 8 round 1)
+  'cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'bike.warden', 'tent.wide', 'bike.loin.down', 'bag',
+  // (Chapter 8 round 12)
+  'blank.low'])
 
 const NIGHT = '#111d36'
 
@@ -265,6 +269,19 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(4, 19, 16, 1, '#3a2416')
       r(4, 22, 16, 2, '#3a2416'); r(4, 22, 16, 1, '#6a4a2a')
       break
+    case 'trestle.bare': case 'trestle.bare.l': case 'trestle.bare.r':
+      // (Chapter 8 round 6) Ivo's trestle on the Pan once the twins are gone, over the stall's tile: a bare plank on its
+      // legs (one at each end of the three tiles), no awning, no wares; the middle keeps a cup's ring
+      // (round 7) the salt under it is the tile's own, dither and crust, painted with the ground (game.ts GROUND_UNDER);
+      // only the plank, its shadow and the legs go on top
+      outlined = false
+      // its shadow on the salt, checkered so the salt shows through it
+      for (let i = 0; i < 16; i++) r(4 + i, 26 + (i % 2), 1, 1, '#8a909c')
+      r(4, 20, 16, 2, '#9a6a40'); r(4, 20, 16, 1, '#b88a5a'); r(4, 22, 16, 1, '#5a3a20')
+      if (id === 'trestle.bare.l') { r(5, 22, 1, 5, '#5a3a20'); r(7, 22, 1, 4, '#3e2814') }
+      if (id === 'trestle.bare.r') { r(18, 22, 1, 5, '#5a3a20'); r(16, 22, 1, 4, '#3e2814') }
+      if (id === 'trestle.bare') { r(10, 20, 3, 1, '#7a5434'); r(10.5, 20.5, 2, 0.5, '#9a6a40') }
+      break
     case 'stall.sheeted':
       // Ned's cart under a sheet for the night, roped down: lumps of the pears' baskets under it, over the stall's tile
       outlined = false
@@ -429,6 +446,15 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       o(13, 11, 4.2, 4.2, '#d8b84a'); o(13, 11, 3, 3, '#2a5080'); o(13, 11, 1, 1, '#d8b84a')
       r(12.5, 7, 1, 8, '#d8b84a'); r(9, 10.5, 8, 1, '#d8b84a')
       break
+    case 'bag':
+      // (Chapter 8 round 2) Wren's courier bag, set down by the fire: a leather satchel with its flap buckled, the strap
+      // in a loop beside it, and her boots, off, one on its side
+      r(4, 20, 10, 7, '#7a5430'); r(4, 20, 10, 1.2, '#a07448'); r(4, 26, 10, 1, '#5a3a20')
+      r(4, 20, 10, 3.4, '#8a6038'); r(8.4, 22.6, 1.4, 1.6, '#d8b84a')
+      r(13, 18, 1, 3, '#5a3a20'); r(13, 18, 4, 1, '#5a3a20'); r(16, 18, 1, 5, '#5a3a20')
+      r(16, 22, 3, 5, '#2a2420'); r(16, 26, 5, 1.4, '#2a2420'); r(16, 22, 3, 0.8, '#4a4038')
+      r(18, 27, 5, 2, '#2a2420'); r(21.4, 25.6, 1.6, 3.4, '#2a2420')
+      break
     case 'fan':
       // (Chapter 8) one of Ivo's fans at the end of the Pan: a big wooden frame with four canvas sails on a hub, a crank
       // at the back for whoever he's paid to turn it, to throw a wall of wind down the strip at the wrong rider
@@ -540,6 +566,7 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
   if (id === 'bike.dark' && (dir === 0 || dir === 2)) return endOn(dir, u, false, DARK_FRAME)
   // (Chapter 6 round 5) Agathe's, wheeled up or down a path, end on too, in its dull green, so it keeps to its own tile
   if (id === 'bike.agathe' && (dir === 0 || dir === 2)) return endOn(dir, u, false, AGATHE_FRAME)
+  if (id === 'bike.warden' && (dir === 0 || dir === 2)) return endOn(dir, u, false, WARDEN_FRAME)
   // (round 7) the same bike wheeled by her, the free way: side on going along the road (and lifted down off the
   // waystone into it, facing the way she goes), end on going up the path; game.ts draws it behind her on the road
   if (id === 'bike.agathe.wheel' && dir === 2) return endOn(2, u, false, AGATHE_FRAME)
@@ -551,9 +578,30 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
     ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
     : id === 'bike.dark' || id === 'bike.dark.down'
     ? bike({ ...DARK_FRAME, crate: false, dim: true })
+    // (Chapter 8 round 1) a Warden's: the company's blue, all the same make
+    : id === 'bike.warden'
+    ? bike({ ...WARDEN_FRAME, crate: false })
+    // (Chapter 8 round 2) Loin's own, gone over in the heather: the red frame with the crate on, as he rides it
+    : id === 'bike.loin.down'
+    ? bike({})
     : trike({ bits: id === 'trike.bits' }))
   const [c, g] = canvas(36, 30, u)
   if (dir === 1) { g.translate(c.width, 0); g.scale(-1, 1) }
+  if (id === 'bike.loin.down') {
+    // (Chapter 8 round 3) a crash, not a parked bike: tipped over, its front wheel up off the heather, on its shadow,
+    // and what was in the crate spilled out past the bars
+    const px = (v: number) => Math.round(v * u)
+    g.fillStyle = 'rgba(10,20,10,.35)'
+    for (let y = px(22); y < px(29.6); y++) g.fillRect(px(3), y, px(30), 1)
+    g.save()
+    g.translate(px(18), px(26))
+    g.rotate(-0.38)
+    g.drawImage(art, 0, 0, art.width, art.height, -art.width / 2, -art.height * 0.62, art.width, Math.round(art.height * 0.62))
+    g.restore()
+    const bit = (x: number, y: number, w: number, h: number, col: string) => { g.fillStyle = col; g.fillRect(px(x), px(y), Math.max(1, px(w)), Math.max(1, px(h))) }
+    bit(30, 25, 3, 2, '#8a6a42'); bit(30, 25, 3, 0.6, '#a8885a'); bit(33.4, 27, 1.2, 1, '#c8a040'); bit(28, 28, 1.4, 1, '#e8dcc0')
+    return c
+  }
   if (id === 'bike.rider.down' || id === 'bike.dark.down') {
     // on its side in the grass where it went down: squashed flat, as a thing lying down is from up here, on its shadow
     const px = (v: number) => Math.round(v * u)
@@ -610,6 +658,8 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
  */
 /** Agathe's bike's paint: frame, dark and light. */
 const AGATHE_FRAME = { frame: '#3a5a3a', dark: '#22381f', light: '#5e805a' } as const
+/** (Chapter 8 round 1) A Warden's bike's paint: the company's blue, the gold on it. */
+const WARDEN_FRAME = { frame: '#2a5080', dark: '#1e3a60', light: '#d8b84a' } as const
 /** A Gloamwood rider's bike's paint: black on black, nothing to catch a light. */
 const DARK_FRAME = { frame: '#1a1c22', dark: '#0c0d10', light: '#2c3038' } as const
 
@@ -645,6 +695,140 @@ function endOn(dir: SpriteDir, u: number, nearOnly = false, paint: { frame: stri
   return c
 }
 
+/**
+ * (Chapter 8 round 1) The road company's bigger things, each on a canvas of its own size, the tile still at columns 4 to
+ * 19 and its foot at row 28 (a decor's dx moves a two-tile one over its second tile):
+ * - `cart.long`: a Warden supply cart side on across two tiles, its shafts out to the left, two wheels, its bed piled
+ *   with sacks, a coil of rope and a crate; `cart.long.banner` the same with the company's banner on a pole at its front,
+ *   hanging limp (the column stopped);
+ * - `cookfire` (and `cookfire.1`, its flames' other frame): a ring of stones with the fire lit in it, and a pot hung
+ *   over it from an iron tripod;
+ * - `fan.side`: one of Ivo's fans two tiles tall, seen three-quarters from the side facing west down the strip: a frame
+ *   of timber, four sails of wooden slats foreshortened on their hub, and the crank behind it;
+ * - `table.map`: Isolde's trestle with a map pinned out on it, pencil and her little book;
+ * - `tent.wide`: Isolde's tent three tiles wide, in the Wardens' blue, the gold pennant on its pole;
+ * - `blank`: nothing, for the second tile a two-tile thing stands in the way on;
+ * - `blank.low`: nothing, for a tile something low beside it reaches into (a parked bike's wheel), stood on by nobody.
+ */
+function big(id: string, u: number): HTMLCanvasElement {
+  if (id === 'blank' || id === 'blank.low') return canvas(1, 1, u)[0]
+  if (id === 'cart.long' || id === 'cart.long.banner') {
+    const [c, , r, o] = canvas(40, 30, u)
+    // the shafts out to the left, resting on the road
+    r(0, 21, 7, 1, '#6a4a2a'); r(0, 23, 7, 1, '#5a3a20')
+    // the bed, its side boards, a dark gap under it
+    r(5, 15, 32, 7, '#7a5434'); r(5, 15, 32, 1, '#9a7450'); r(5, 18, 32, 0.6, '#5a3a20'); r(5, 21, 32, 1, '#5a3a20')
+    for (const x of [12, 20, 28]) r(x, 15, 0.8, 7, '#5a3a20')
+    // the load: sacks of oats, a coil of rope, a crate stencilled for Halden
+    for (const [x, w] of [[7, 7], [14, 6], [20, 7]] as const) { o(x + w / 2, 13, w / 2, 3, '#c8b48a'); r(x + 1, 11, w - 2, 1, '#d8c49a'); r(x + w / 2 - 0.5, 10, 1, 1.4, '#8a7a5a') }
+    o(30.5, 13.5, 3, 2, '#a88a5a'); o(30.5, 13.5, 1.6, 1, '#7a5e3a')
+    r(26, 8, 8, 6, '#9a7a4a'); r(26, 8, 8, 1, '#b89a6a'); r(27, 10, 6, 0.8, '#3a2a1a'); r(28, 12, 3, 0.8, '#3a2a1a')
+    // two wheels, spoked
+    for (const cx of [11, 31]) {
+      o(cx, 24, 5, 5, '#4a3018'); o(cx, 24, 3.8, 3.8, '#2a3022'); o(cx, 24, 1.2, 1.2, '#9a7048')
+      r(cx - 0.5, 20, 1, 8, '#8a6a42'); r(cx - 4, 23.5, 8, 1, '#8a6a42')
+    }
+    if (id === 'cart.long.banner') {
+      // the pole lashed to the front of the bed, the banner off it hanging straight down, no wind in it
+      r(6, 0, 1.4, 16, '#8a6a42'); r(6, 0, 0.6, 16, '#c8a46a'); r(5.4, 0, 2.6, 1, '#d8b84a')
+      r(7.4, 1, 6, 11, '#2a5080'); r(7.4, 1, 6, 0.8, '#3e6aa0'); r(12.6, 1, 0.8, 11, '#1e3a60')
+      for (let i = 0; i < 3; i++) r(7.8 + i * 2, 12, 1, 1.6, '#d8b84a')
+      o(10.4, 6, 1.8, 1.8, '#d8b84a'); o(10.4, 6, 1, 1, '#2a5080')
+      // a fold down it where it hangs limp
+      r(9.6, 2, 0.6, 9, '#1e3a60')
+    }
+    outline(c)
+    return c
+  }
+  if (id === 'cookfire' || id === 'cookfire.1') {
+    const [c, , r, o] = canvas(24, 30, u)
+    const alt = id === 'cookfire.1'
+    // scorched ground, the ring of stones, the logs crossed in it
+    o(12, 25, 9, 3.4, '#2a2418')
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; o(12 + Math.cos(a) * 7.5, 25 + Math.sin(a) * 2.6, 1.6, 1.2, '#8a8478') }
+    r(7, 24, 10, 1.4, '#4a3018'); r(9, 23, 7, 1.4, '#5a3a20')
+    // the fire: orange round a yellow heart, its tongues one way or the other
+    o(12, 22, 4, 2.6, '#c84a1a')
+    for (const [x, h] of (alt ? [[9.5, 5], [12, 8], [14.5, 4]] : [[9.5, 4], [12, 7], [14.5, 6]]) as [number, number][]) r(x - 1, 22 - h, 2, h, '#e8782a')
+    r(alt ? 11.5 : 12, alt ? 16.5 : 17.5, 1, 4, '#f2c060'); r(alt ? 9 : 14, 20, 1, 2, '#f2c060'); r(11, 21, 2, 1.4, '#ffe8a0')
+    // the iron tripod over it, and the pot hung from it, oats in it, steaming
+    r(4, 8, 1, 20, '#2a2a30'); r(19, 8, 1, 20, '#2a2a30'); r(4, 8, 16, 1, '#2a2a30')
+    r(11.5, 9, 1, 4, '#3a3a44')
+    o(12, 15, 4.4, 3, '#2e2e36'); r(7.6, 12.4, 8.8, 1, '#4a4a56'); r(8.4, 12, 7.2, 0.8, '#c8b48a')
+    r(alt ? 10 : 13, alt ? 9.5 : 10, 1, 1, '#d8dce4'); r(alt ? 13 : 10, alt ? 7.5 : 8, 1, 1, '#c8ccd4')
+    outline(c)
+    return c
+  }
+  if (id === 'fan.side' || id === 'fan.side.1' || id === 'fan.side.2') {
+    // (Chapter 8 round 2) a big round sail anyone reads as a fan at once: six blades of wooden slats, seen
+    // three-quarter on so the circle shows, up on a short A-frame with the crank handle at the back. Two tiles tall
+    // (the canvas 46 high, its foot at row 44); `.1` and `.2` are the sail turned a third and two thirds of a blade on
+    const turn = id === 'fan.side.1' ? 1 : id === 'fan.side.2' ? 2 : 0
+    const [c, , r, o] = canvas(24, 46, u)
+    const cx = 11, cy = 14, RX = 8.2, RY = 10
+    // the A-frame: two raked legs from under the hub, a cross brace, feet on a sledge so it can be dragged about
+    for (let k = 0; k <= 20; k++) {
+      const t = k / 20
+      r(cx - 1 - t * 6, cy + 9 + t * 21, 1.6, 1.4, '#6a4a2a'); r(cx + 0.4 + t * 6, cy + 9 + t * 21, 1.6, 1.4, '#5a3a20')
+    }
+    r(5.6, 33, 12, 1.2, '#6a4a2a'); r(3, 42.4, 18, 1.6, '#4a3018'); r(3, 42.4, 18, 0.6, '#6a4a2a')
+    // the crank behind it, to the east: an arm off the axle and a handle sticking out for whoever's paid to turn it
+    r(cx + 1, cy - 0.5, 8, 1.2, '#3a3a46'); r(cx + 8.4, cy - 0.5, 1.2, 5, '#3a3a46'); r(cx + 7.6, cy + 4, 3, 1.6, '#7a5434')
+    // six blades, each a run of slats across a spar, light and dark slats in turn; (Chapter 8 round 3) no ring round
+    // them and each blade narrow, so the salt shows between them and it reads as a fan turning, not a cart wheel
+    for (let b = 0; b < 6; b++) {
+      const a = (b / 6) * Math.PI * 2 + (turn / 3) * (Math.PI / 3)
+      const ca = Math.cos(a), sa = Math.sin(a)
+      for (let k = 0; k <= 7; k++) {
+        const d = 2 + k * 0.85, w = 0.5 + k * 0.2
+        const x = cx + ca * d * (RX / RY), y = cy + sa * d
+        // a slat across the spar: a short bar at right angles to the blade
+        for (let j = -1; j <= 1; j++) r(x - sa * j * w * (RX / RY) - 0.5, y + ca * j * w - 0.5, 1.1, 1.1, k % 2 ? '#d8b884' : '#a8885a')
+      }
+      for (let k = 0; k <= 8; k++) r(cx + ca * (1.5 + k) * (RX / RY) - 0.4, cy + sa * (1.5 + k) - 0.4, 0.9, 0.9, '#6a4a2a')
+    }
+    // the hub
+    o(cx, cy, 1.8, 1.8, '#2a2a34'); o(cx, cy, 0.9, 0.9, '#c8a040')
+    outline(c)
+    return c
+  }
+  if (id === 'table.map') {
+    const [c, , r] = canvas(24, 30, u)
+    // a trestle on two crossed legs, a board on it with the valley's map pinned out: red roads, some crossed in black
+    r(5, 20, 1.4, 8, '#5a3a20'); r(17.6, 20, 1.4, 8, '#5a3a20'); r(7, 21, 1.4, 7, '#4a3018'); r(15.6, 21, 1.4, 7, '#4a3018')
+    r(2, 16, 20, 4, '#8a6a42'); r(2, 16, 20, 1, '#a8885a'); r(2, 19, 20, 1, '#5a3a20')
+    r(4, 13.6, 16, 3, '#e8dcc0'); r(4, 13.6, 16, 0.6, '#f4ecd8')
+    r(5, 15, 6, 0.5, '#be222a'); r(10, 14.4, 0.5, 2, '#be222a'); r(12, 15.4, 6, 0.5, '#be222a'); r(14, 15, 3, 0.6, '#1a1a20')
+    r(17, 14.2, 2.4, 2, '#2a5080'); r(17.4, 14.6, 1.6, 1.2, '#d8b84a')
+    outline(c)
+    return c
+  }
+  if (id === 'tent.wide') {
+    // three tiles wide, its peak higher: the canvas 56 x 36, the middle tile at columns 20 to 35
+    const [c, , r] = canvas(56, 36, u)
+    const top = 4, foot = 34, CV = '#2a5080', SH = '#1e3a60', LT = '#3e6aa0'
+    r(3, foot, 50, 1, '#5a3a20')
+    for (let y = top; y < foot; y++) {
+      const k = (y - top) / (foot - top), half = 2 + k * 23
+      r(28 - half, y, half, 1, LT); r(28, y, half, 1, CV)
+      if (y > top + 1) r(28 + half - 1, y, 1, 1, SH)
+    }
+    // the doorway, the flap tied back, and a gold trim along the hem
+    for (let y = top + (foot - top) * 0.5; y < foot; y++) {
+      const k = (y - top - (foot - top) * 0.5) / ((foot - top) * 0.5), half = 0.5 + k * 4.5
+      r(28 - half, y, half * 2, 1, '#1a1612')
+    }
+    r(31, top + (foot - top) * 0.5, 4, (foot - top) * 0.5, SH)
+    r(4, foot - 1, 48, 1, '#d8b84a')
+    r(27.5, top - 4, 1, 5, '#5a3a20'); r(28.5, top - 4, 6, 2, '#d8b84a'); r(28.5, top - 3, 5, 1, '#b8983a')
+    for (let i = 0; i < 6; i++) { r(3 + i * 0.6, foot - 1 - i * 1.8, 0.6, 0.6, '#8a7a5a'); r(52.4 - i * 0.6, foot - 1 - i * 1.8, 0.6, 0.6, '#8a7a5a') }
+    outline(c)
+    return c
+  }
+  return canvas(1, 1, u)[0]
+}
+const BIG = new Set(['cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'blank.low', 'tent.wide'])
+
 const cache = new Map<string, HTMLCanvasElement>()
 
 /** A prop's sprite: dir 0 down, 1 left, 2 up, frames like the cast's; `u` pixels to the unit (the game's grid's 1.5). */
@@ -652,8 +836,8 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   const key = `${id}.${dir}.${frame}.${u}`
   let c = cache.get(key)
   if (!c) {
-    c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u)
-      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id.startsWith('bike.dark') || id === 'bike.agathe' || id === 'bike.agathe.wheel' ? onTile(id, dir, u) : dressing(id, u)
+    c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u) : BIG.has(id) ? big(id, u)
+      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') || id.startsWith('bike.dark') || id === 'bike.agathe' || id === 'bike.agathe.wheel' || id === 'bike.warden' || id === 'bike.loin.down' ? onTile(id, dir, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c

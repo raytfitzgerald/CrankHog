@@ -10,7 +10,8 @@ describe('flat things in the grass', () => {
     expect(blocking).toContain('bike.rider.down')
     expect(blocking).toContain('trike.bits')
     // (and, from Chapter 5's round 18, the door guard's hat dropped against the wall) (and Chapter 6's dogs' bowl, round 1)
-    for (const who of new Set(blocking)) expect(LOW_DECOR.has(who), who).toBe(['bike.rider.down', 'trike.bits', 'hat.dropped', 'bowl'].includes(who))
+    // (and Chapter 8's round 12, the empty tile a parked bike's wheel reaches into on the Pan)
+    for (const who of new Set(blocking)) expect(LOW_DECOR.has(who), who).toBe(['bike.rider.down', 'trike.bits', 'hat.dropped', 'bowl', 'blank.low'].includes(who))
   })
 
   it('Loin doesn\u2019t step aside for something low beside or below him', () => {

@@ -98,10 +98,19 @@ const NPCS=[
  ['squire','Hask','The heath','A squire in the road company a year longer than Loin. Does the banners. Wants Gristle on a chain.','"I do the banners."',{hide:'#e0b8a4',sh:'#bc9480',dk:'#967060',snout:'#ecc8b4',shirt:'#2a5080',shirt2:'#1e3a60',pants:'#2e3448',tusk:1,hair:'flop',hairC:'#c8a05a',stripe:'#d8b84a'}],
  ['carter','Warden carter','The heath','Drives a supply cart for the Wardens. Oats, rope, Halden stores. Has been held up before.','"It\'s oats."',{hide:'#bc9884',sh:'#987460',dk:'#72544a',snout:'#ccaa94',shirt:'#3e5a7a',shirt2:'#2a3e58',pants:'#4a4030',tusk:2,hat:'brim',hatC:'#5a4a30',band:'#2a5080',heavy:true}],
  ['ivo','Ivo Dacre','The Pan','Runs the drag races on the Pan every full moon, takes the bets, writes everything in his book and never stops talking. Fenn\'s twin.','"Nobody remembers the names."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#7a2a4a',shirt2:'#5a1a34',pants:'#24242c',tusk:2,whisk:true,hat:'flat',hatC:'#2a2a30',band:'#d8b84a',stripe:'#d8b84a',item:'book',heavy:true}],
- ['fenn','Fenn Dacre','The Pan','Ivo\'s twin, and nothing like him. Nine years unbeaten in the Pan\'s final. Doesn\'t talk.','"I don\'t do the talking."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#24242c',shirt2:'#14141a',pants:'#2a2a30',tusk:2,band:'#d8b84a',hair:'short',hairC:'#2a2220',thin:true,tall:true,scar:true,scarC:'#5a3a36'}],
+ ['fenn','Fenn Dacre','The Pan','Ivo\'s twin, and nothing like him. Nine years unbeaten in the Pan\'s final. Doesn\'t talk.','"I don\'t do the talking."',{hide:'#b4948a',sh:'#90706a',dk:'#6a504c',snout:'#c4a49a',shirt:'#24242c',shirt2:'#14141a',pants:'#2a2a30',tusk:2,band:'#d8b84a',hair:'short',hairC:'#2a2220',thin:true,tall:true,oil:true}],
 ];
 C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
+/* (Chapter 8 round 1) the road company's other Wardens, so the camp and the raid have people in them; and Wren on the
+   Pan in a black-and-gold cap she got from somewhere (the toll-riders' black cap with its gold band) */
+C.company=Object.assign({},C.squire,{name:'A Warden',role:'The heath. One of Isolde\'s road company: blue and gold, a clean chain, and opinions about Lowfield.',hide:'#c49c88',sh:'#a07a68',dk:'#7a5a4c',snout:'#d4ac98',hair:'short',hairC:'#4a3020',stripe:null,tabard:'#d8b84a',tusk:2});MOODS.company=['"Lowfield."']
+C['company.2']=Object.assign({},C.company,{hide:'#d8b4a0',sh:'#b4907c',dk:'#8e6c5a',snout:'#e4c2ae',hair:'bun',hairC:'#2a2220',tusk:0,tabard:null,stripe:'#d8b84a'});MOODS['company.2']=MOODS.company
+C['wren.cap']=Object.assign({},C.wren,{hat:'cap',hatC:'#1a1a20',band:'#d8b84a',capBand:'#d8b84a'});MOODS['wren.cap']=MOODS.wren
+/* (Chapter 8 round 2) the bracket's other riders, so the drawn rider is the one Ivo calls: a boy from the hill farms in
+   his work shirt and a flat cap, and the woman who'd won the last two moons, bareheaded, in a racing red */
+C['pan.boy']=Object.assign({},C.tollrider,{name:'A boy from the hill farms',role:'The Pan. Round one of the bracket.',hide:'#dcb49a',sh:'#b8907a',dk:'#906c5a',snout:'#e8c4aa',shirt:'#6a8a4a',shirt2:'#4e6a34',pants:'#5a4a34',tusk:0,band:null,hat:'flat',hatC:'#5a4a30',hair:'tuft',hairC:'#a0682a',size:.9});MOODS['pan.boy']=['"Lamp\'s up."']
+C['pan.woman']=Object.assign({},C.tollrider,{name:'Two moons unbeaten',role:'The Pan. Round three of the bracket.',hide:'#c49a86',sh:'#a07a68',dk:'#7a5a4c',snout:'#d4aa96',shirt:'#a8302a',shirt2:'#7a2020',pants:'#2a2a30',tusk:0,band:null,hat:null,hair:'tails',hairC:'#1a1414'});MOODS['pan.woman']=['"Two moons."']
 // Tibb, Tam's twin: the same piglet in the other shirt, so the two of them can be drawn together
 C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
 // the collector after the gate, bareheaded: he left with his hat in his hand
@@ -206,7 +215,16 @@ function sprite(o,dir,fr){
  if(o.kerchief){r(9,ty-1,6,1,o.kerchief)}
  // arms swing
  const ay=ty+3,ar=2+B*.35,ary=2.5+B*.35,arm=o.jumper?o.shirt:o.sleeve||o.hide;
- if(dir===1){e(12-step,ay+1,ar,ary,arm);if(o.jumper){r(10.6-step,ay+2.6,2.8,.8,o.shirt2);p(11.4-step,ay+3.4,o.hide)}else if(o.after){r(10.4-step,ay-.6,3.2,1.2,'#e8e2d2');p(11.6-step,ay-.4,'#9a4a3a')}}
+ /* (Chapter 8 round 19) sat on the ground with his hands out to be tied (Ivo held): the arms kept in at his sides and
+    the wrists together in front of his middle, a turn of pale rope round them with a dark wrap line and a loose end
+    hanging (round 20: a rope, not a buckle in his stripe's gold), all of it inside his own tile's width (units
+    4 to 20) and above where the ground cuts him off, so nothing of him reaches over whoever stands beside him */
+ if(o.tied){const RP='#eee2c0',RD='#3e3024';
+  if(dir===1){e(11.6,ay,1.6,1.8,arm);e(9.6,ay+1,1.6,1.1,arm);e(8.2,ay+1,1.3,1.1,o.hide);r(8.4,ay+.2,1.2,1.7,RP);r(8.8,ay+.2,.4,1.7,RD);r(8.2,ay+1.9,.5,1.2,RP)}
+  else if(dir===2){e(12-bw+1,ay+.6,1.3,2,arm);e(12+bw-1,ay+.6,1.3,2,arm)}
+  else{e(12-bw+1,ay-.2,1.4,1.8,arm);e(12+bw-1,ay-.2,1.4,1.8,arm);t([[12-bw+.4,ay+.6],[12-bw+2.2,ay-.4],[12,ay+.4],[12,ay+1.6]],arm);t([[12+bw-.4,ay+.6],[12+bw-2.2,ay-.4],[12,ay+.4],[12,ay+1.6]],arm);
+   e(10,ay+1,1.3,1.1,o.hide);e(14,ay+1,1.3,1.1,o.hide);r(10.6,ay+.1,2.8,2,RP);r(10.6,ay+1,2.8,.5,RD);r(13,ay+2.1,.7,1.3,RP)}}
+ else if(dir===1){e(12-step,ay+1,ar,ary,arm);if(o.jumper){r(10.6-step,ay+2.6,2.8,.8,o.shirt2);p(11.4-step,ay+3.4,o.hide)}else if(o.after){r(10.4-step,ay-.6,3.2,1.2,'#e8e2d2');p(11.6-step,ay-.4,'#9a4a3a')}}
  else{e(12-bw-.5+B*.2,ay+step*.5,ar,ary,arm);e(12+bw+.5-B*.2,ay-step*.5,ar,ary,arm);
   if(o.jumper)for(const [x,sg] of [[12-bw-.5,1],[12+bw+.5,-1]]){r(x-1.6,ay+sg*step*.5+1.6,3.2,.8,o.shirt2);p(x-.3,ay+sg*step*.5+2.4,o.hide)}
   else if(o.after){const x=dir===2?12-bw-.5:12+bw+.5,sg=dir===2?1:-1;r(x-1.8,ay+sg*step*.5-1.6,3.6,1.2,'#e8e2d2');p(x-.2,ay+sg*step*.5-1.4,'#9a4a3a')}
@@ -386,9 +404,9 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   outline(c);return c}
  /* the lamp moth: broad wings like old paper with the light coming through, a fat furred body, feathered feelers, and
     a glow round it that pulses slowly (frames); it flutters a pixel up and down */
- /* (Chapter 8) the salt crab: white as the Pan, soft without its shell (a pinkish bloom through it), side-on legs,
+ /* (Chapter 8) the salt crab: white as the Pan, soft without its shell (a sandy bloom through it, never pink: Sir Loin is the only pink; Chapter 8 round 6), side-on legs,
     eyes up on stalks and both claws up and waving, the right one bigger; it scuttles sideways whichever way it faces */
- if(id==='crab'){const W1='#ece8dc',W2='#c8c2b2',PK='#e4b8b0',sx=dir===2?0:st*.6,wave=fr%2;
+ if(id==='crab'){const W1='#ece8dc',W2='#c8c2b2',PK='#cfc29e',sx=dir===2?0:st*.6,wave=fr%2;
   for(let i=0;i<3;i++){r(5+sx-i*.6,23+i*1.4,4,1,W2);r(15+sx+i*.6,23+i*1.4,4,1,W2);r(4+sx-i*.6,24+i*1.4,1,2,W2);r(19+sx+i*.6,24+i*1.4,1,2,W2)}
   e(12+sx,23,6.4,3.8,W1);d(12+sx,24.4,5,2,W2,.5);e(12+sx,22.4,3.6,1.8,PK);
   if(dir!==2){r(10+sx,17.4,.8,3.4,W2);r(13.4+sx,17.4,.8,3.4,W2);e(10.4+sx,17,1,1,NIGHT);e(13.8+sx,17,1,1,NIGHT);p(10.2+sx,16.6,'#fff');p(13.6+sx,16.6,'#fff')}
@@ -451,7 +469,18 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   M.r(dir===1?15:12,26,dir===1?4:1,1,'#d8a0a0');if(dir===2)M.r(12,27,1,3,'#d8a0a0');outline(c2);return c2}
  if(id==='gristle'||id==='bracken'||id==='yarddog'||DOGC[id]){const dog=id!=='gristle',yd=id==='yarddog',ag=DOGC[id],WH=yd?'#a8865a':ag?ag[1]:'#efe9dc';
   const body=yd?'#7a5a34':ag?ag[0]:dog?'#2a2a32':'#5a4436',belly=yd?'#a8865a':dog?WH:'#4a3628',sh2=yd?'#5a3e22':ag?ag[2]:dog?'#1a1a22':'#3e2e24';
-  if(dir===1){ // side
+  if(dir===1&&id==='lurcher'){ /* (Chapter 8 round 1) Ivo's lurcher side on: long legs, a deep chest and a tucked waist, a
+   long narrow head on a long neck, a small folded ear, a low tail, and a rough coat in flecks: never a calf or a goat */
+   const b=bob*.5;
+   r(5+st,22,1.4,6,sh2);r(16-st,22,1.4,6,sh2);r(7-st,22,1.4,6,body);r(18+st,22,1.4,6,body);
+   e(8.5,19.5+b,3.6,3.2,body);e(13.5,19.2+b,5.5,2.2,body);e(18,19.6+b,2.8,2.4,body);r(10,21+b,6,.8,sh2);
+   for(const [x,y] of [[7,17.4],[10,17.6],[13,17.4],[16,17.6],[19,18],[9,21],[18,21.4]])p(x,y+b,sh2);
+   t([[6,18.5+b],[4.2,14.6+b],[7.6,16.6+b]],body);
+   r(0,14.2+b,5.2,2,body);r(.4,15.8+b,4,1,sh2);p(0,14.6+b,NIGHT);
+   if(!blink)p(3.4,14.2+b,NIGHT);t([[4.4,13.6+b],[6.8,12.8+b],[6,14.6+b]],sh2);
+   t([[20.4,19+b],[23.6,23+b],[22,23.4+b]],body);
+  }
+  else if(dir===1){ // side
    /* Gristle and the yard dogs trot: each diagonal pair of legs lifts in turn as it swings, so they never glide */
    const tr=!dog||yd,la=tr&&st>0?1:0,lb=tr&&st<0?1:0;
    /* (theirs four legs apart, the far pair a step off the near, so stood still they never read as two) */
@@ -592,6 +621,8 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  if(o.freckles)for(const [x,y] of [[10,23],[12,24.5],[9,25.5],[28,23],[30,24.5],[31,22.5]])r(x,y,1,1,DK);
  if(o.blood){r(24,8,5,2,'#b5161f');r(26,10,1.2,5,'#8a0f16');r(10,28,3,1.4,'#b5161f');r(15,36,4,2,'#8a0f16')}
  if(o.scar){const SC2=o.scarC||'#d8a0a0';r(27,9,1.2,14,SC2);r(26,12,3,1,SC2);r(26,17,3,1,SC2)}
+ // (Chapter 8 round 1) Fenn's, not Isolde's scar: a smear of chain oil across one cheek, and the cheeks hollow under the eyes
+ if(o.oil){r(27,21,5,1.4,'#1e1a1a');r(28,22.4,3,1,'#2e2626');r(9,19,2,4,DK);r(29,17,2,3,DK)}
  // snout and mouth
  e(20,26,8,5,S);K.s(20,25.4,7,4,o.snout,S,null,.5);r(16,25,2,2,'#3a1a26');r(22,25,2,2,'#3a1a26');r(17,23.4,4,.8,'rgba(255,255,255,.35)');
  const happy=(id==='loin'&&m<2&&!o.after)||(id==='tusker'&&m<2)||(id==='marjoram'&&m===1)||(id==='hester'&&m===1)||(id==='coyle'&&m<2)||(id==='brannock'&&m===2)||(id==='barnaby'&&m===1);
@@ -675,7 +706,7 @@ function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2
   light(g,K,30,6,30,'rgba(255,230,160,.10)');frame(g,n);return c}
  /* (Chapter 8) the salt crab under the moon: white on the white of the Pan, both claws up, furious */
  if(id==='crab'){r(0,0,40,40,'#2a3448');d(20,30,34,12,'#d8d6cc',.9);e(20,34,22,8,'#e4e2d8');
-  const W1='#f0ece2',W2='#c8c2b2',PK='#e8bcb2',up=m===1?2:0;
+  const W1='#f0ece2',W2='#c8c2b2',PK='#cfc29e',up=m===1?2:0;
   for(let i=0;i<3;i++){r(6-i,27+i*2,7,1.4,W2);r(27+i,27+i*2,7,1.4,W2)}
   e(20,27,11,6,W1);d(20,29,9,3,W2,.5);e(20,26,6,2.6,PK);
   r(15.4,17,1.4,6,W2);r(23.2,17,1.4,6,W2);e(16,16.4,2,2,W1);e(24,16.4,2,2,W1);

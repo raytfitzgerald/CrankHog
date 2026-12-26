@@ -78,6 +78,11 @@ export interface Trigger {
   readonly script: string
   readonly when?: readonly string[]
   readonly once?: boolean
+  /**
+   * (Chapter 8 round 11) Only stepped onto going this way (the Pan's east line, said on the way out east and never to
+   * someone walking back west off the edge).
+   */
+  readonly going?: Dir
 }
 
 /** Something to look at or use: facing it and pressing the action key runs its script. */
@@ -173,8 +178,11 @@ export type Step =
   | { readonly act: string }
   /** The end of an act: its card, which stays up (the act's last scene). */
   | { readonly end: number }
-  /** Someone on the map walks off mid-scene (fades out where they stand), by npc id. */
-  | { readonly leave: string }
+  /**
+   * Someone on the map walks off mid-scene (fades out where they stand), by npc id; `now`: gone in that frame, no fade
+   * (Chapter 8 round 2: Squall handed over, the npc swapped for the one who follows, never two of her on screen).
+   */
+  | { readonly leave: string; readonly now?: boolean }
   /** Loin steps back to the tile he came from, turned round (an edge of the map that isn't a way out). */
   | { readonly back: true }
   /**
@@ -212,6 +220,12 @@ export type Step =
     readonly facing?: Dir
     readonly apart?: boolean
     readonly marks?: string
+    /**
+     * (Chapter 8 round 2) to a free tile beside Loin or whoever walks with him, wherever they are when the walk starts:
+     * the tile behind them first (Wren behind Loin with the crown, Squall to Gristle's cold side), then any side; with
+     * every way round them shut, the way through them, so the player can never stand in it.
+     */
+    readonly near?: 'loin' | 'pal'
   }
   /** Someone on the map looks different from here to the scene's end, by npc id and cast id (the collector's hat off). */
   | { readonly look: string; readonly as: string }

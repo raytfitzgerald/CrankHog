@@ -31,7 +31,7 @@ export type Beat =
   | { readonly kind: 'stage'; readonly id: string | null; readonly at?: string }
   | { readonly kind: 'act'; readonly id: string }
   | { readonly kind: 'end'; readonly act: number }
-  | { readonly kind: 'leave'; readonly who: string }
+  | { readonly kind: 'leave'; readonly who: string; readonly now?: boolean }
   | { readonly kind: 'camera'; readonly who: string | null }
   | { readonly kind: 'back' }
   | { readonly kind: 'wait'; readonly seconds: number; readonly walks?: boolean }
@@ -46,6 +46,7 @@ export type Beat =
     readonly facing?: Dir
     readonly apart?: boolean
     readonly marks?: string
+    readonly near?: 'loin' | 'pal'
   }
   | { readonly kind: 'look'; readonly who: string; readonly as: string }
   | { readonly kind: 'come'; readonly who: string; readonly at?: readonly [number, number]; readonly dir?: Dir }
@@ -157,7 +158,7 @@ function beatOf(step: Step): Beat {
   if ('stage' in step) return step.at ? { kind: 'stage', id: step.stage, at: step.at } : { kind: 'stage', id: step.stage }
   if ('act' in step) return { kind: 'act', id: step.act }
   if ('end' in step) return { kind: 'end', act: step.end }
-  if ('leave' in step) return { kind: 'leave', who: step.leave }
+  if ('leave' in step) return step.now ? { kind: 'leave', who: step.leave, now: true } : { kind: 'leave', who: step.leave }
   if ('camera' in step) return { kind: 'camera', who: step.camera }
   if ('back' in step) return { kind: 'back' }
   if ('wait' in step) return step.walks ? { kind: 'wait', seconds: step.wait, walks: true } : { kind: 'wait', seconds: step.wait }
@@ -174,7 +175,7 @@ function beatOf(step: Step): Beat {
  * Whether the script's next beat on screen (past fades, warps, turns and the like) is a line or a choice: a fade
  * between two lines keeps the box's camera lift, so the fade is all that moves.
  */
-export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>): boolean {
+export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>, pastWalks = false): boolean {
   let r = run
   for (let guard = 0; guard < 200; guard++) {
     const { run: on, beat } = next(r)
@@ -182,9 +183,60 @@ export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>): 
     if (beat.kind === 'say' || beat.kind === 'narrate' || beat.kind === 'choice') return true
     if (beat.kind === 'run') { const sc = scripts[beat.script]; if (!sc) return false; r = call(r, sc); continue }
     if (['fade', 'warp', 'face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup', 'still', 'stage'].includes(beat.kind)) continue
+    // (Chapter 8 round 9) and, asked, past walks and waits: a walking beat between two lines of a scene
+    if (pastWalks && (beat.kind === 'walk' || beat.kind === 'wait')) continue
     return false
   }
   return false
+}
+
+/**
+ * (Chapter 8 round 10) Who speaks the script's next line, when the next beat on screen (past the beats nobody sees) is
+ * someone's say: a narrated line about them ("Ivo sits down on the salt") is framed as their own line after it is.
+ */
+export function sayerAhead(run: Run, scripts: Readonly<Record<string, Script>>): string | null {
+  let r = run
+  for (let guard = 0; guard < 200; guard++) {
+    const { run: on, beat } = next(r)
+    r = on
+    if (beat.kind === 'say') return beat.who
+    if (beat.kind === 'run') { const sc = scripts[beat.script]; if (!sc) return null; r = call(r, sc); continue }
+    if (['face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup', 'still', 'stage'].includes(beat.kind)) continue
+    return null
+  }
+  return null
+}
+
+/**
+ * (Chapter 8 round 11) Who speaks next in this stretch of the scene, past other narrated lines too ("Ivo is delighted",
+ * then "He went at every easy minute", then Ivo's "A final!"): the next say, or null at anything else (a choice, a fade,
+ * a walk, the scene's end), so a narration is never framed for someone a scene away.
+ */
+export function sayerSoon(run: Run, scripts: Readonly<Record<string, Script>>): string | null {
+  let r = run
+  for (let guard = 0; guard < 200; guard++) {
+    const { run: on, beat } = next(r)
+    r = on
+    if (beat.kind === 'say') return beat.who
+    if (beat.kind === 'run') { const sc = scripts[beat.script]; if (!sc) return null; r = call(r, sc); continue }
+    if (['narrate', 'face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup', 'still', 'stage'].includes(beat.kind)) continue
+    return null
+  }
+  return null
+}
+
+/**
+ * (Chapter 8 round 11) Whoever a narrated line opens on by name ("Wren doesn\u2019t look at him", "Ivo is delighted"), of
+ * those given (the people in the picture, by id and the name they go by), else null: the line is about them, so it's
+ * framed for them rather than for whoever speaks after it.
+ */
+export function namedFirst(text: string, people: readonly { id: string; name: string }[]): string | null {
+  for (const p of people) {
+    if (!p.name) continue
+    const rest = text.slice(p.name.length)
+    if (text.startsWith(p.name) && /^(\s|\u2019s\b|,)/.test(rest)) return p.id
+  }
+  return null
 }
 
 /**

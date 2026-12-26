@@ -90,15 +90,36 @@ function cobble(g: G, x: number, y: number, tx: number, ty: number): void {
 }
 
 /** What a stall or a trough stands on: the square's setts if it's on the square, else the grass (the bridge's stalls). */
-/** The Pan's salt (Chapter 8): white, cracked into plates, with a crust that catches the moon. */
+/**
+ * The Pan's salt (Chapter 8): white, cracked into plates, with a crust that catches the moon. (Round 1: paler, the
+ * lightest thing on the screen under the night's tint, and the cracks thin lines that wander from tile to tile in
+ * irregular plates, never a brick grid: each crack runs from a point on one edge to a point on another, and where a
+ * tile's edge is shared its point is set by the edge, so they join up.)
+ */
 function salt(g: G, x: number, y: number, tx: number, ty: number): void {
-  rect(g, x, y, TILE, TILE, '#aeaca2')
-  dith(g, x, y, TILE, TILE, '#a09e94', 0.18)
-  // the cracks between the plates: a line along one edge and one across, set by the tile so the plates join up
-  const cx = 3 + Math.floor(hash(tx, ty, 61) * 10), cy = 3 + Math.floor(hash(tx, ty, 62) * 10)
-  rect(g, x + cx, y, 1, cy, '#86837a'); rect(g, x, y + cy, TILE, 1, '#86837a')
-  if (hash(tx, ty, 63) > 0.5) rect(g, x + cx, y + cy, 1, TILE - cy, '#94918a')
-  for (let k = 0; k < 3; k++) px(g, x + Math.floor(hash(tx, ty, k + 64) * 15), y + Math.floor(hash(tx, ty, k + 68) * 15), '#cac8be')
+  // (round 2) one flat pale, no speckle of its own: the night's dither goes over it, so the crust stays quiet
+  rect(g, x, y, TILE, TILE, '#dcdfe4')
+  // a point on each edge, shared with the tile across it
+  const top = 2 + Math.floor(hash(tx, ty, 61) * 12), bottom = 2 + Math.floor(hash(tx, ty + 1, 61) * 12)
+  const left = 2 + Math.floor(hash(tx, ty, 62) * 12), right = 2 + Math.floor(hash(tx + 1, ty, 62) * 12)
+  const mx = x + 4 + Math.floor(hash(tx, ty, 63) * 8), my = y + 4 + Math.floor(hash(tx, ty, 64) * 8)
+  // (round 2) darker, so they still read under the night
+  const crack = '#8a909c'
+  // some edges have no crack meeting them, so plates are bigger than a tile and never a grid
+  if (hash(tx, ty, 65) < 0.7) line(g, x + top, y, mx, my, crack)
+  if (hash(tx, ty + 1, 65) < 0.7) line(g, mx, my, x + bottom, y + TILE - 1, crack)
+  if (hash(tx, ty, 66) < 0.55) line(g, x, y + left, mx, my, crack)
+  if (hash(tx + 1, ty, 66) < 0.55) line(g, mx, my, x + TILE - 1, y + right, crack)
+  // the crust's brighter flecks, where the moon catches it
+  for (let k = 0; k < 4; k++) px(g, x + Math.floor(hash(tx, ty, k + 64) * 15), y + Math.floor(hash(tx, ty, k + 68) * 15), '#f4f6f8')
+}
+
+/** (Chapter 8 round 1) The track in off the heath, worn into the salt: the same salt, a little greyer where feet have
+ * trodden it, with prints in it, and no grass at its edges. */
+function trodden(g: G, x: number, y: number, tx: number, ty: number): void {
+  salt(g, x, y, tx, ty)
+  dith(g, x, y + 2, TILE, 12, '#b8bcc4', 0.35)
+  for (let k = 0; k < 4; k++) rect(g, x + Math.floor(hash(tx, ty, k + 80) * 13), y + 3 + Math.floor(hash(tx, ty, k + 84) * 10), 2, 1, '#a4a8b2')
 }
 
 /** Whether a tile beside this one is the Pan's salt: then what stands on it (a lamp, the start line) stands on salt. */
@@ -315,22 +336,82 @@ function stony(map: GameMap): boolean {
   return v
 }
 
+/**
+ * (Chapter 8 round 3) Painting a heath map (`heath.*`): its grass is the rides' olive, not the lawn green, set by
+ * rowPainter for the map it's painting.
+ */
+let HEATH = false
+const GRASS = { base: '#5b8a3c', dark: '#4a7530', lit: '#78a854', tuft: '#3e6a28', tip: '#86b860' }
+const HEATH_GRASS = { base: '#6f7a3a', dark: '#5a6430', lit: '#8c9650', tuft: '#4e5a2a', tip: '#a0a85a' }
+
 function grass(g: G, x: number, y: number, tx: number, ty: number): void {
-  rect(g, x, y, TILE, TILE, '#5b8a3c')
+  const c = HEATH ? HEATH_GRASS : GRASS
+  rect(g, x, y, TILE, TILE, c.base)
   const X = at(x), Y = at(y)
   for (let j = 0; j < TP; j++)
     for (let i = 0; i < TP; i++) {
       const v = hash(tx * TP + i, ty * TP + j, 1)
-      if (v < 0.07) dot(g, X + i, Y + j, '#4a7530')
-      else if (v > 0.95) dot(g, X + i, Y + j, '#78a854')
+      if (v < 0.07) dot(g, X + i, Y + j, c.dark)
+      else if (v > 0.95) dot(g, X + i, Y + j, c.lit)
     }
   // tufts: a blade two pixels tall with a lit tip beside it
   for (let k = 0; k < 5; k++) {
     const i = Math.floor(hash(tx, ty, k + 4) * (TP - 3)), j = Math.floor(hash(tx, ty, k + 9) * (TP - 4))
-    g.fillStyle = '#3e6a28'
+    g.fillStyle = c.tuft
     g.fillRect(X + i, Y + j, 1, 3)
-    dot(g, X + i + 1, Y + j, '#86b860')
+    dot(g, X + i + 1, Y + j, c.tip)
   }
+}
+
+/** (Chapter 8 round 4) A low clump of heather: purple with a lit top and a dark fleck, and a line of shade under it. */
+function heatherClump(g: G, x: number, y: number, k: number): void {
+  rect(g, x, y + 2, 3, 1, HEATH_GRASS.tuft)
+  rect(g, x, y, 3, 2, '#7a4a7e'); px(g, x + 1, y, '#a670a8'); px(g, x + (k % 2) * 2, y + 1, '#5e3660')
+}
+
+/** (Chapter 8 round 4) Grass beside heather: a few flecks of it spill over the shared edge, never a straight line. */
+function heatherSpill(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  if (!HEATH) return
+  const sides: readonly [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]]
+  sides.forEach(([dx, dy], si) => {
+    if (tileAt(map, tx + dx, ty + dy)?.art !== 'heather') return
+    for (let k = 0; k < 3; k++) {
+      const along = 1 + Math.floor(hash(tx, ty, si * 7 + k + 200) * 12), into = Math.floor(hash(tx, ty, si * 7 + k + 220) * 3)
+      if (hash(tx, ty, si * 7 + k + 240) < 0.25) continue
+      const fx = dx ? (dx < 0 ? into : 13 - into) : along, fy = dy ? (dy < 0 ? into : 13 - into) : along
+      if (k === 0) heatherClump(g, x + fx, y + fy, k)
+      else { px(g, x + fx, y + fy, '#7a4a7e'); px(g, x + fx + 1, y + fy, '#a670a8') }
+    }
+  })
+}
+
+/**
+ * (Chapter 8 round 5) A bracken frond on the heath, rust or green: a stem with its leaflets either side, lit on the
+ * right, and a line of shade under it. About 5 px wide and 6 tall.
+ */
+function brackenFrond(g: G, x: number, y: number, k: number): void {
+  const rust = k % 3 !== 1
+  const dark = rust ? '#6a3a1c' : '#3a5420', mid = rust ? '#9a5428' : '#5a7a2a', lit = rust ? '#c47a3a' : '#82a03a'
+  rect(g, x, y + 5, 5, 1, HEATH_GRASS.tuft)
+  rect(g, x + 2, y, 1, 5, dark)
+  px(g, x + 1, y + 1, mid); px(g, x + 3, y + 1, lit)
+  rect(g, x, y + 2, 2, 1, mid); rect(g, x + 3, y + 2, 2, 1, lit)
+  rect(g, x, y + 4, 2, 1, dark); rect(g, x + 3, y + 4, 2, 1, mid)
+}
+
+/** (Chapter 8 round 5) Grass beside bracken on the heath: a frond or two leaning over the shared edge, never a straight line. */
+function brackenSpill(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  if (!HEATH) return
+  const sides: readonly [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]]
+  sides.forEach(([dx, dy], si) => {
+    if (tileAt(map, tx + dx, ty + dy)?.art !== 'bracken') return
+    for (let k = 0; k < 2; k++) {
+      if (hash(tx, ty, si * 5 + k + 300) < 0.3) continue
+      const along = 1 + Math.floor(hash(tx, ty, si * 5 + k + 320) * 9), into = Math.floor(hash(tx, ty, si * 5 + k + 340) * 2)
+      const fx = dx ? (dx < 0 ? into : 11 - into) : along, fy = dy ? (dy < 0 ? into : 10 - into) : along
+      brackenFrond(g, x + fx, y + fy, k + si)
+    }
+  })
 }
 
 function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
@@ -349,7 +430,7 @@ function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
     const a = tileAt(map, tx + dx, ty + dy)?.art
     if (a === 'sand' || a === 'dunes' || (sandy(map) && a !== 'grass' && a !== 'tallgrass')) return '#d0b878'
     if (map.id.startsWith('hub.') && stony(map) && a !== 'grass' && a !== 'flowers' && a !== 'cliff' && a !== 'drop') return '#8a8270'
-    return a === 'scree' || a === 'rock' || a === 'slab' || a === 'rail' || a === 'pine' ? '#8a8270' : a === 'cliff' ? '#4e4a44' : a === 'drop' ? '#6a645a' : '#5b8a3c'
+    return a === 'scree' || a === 'rock' || a === 'slab' || a === 'rail' || a === 'pine' ? '#8a8270' : a === 'cliff' ? '#4e4a44' : a === 'drop' ? '#6a645a' : HEATH ? HEATH_GRASS.base : '#5b8a3c'
   }
   if (!isPath(-1, 0)) dith(g, x, y, 2, TILE, verge(-1, 0), 0.6)
   if (!isPath(1, 0)) dith(g, x + TILE - 2, y, 2, TILE, verge(1, 0), 0.6)
@@ -592,9 +673,10 @@ function rail(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
 function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   const at = (dx: number, dy: number) => tileAt(map, tx + dx, ty + dy)?.art
   switch (art) {
-    case 'grass': return grass(g, x, y, tx, ty)
+    case 'grass': { grass(g, x, y, tx, ty); heatherSpill(g, x, y, tx, ty, map); brackenSpill(g, x, y, tx, ty, map); return }
     case 'flowers': {
       grass(g, x, y, tx, ty)
+      heatherSpill(g, x, y, tx, ty, map)
       for (let k = 0; k < 5; k++) {
         const i = 2 + Math.floor(hash(tx, ty, k) * 12), j = 2 + Math.floor(hash(tx, ty, k + 3) * 12)
         px(g, x + i, y + j, ['#f4efe4', '#e8c95a', '#e86a7a', '#c88ae8'][k % 4] ?? '#f4efe4')
@@ -878,10 +960,35 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'salt': return salt(g, x, y, tx, ty)
+    case 'salt.path': return trodden(g, x, y, tx, ty)
+    case 'salt.rock': {
+      // (Chapter 8 round 1) a dark rock out on the salt: on the salt itself, never a square of grass
+      salt(g, x, y, tx, ty)
+      const h = Math.floor(hash(tx, ty) * 1000)
+      const rx = 6 + (h % 2), ry = 4 + ((h >> 2) % 2), cx = x + 8 + ((h >> 4) % 2), cy = y + 10
+      dith(g, x + 1, y + 12, 14, 4, '#6a6e78', 0.6)
+      oval(g, cx, cy, rx, ry, '#3a3a44')
+      oval(g, cx - 1, cy - 1, rx - 1, ry - 1, '#54545e')
+      oval(g, cx - 2, cy - 2, rx - 3, ry - 3, '#6e6e78')
+      px(g, cx + 2, cy + 1, '#2a2a32'); px(g, cx - 3, cy + 2, '#2a2a32')
+      // salt crusted on its top
+      dith(g, cx - 4, cy - 4, 6, 2, '#dcdfe4', 0.5)
+      return
+    }
+    case 'bikerack': {
+      // (Chapter 8 round 1) the company's bike rack: a rail on two posts along the grass, the bikes drawn over it below
+      grass(g, x, y, tx, ty)
+      rect(g, x, y + 7, TILE, 1, '#8a6a42'); rect(g, x, y + 6, TILE, 1, '#a8885a')
+      if (tileAt(map, tx - 1, ty)?.art !== 'bikerack') rect(g, x + 1, y + 6, 2, 9, '#5a3a20')
+      if (tileAt(map, tx + 1, ty)?.art !== 'bikerack') rect(g, x + TILE - 3, y + 6, 2, 9, '#5a3a20')
+      return
+    }
     case 'startline': {
       if (onSalt(map, tx, ty)) salt(g, x, y, tx, ty)
       else path(g, x, y, tx, ty, map)
-      for (let j = 0; j < TILE; j += 2) rect(g, x + 5 + ((j / 2) % 2) * 3, y + j, 3, 2, '#f4efe4')
+      // (Chapter 8 round 2) a solid chalk strip, a little ragged at its edges, that the night leaves bright
+      rect(g, x + 6, y, 4, TILE, '#f6f3ea')
+      for (let j = 0; j < TILE; j += 3) rect(g, x + (hash(tx, ty + j, 71) < 0.5 ? 5 : 10), y + j, 1, 2, '#ece8dc')
       return
     }
     /* the bridge at Bramblecross */
@@ -1083,6 +1190,17 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         return
       }
       grass(g, x, y, tx, ty)
+      // (Chapter 8 round 4) on the heath: olive blades scattered over the olive grass, no dark base under each clump,
+      // so the patches never read as a quilt of squares
+      if (HEATH) {
+        heatherSpill(g, x, y, tx, ty, map)
+        brackenSpill(g, x, y, tx, ty, map)
+        for (let k = 0; k < 6; k++) {
+          const bx = x + 1 + Math.floor(hash(tx, ty, k + 30) * 12), by = y + 2 + Math.floor(hash(tx, ty, k + 36) * 9)
+          for (let b = 0; b < 3; b++) { rect(g, bx + b * 1.5, by + 1 - (b % 2), 1, 5, HEATH_GRASS.tuft); rect(g, bx + b * 1.5, by + 1 - (b % 2), 1, 1, HEATH_GRASS.tip) }
+        }
+        return
+      }
       for (let k = 0; k < 4; k++) {
         const bx = x + 1 + (k % 2) * 8 + Math.floor(hash(tx, ty, k + 30) * 2), by = y + 3 + Math.floor(k / 2) * 6
         dith(g, bx, by + 5, 6, 2, '#1e3a14', 0.5)
@@ -1198,7 +1316,55 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       fray(g, x, y, tx, ty, map, ['drift', 'ice', 'snow', 'water', 'shallows', 'mud', 'cavefloor', 'bracken'])
       return
     }
+    // (Chapter 8 round 3) the heath's own, as its rides draw it: heather underfoot, purple in low clumps, and gorse in
+    // a thicket, dark green and spiny with its yellow flowers
+    // (round 4) on the grass's own olive, no darker base: flecks and low clumps, thinning toward a side that isn't
+    // heather, and a few flecks spilling onto the grass past it (heatherSpill), so a patch has a ragged edge
+    case 'heather': {
+      grass(g, x, y, tx, ty)
+      const heathy = (dx: number, dy: number) => at(dx, dy) === 'heather'
+      for (let k = 0; k < 9; k++) {
+        const bx = 1 + Math.floor(hash(tx, ty, k + 140) * 12), by = 1 + Math.floor(hash(tx, ty, k + 146) * 12)
+        const rim = (!heathy(-1, 0) && bx < 4) || (!heathy(1, 0) && bx > 9) || (!heathy(0, -1) && by < 4) || (!heathy(0, 1) && by > 9)
+        if (rim && hash(tx, ty, k + 152) < 0.55) continue
+        heatherClump(g, x + bx, y + by, k)
+      }
+      return
+    }
+    case 'gorse': {
+      grass(g, x, y, tx, ty)
+      dith(g, x, y + 10, TILE, 6, '#1e2410', 0.45)
+      oval(g, x + 8, y + 9, 7.5, 6, '#24381a')
+      oval(g, x + 7, y + 7, 6.5, 5, '#2e4a20')
+      oval(g, x + 5, y + 5, 3, 2.5, '#3c5e28'); oval(g, x + 11, y + 6, 2.6, 2.2, '#3c5e28')
+      for (let k = 0; k < 9; k++) {
+        const fx = x + 2 + Math.floor(hash(tx, ty, k + 160) * 12), fy = y + 3 + Math.floor(hash(tx, ty, k + 170) * 9)
+        px(g, fx, fy, k % 3 ? '#e8c43a' : '#f0a030')
+      }
+      for (let k = 0; k < 4; k++) px(g, x + 3 + Math.floor(hash(tx, ty, k + 180) * 10), y + 4 + Math.floor(hash(tx, ty, k + 184) * 8), '#1a2a12')
+      return
+    }
     case 'bracken': {
+      // (Chapter 8 round 5) on the heath, as the heather is: fronds in clumps on the grass's own olive, a little darker
+      // under the middle of a patch, thinning toward a side that isn't bracken, a frond or two spilling onto the grass
+      // past it (brackenSpill), so a patch has a ragged edge and never reads as a dark square
+      if (HEATH) {
+        grass(g, x, y, tx, ty)
+        const ferny = (dx: number, dy: number) => at(dx, dy) === 'bracken' || at(dx, dy) === undefined
+        const l = ferny(-1, 0) ? 0 : 4, r = ferny(1, 0) ? 0 : 4, t = ferny(0, -1) ? 0 : 4, b = ferny(0, 1) ? 0 : 4
+        // the shade under the middle: loose dark flecks, never an ordered dither
+        for (let k = 0; k < 14; k++) {
+          const sx = l + Math.floor(hash(tx, ty, k + 90) * (TILE - l - r)), sy = t + Math.floor(hash(tx, ty, k + 100) * (TILE - t - b))
+          rect(g, x + sx, y + sy, 2, 1, HEATH_GRASS.tuft)
+        }
+        for (let k = 0; k < 9; k++) {
+          const bx = Math.floor(hash(tx, ty, k + 110) * 11), by = Math.floor(hash(tx, ty, k + 118) * 10)
+          const rim = (!ferny(-1, 0) && bx < 3) || (!ferny(1, 0) && bx > 8) || (!ferny(0, -1) && by < 3) || (!ferny(0, 1) && by > 7)
+          if (rim && hash(tx, ty, k + 126) < 0.6) continue
+          brackenFrond(g, x + bx, y + by, k + tx + ty)
+        }
+        return
+      }
       // undergrowth under the trees: ferns over dark grass (on a town map in the snow or the scree, dead bracken over
       // that instead, never a square of lawn)
       const floor = map.id.startsWith('hub.') ? groundAround(map, tx, ty, ['bracken', 'pine', 'oak', 'tree']) : 'grass'
@@ -1358,6 +1524,23 @@ export function drawMap(map: GameMap, s = GRID_S): HTMLCanvasElement {
   return p.canvas
 }
 
+/**
+ * (Chapter 8 round 7) One tile's picture as `art` would paint it at (tx, ty) on `map`, a tile's worth of canvas: for
+ * ground a prop lies over that the map's own picture doesn't know about (the salt under Ivo's bare trestle), drawn on the
+ * ground under the night's light so its dither and crust match the tiles round it.
+ */
+export function tileOnly(map: GameMap, art: string, tx: number, ty: number, s = GRID_S): HTMLCanvasElement {
+  return atScale(s, () => {
+    const c = document.createElement('canvas')
+    c.width = TP
+    c.height = TP
+    const g = c.getContext('2d')!
+    g.imageSmoothingEnabled = false
+    paintTile(g, art, 0, 0, tx, ty, map)
+    return c
+  })
+}
+
 /** Runs `f` with the grid at `s` art pixels to the unit, putting it back after. */
 function atScale<T>(s: number, f: () => T): T {
   const was = S
@@ -1389,7 +1572,12 @@ function rowPainter(map: GameMap): { canvas: HTMLCanvasElement; step: (rows: num
   const g = c.getContext('2d')!
   g.imageSmoothingEnabled = false
   let row = 0
+  const heath = map.id.startsWith('heath.')
   const step = (rows: number): boolean => {
+    HEATH = heath
+    try { return paintRows(rows) } finally { HEATH = false }
+  }
+  const paintRows = (rows: number): boolean => {
     if (row > h) return true
     for (let n = 0; n < rows && row < h; n++, row++) for (let tx = 0; tx < w; tx++) {
       const t = tileAt(map, tx, row)
@@ -1433,6 +1621,13 @@ function rowPainter(map: GameMap): { canvas: HTMLCanvasElement; step: (rows: num
         px(g, x + 12, y + 3 + (ty % 2) * 6, '#5a9a44'); px(g, x + 18, y + 6 + (ty % 2) * 3, '#5a9a44')
       }
     }
+    // (Chapter 8 round 1) the rack's bikes, all the same Warden blue, one standing in it per tile, side on, left to right
+    for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++)
+      if (tileAt(map, tx, ty)?.art === 'bikerack') {
+        const x0 = tx * TILE - 10
+        dith(g, x0 + 10, ty * TILE + 13, 18, 3, '#0a140a', 0.4)
+        g.drawImage(bike({ frame: '#2a5080', dark: '#1e3a60', light: '#d8b84a', crate: false }), at(x0), at(ty * TILE - 8))
+      }
     for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++)
       // the bike leans on two tiles, both in the way; it's drawn once, from the left one
       if (tileAt(map, tx, ty)?.art === 'bike' && tileAt(map, tx - 1, ty)?.art !== 'bike') {

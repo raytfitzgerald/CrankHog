@@ -66,14 +66,49 @@ export interface StoryRide {
   readonly grade?: 'descents' | 'climb' | 'rows' | 'rolling' | 'switchbacks' | 'switchbacks.steeper' | 'switchbacks.top'
   /** Where it's ridden, when not the valley's farmland: up the Sawtooth, the Pixel Road's mountains, with nobody's
    * cabin in the pines; `mountains.top`, the last set, above the tree line, rock only; `gloamwood`, the wood east of it,
-   * all pines and no cabins, ridden at night. */
-  readonly world?: 'mountains' | 'mountains.top' | 'gloamwood'
+   * all pines and no cabins, ridden at night; (Chapter 8 round 1) `heath`, the open heath past it, bracken and heather
+   * and a dirt track, and `pan`, the salt flat under the full moon, both pokeHog's own over a plain meadow frame. */
+  readonly world?: 'mountains' | 'mountains.top' | 'gloamwood' | 'heath' | 'pan'
   /** A cadence the ride asks to stay under, rpm: shown with the cadence, and the stand-in's legs turn under it. */
   readonly cadenceUnder?: number
   /** A second rider, further back on your wheel. */
   readonly also?: string
   /** For a ghost ahead: how far up the road it rides while you're in the band, in grid pixels (330 when left out). */
   readonly ghostGap?: number
+  /** (Chapter 8 round 1) For a ride with no end (`open`): minutes it has to be ridden for its good flag. */
+  readonly goodAfter?: number
+  /** (Chapter 8 round 1) Riders further up a line ahead of the ghost, a wheel apart, nearest first. */
+  readonly line?: readonly string[]
+  /**
+   * (Chapter 8 round 2) Stretches of a line ride, as shares of it, when Loin takes his pull: he's at the front, the line
+   * dropped in behind him, and back on the wheel after.
+   */
+  readonly pulls?: readonly (readonly [number, number])[]
+  /** (Chapter 8 round 2) A ghost that changes as the ride goes on, by share: from each share on, that rider (the bracket's three). */
+  readonly ghosts?: readonly (readonly [number, string])[]
+  /**
+   * (Chapter 8 round 4) A flag left when the ride never went over the Fury line early (`surgedEarly`), so a line
+   * after can tell a rider who paced it from one who blew up. Missing on an older save: taken as surged, as the story
+   * was written.
+   */
+  readonly evenFlag?: string
+  /**
+   * (Chapter 8 round 9) A flag left when the ride stayed up to its end (`keptUp`): its last half at the Fury line or
+   * over, never under its band. The chase "kept there, the whole heath of it", not out hard and faded or stopped.
+   * Missing on an older save: taken as faded.
+   */
+  readonly keptFlag?: string
+  /**
+   * (Chapter 8 round 16) A flag left when the ride was never pedalled at all (no second at NO_POWER or more), sat to the
+   * clock or stopped: the chase told as never got going, neither a surge nor ridden with sense. Missing on an older save:
+   * taken as pedalled.
+   */
+  readonly stillFlag?: string
+  /**
+   * (Chapter 8 round 6) Sprints inside the ride, [share of its go, seconds]: the bracket's drags. Their seconds are left
+   * out of the band and every judgement of it (`easyPart`), and judged on their own against DRAG_SPRINT (`dragFlags`).
+   */
+  readonly drags?: readonly (readonly [number, number])[]
 }
 
 export const RIDES: Readonly<Record<string, StoryRide>> = {
@@ -453,6 +488,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   // Chapter 8: after the hold-up, Loin goes after the riders across the heath till he falls off
   'c8.chase': {
     id: 'c8.chase',
+    world: 'heath',
     title: 'The heath: after them',
     brief: 'As hard and as long as you can, after the Family riders. Nobody tells you to stop. Stop when you have to.',
     minutes: 20,
@@ -472,11 +508,20 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     goodLine: { at: 1, who: 'loin', text: '...' },
     flag: 'c8.chase.ridden',
     goodFlag: 'c8.chase.all',
+    // (round 1) the whole heath means the whole heath: half the clock at least
+    goodAfter: 10,
     fury: 1.0,
+    // (round 4) ridden without going out over the line in the first minutes: Isolde can't show him the heath's surge
+    evenFlag: 'c8.chase.even',
+    // (round 9) and stayed up to the end, rather than going out hard and fading
+    keptFlag: 'c8.chase.kept',
+    // (round 16) never pedalled at all: no surge to show him, and nothing ridden with sense either
+    stillFlag: 'c8.chase.still',
   },
   // the road company's line: six riders a wheel apart, a pull at the front and the rest sat in, all morning
   'c8.form': {
     id: 'c8.form',
+    world: 'heath',
     title: 'The road company: in the line',
     brief: '20 minutes in the line, at 70 to 95 %: your pulls at the front, then sat in on Wren\u2019s wheel. Don\u2019t go through your pulls like you\u2019re chasing somebody. The red bar fills when you ride angry.',
     minutes: 20,
@@ -484,18 +529,30 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     high: 0.95,
     ghost: 'wren',
     ghostAt: 'ahead',
-    ghostGap: 150,
+    // (Chapter 8 round 1) a clear wheel ahead of him: Loin's sprite is at 180 and a bike is under 60 wide
+    ghostGap: 252,
+    // (round 2) six of them, as the brief says: Wren, Hask and two more ahead, Isolde behind, and Loin
+    line: ['company', 'squire', 'company.2'],
     also: 'isolde',
     fury: 1.0,
+    pulls: [[0.2, 0.3], [0.85, 0.95]],
     lines: [
       { at: 0.05, who: 'wren', text: 'A wheel apart. Not half. A wheel.' },
       { at: 0.2, who: 'isolde', text: 'Lowfield. Your pull. Two minutes, then off.' },
       { at: 0.32, who: 'wren', text: 'Off! Swing off! You\u2019re on my line!', when: 'hard' },
       { at: 0.32, who: 'isolde', text: 'Off, and to the back. Sit in. Recover.', when: 'in' },
-      { at: 0.5, who: 'loin', text: 'Her wheel. Don\u2019t touch her wheel.' },
+      // (round 4) ridden too easy, the line says so as it happens, as the debrief will
+      { at: 0.32, who: 'wren', text: 'Lowfield! You\u2019ve let a gap go. Close it. Gently.', when: 'easy' },
+      // (round 5) and the lines between judge too, so a rider dawdling off her wheel isn't told not to touch it
+      { at: 0.5, who: 'loin', text: 'Her wheel. Don\u2019t touch her wheel.', when: 'in' },
+      { at: 0.5, who: 'loin', text: 'Her wheel. Don\u2019t touch her wheel.', when: 'hard' },
+      { at: 0.5, who: 'loin', text: 'Where\u2019s her wheel. Get on her wheel.', when: 'easy' },
       { at: 0.65, who: 'wren', text: 'You did it again.', when: 'hard' },
       { at: 0.65, who: 'isolde', text: 'Better. Again.', when: 'in' },
-      { at: 0.85, who: 'isolde', text: 'Last pull. Make it a pull, not a fight.' },
+      { at: 0.65, who: 'wren', text: 'Wheel, Lowfield. I\u2019m not waiting.', when: 'easy' },
+      { at: 0.85, who: 'isolde', text: 'Last pull. Make it a pull, not a fight.', when: 'in' },
+      { at: 0.85, who: 'isolde', text: 'Last pull. Make it a pull, not a fight.', when: 'hard' },
+      { at: 0.85, who: 'isolde', text: 'Last pull. Make it a pull this time.', when: 'easy' },
     ],
     goodShare: 0.6,
     goodLine: { at: 1, who: 'isolde', text: 'Hm.' },
@@ -505,6 +562,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   // Isolde's drills, ending in the Warden pull: ten minutes at the front and nobody past
   'c8.drills': {
     id: 'c8.drills',
+    world: 'heath',
     title: 'The road company: the Warden pull',
     brief: '12 minutes at 90 to 100 %, Isolde on your wheel. Nobody comes past. If you go over, you\u2019ll pay for it later.',
     minutes: 12,
@@ -517,10 +575,15 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.05, who: 'isolde', text: 'Nobody past. That includes me.' },
       { at: 0.25, who: 'isolde', text: 'Too hard. I\u2019m writing it down.', when: 'hard' },
       { at: 0.25, who: 'isolde', text: 'That. Hold that.', when: 'in' },
+      // (round 4) and sat in, she comes by and says it
+      { at: 0.25, who: 'isolde', text: 'Past you. Nobody past, I said.', when: 'easy' },
       { at: 0.5, who: 'loin', text: '...' },
       { at: 0.7, who: 'isolde', text: 'You\u2019re paying for the start now. Feel it?', when: 'hard' },
       { at: 0.7, who: 'isolde', text: 'Still on you. Still not past.', when: 'in' },
-      { at: 0.92, who: 'isolde', text: 'Last minute. Not one watt more than you\u2019ve got.' },
+      { at: 0.7, who: 'isolde', text: 'Still past you.', when: 'easy' },
+      { at: 0.92, who: 'isolde', text: 'Last minute. Not one watt more than you\u2019ve got.', when: 'in' },
+      { at: 0.92, who: 'isolde', text: 'Last minute. Not one watt more than you\u2019ve got.', when: 'hard' },
+      { at: 0.92, who: 'isolde', text: 'Last minute. Everything you were saving. Now.', when: 'easy' },
     ],
     goodShare: 0.6,
     goodLine: { at: 1, who: 'isolde', text: 'Nobody past.' },
@@ -530,38 +593,126 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   // the Pan's bracket under the full moon: three drags on the salt, short and nasty, the easy riding between
   'c8.bracket': {
     id: 'c8.bracket',
+    world: 'pan',
     title: 'The Pan: the bracket',
-    brief: '15 minutes on the salt: three drag races, 12, 15 and 20 seconds, with the easy riding between at 55 to 80 %. Go when the lamp drops.',
+    brief: '15 minutes on the salt: three drag races, flat out (120 % and up), 12, 15 and 20 seconds, with the easy riding between at 55 to 80 %. Go when the lamp drops.',
     minutes: 15,
     low: 0.55,
     high: 0.8,
     ghost: 'tollrider',
     ghostAt: 'beside',
+    // (round 2) the rider Ivo calls in each round, and the Fury bar, the one ride after it's named where surging's the point
+    ghosts: [[0, 'pan.boy'], [0.3, 'tollrider'], [0.62, 'pan.woman']],
+    // (round 6) the three drags, from each "Go.": judged on their own, never as the easy riding
+    drags: [[0.1, 12], [0.4, 15], [0.73, 20]],
+    fury: 1.0,
     lines: [
       { at: 0.05, who: 'ivo', text: 'Round one! A boy from the hill farms! Twelve seconds! Lamp\u2019s up!' },
       { at: 0.1, who: 'loin', text: 'Go.' },
-      { at: 0.35, who: 'ivo', text: 'Round two! Fifteen seconds! A gold tooth and a filthy mouth!' },
+      { at: 0.35, who: 'ivo', text: 'Round two! Fifteen seconds! A gold tooth and a filthy mouth! Lamp\u2019s up!' },
       { at: 0.4, who: 'loin', text: 'Go.' },
       { at: 0.68, who: 'ivo', text: 'Round three! Twenty! Two moons unbeaten! Lamp\u2019s up!' },
       { at: 0.73, who: 'loin', text: 'Go.' },
-      { at: 0.9, who: 'wren', text: 'Don\u2019t look at me. Easy. Easy now.' },
+      // (round 4) by how the easy riding is going: easy now only to a rider who's going too hard
+      { at: 0.9, who: 'wren', text: 'Don\u2019t look at me. Easy. Easy now.', when: 'hard' },
+      { at: 0.9, who: 'wren', text: 'Don\u2019t look at me. That\u2019s it. Steady.', when: 'in' },
+      { at: 0.9, who: 'wren', text: 'Don\u2019t look at me. And don\u2019t fall asleep on it now.', when: 'easy' },
     ],
     goodShare: 0.6,
-    goodLine: { at: 1, who: 'ivo', text: 'Well! Well, well.' },
+    goodLine: { at: 1, who: 'ivo', text: 'Three for three! Who saw that coming? Not me! I had money on it!' },
     flag: 'c8.bracket.ridden',
     goodFlag: 'c8.bracket.won',
   },
 }
 
-/** How a stand-in ride went: the share of its seconds in the band. */
-export function rideShare(samples: readonly number[], ride: StoryRide): number {
+/** (Chapter 8 round 6) A drag ridden under this share of FTP was sat up in, not sprinted. */
+export const DRAG_SPRINT = 1.2
+
+/** (Chapter 8 round 6) The seconds of each of a ride's drags, [from, to) by sample, from its go for its length. */
+export function dragSpans(ride: Pick<StoryRide, 'drags' | 'minutes'>): (readonly [number, number])[] {
+  return (ride.drags ?? []).map(([at, s]) => { const from = Math.round(at * ride.minutes * 60); return [from, from + s] as const })
+}
+
+/** (Chapter 8 round 6) The ride's samples with its drags' seconds left out: what the band judges. */
+export function easyPart(samples: readonly number[], ride: Pick<StoryRide, 'drags' | 'minutes'>): number[] {
+  const spans = dragSpans(ride)
+  if (!spans.length) return [...samples]
+  return samples.filter((_, i) => !spans.some(([a, b]) => i >= a && i < b))
+}
+
+/**
+ * (Chapter 8 round 6) How the drags ridden so far went: `<id>.sat` when any one was ridden under DRAG_SPRINT on
+ * average, `<id>.sat.all` when every one was. A drag not reached yet doesn't count.
+ * (round 7) And each drag by itself, `<id>.sat.<n>` (from 1, in the ride's order), with `<id>.sat.most` for two or
+ * more, so each round's line follows its own drag and the count is right.
+ */
+export function dragFlags(samples: readonly number[], ride: StoryRide): string[] {
+  const ridden = dragSpans(ride).map((s, i) => [s, i + 1] as const).filter(([[, b]]) => b <= samples.length)
+  if (!ridden.length) return []
+  const sat = ridden.filter(([[a, b]]) => samples.slice(a, b).reduce((x, y) => x + y, 0) / (b - a) < DRAG_SPRINT).map(([, n]) => n)
+  if (!sat.length) return []
+  return [`${ride.id}.sat`, ...(sat.length === ridden.length ? [`${ride.id}.sat.all`] : []), ...(sat.length >= 2 ? [`${ride.id}.sat.most`] : []), ...sat.map((n) => `${ride.id}.sat.${n}`)]
+}
+
+/**
+ * (Chapter 8 round 8) A Fury ride's seconds over its Fury line, its drags' asked-for seconds left out: the Fury tile's
+ * count, and what goes into the act's Fury total. A drag ridden flat out is what was asked, not Fury.
+ */
+export function furyOf(samples: readonly number[], ride: Pick<StoryRide, 'fury' | 'drags' | 'minutes'>): number {
+  if (!ride.fury) return 0
+  const line = ride.fury
+  return easyPart(samples, ride).filter((x) => x > line).length
+}
+
+/** Whether a flag is one of a ride's `dragFlags`, to clear before the next go. */
+export const isDragFlag = (ride: Pick<StoryRide, 'id'>, flag: string): boolean => flag === `${ride.id}.sat` || flag.startsWith(`${ride.id}.sat.`)
+
+/**
+ * The share of FTP auto-ride rides a stand-in ride at its `n`th second: a wander about the band's middle.
+ * (Chapter 7 round 1) Gloamwood's easy stretches, their band well under the Fury line, wander inside the band, so
+ * auto-ride rides them as asked; the rest of the Fury rides swing wide, to show the Fury.
+ * (Chapter 8 round 6) The bracket's drags sprinted at 150 %; (round 7) and its easy minutes between them in the band.
+ */
+export function autoRide(ride: Pick<StoryRide, 'fury' | 'world' | 'open' | 'drags' | 'minutes' | 'low' | 'high'>, n: number): number {
+  if (dragSpans(ride).some(([a, b]) => n >= a && n < b)) return 1.5
+  const wide = !!ride.fury && !(ride.world === 'gloamwood' && !ride.open) && !ride.drags?.length
+  return (ride.open ? 0.7 : (ride.low + ride.high) / 2) + Math.sin(n / 40) * (wide ? 0.5 : 0.05)
+}
+
+/** (Chapter 8 round 7) What a ride's power tile shows during one of its drags: its ask, from DRAG_SPRINT up. */
+export interface DragNow {
+  /** Which drag, from 1. */
+  readonly n: number
+  /** Seconds of it left, counting down. */
+  readonly left: number
+  /** Whether the power now is a sprint (DRAG_SPRINT or more). */
+  readonly sprinting: boolean
+  /** Its first second: the lamp's just dropped, and the power shown is still the second before it. */
+  readonly fresh: boolean
+}
+
+/**
+ * (Chapter 8 round 7) The drag being ridden at `done` seconds into the ride, if any, judged by the power now (`share`).
+ * Null between drags, so the easy band's tile shows there.
+ */
+export function dragNow(ride: Pick<StoryRide, 'drags' | 'minutes'>, done: number, share: number): DragNow | null {
+  const spans = dragSpans(ride)
+  const i = spans.findIndex(([a, b]) => done >= a && done < b)
+  if (i < 0) return null
+  return { n: i + 1, left: Math.max(1, Math.ceil(spans[i]![1] - done)), sprinting: share >= DRAG_SPRINT, fresh: done - spans[i]![0] < 1 }
+}
+
+/** How a stand-in ride went: the share of its seconds in the band (its drags left out). */
+export function rideShare(all: readonly number[], ride: StoryRide): number {
+  const samples = easyPart(all, ride)
   if (samples.length === 0) return 0
   return samples.filter((s) => s >= ride.low && s <= ride.high).length / samples.length
 }
 
 /** A ride not ridden well because it was ridden too hard (on average over the band), as opposed to too easy. */
-export function rodeOver(samples: readonly number[], ride: StoryRide): boolean {
-  if (!samples.length || rideShare(samples, ride) >= ride.goodShare) return false
+export function rodeOver(all: readonly number[], ride: StoryRide): boolean {
+  const samples = easyPart(all, ride)
+  if (!samples.length || rideShare(all, ride) >= ride.goodShare) return false
   return samples.reduce((a, b) => a + b, 0) / samples.length > ride.high
 }
 
@@ -569,9 +720,91 @@ export function rodeOver(samples: readonly number[], ride: StoryRide): boolean {
 export const overFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.over`
 
 /** A ride not ridden well because it was ridden too easy (on average under the band). */
-export function rodeUnder(samples: readonly number[], ride: StoryRide): boolean {
-  if (!samples.length || rideShare(samples, ride) >= ride.goodShare) return false
+export function rodeUnder(all: readonly number[], ride: StoryRide): boolean {
+  const samples = easyPart(all, ride)
+  if (!samples.length || rideShare(all, ride) >= ride.goodShare) return false
   return samples.reduce((a, b) => a + b, 0) / samples.length < ride.low
+}
+
+/** (Chapter 8 round 4) How early, and how far over FTP for how long, counts as going out too hard at the start. */
+export const EARLY_S = 300
+export const EARLY_OVER = 1.05
+/**
+ * (Chapter 8 round 4) Whether a ride went out over the top in its first minutes: some half minute in the first
+ * EARLY_S seconds averaging EARLY_OVER of FTP or more (the chase across the heath, all of it out at once).
+ */
+export function surgedEarly(samples: readonly number[], seconds = 30): boolean {
+  const early = samples.slice(0, EARLY_S)
+  if (!early.length) return false
+  const w = Math.min(seconds, early.length)
+  for (let end = w; end <= early.length; end++) {
+    const part = early.slice(end - w, end)
+    if (part.reduce((a, b) => a + b, 0) / part.length >= EARLY_OVER) return true
+  }
+  return false
+}
+
+/**
+ * (Chapter 8 round 9) Whether a ride stayed up to its end: the last half of it averaging the Fury line (FTP when the
+ * ride has none) or more, and no stretch of it under the band. A sprint then a fade, or pedalling stopped, isn't.
+ */
+export function keptUp(samples: readonly number[], ride: Pick<StoryRide, 'low' | 'high' | 'fury'>): boolean {
+  if (samples.length < 2) return false
+  const last = samples.slice(Math.floor(samples.length / 2))
+  return last.reduce((a, b) => a + b, 0) / last.length >= (ride.fury ?? 1) && timesOff(samples, ride, 'easy') === null
+}
+
+/**
+ * (Chapter 8 round 13) A ride with no end (`open`) is over where the rider stopped: STOPPED_S seconds in a row with no
+ * power (under NO_POWER of FTP) count as stopping, so the chase ridden hard for two minutes and then coasted to the clock
+ * is told as two minutes, never the whole heath. Shorter freewheels are still riding.
+ * (round 14) Only the last stretch counts as the stop: one he pedals on from (a drink, a slow clip-in) isn't the end.
+ */
+export const STOPPED_S = 60
+export const NO_POWER = 0.05
+/** The seconds of an open ride up to where the rider stopped for good (all of them when the end isn't a stop). */
+export function untilStopped(samples: readonly number[], stop = STOPPED_S): readonly number[] {
+  let last = samples.length - 1
+  while (last >= 0 && samples[last]! < NO_POWER) last--
+  return samples.length - 1 - last >= stop ? samples.slice(0, last + 1) : samples
+}
+
+/** (Chapter 8 round 14) What an open ride is judged on, and how long it was ridden. */
+export interface Pedalled {
+  /**
+   * The seconds he pedalled (NO_POWER or more), up to the stop: no freewheel, long or short, counts against him.
+   * (round 15) Unless he freewheeled more than he pedalled: then his short freewheels are judged too, so a chase mostly
+   * coasted is never told as kept up.
+   */
+  readonly judged: readonly number[]
+  /**
+   * How long he rode: from his first turn of the pedals to the stop, longer stops out. (round 15) Freewheels under
+   * STOPPED_S count as riding only while he pedalled at least as long as he freewheeled, so a few seconds a minute is
+   * never the whole heath.
+   */
+  readonly seconds: number
+  /** (round 15) Only the seconds he pedalled, up to the stop: whether he went out over the top early is told from these. */
+  readonly pushed: readonly number[]
+}
+export function pedalled(samples: readonly number[], stop = STOPPED_S): Pedalled {
+  const until = untilStopped(samples, stop)
+  // the seconds pedalled, and the short freewheels between them (with each stretch, so they can be judged)
+  let pushed = 0, free = 0, run = 0, started = false
+  const spans: number[] = []
+  let gap: number[] = []
+  for (const s of until) {
+    if (s < NO_POWER) { if (started) { run++; gap.push(s) } continue }
+    if (started && run < stop) { free += run; spans.push(...gap) }
+    started = true
+    run = 0
+    gap = []
+    pushed++
+    spans.push(s)
+  }
+  if (started && run < stop) { free += run; spans.push(...gap) }
+  const coasted = free > pushed
+  const only = until.filter((s) => s >= NO_POWER)
+  return { judged: coasted ? spans : only, seconds: coasted ? pushed : pushed + free, pushed: only }
 }
 
 /** The flag a ride leaves when it was ridden too easy: `<id>.under`. */
@@ -581,7 +814,8 @@ export const underFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.un
  * Whether any half minute of the ride was ridden over the band, even one that passed: Coyle can say "not once ahead
  * of me" only when it's true.
  */
-export function wentOver(samples: readonly number[], ride: Pick<StoryRide, 'low' | 'high'>, seconds = 30): boolean {
+export function wentOver(all: readonly number[], ride: Pick<StoryRide, 'low' | 'high' | 'drags' | 'minutes'>, seconds = 30): boolean {
+  const samples = easyPart(all, ride)
   for (let end = seconds; end <= samples.length; end += 5) if (judge(samples.slice(0, end), ride, seconds) === 'hard') return true
   return samples.length > 0 && samples.length < seconds && judge(samples, ride, seconds) === 'hard'
 }
@@ -614,7 +848,8 @@ export function timesOff(samples: readonly number[], ride: Pick<StoryRide, 'low'
  * The flags that say how often a ride went off the band, so a line can count what really happened:
  * `<id>.ahead.<times>`, `<id>.behind.<times>`, and `<id>.mixed` when it went both ways.
  */
-export function timesFlags(samples: readonly number[], ride: StoryRide): string[] {
+export function timesFlags(all: readonly number[], ride: StoryRide): string[] {
+  const samples = easyPart(all, ride)
   const over = timesOff(samples, ride, 'hard'), under = timesOff(samples, ride, 'easy')
   return [...(over ? [`${ride.id}.ahead.${over}`] : []), ...(under ? [`${ride.id}.behind.${under}`] : []), ...(over && under ? [`${ride.id}.mixed`] : [])]
 }

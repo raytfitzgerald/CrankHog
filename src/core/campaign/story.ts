@@ -21,7 +21,7 @@ export const STORY_PETS: Readonly<Record<string, PetDef>> = {
   // the lamp moth in Gloamwood, who came for Pip's sake (Chapter 7): light, quick, and nothing hits it twice
   moth: { id: 'moth', name: 'The lamp moth', type: 'spin', base: { legs: 80, punch: 95, guard: 75, snap: 125 }, unlockMin: 1500, level: 12, moves: ['cyclone', 'whirl', 'spin-up', 'smooth-operator'] },
   // Fenn Dacre's whippet, given into Loin's keeping on the Pan (Chapter 8): all speed, and no use in a cell
-  squall: { id: 'squall', name: 'Squall', type: 'sprint', base: { legs: 80, punch: 115, guard: 70, snap: 120 }, unlockMin: 1500, level: 16, moves: ['snap', 'jump', 'double-kick', 'rattle'] },
+  squall: { id: 'squall', name: 'Squall', type: 'sprint', base: { legs: 80, punch: 115, guard: 70, snap: 120 }, unlockMin: 1500, level: 14, moves: ['snap', 'jump', 'double-kick', 'rattle'] },
 }
 
 /**
@@ -45,7 +45,7 @@ export const TEAM_SIZE = 3
  * (the lamp moth, in Chapter 7), the lowest levels sit out in the crate, the latest to join first when levels tie.
  */
 export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
-  const all = Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`)).map((id) => {
+  const all = Object.keys(STORY_PETS).filter((id) => inCrate(flags, id)).map((id) => {
     const p = STORY_PETS[id] as PetDef
     const ups = (LEVEL_UPS[id] ?? []).filter((f) => flags.has(f)).length
     return ups ? { ...p, level: p.level + ups } : p
@@ -55,10 +55,19 @@ export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
   return all.filter((p) => keep.has(p.id))
 }
 
+/**
+ * Whether a pet is Loin's to fight with: his, and alive; (Chapter 8 round 2) Squall only once she's been given over
+ * at the raid, not from the final's win while she's still sat at Fenn's wheel.
+ */
+function inCrate(flags: ReadonlySet<string>, id: string): boolean {
+  if (!flags.has(id) || flags.has(`dead:${id}`)) return false
+  return id !== 'squall' || flags.has('c8.squall.given') || flags.has('c8.done')
+}
+
 /** The pets in the crate who aren't fighting: the ones storyTeam leaves out. */
 export function benched(flags: ReadonlySet<string>): string[] {
   const team = new Set(storyTeam(flags).map((p) => p.id))
-  return Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`) && !team.has(id))
+  return Object.keys(STORY_PETS).filter((id) => inCrate(flags, id) && !team.has(id))
 }
 
 /* ---------- Loin's moves ---------- */
@@ -77,6 +86,15 @@ export interface LoinMove {
   readonly seconds: number
   /** The flag that teaches it. Missing: always known. */
   readonly from?: string
+}
+
+/**
+ * (Chapter 8 round 10) The Loin move a told engine move stands for. Two of his moves can play as one engine move
+ * (Freewheel Click and Lane Drop are both `draft`), so the one picked is asked first, then the first by that id.
+ */
+export function loinMoveFor(moves: readonly LoinMove[], moveId: string, picked?: LoinMove | null): LoinMove | undefined {
+  if (picked && picked.moveId === moveId) return picked
+  return moves.find((m) => m.moveId === moveId)
 }
 
 export const LOIN_MOVES: readonly LoinMove[] = [
@@ -109,7 +127,7 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   // move of Loin's plays as, so each keeps its own name in a fight (the dex's, under the story's names)
   { id: 'pace-line', name: 'Pace Line', moveId: 'dx.draft-line', ask: '2:00 at 60 %, sat in', lo: 0.55, hi: 0.65, seconds: 120, from: 'c8.form' },
   { id: 'warden-pull', name: 'Warden Pull', moveId: 'dx.crosswind', ask: '10:00 at 95 %', lo: 0.92, hi: 0.98, seconds: 600, from: 'c8.drills' },
-  { id: 'standing-start', name: 'Standing Start', moveId: 'dx.out-of-the-saddle', ask: '12 s all out, from a standstill', lo: 1.5, hi: null, seconds: 12, from: 'c8-wren.won' },
+  { id: 'standing-start', name: 'Standing Start', moveId: 'dx.starting-block', ask: '12 s all out, from a standstill', lo: 1.5, hi: null, seconds: 12, from: 'c8-wren.won' },
   { id: 'drag-race', name: 'Drag Race', moveId: 'dx.launch-code', ask: '25 s at 150 %', lo: 1.45, hi: null, seconds: 25, from: 'c8.choice' },
   { id: 'into-the-wind', name: 'Into the Wind', moveId: 'dx.headwind', ask: '3:00 at 95 %, into it', lo: 0.92, hi: 0.98, seconds: 180, from: 'c8.choice' },
 ]
@@ -132,7 +150,7 @@ export function cleanAt(move: Pick<LoinMove, 'lo' | 'hi'>, share: number): numbe
 /* ---------- the people Loin fights ---------- */
 
 /** The moves and type of each man, by the name in the fight list. */
-const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['type']; who: string }>> = {
+const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['type']; who: string; saved?: number }>> = {
   Hester: { moves: ['snap', 'jump', 'rattle', PUSH_ON], type: 'sprint', who: 'hester' },
   Barnaby: { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'barnaby' },
   'Family toll-rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'tollrider' },
@@ -149,7 +167,11 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   // the heath's hold-up: Family road riders, sprinters, as the toll-riders are, and three of them
   'Family rider': { moves: ['snap', 'jump', 'rattle', PUSH_ON], type: 'sprint', who: 'tollrider' },
   // a courier's sprint, all of it at once off the line, and nothing she'll let you have back
-  Wren: { moves: ['snap', 'jump', 'double-kick', PUSH_ON], type: 'sprint', who: 'wren' },
+  // (Chapter 8 round 3) her own shape, not the hold-up's again: she comes to the line with all her Grit saved, so her
+  // big hit is a Breakaway before Loin's moved (a standing start: the move she teaches), and she's lighter after it.
+  // (round 4) As foeAction plays it, she sits on his wheel round one (Push on) and goes in round two: the hint says so.
+  // Take that one on a guard, then go round her
+  Wren: { moves: ['breakaway', 'snap', PUSH_ON], type: 'sprint', who: 'wren', saved: 8 },
   // nine years unbeaten on the Pan: the best sprinter in the valley, and in heat two his brother's fans at his back
   'Fenn Dacre': { moves: ['snap', 'jump', 'breakaway', 'rattle', PUSH_ON], type: 'sprint', who: 'fenn' },
 }
@@ -158,6 +180,9 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
 export const manArt = (name: string): string => MEN[name]?.who ?? 'rider'
 
 /* ---------- a story fight ---------- */
+
+/** (Chapter 8 round 1) The name the second blow of a diesel move ridden into the fans is told by. */
+export const INTO_THE_WIND = 'Into the wind'
 
 /** A fight that can't be won ends after this many rounds; how far Loin got is kept. */
 export const UNWINNABLE_ROUNDS = 6
@@ -175,6 +200,12 @@ export interface StoryFight {
   readonly dealt: number
   /** Beasts joining the man phase. */
   readonly joined: readonly BoutPet[]
+  /**
+   * (Chapter 8 round 1) How Loin rode the fans' heats on the Pan (`fansOn`): rounds he kept going into the wind with a
+   * diesel move, and rounds he sprinted or spun into it. Missing: none yet. (Round 2) a spin counted on its own, so
+   * Fenn's words say which: `spun` missing on an older fight is none.
+   */
+  readonly fans?: { readonly kept: number; readonly sprinted: number; readonly spun?: number }
 }
 
 export type SetupProblem = 'no-fight' | 'no-team'
@@ -198,7 +229,9 @@ export function setUpFight(id: string, phase: 1 | 2, flags: ReadonlySet<string>,
   const known = loinMoves(flags)
   const man = MEN[fight.man.name]
   const joined = (fight.beasts ?? []).map((b, i) => (flags.has(`${id}.down.${i}`) ? null : beastPet(b, i))).filter((p): p is BoutPet => !!p)
-  const bout = newBout([loinPet(known.map((m) => m.moveId))], [manPet(fight.man, man?.moves ?? [PUSH_ON], man?.type ?? 'diesel')])
+  const fresh = newBout([loinPet(known.map((m) => m.moveId))], [manPet(fight.man, man?.moves ?? [PUSH_ON], man?.type ?? 'diesel')])
+  // (Chapter 8 round 3) a man who comes to the line with his Grit saved up
+  const bout = man?.saved ? { ...fresh, b: { ...fresh.b, grit: man.saved } } : fresh
   return { fight, phase, bout, moves: known, dealt: 0, joined }
 }
 
@@ -225,6 +258,20 @@ export function foeAction(bout: Bout, side: SideId = 'b'): Action | null {
   return pet.moves.includes(PUSH_ON) ? { moveId: PUSH_ON, clean: 1 } : null
 }
 
+/** (Chapter 8 round 1) The fight with Ivo's fans on the strip: Fenn's final on the Pan. */
+export const FANS_FIGHT = 'c8-twins'
+
+/**
+ * (Chapter 8 round 1) Whether the round about to be played is a heat into Ivo's fans: the second round of every three
+ * (2, 5, 8...) in Fenn's final. Into that headwind a sprint or a spin only half lands (half, both sides,
+ * so Fenn sits up too), and a diesel move ridden into it counts twice: keep going into it.
+ */
+export const fansOn = (f: Pick<StoryFight, 'fight' | 'phase' | 'bout'>): boolean =>
+  f.fight.id === FANS_FIGHT && f.phase === 2 && f.bout.round % 3 === 2
+
+/** What a sprint or a spin is worth into the fans. */
+export const INTO_FANS = 0.5
+
 export interface RoundOut {
   readonly fight: StoryFight
   readonly log: readonly BoutEvent[]
@@ -237,10 +284,31 @@ export interface RoundOut {
  * round, less what the rider deflected. A man who can't be dropped stops the fight after UNWINNABLE_ROUNDS.
  */
 export function playStoryRound(f: StoryFight, mine: Action | null, deflected = 0): RoundOut {
-  const extra = f.phase === 2 ? beastStrikes(f.bout.round, f.joined, 'b', f.joined.map(() => deflected)) : []
-  const { bout, log } = playRound(f.bout, mine, foeAction(f.bout), { extra })
-  const dealt = f.dealt + log.reduce((a, e) => a + ((e.k === 'hit' && e.side === 'a') || (e.k === 'reflect' && e.side === 'a') ? e.damage : 0), 0)
-  const next = { ...f, bout, dealt }
+  const beasts = f.phase === 2 ? beastStrikes(f.bout.round, f.joined, 'b', f.joined.map(() => deflected)) : []
+  let foe = foeAction(f.bout)
+  let fans = f.fans
+  const extra = [...beasts]
+  if (fansOn(f)) {
+    // heat two, into the fans: a sprint or a spin is worth half, his and Loin's; a diesel strike Loin rides into it
+    // lands again, as the wind he's keeping going into takes Fenn's legs as well
+    const wind = (a: Action | null): Action | null => {
+      const m = a ? moveById(a.moveId) : undefined
+      return a && m && m.power > 0 && (m.type === 'sprint' || m.type === 'spin') ? { ...a, clean: Math.max(0.5, a.clean * INTO_FANS) } : a
+    }
+    foe = wind(foe)
+    const m = mine ? moveById(mine.moveId) : undefined
+    const usable = !!mine && !!m && canUse(f.bout.a, mine.moveId)
+    if (usable && m && mine && m.power > 0 && m.type === 'diesel') {
+      // (the wind's own blow, so neither type's match-up: it lands as a climb does on a sprinter, even)
+      extra.unshift({ side: 'a', name: INTO_THE_WIND, type: 'climb', power: Math.round(m.power * Math.min(1, Math.max(0.5, mine.clean))), punch: activePet(f.bout.a).stats.punch, deflected: 0 })
+      fans = { kept: (fans?.kept ?? 0) + 1, sprinted: fans?.sprinted ?? 0, spun: fans?.spun ?? 0 }
+    } else if (usable && m && m.power > 0 && m.type === 'sprint') fans = { kept: fans?.kept ?? 0, sprinted: (fans?.sprinted ?? 0) + 1, spun: fans?.spun ?? 0 }
+    else if (usable && m && m.power > 0 && m.type === 'spin') fans = { kept: fans?.kept ?? 0, sprinted: fans?.sprinted ?? 0, spun: (fans?.spun ?? 0) + 1 }
+    mine = wind(mine)
+  }
+  const { bout, log } = playRound(f.bout, mine, foe, { extra })
+  const dealt = f.dealt + log.reduce((a, e) => a + ((e.k === 'hit' && e.side === 'a') || (e.k === 'reflect' && e.side === 'a') || (e.k === 'extra' && e.side === 'a') ? e.damage : 0), 0)
+  const next = { ...f, bout, dealt, ...(fans ? { fans } : {}) }
   // (Chapter 6 round 2) both sides out in the same round: the last of theirs went down, so it's the rider's, whoever
   // struck first (the engine's own rule would hand it to the side that swung first, and tell it as a loss)
   if (bout.winner && bout.b.pets.every((p) => p.legs <= 0)) return { fight: { ...next, bout: { ...bout, winner: 'a' } }, log: log.map((e) => (e.k === 'win' ? { ...e, side: 'a' as const } : e)), over: 'won' }
@@ -268,6 +336,15 @@ export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set
     else if (f.dealt >= CLOSE_AT) set.push(`${id}.close`)
     return { set, unset: over === 'lost' ? [`${id}.close`] : [`${id}.dropped`] }
   }
+  // (Chapter 8 round 1) how the fans' heats were ridden, for Fenn's words after: kept going into them, or sprinted
+  const fansSet = f.fans ? [...(f.fans.kept ? [`${id}.fans.kept`] : []), ...(f.fans.sprinted ? [`${id}.fans.sprinted`] : []), ...(f.fans.spun ? [`${id}.fans.spun`] : [])] : []
+  const fansUnset = f.fight.id === FANS_FIGHT && f.phase === 2 ? [`${id}.fans.kept`, `${id}.fans.sprinted`, `${id}.fans.spun`].filter((x) => !fansSet.includes(x)) : []
+  const out = fightFlagsOf(f, over)
+  return { set: [...out.set, ...fansSet], unset: [...out.unset, ...fansUnset] }
+}
+
+function fightFlagsOf(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set: string[]; unset: string[] } {
+  const id = f.fight.id
   // (a win clears a close loss before it: nothing later reads a won ride as close)
   if (over === 'won') return { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`, ...(f.phase === 2 && f.fight.man ? [`${id}.close`, `${id}.timid`] : [])] }
   // (lost on the bike after taking half his Legs or more: close, so the line after can say so, or not)
@@ -285,10 +362,25 @@ export const CLOSE_SHARE = 0.5
 /** (Chapter 7 round 4) Under this share of a man's Legs taken in a lost ride, Loin never really had a go: timid. */
 export const TIMID_SHARE = 0.25
 
+/**
+ * (Chapter 8 round 8) Whether Loin went round every round and blew up each time: every ask he rode but a guard a spin strike
+ * (`spins` of `strikes`), and every one of them over its band. Guards (Hedge Line) are left out, so a guard first still
+ * counts; a single sprint among the strikes doesn't.
+ */
+export const wentRoundOver = (o: { spins: number; strikes: number; spinsOver: number }): boolean =>
+  o.spins > 0 && o.spins === o.strikes && o.spinsOver === o.spins
+
 /** Every story pet in a fight's flags, for the join line: `joins` on a won fight. */
 export function joinsOn(f: StoryFight, over: 'won' | 'lost' | 'ended'): readonly string[] {
   return over === 'won' && f.phase === (f.fight.kind === 'boss' ? 2 : f.fight.kind === 'man' ? 2 : 1) ? (f.fight.joins ?? []) : []
 }
+
+/**
+ * (Chapter 8 round 5) The foe's hits in a round's log that landed on a guard of the rider's: halved or blocked, or struck
+ * into a raised one (Hedge Line, `guardUp`), so a loss line can say his guard was up.
+ */
+export const guardedHits = (log: readonly BoutEvent[], foe: SideId = 'b'): number =>
+  log.filter((e) => e.k === 'hit' && e.side === foe && e.damage > 0 && (e.blocked || e.guarded === true)).length
 
 /**
  * The hits in a round's telling (the log in the order it's told) that went through a guard: a move that ignores guards

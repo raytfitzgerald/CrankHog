@@ -5,14 +5,14 @@
 
 import { activePet, canUse, costOf, moveById, swapIn, type BoutEvent, type BoutPet } from '@core/battles'
 import {
-  CLOSE_AT, cleanAt, guardFirst, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
+  CLOSE_AT, cleanAt, fansOn, guardFirst, guardedHits, INTO_THE_WIND, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, wentRoundOver, manArt, menuCursor, playStoryRound, setUpFight, loinMoveFor, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
 import { animalPortrait, ANIMALS, portrait, withGrid } from '../world-art/cast'
 import { H, S, UI, W } from '../world-art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { propPortrait, PROPS } from './art/props'
-import { CHOICE_GUARD, COUNTDOWN, type Game, type Input, type OptionHit } from './game'
+import { CHOICE_GUARD, COUNTDOWN, font, type Game, type Input, type OptionHit } from './game'
 
 const NIGHT = '#111d36'
 const PAPER = '#f4efe4'
@@ -33,6 +33,8 @@ interface Option {
   readonly act: () => void
 }
 
+const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
 /** A line of the fight's telling; the bars move only when the line saying why comes up. */
 interface Line {
   readonly s: string
@@ -44,6 +46,8 @@ interface Line {
   readonly spent?: string
   /** Grit to show for a side from this line on: it drops as a move is told and comes back at the round's end. */
   readonly grit?: readonly ['a' | 'b', number]
+  /** (Chapter 8 round 2) The round the header shows while this line is up: the heat being announced, not the one told. */
+  readonly round?: number
 }
 
 /** What Loin's own moves do, in the story's words, where the engine move's words are for pets. */
@@ -52,7 +56,23 @@ const LOIN_DOES: Readonly<Record<string, string>> = {
   'breathe-out': 'You get 40 % of your Legs back.',
   // (Chapter 6 round 3) an easy ride that sharpens him, not one that heals: said as what it does
   'supper-first': 'Snap up: you\u2019re quicker for 2 rounds.',
+  // (Chapter 8 round 1) the road company's, in the story's words: the dex's are for pets and friends riding
+  // (round 13) worded to fit the help's four lines beside the picture, even short of Grit
+  'pace-line': 'Blocks half of this round, out of the wind.',
+  'warden-pull': 'Goes through a guard. Nobody comes past.',
+  'standing-start': 'Hit that always goes first: off the line before anybody.',
+  'drag-race': 'Big hit, flat out from the lamp.',
+  'into-the-wind': 'The foe\u2019s moves cost 2 more Grit for 2 rounds.',
 }
+
+/** (Chapter 8 round 1) Said as heat two comes round in Fenn's final, and as it ends. */
+// (round 2) said before the heat's moves are picked, every third heat from the second, counting up
+const HEAT_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+const heatWord = (n: number): string => HEAT_WORDS[n - 1] ?? String(n)
+const FANS_ON = (n: number): string => `Heat ${heatWord(n)}. Ivo\u2019s fans come on: a headwind straight down the strip. A sprint or a spin only half lands into it. Keep going into it: a diesel move counts twice.`
+const FANS_OFF = (n: number): string => `The fans die down. Heat ${heatWord(n)}.`
+/** (Chapter 8 round 2) Whether a round of Fenn's final is a heat into the fans (fansOn's rule, for any round). */
+const fansRound = (f: { fight: { id: string }; phase: number }, round: number): boolean => f.fight.id === 'c8-twins' && f.phase === 2 && round % 3 === 2
 
 /** What a move's after-effect does, said when it happens. `{me}` the one who moved, `{foe}` the other. */
 const EFFECT_WORDS: Readonly<Record<string, string>> = {
@@ -201,17 +221,28 @@ function heathBack(g: CanvasRenderingContext2D, night: boolean): void {
   hills(g, night ? '#26301e' : '#6a7a34', W, H, (x) => S * (92 + Math.sin(x / S / 40) * 2))
   g.fillStyle = night ? '#1e2618' : '#5a6a2a'
   for (let y = Math.round(S * 94); y < H; y += 5) for (let x = (y * 7) % 11; x < W; x += 13) g.fillRect(x, y, 2, 1)
+  // (Chapter 8 round 1) the road across: a pale dirt track, rising a little to the right, worn into two ruts
+  for (let x = 0; x < W; x += 2) {
+    const top = Math.round(S * (99 - x / W * 3 + Math.sin(x / S / 30) * 0.8))
+    g.fillStyle = night ? '#4a4434' : '#b8a678'
+    g.fillRect(x, top, 2, Math.round(S * 5))
+    g.fillStyle = night ? '#3a3628' : '#9a8a5e'
+    g.fillRect(x, top + Math.round(S * 1.2), 2, 1)
+    g.fillRect(x, top + Math.round(S * 3.6), 2, 1)
+  }
 }
 
 /** (Chapter 8) The Pan behind a fight: white salt flat to the hills, under the full moon, the lamps either end of the strip. */
-function panBack(g: CanvasRenderingContext2D, t: number): void {
-  // the moon, and the far hills black against the sky
+function panBack(g: CanvasRenderingContext2D, t: number, fans = false, reduced = false): void {
+  // the moon, and the far hills black against the sky (round 1: up over the gap between the two sides, never a halo
+  // behind the man's head)
+  const MX = 168, MY = 18
   g.fillStyle = 'rgba(240, 240, 220, 0.12)'
-  g.beginPath(); g.arc(S * 230, S * 26, S * 14, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.arc(S * MX, S * MY, S * 14, 0, Math.PI * 2); g.fill()
   g.fillStyle = '#f0eedc'
-  g.beginPath(); g.arc(S * 230, S * 26, S * 8, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.arc(S * MX, S * MY, S * 8, 0, Math.PI * 2); g.fill()
   g.fillStyle = '#d8d6c4'
-  g.beginPath(); g.arc(S * 227, S * 24, S * 2, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.arc(S * (MX - 3), S * (MY - 2), S * 2, 0, Math.PI * 2); g.fill()
   hills(g, '#141a2a', W, H, (x) => S * (78 + Math.sin(x / S / 25) * 3 + Math.sin(x / S / 9) * 1.2))
   // the salt, flat, cracked into plates, brighter toward the moon
   hills(g, '#b8b8b4', W, H, () => S * 84)
@@ -219,8 +250,45 @@ function panBack(g: CanvasRenderingContext2D, t: number): void {
   g.fillRect(0, Math.round(S * 90), W, H - Math.round(S * 90))
   g.fillStyle = '#a4a4a0'
   for (let y = Math.round(S * 86); y < H; y += Math.round(S * 4)) for (let x = (y * 13) % 37; x < W; x += Math.round(S * 26)) g.fillRect(x, y, Math.round(S * 9), 1)
-  // the lamps on their poles at the strip's two ends, flickering
-  for (const lx of [40, 290]) {
+  // (Chapter 8 round 2) Fenn's final, in a heat into the fans: Ivo's two fans up on the horizon, big round sails of
+  // slats turning, and the wind's streaks blowing across the salt; (round 3) left of the moon, between the riders over
+  // the dark hills, where nobody stands (at 206 and 232 they were behind Fenn and his bike)
+  if (fans) {
+    // (round 10) and a little further left, both clear of the 3, 2, 1 card in the middle (from 134 across)
+    for (const fx of [100, 124]) {
+      // (round 6) stood lower on the horizon, their rims clear of the heat label's box (y 83 to 98)
+      const cx = S * fx, cy = S * 74, R = S * 6.8
+      g.fillStyle = '#3a2a1a'
+      g.fillRect(Math.round(cx - S * 4), Math.round(S * 79), Math.round(S * 1.4), Math.round(S * 6))
+      g.fillRect(Math.round(cx + S * 2.6), Math.round(S * 79), Math.round(S * 1.4), Math.round(S * 6))
+      g.fillRect(Math.round(cx - S * 5), Math.round(S * 83.4), Math.round(S * 10), Math.round(S * 1.2))
+      g.strokeStyle = '#6a4a2a'
+      g.lineWidth = Math.max(1, Math.round(S * 1))
+      g.beginPath(); g.ellipse(cx, cy, R * 0.85, R, 0, 0, Math.PI * 2); g.stroke()
+      const spin = reduced ? 0 : t * 4 + fx
+      g.fillStyle = '#c8a874'
+      for (let k = 0; k < 6; k++) {
+        const ang = spin + (k * Math.PI) / 3
+        g.beginPath()
+        g.moveTo(cx, cy)
+        g.lineTo(cx + Math.cos(ang - 0.22) * R * 0.85, cy + Math.sin(ang - 0.22) * R)
+        g.lineTo(cx + Math.cos(ang + 0.22) * R * 0.85, cy + Math.sin(ang + 0.22) * R)
+        g.closePath(); g.fill()
+      }
+      g.fillStyle = '#2a2a34'
+      g.beginPath(); g.arc(cx, cy, S * 1.2, 0, Math.PI * 2); g.fill()
+    }
+    // the wind: pale streaks over the salt, blowing down the strip from the fans
+    g.fillStyle = 'rgba(240, 244, 250, 0.55)'
+    for (let i = 0; i < 9; i++) {
+      const y = Math.round(S * (88 + ((i * 37) % 60)))
+      const len = S * (14 + (i * 7) % 12)
+      const x = ((reduced ? i * 61 : i * 61 + t * 120 * (1 + (i % 3) * 0.3)) * S) % (W + len) - len
+      g.fillRect(Math.round(W - x), y, Math.round(len), Math.max(1, Math.round(S * 0.6)))
+    }
+  }
+  // the lamps on their poles at the strip's two ends, flickering (the right one at the very edge, clear of the dogs)
+  for (const lx of [40, 312]) {
     g.fillStyle = '#2a2a34'
     g.fillRect(Math.round(S * lx), Math.round(S * 60), Math.round(S * 1.4), Math.round(S * 26))
     const a = 0.25 + Math.sin(t * 9 + lx) * 0.04
@@ -334,9 +402,21 @@ export class FightScreen {
   private telling = 1
   /** How the last ask was ridden off its band. */
   private offBand: 'under' | 'over' | null = null
+  /** (Chapter 8 round 10) the Loin move just ridden, so a told move names it, not another on the same engine move */
+  private ridden: LoinMove | null = null
   /** Asks ridden, and how many of them under the band (every one: the Fair's last km ridden too easy). */
   private asks = 0
   private easyAsks = 0
+  /** (Chapter 8 round 6) Whether any ask ridden on the bike was a spin move (going round), for the loss line after. */
+  /** (Chapter 8 round 7) a spin strike only: a spin guard (Hedge Line) isn't going round anybody. */
+  private spun = false
+  /** (Chapter 8 round 7) Spin strikes ridden, and how many of them over their band, for "then you blew up doing it". */
+  private spins = 0
+  private spinsOver = 0
+  /** (Chapter 8 round 8) Asks ridden that weren't guards (strikes, spin or sprint, and the rest), so a guard first never spoils `spun.over`. */
+  private strikes = 0
+  /** (Chapter 8 round 4) Hits the man landed on Loin through a guard of his (half blocked), so the line after can say. */
+  private guardedHits = 0
   /** Set once the last line of a finished fight has been read. */
   done = false
 
@@ -344,6 +424,7 @@ export class FightScreen {
     this.f = f
     const foe = activePet(f.bout.b)
     if (f.phase === 1) this.say(`${foe.name} wants a fight. ${activePet(f.bout.a).name} goes in.`)
+    else if (f.fight.id === 'c8-twins') this.say('Fenn Dacre, on the chalk. Heat after heat, the lamp dropping for each, and every third heat, from heat two, Ivo puts his fans on.')
     else if (f.fight.id === 'c2-hester') this.say('Six heats to the bridge. She takes the early ones. Short and hard every heat, the way you carry beans, and her legs go first.')
     else this.say(f.fight.man?.legs === null ? `${foe.name}. You can\u2019t drop him. See how close you get.` : `Loin against ${f.fight.man?.called ?? foe.name}, on the bike.`)
     // (Chapter 7 round 1) with her, or him: whoever Loin rides against
@@ -376,22 +457,32 @@ export class FightScreen {
     // after can say he was too easy rather than too hard (never on the dev panel's skip)
     const under = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.asks > 0 && this.easyAsks * 2 > this.asks
     const uid = `${f.fight.id}.under`
+    // (Chapter 8 round 4) lost on the bike having taken a hit of his on a guard: `<id>.guarded` (never on a skip)
+    const guarded = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.guardedHits > 0
+    const gid = `${f.fight.id}.guarded`
+    // (Chapter 8 round 6) lost on the bike having gone round (a spin move ridden): `<id>.spun` (never on a skip)
+    const spun = this.f.phase === 2 && !!this.f.fight.man && over === 'lost' && win === undefined && this.spun
+    const sid = `${f.fight.id}.spun`
+    // (Chapter 8 round 7) gone round every round (every ask a spin strike) and over its band every time: `<id>.spun.over`
+    // (round 8) every strike ridden, that is: a guard first (Hedge Line) is no sprint
+    const spunOver = spun && wentRoundOver({ spins: this.spins, strikes: this.strikes, spinsOver: this.spinsOver })
+    const oid = `${f.fight.id}.spun.over`
     return {
-      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : [])],
-      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid])],
+      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : []), ...(under ? [uid] : []), ...(guarded ? [gid] : []), ...(spun ? [sid] : []), ...(spunOver ? [oid] : [])],
+      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : []), ...(under ? [] : [uid]), ...(guarded ? [] : [gid]), ...(spun ? [] : [sid]), ...(spunOver ? [] : [oid])],
       after: FightScreen.afterScript(f.fight.id, f.phase),
     }
   }
 
   /** A line too long for the box's two lines goes as two, split between sentences. */
-  private say(s: string, legs?: readonly [string, number], more?: Pick<Line, 'active' | 'spent' | 'grit'>): void {
+  private say(s: string, legs?: readonly [string, number], more?: Pick<Line, 'active' | 'spent' | 'grit' | 'round'>): void {
     const extra = { ...(legs ? { legs } : {}), ...more }
     if (!legs && s.length > LINE_MAX) {
       // what the line changes on the field comes with its first part
       const parts = s.match(/[^.?!]+[.?!]+[\u2019\u201d]?\s*/g) ?? [s]
       let cur = ''
       let first = true
-      const push = (t: string) => { this.lines.push(first ? { s: t, ...extra } : { s: t }); first = false }
+      const push = (t: string) => { this.lines.push(first ? { s: t, ...extra } : { s: t, ...(more?.round ? { round: more.round } : {}) }); first = false }
       for (const p of parts) {
         if (cur && (cur + p).trim().length > LINE_MAX) { push(cur.trim()); cur = '' }
         cur += p
@@ -407,7 +498,7 @@ export class FightScreen {
   }
 
   private moveName(side: 'a' | 'b', moveId: string): string {
-    if (side === 'a' && this.f.phase === 2) return this.f.moves.find((m) => m.moveId === moveId)?.name ?? moveById(moveId)?.name ?? moveId
+    if (side === 'a' && this.f.phase === 2) return loinMoveFor(this.f.moves, moveId, this.ridden)?.name ?? moveById(moveId)?.name ?? moveId
     return moveById(moveId)?.name ?? moveId
   }
 
@@ -441,10 +532,12 @@ export class FightScreen {
     for (const [i, e] of told.entries()) {
       if (e.k === 'move') {
         last = { side: e.side, pet: e.pet, move: e.move }
-        const ragged = e.clean < 0.95 ? (e.side === 'a' && this.offBand ? OFF_BAND[this.offBand] : ' Ridden ragged.') : ''
         // a move that doesn't hit says what it did
         const m = moveById(e.move)
-        const loin = e.side === 'a' && this.f.phase === 2 ? this.f.moves.find((x) => x.moveId === e.move) : undefined
+        // (Chapter 8 round 1) a sprint or a spin into the fans only half lands: that's the wind, not the riding
+        const windy = fansOn(before) && !!m && m.power > 0 && (m.type === 'sprint' || m.type === 'spin')
+        const ragged = windy ? ' Into the fans: it only half lands.' : e.clean < 0.95 ? (e.side === 'a' && this.offBand ? OFF_BAND[this.offBand] : ' Ridden ragged.') : ''
+        const loin = e.side === 'a' && this.f.phase === 2 ? loinMoveFor(this.f.moves, e.move, this.ridden) : undefined
         const did = m && m.kind !== 'strike' ? ` ${(loin && LOIN_DOES[loin.id]) ?? m.does}` : ''
         const cost = m ? costOf(before.bout[e.side], m) : 0
         this.say(`${this.nameOf(e.side, e.pet)}: ${this.moveName(e.side, e.move)}.${ragged}${did}`, undefined, cost ? { grit: spend(e.side, -cost) } : undefined)
@@ -476,6 +569,8 @@ export class FightScreen {
         if (words && !beaten) this.say(words.split('{me}').join(me.name).split('{foe}').join(them.name), undefined, back)
         else if (back) this.say('', undefined, back)
       }
+      // (Chapter 8 round 1) Loin keeping going into the fans: the wind takes the man's legs too
+      else if (e.k === 'extra' && e.side === 'a' && e.name === INTO_THE_WIND) this.say(`Into the wind, and ${midLine(this.nameOf('b', e.target))} sits up: ${e.damage} more.`, take('b', e.target, e.damage))
       else if (e.k === 'extra') this.say(`${e.name} goes for you: ${e.damage}.`, take(e.side === 'a' ? 'b' : 'a', e.target, e.damage))
       // Loin spent is said once, by the fight's end
       // Loin spent, or the last one standing on a side that's lost, is said once, by the fight's end
@@ -499,9 +594,14 @@ export class FightScreen {
     const before = this.f
     const out = playStoryRound(this.f, moveId ? { moveId, clean } : null, deflected)
     this.f = out.fight
+    if (this.f.phase === 2) this.guardedHits += guardedHits(out.log)
     this.telling = before.bout.round
     this.tell(out.log, before, !!out.over)
     this.offBand = null
+    // (Chapter 8 round 1) the fans: said as heat two comes round, and as it's over
+    // (round 2) counted up, and the header showing the heat the line is about
+    if (!out.over && fansOn(this.f)) this.say(FANS_ON(this.f.bout.round), undefined, { round: this.f.bout.round })
+    else if (!out.over && fansOn(before)) this.say(FANS_OFF(this.f.bout.round), undefined, { round: this.f.bout.round })
     if (out.over) {
       this.over = out.over
       const foe = activePet(this.f.bout.b).name
@@ -627,8 +727,16 @@ export class FightScreen {
     this.offBand = avg < r.move.lo ? 'under' : r.move.hi !== null && avg > r.move.hi ? 'over' : null
     this.asks++
     if (this.offBand === 'under') this.easyAsks++
+    const mv = moveById(r.move.moveId)
+    if (mv?.kind !== 'guard') this.strikes++
+    if (mv?.type === 'spin' && mv.kind === 'strike') {
+      this.spun = true
+      this.spins++
+      if (this.offBand === 'over') this.spinsOver++
+    }
     // the ask was ridden: it counts toward the minutes on the end card
     g.addRidden(r.move.seconds)
+    this.ridden = r.move
     this.play(r.move.moveId, cleanAt(r.move, avg), g.auto ? 0.5 : 0)
   }
 
@@ -643,7 +751,7 @@ export class FightScreen {
     if (place === 'hills') for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
     else if (place === 'wood') woodBack(g, t)
     else if (place === 'heath') heathBack(g, night)
-    else if (place === 'pan') panBack(g, t)
+    else if (place === 'pan') panBack(g, t, fansRound(this.f, this.shownRound()), REDUCED_MOTION)
     else mountainBack(g, place, night)
     // the two patches of ground they stand on
     // in a race Loin's patch sits higher, so the move menu's box (taller than the telling's) never cuts into his wheels
@@ -817,6 +925,13 @@ export class FightScreen {
   }
 
   /** The boxes, on the game's grid (the page has it scaled to the screen). */
+  /** The round the header (and the backdrop's fans) are on: the line's own if it says, else the one being told, else the next. */
+  private shownRound(): number {
+    const own = this.lines[0]?.round
+    if (own) return own
+    return this.lines.length || this.over ? this.telling : this.f.bout.round
+  }
+
   drawUi(g: CanvasRenderingContext2D): void {
     const a = this.onField('a'), b = this.onField('b')
     this.status(g, b, 'b', 18, 15, this.shownGrit.get('b') ?? this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
@@ -825,9 +940,11 @@ export class FightScreen {
     g.font = '600 11.25px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = PAPER
     // under the foe's box and its tell, on the left: the top right corner is where the app's device chip sits over the canvas
-    const round = this.lines.length || this.over ? this.telling : this.f.bout.round
+    const round = this.shownRound()
     const name = this.f.phase === 1 && this.f.fight.beastsName ? this.f.fight.beastsName : this.f.fight.name
-    const head = `${name.toUpperCase()}  \u00b7  ROUND ${round}`
+    // (Chapter 8 round 2) Fenn's final counts heats, and says which go into the fans, menu and all
+    const pan = this.f.fight.id === 'c8-twins' && this.f.phase === 2
+    const head = pan ? `${name.toUpperCase()}  \u00b7  HEAT ${round}${fansRound(this.f, round) ? '  \u00b7  INTO THE FANS' : ''}` : `${name.toUpperCase()}  \u00b7  ROUND ${round}`
     const hw = Math.ceil(g.measureText(head).width) + 12
     g.fillStyle = 'rgba(17,29,54,.6)'
     g.fillRect(18, 83, hw, 15)
@@ -995,6 +1112,8 @@ export class FightScreen {
     const sel = opts[this.choice]
     if (sel) out.push(`${sel.label}: ${sel.why ? `${sel.detail} ${sel.why}` : sel.detail}`)
     const next = foeAction(this.f.bout, 'b')
+    // (Chapter 8 round 2) a heat into the fans said where the choice is made, phone too
+    if (fansRound(this.f, this.f.bout.round)) out.push(`Heat ${this.f.bout.round}, into Ivo\u2019s fans: a sprint or a spin only half lands, a diesel move counts twice.`)
     if (next) { const ty = TYPE_WORD[moveById(next.moveId)?.type ?? '']; out.push(`${activePet(this.f.bout.b).name} looks ready to: ${this.moveName('b', next.moveId)}${ty ? ` (${ty.toLowerCase()})` : ''}`) }
     return out
   }
@@ -1006,7 +1125,13 @@ export class FightScreen {
     g.fillStyle = NIGHT
     g.textBaseline = 'top'
     g.fillText(r.move.name, 30, 193.5)
-    this.game.write(g, r.move.ask, 150, 196.5, 300, 12, '#3a3f4a')
+    // (Chapter 8 round 10) the ask after the name as it measures, or under it when a long name leaves no room
+    const nameEnd = 30 + g.measureText(r.move.name).width
+    g.font = font(12)
+    const askW = g.measureText(r.move.ask).width
+    const askX = Math.max(150, Math.ceil(nameEnd + 10))
+    if (askX + askW <= 410) this.game.write(g, r.move.ask, askX, 196.5, 410 - askX, 12, '#3a3f4a')
+    else this.game.write(g, r.move.ask, 30, 208.5, 380, 11.25, '#3a3f4a')
     const left = r.move.seconds - r.done
     g.font = '700 16.5px "Saira Condensed", system-ui, sans-serif'
     g.textAlign = 'right'
