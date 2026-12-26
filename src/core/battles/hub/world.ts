@@ -653,19 +653,53 @@ joinWE(gravel, 9, quay, 9)
 /* ---------- Flats Road, south to Saltpan ---------- */
 
 const flatsRoad = outdoors('hub.route5', 'Flats Road', 24, 40)
-{
-  const p = flatsRoad.p
-  p.rect(1, 33, 22, 6, '_').rect(13, 3, 8, 10, ':').rect(6, 23, 9, 7, ':')
-  p.rect(10, 0, 2, 9, 'p')
-    .rect(3, 7, 9, 2, 'p')
-    .rect(3, 7, 2, 14, 'p')
-    .rect(3, 19, 15, 2, 'p')
-    .rect(16, 19, 2, 14, 'p')
-    .rect(10, 31, 8, 2, 'p')
-    .rect(10, 31, 2, 9, 'p')
-  p.rect(1, 12, 1, 6, 'f').rect(20, 22, 3, 6, 't').rect(6, 11, 3, 5, 't').set(4, 35, 'k').set(19, 36, 'k').set(12, 2, 's')
-}
+// South from the Quay to the flats (round 2): the meadow and the copse, then the saltmarsh, two creeks winding in from
+// the sea with mud flats, shallows and reeds and a footbridge over each, then sand, dunes and the old beacon.
+paintRows(flatsRoad, [
+  'ttttttttttpptttttttttttt',
+  'ttttggggggppgggggggggggt',
+  'tttgggggggppsggggggggggt',
+  'tgggggggggppgg::::::gggt',
+  'thhghhhhhgppg::::::::ggt',
+  'tgggggggggppg::::::::ggt',
+  'tgggggggggppg::::::::ggt',
+  'tggpppppppppg::::::::ggt',
+  'tggpppppppppg::::::::ggt',
+  'tggppgggggggg:::::Y::ggt',
+  'tggppgtttgggg:::::::gggt',
+  'tggppgttttggggg:::::gggt',
+  'tggppttttggggggggggggggt',
+  'tggppgtttggggggggggggggt',
+  'tggppgttwwwwwgggggggggwt',
+  'tggppgwwwwwwwwwgggggwwqt',
+  'tww==wwwgggggwwwwwwwwwgt',
+  'tww==wgggggggggwwwwwgggt',
+  'tggppgggqqmmmggggggggggt',
+  'tggpppppppppppppppgqqggt',
+  't::pppppppppppppppgggggt',
+  't::ggggggg:::gggppgggggt',
+  't::ggggggg:::gggpp:::ggt',
+  't::ggg::::ggggggpp:::ggt',
+  'tggggg::::ggggggpp:::ggt',
+  'tgggggwwwggggggg==wwwqwt',
+  'tgggggwwwwwggggg==wwwwqt',
+  'tggggggggwwwqqww==__gggt',
+  'tgggggg_gggwwwww==gggggt',
+  'kg_g__g____g__:_pp_mmm_k',
+  'k_gg_g________g_pp_____k',
+  'k_________pppppppp_____k',
+  'k_____uu__pppppppp___:_k',
+  'k__:______pp_:____uuuu_k',
+  'k:________pp______ukuu_k',
+  'k_uuku____pp______uuuu_k',
+  'k_uuuu__:_pp___:___GGG_k',
+  'k_________pp__uuu__G:G_k',
+  'k_________pp___________k',
+  'kkkkkkkkkkppkkkkkkkkkkkk',
+])
 flatsRoad.thing(12, 2, 'FLATS ROAD. South to Saltpan.', { k: 'map' })
+flatsRoad.thing(18, 9, 'A milepost in the long grass. QUAY 2. SALTPAN 3. Someone has added: WIND 11.')
+flatsRoad.thing(20, 37, 'The old beacon, fallen in. They lit it when the tide came over the marsh.')
 trainer(flatsRoad, 'tr.cole', 15, 11, 'left')
 trainer(flatsRoad, 'tr.fern', 12, 25, 'down')
 folk(flatsRoad, 'Sand-blown rider', 13, 35, 'up', 'Wind on the flats only ever blows in your face. Both ways. I’ve checked.')

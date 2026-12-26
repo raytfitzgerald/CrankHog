@@ -1004,7 +1004,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'stonewall': {
-      if (map.id.startsWith('hub.') && stony(map)) scree(g, x, y, tx, ty, map)
+      if (map.id.startsWith('hub.')) plainGround(g, x, y, tx, ty, map, groundAround(map, tx, ty, ['stonewall']))
       else grass(g, x, y, tx, ty)
       rect(g, x, y + 4, TILE, 10, '#8a8a92')
       for (let j = 0; j < 2; j++) for (let i = (j ? 4 : 0); i < TILE; i += 8) { rect(g, x + i, y + 4 + j * 5, 7, 4, '#a4a4ac'); rect(g, x + i, y + 8 + j * 5, 7, 1, '#6a6a72') }
