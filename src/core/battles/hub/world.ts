@@ -1117,7 +1117,7 @@ let skyHut: Draft | undefined
 mapSign(sky, 2, 17, 'SKYHOLD. The top of the world. The Frostfall back west.')
 sky.thing(40, 28, 'A bell clapper, as long as your arm, half buried in what’s left of the old belfry. It must have fallen with it, years ago.', { k: 'quest', questId: BELL, part: 'clapper' })
 // the old belfry that fell off the low crag's edge: a broken ring of its walls, the clapper lying inside
-sky.p.rect(38, 27, 2, 1, 'G').rect(41, 27, 2, 1, 'G').set(38, 28, 'G').set(42, 28, 'G').rect(38, 29, 5, 1, 'G').set(40, 28, 'k').rect(39, 26, 2, 1, 'p')
+sky.p.rect(38, 27, 2, 1, 'G').rect(41, 27, 2, 1, 'G').rect(38, 28, 2, 1, 'G').rect(41, 28, 2, 1, 'G').rect(38, 29, 5, 1, 'G').set(40, 28, 'k').rect(39, 26, 2, 1, 'p')
 trainer(sky, 'tr.vesper', 17, 16, 'right')
 trainer(sky, 'tr.aldous', 38, 6, 'down')
 joinWE(frost, 15, sky, 15)

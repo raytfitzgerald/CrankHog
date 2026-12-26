@@ -925,7 +925,7 @@ const bell: QuestDef = {
       if (s.step === BELL_STEP.collect) return { lines: [`Still need ${list(bellPartsMissing(s).map((p) => BELL_PART_WORDS[p]))}.`], quests: qs }
       if (s.step === BELL_STEP.ride)
         return { lines: [`Clapper hung, rope on. Now ${BELL_RIDE_MIN} minutes of real riding, anywhere, and the windlass is yours.`], quests: qs }
-      if (s.step === BELL_STEP.rung) return { lines: ['You rang it. I heard it from here. Everyone heard it. Possibly everyone everywhere.'], quests: qs }
+      // once it's rung, the keeper's words are `again`'s, which put another find out when it's due
       return null
     }
     if (part === 'bell') {

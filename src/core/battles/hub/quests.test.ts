@@ -284,6 +284,24 @@ describe('Skyhold’s bell', () => {
   })
 })
 
+describe('finding one again', () => {
+  // (the Mac's find) TownPage asks `again` only when `talk` has nothing to say, so once a quest is done, `talk` must
+  // say nothing to whoever `again` belongs to, or the find never comes back
+  it('leaves every finished quest’s again part to again', () => {
+    const withAgain = QUESTS.filter((q) => q.again)
+    expect(withAgain.length).toBeGreaterThan(3)
+    for (const q of withAgain) {
+      const done = Array.from({ length: 12 }, (_, step) => step).find((step) => {
+        const qs: Quests = { ...NO_QUESTS, [q.id]: { step, at: 0, got: [], finds: 1 } }
+        return q.again!.talk(qs, 1e12, false, false) !== null
+      })
+      expect(done, q.id).toBeDefined()
+      const qs: Quests = { ...NO_QUESTS, [q.id]: { step: done!, at: 0, got: [], finds: 1 } }
+      expect(q.talk(qs, q.again!.part, world(1e12)), q.id).toBeNull()
+    }
+  })
+})
+
 describe('saved places', () => {
   it('stands a save in a wall at the nearest way in, and an unknown map at the start', () => {
     expect(safeStart({ map: 'hub.nowhere', x: 1, y: 1, dir: 'down' })).toEqual(HUB_START)
