@@ -131,6 +131,10 @@ function beastArt(name: string): string {
   if (n.startsWith('salt crab')) return 'crab'
   if (n.endsWith('lurcher')) return 'lurcher'
   if (n === 'squall') return 'squall'
+  // (Chapter 9) the Baron's birds and the painter's gull
+  if (n === 'pride') return 'peacock'
+  if (n === 'vanity') return 'peacock.white'
+  if (n.endsWith('gull')) return 'gull'
   return ['bracken', 'gristle', 'pip', 'mouse', 'bell', 'moss'].includes(n) ? n : 'badger'
 }
 
@@ -138,12 +142,14 @@ function beastArt(name: string): string {
  * Where a fight is fought: Chapter 6's are up the Sawtooth (the switchbacks, and the ride down), its dogs in Agathe's
  * yard; Chapter 7's in Gloamwood, at night, under the oaks.
  */
-type FightPlace = 'hills' | 'mountain' | 'yard' | 'wood' | 'heath' | 'pan'
+type FightPlace = 'hills' | 'mountain' | 'yard' | 'wood' | 'heath' | 'pan' | 'city'
 export function fightPlace(id: string, phase: 1 | 2): FightPlace {
   if (id.startsWith('c7-')) return 'wood'
   // Chapter 8's: the hold-up and Wren's bet out on the heath, the crab and the twins on the Pan's salt
   if (id === 'c8-heath' || id === 'c8-wren') return 'heath'
   if (id === 'c8-crab' || id === 'c8-twins') return 'pan'
+  // Chapter 9's in Bridgewater, on the river with the bridges behind
+  if (id.startsWith('c9-')) return 'city'
   if (id === 'c6-agathe') return phase === 1 ? 'yard' : 'mountain'
   if (id === 'c6-kidlet') return 'mountain'
   return 'hills'
@@ -230,6 +236,29 @@ function heathBack(g: CanvasRenderingContext2D, night: boolean): void {
     g.fillRect(x, top + Math.round(S * 1.2), 2, 1)
     g.fillRect(x, top + Math.round(S * 3.6), 2, 1)
   }
+}
+
+/** (Chapter 9) Bridgewater behind a fight: the far bank's houses, the river, and a gold bridge across it. */
+function cityBack(g: CanvasRenderingContext2D, night: boolean): void {
+  const R = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(Math.round(S * x), Math.round(S * y), Math.max(1, Math.round(S * w)), Math.max(1, Math.round(S * h))) }
+  const FRONTS = night ? ['#4a4652', '#5a3a3a', '#3e4250', '#544c40'] : ['#e4d8bc', '#b8604a', '#7e8494', '#d8c08a', '#a8786a']
+  for (let i = 0; i < 22; i++) {
+    const x = i * 15, h = 22 + ((i * 7) % 5) * 4, top = 80 - h
+    R(x, top, 15, h, FRONTS[(i * 3) % FRONTS.length]!)
+    R(x - 1, top - 2, 17, 2, night ? '#2a2228' : '#5a4a4a')
+    for (let wy = top + 3; wy < 74; wy += 7) for (let wx = x + 3; wx < x + 12; wx += 5) R(wx, wy, 2, 3, night ? (((wx + wy) % 3) ? '#e8c060' : '#2a3044') : '#3a4a64')
+  }
+  // the river, and the bridge over it: deck, arch and gold rails
+  R(0, 80, 320, 14, night ? '#1e2a34' : '#4a6a6a')
+  for (let i = 0; i < 40; i++) R((i * 37) % 320, 82 + (i * 5) % 10, 6, 0.6, night ? '#3a4a5a' : '#8aa8a4')
+  R(60, 76, 200, 3, night ? '#2a2a30' : '#4a4a54')
+  R(60, 72, 200, 1, '#d8b84a'); R(60, 75, 200, 1, '#b8983a')
+  for (let x = 62; x < 260; x += 8) R(x, 72, 1, 4, '#d8b84a')
+  g.strokeStyle = '#b8983a'; g.lineWidth = Math.max(1, Math.round(S))
+  g.beginPath(); g.ellipse(S * 160, S * 92, S * 80, S * 14, 0, Math.PI, Math.PI * 2); g.stroke()
+  // the quay this side, cobbles
+  R(0, 94, 320, 90, night ? '#3a3a40' : '#9a9282')
+  for (let y = 96; y < 180; y += 4) for (let x = (y * 3) % 7; x < 320; x += 9) R(x, y, 3, 0.6, night ? '#2a2a30' : '#7a7466')
 }
 
 /** (Chapter 8) The Pan behind a fight: white salt flat to the hills, under the full moon, the lamps either end of the strip. */
@@ -752,12 +781,13 @@ export class FightScreen {
     else if (place === 'wood') woodBack(g, t)
     else if (place === 'heath') heathBack(g, night)
     else if (place === 'pan') panBack(g, t, fansRound(this.f, this.shownRound()), REDUCED_MOTION)
+    else if (place === 'city') cityBack(g, night)
     else mountainBack(g, place, night)
     // the two patches of ground they stand on
     // in a race Loin's patch sits higher, so the move menu's box (taller than the telling's) never cuts into his wheels
     const race = this.f.phase === 2
     const ay = race ? RACE_LIFT : 0
-    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#4a7530' : place === 'wood' ? '#2a3020' : place === 'heath' ? (night ? '#2a3420' : '#5a6a2a') : place === 'pan' ? '#a8a8a2' : '#6a6460'
+    const patch = place === 'hills' ? '#4a7530' : place === 'yard' ? '#4a7530' : place === 'wood' ? '#2a3020' : place === 'heath' ? (night ? '#2a3420' : '#5a6a2a') : place === 'pan' ? '#a8a8a2' : place === 'city' ? (night ? '#4a4a50' : '#8a8478') : '#6a6460'
     oval(g, 348, 122, 60, 13.5, patch)
     oval(g, 132, 189 - ay, 72, 15, patch)
     const a = this.onField('a'), b = this.onField('b')

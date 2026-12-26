@@ -1526,7 +1526,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'East to the Pan again, half the night across the heath, the salt white under the moon at the end of it.' },
     { fade: 'in' },
   ],
-  'c8.east.later': [{ narrate: 'Bridgewater is past the hills. Chapter 9 isn\u2019t built yet; this is as far as the story goes for now.' }, { back: true }],
+  // (Chapter 9) east off the Pan, over the hills to Bridgewater: the chapter's opening the first time, the square after
+  'c8.east.later': [{ if: ['c9'], then: [{ run: 'c9.into' }], else: [{ run: 'c9.open' }] }],
   'c8.east.edge': [{ run: 'c8.east.later' }],
 
   /* the salt crab */
