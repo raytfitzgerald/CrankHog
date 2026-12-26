@@ -10,6 +10,12 @@ export const waitingOnMe = (rows: readonly BoutRow[], me: string, now: number): 
     return (next === 'answer' || next === 'go') && r.dueAt > now
   })
 
+/** Something about a bout the rider should hear of at once: in the town on its own banner, anywhere else as a note. */
+export interface BoutNews {
+  readonly id: string
+  readonly kind: 'asked' | 'taken' | 'declined' | 'lostOnTime' | 'wonOnTime'
+}
+
 export interface BoutsState {
   /** Null until first read. */
   readonly rows: readonly BoutRow[] | null
@@ -17,7 +23,9 @@ export interface BoutsState {
   readonly error: string | null
   /** Pages showing the list now: it's read every few seconds for them (battles/runtime.ts). */
   readonly watching: number
+  /** What the town still has to tell the rider about their bouts (battles/runtime.ts boutNews), oldest first. */
+  readonly news: readonly BoutNews[]
 }
 
-export const boutsStore = createStore<BoutsState>(() => ({ rows: null, error: null, watching: 0 }))
+export const boutsStore = createStore<BoutsState>(() => ({ rows: null, error: null, watching: 0, news: [] }))
 export const useBoutsState = <T,>(pick: (s: BoutsState) => T): T => useStore(boutsStore, pick)

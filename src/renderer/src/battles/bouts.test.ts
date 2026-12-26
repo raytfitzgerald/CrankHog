@@ -7,7 +7,7 @@ vi.mock('../cloud/runtime', () => ({ cloudStore: {}, afterEachSync: vi.fn() }))
 vi.mock('../community/runtime', () => ({ communityStore: {} }))
 const { pollMs, settleDue } = await import('./bouts')
 const { waitingOnMe } = await import('./bouts-store')
-const { askWords, newAsks, readEvery } = await import('./runtime')
+const { askWords, boutNews, newAsks, newsWords, readEvery } = await import('./runtime')
 const { readTeam, membersOf, teamOf, withLoaners, withLoanerPlaces } = await import('./team')
 
 const base = {
@@ -65,6 +65,24 @@ describe('pet bouts at runtime', () => {
     expect(newAsks([], [ask], 'me', due - 1)).toEqual([ask])
     expect(newAsks([ask], [ask], 'me', due - 1)).toEqual([])
     expect(askWords(ask, 'Sam').title).toBe('Sam wants a Hoggeymon bout')
+  })
+  it('reads a waiting quick or bike challenge as often as the bouts page does, away from it too', () => {
+    const s = { onBike: false, watching: false, around: true, failed: false }
+    expect(readEvery({ ...s, rows: [row({ status: 'asked', b_team: null, turn_s: 60 })] })).toBe(3_000)
+    expect(readEvery({ ...s, rows: [row({ status: 'asked', b_team: null })] })).toBe(60_000)
+  })
+  it('tells the rider at once of a challenge to them, theirs taken or turned down, and a bout lost or won on time', () => {
+    const mine = row({ id: 'mine', status: 'asked', b_team: null, turn_s: 60 })
+    const toMe = row({ id: 'toMe', status: 'asked', a: 'sam', b: 'me', b_team: null })
+    const on = row({ id: 'on' })
+    expect(boutNews(null, [mine, toMe, on], 'me', due - 1)).toEqual([])
+    expect(boutNews([mine, on], [mine, toMe, on], 'me', due - 1)).toEqual([{ id: 'toMe', kind: 'asked' }])
+    expect(boutNews([mine], [{ ...mine, status: 'on' }], 'me', due - 1)).toEqual([{ id: 'mine', kind: 'taken' }])
+    expect(boutNews([mine], [{ ...mine, status: 'declined' }], 'me', due - 1)).toEqual([{ id: 'mine', kind: 'declined' }])
+    expect(boutNews([on], [{ ...on, status: 'over', ended: 'timeout', winner: 'b' }], 'me', due - 1)).toEqual([{ id: 'on', kind: 'lostOnTime' }])
+    expect(boutNews([on], [{ ...on, status: 'over', ended: 'timeout', winner: 'a' }], 'me', due - 1)).toEqual([{ id: 'on', kind: 'wonOnTime' }])
+    expect(boutNews([on], [{ ...on, status: 'over', ended: 'won', winner: 'b' }], 'me', due - 1)).toEqual([])
+    expect(newsWords({ id: 'mine', kind: 'taken' }, mine, 'Sam')).toEqual({ title: 'Sam took your challenge', body: 'The bout is on, a minute a turn: a turn missed loses it.' })
   })
   it('lends the Pen’s pets until there are three of the rider’s own', () => {
     const pen = (...kinds: string[]) => membersOf({ pets: kinds.map((kind, i) => ({ uid: `p${i}`, kind, name: kind, look: 'plain', xp: 500, caughtAt: i })), encounters: [], rides: [] }, false)

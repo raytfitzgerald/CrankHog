@@ -30,6 +30,8 @@ import { useWardrobe } from '../../../wardrobe/store'
 import { friendLook } from '../../../wardrobe/friend-look'
 import { useCharges } from '../../../battles/bank'
 import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles/bouts'
+import { boutsStore, useBoutsState } from '../../../battles/bouts-store'
+import { newsWords } from '../../../battles/runtime'
 import { sendWave } from '../../../community/waves'
 import type { Gain } from '@core/battles/earn-xp'
 import type { Bout, BoutEvent, SideId } from '@core/battles/bout'
@@ -213,6 +215,7 @@ export function TownPage() {
   // everyone out in the town on the map you're on, walking; friends marked
   const roaming = useRoam(!!mine, () => game.current?.where() ?? null)
   const bouts = useBouts(mine)
+  const boutNewsNow = useBoutsState((s) => s.news)
   const pen = usePen()
   const gyms = useGyms()
   const guards = useGuards()
@@ -877,6 +880,20 @@ export function TownPage() {
   const [fitRef, fitStyle] = useFitBelow()
   // A bout on the bike takes the whole page rather than the 16 by 9 window, which on a phone held upright is a strip a
   // couple of hundred pixels tall: the fight and the moves both have to be in view while riding (the Mac's check)
+  // the oldest bout news still to read, with a way to the bout where there's something to do there
+  const firstNews = boutNewsNow[0]
+  const newsRow = firstNews ? bouts.rows?.find((r) => r.id === firstNews.id) : undefined
+  const news =
+    firstNews && mine
+      ? {
+          words: newsWords(firstNews, newsRow, newsRow ? nameOf(newsRow.a === mine ? newsRow.b : newsRow.a) : 'A friend'),
+          open: !!newsRow && (firstNews.kind === 'asked' || firstNews.kind === 'taken'),
+        }
+      : null
+  const readNews = (open: boolean) => {
+    boutsStore.setState((x) => ({ news: x.news.slice(1) }))
+    if (open && firstNews) setOver({ k: 'bout', id: firstNews.id })
+  }
   const liveRow = over?.k === 'bout' && mine ? (bouts.rows?.find((r) => r.id === over.id && isLiveBout(r) && r.status !== 'asked') ?? null) : null
 
   return (
@@ -912,6 +929,28 @@ export function TownPage() {
               <div className="pointer-events-none absolute top-[2.5%] left-[2%] rounded-[0.3em] bg-black/45 px-[0.5em] py-[0.1em] font-display text-[0.8em] text-white/90">
                 {place}
               </div>
+              {news && !sessionOver && (
+                // a bout's news while in town (a challenge taken, turned down, sent, or a bout lost on time): only over
+                // the walking town, never a fight, a ride or a talk box, which wait until it's read
+                <div
+                  role="status"
+                  className="absolute top-[2.5%] left-1/2 flex max-w-[70%] -translate-x-1/2 items-center gap-[0.6em] rounded-[0.3em] border border-line bg-panel px-[0.7em] py-[0.25em] text-[0.8em] text-ink shadow-lg"
+                  data-testid="bout-news"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-display leading-tight">{news.words.title}</span>
+                    <span className="block text-[0.85em] leading-tight text-ink-dim">{news.words.body}</span>
+                  </span>
+                  {news.open && (
+                    <button type="button" className="shrink-0 rounded-[0.25em] bg-accent px-[0.5em] font-display text-on-accent" onClick={() => readNews(true)}>
+                      Open
+                    </button>
+                  )}
+                  <button type="button" className="shrink-0 font-display text-ink-dim hover:text-ink" onClick={() => readNews(false)}>
+                    OK
+                  </button>
+                </div>
+              )}
               {sessionOver && (
                 <button
                   type="button"
