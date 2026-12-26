@@ -132,7 +132,8 @@ describe('4: the camera goes with Ivo as he\u2019s led off', () => {
       const cams = b.map((s, k) => ['camera' in s ? s.camera : undefined, k] as const).filter(([c]) => c !== undefined)
       const before = cams.filter(([, k]) => k < walk).pop()
       const after = cams.find(([, k]) => k > walk)
-      expect(before?.[0]).toBe('ivo.held')
+      // (c8x1) held, on the pair, so the shot comes along with Fenn once Ivo's off the edge
+      expect(before?.[0]).toBe(i === 0 ? 'ivo.held+fenn.held' : 'ivo.held+lurcher.held')
       expect(after?.[0]).toBeNull()
       // back to Loin only once the walks are done
       const wait = b.findIndex((s, k) => k > walk && 'wait' in s)
@@ -232,6 +233,20 @@ describe('5: a chase pedalled throughout at a crawl', () => {
     expect(steady).not.toContain('c8.chase.crawl')
     expect(ask(steady)).toContain('with sense')
   })
+  it('c8x1 K6: 200 s at 150 %, then a crawl, is the surge it was, never a walk', () => {
+    const k6 = chaseFlags([...secs(200, 1.5), ...secs(1000, 0.1)])
+    expect(k6).not.toContain('c8.chase.crawl')
+    expect(k6).not.toContain('c8.chase.even')
+    const fs = found(k6), a = ask(k6), h = heldDrills(k6)
+    for (const t of [fs, a, h]) expect(t).not.toContain('at a walk')
+    expect(fs).not.toContain(CRAWL_FOUND)
+    expect(a).toContain('man on fire')
+    expect(h).toContain('all of it out in the first minutes')
+    expect(h).toContain('So look at yesterday. The heath.')
+    // and a hard start under a minute, then a crawl, the same
+    expect(chaseFlags([...secs(45, 1.5), ...secs(1155, 0.1)])).not.toContain('c8.chase.crawl')
+    expect(crawled([...secs(200, 1.5), ...secs(1000, 0.1)], chase)).toBe(false)
+  })
   it('the chase ride carries the crawl flag', () => expect(chase.crawlFlag).toBe('c8.chase.crawl'))
 })
 
@@ -245,6 +260,22 @@ describe('6: Wren turned down twice', () => {
     const second = said('c8.wren.ask', f, 1)
     expect(second).toContain('Thought not. Twice now.')
     expect(second).toContain('She shrugs and goes back to her bag.')
+    // (c8x1) the third and every time after, a short line of their own
+    for (let n = 0; n < 3; n++) {
+      const later = said('c8.wren.ask', f, 1)
+      expect(later).toContain('Course not.')
+      expect(later).not.toContain('Twice now')
+      expect(later).not.toContain('shrugs')
+    }
+  })
+  it('c8x1: the bet\u2019s how-to the first time only; asked again, "Still want that bet?"', () => {
+    const f = new Set(BET)
+    const first = said('c8.wren.bet', f, 1)
+    expect(first).toContain('she rides easy a round, saving it')
+    const again = said('c8.wren.bet', f, 1)
+    expect(again.startsWith('Still want that bet? ')).toBe(true)
+    expect(again).not.toContain('Loop gate')
+    expect(again).not.toContain('she rides easy a round')
   })
   it('the bet is still offered after', () => {
     const wren = MAPS['heath.camp']!.npcs.find((n) => n.id === 'wren')!

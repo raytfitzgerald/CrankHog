@@ -870,11 +870,13 @@ export function pedalled(samples: readonly number[], stop = STOPPED_S): Pedalled
 /**
  * (Chapter 8 extras) Whether a ride was pedalled only at a crawl: some seconds pedalled (`pushed`, NO_POWER or more),
  * and CRAWL_SHARE of them under the band's floor. A chase ridden at 10 % of FTP is a crawl; never pedalled is still,
- * not a crawl; bursts with freewheels between are pedalled hard, not a crawl.
+ * not a crawl; bursts with freewheels between are pedalled hard, not a crawl; nor is a hard start (`surgedEarly`)
+ * that crawled after it.
  */
 export const CRAWL_SHARE = 0.8
 export function crawled(pushed: readonly number[], ride: Pick<StoryRide, 'low'>): boolean {
-  if (!pushed.length) return false
+  // (c8x1) and never after going out over the top early: a hard start then a crawl is told as the surge it was
+  if (!pushed.length || surgedEarly(pushed)) return false
   return pushed.filter((s) => s < ride.low).length / pushed.length >= CRAWL_SHARE
 }
 

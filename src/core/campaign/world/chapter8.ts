@@ -966,7 +966,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   'c8.wren.morning': [{ say: 'wren', text: 'Line\u2019s now. Don\u2019t half-wheel me.', mood: 0 }, { set: 'c8.wren.1' }],
   // (round 2) short once she's been turned down
   'c8.wren.bet': [{ if: ['c8.wren.declined'], then: [
-    { say: 'wren', text: 'Still want that bet? Loop gate to the fire.', mood: 0 },
+    // (extras) and asked again, short
+    { say: 'wren', text: 'Still want that bet?', mood: 0 },
     { run: 'c8.wren.ask' },
   ], else: [
     { say: 'wren', text: 'A bet. Loop gate to the fire. Standing start. If I win you do my washing-up for a week.', mood: 0 },
@@ -981,14 +982,22 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { checkpoint: true },
     // (round 3) her own shape: she comes with everything saved, so her first hit lands before Loin's moved
     // (round 4) said as the fight plays it: a round on his wheel first, then the Breakaway (sims in c8round4)
-    { narrate: 'Wren\u2019s a courier: she rides easy a round, saving it, and then her Breakaway lands before you\u2019ve moved. Take it on a guard: Hedge Line holds two rounds, so open with it, or put it up when she looks ready to go. Then she\u2019s spent, and a spinner goes round her: Bean Carry, every round you can pay for it.' },
+    // (extras) the how-to the first time she offers it, not on every offer after
+    { if: ['c8.wren.told'], then: [], else: [
+      { narrate: 'Wren\u2019s a courier: she rides easy a round, saving it, and then her Breakaway lands before you\u2019ve moved. Take it on a guard: Hedge Line holds two rounds, so open with it, or put it up when she looks ready to go. Then she\u2019s spent, and a spinner goes round her: Bean Carry, every round you can pay for it.' },
+      { set: 'c8.wren.told' },
+    ] },
     { choice: ['Race her (Loin, live on the bike)', 'Not now'], then: [
       [{ fight: 'c8-wren', phase: 2 }],
       // (extras) turned down a second time, a line of her own
-      [{ if: ['c8.wren.declined'], then: [
+      // (extras) and a third time, and every time after, shorter still
+      [{ if: ['c8.wren.declined.2'], then: [
+        { say: 'wren', text: 'Course not.', mood: 0 },
+      ], else: [{ if: ['c8.wren.declined'], then: [
         { say: 'wren', text: 'Thought not. Twice now.', mood: 0 },
         { narrate: 'She shrugs and goes back to her bag.' },
-      ], else: [{ say: 'wren', text: 'Thought not.', mood: 0 }] }, { set: 'c8.wren.declined' }],
+        { set: 'c8.wren.declined.2' },
+      ], else: [{ say: 'wren', text: 'Thought not.', mood: 0 }] }] }, { set: 'c8.wren.declined' }],
     ] },
   ],
   'c8-wren.after': [
@@ -1435,7 +1444,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         { look: 'fenn.held', as: 'fenn.tied' },
         { narrate: 'A Warden ropes Fenn\u2019s wrists. He lets them.' },
         // (extras) and the camera goes with Ivo as he's led off, so he's seen go, head and all; back to Loin once he's gone
-        { camera: 'ivo.held' },
+        // (c8x1) on the pair still: once Ivo's off the edge the shot holds where he went and comes along with Fenn,
+        // never sat on the empty spot
         // (round 3) each on a row of his own: Ivo along the top, his lurcher a tile behind him, Fenn below
         { walk: 'warden.pan', to: [[0, 6]], off: true, together: true },
         { walk: 'ivo.held', path: ['left', 'left', 'left', 'left'], off: true, together: true },
@@ -1476,7 +1486,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
         { walk: 'fenn.held', path: ['right', 'up', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right'], off: true, together: true },
         { wait: 0, walks: true },
         // (extras) the camera goes with Ivo off east, so he's seen go, then back to Loin
-        { camera: 'ivo.held' },
+        // (c8x1) and his lurcher two tiles behind him: the shot holds at the edge till the dog's off too, then eases back
+        { camera: 'ivo.held+lurcher.held' },
         { walk: 'ivo.held', path: ['right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right'], off: true, together: true },
         { walk: 'lurcher.held', path: ['left', 'up', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'right'], off: true, together: true },
         { wait: 0, walks: true },
