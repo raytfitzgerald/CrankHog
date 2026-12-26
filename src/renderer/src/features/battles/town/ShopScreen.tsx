@@ -10,6 +10,7 @@ import { isNative } from '../../../platform/native'
 import { track } from '../../../usage/track'
 import { useNow } from '../../../ui/useNow'
 import { GBox, MenuList, Panel } from './game-ui'
+import { errorWords } from '../bout-rows'
 
 /** What the shop sells for the Hoggeymon, in this order. */
 const HOGGEYMON_ITEMS = ['hog-ball', SHAKE, FEED_BAG, GEL, BAIT]
@@ -69,7 +70,7 @@ export function ShopScreen({ town, keeper, onBack }: { town: string; keeper: str
       await buyItem(item.id, tapKey())
       setSaid(item.kind === 'use' ? `${item.name}: one more in your bag.` : `${item.name} is yours.`)
     } catch (e) {
-      setSaid(e instanceof Error ? e.message : 'That didn’t go through. Nothing was spent.')
+      setSaid(errorWords(e, 'That didn’t go through. Nothing was spent.'))
     } finally {
       setBusy(false)
       setAsking(null)

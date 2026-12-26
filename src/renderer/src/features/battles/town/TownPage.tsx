@@ -83,6 +83,7 @@ import { homeOf } from '@core/battles/areas'
 import { startWorkout } from '../../workouts/start'
 import { LiveBout } from './LiveBout'
 import { BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
+import { errorWords } from '../bout-rows'
 
 /**
  * How a fight that just ended stands, held on screen: the round that ended it plays out in the arena, then what it
@@ -284,7 +285,7 @@ export function TownPage() {
       await f()
       return true
     } catch (e) {
-      say(name, [e instanceof Error ? e.message : String(e)])
+      say(name, [errorWords(e)])
       return false
     } finally {
       setBusy(false)

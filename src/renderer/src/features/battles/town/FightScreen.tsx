@@ -260,10 +260,11 @@ export function FightScreen(p: FightProps) {
           {p.ball.have ? `${p.ball.have} Hog ball${p.ball.have === 1 ? '' : 's'}` : 'No Hog balls'}
         </span>
       )}
-      {p.dueAt !== undefined && !p.over && !bout.winner && <TurnClock dueAt={p.dueAt} mine={!!p.onTurn} them={p.them} />}
       <GBox className="absolute inset-x-[2%] bottom-[2%] flex min-h-[18%] items-start gap-[0.6em] px-[0.7em] py-[0.3em] text-[0.82em]">
         <div className="min-w-0 flex-1 overflow-hidden">
           <span className="block text-[0.95em] leading-snug font-semibold">{prompt}</span>
+          {/* the turn's clock in the box, on a line of its own, never over the arena's names and Legs */}
+          {p.dueAt !== undefined && !p.over && !bout.winner && <TurnClock dueAt={p.dueAt} mine={!!p.onTurn} them={p.them} />}
           {/* everything the last round said, both sides' hits named, scrolling where it runs long */}
           <div className="max-h-[3.2em] overflow-y-auto">
           {lines.map((l, i) => (
@@ -531,11 +532,7 @@ function TurnClock({ dueAt, mine, them }: { dueAt: number; mine: boolean; them: 
   const clock = left >= 3600 ? `${Math.floor(left / 3600)} h ${Math.floor((left % 3600) / 60)} min` : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
   const words = mine ? `${clock} to pick${left <= 30 ? ', or the bout is lost' : ''}` : `${them} has ${clock} to pick`
   return (
-    <span
-      className={`absolute top-2 right-2 rounded-md bg-black/60 px-2 py-0.5 font-display text-xs ${mine && left <= 30 ? 'text-bad' : 'text-white/85'}`}
-      data-testid="turn-clock"
-      role="timer"
-    >
+    <span className={`block font-display text-[0.9em] leading-snug ${mine && left <= 30 ? 'text-bad' : 'text-ink'}`} data-testid="turn-clock" role="timer">
       {words}
     </span>
   )

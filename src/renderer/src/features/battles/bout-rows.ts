@@ -38,3 +38,11 @@ export function noProfileWords(signedIn: boolean, failed: boolean, why: string):
   if (!signedIn) return `Sign in to CrankHog in Settings, Account, ${why}`
   return failed ? 'Can’t reach CrankHog right now. Trying again…' : 'Loading your friends…'
 }
+
+/** What a failed call says to the rider: never a browser's raw words for a lost connection, and the rest as it came. */
+export function errorWords(e: unknown, fallback = 'That didn’t go. Try again in a moment.'): string {
+  const m = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
+  if (!m) return fallback
+  if (e instanceof TypeError || /failed to fetch|networkerror|load failed|network request failed|fetch failed|timed? ?out/i.test(m)) return 'Can’t reach CrankHog right now. Try again in a moment.'
+  return m
+}

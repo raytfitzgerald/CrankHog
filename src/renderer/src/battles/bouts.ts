@@ -16,6 +16,7 @@ import { call } from '../hogbucks/client'
 import { payForTurn } from './bank'
 import { boutsStore, useBoutsState } from './bouts-store'
 import { tireAfterBouts } from './pen'
+import { errorWords } from '../features/battles/bout-rows'
 
 export const petBouts = {
   ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false) =>
@@ -74,7 +75,7 @@ async function readBouts(me: string): Promise<void> {
     if (communityStore.getState().profile?.userId !== me) return
     boutsStore.setState({ rows: got, error: null })
   } catch (e) {
-    boutsStore.setState({ error: e instanceof Error ? e.message : String(e) })
+    boutsStore.setState({ error: errorWords(e) })
   }
 }
 

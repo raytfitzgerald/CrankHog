@@ -19,6 +19,7 @@ import { BattleArena } from '../arena/BattleArena'
 import { Arena, GiveUp, Log } from '../bout-words'
 import { rowWords } from '../bout-rows'
 import { named, type FightName } from './fight-names'
+import { errorWords } from '../bout-rows'
 
 const TYPE_NAME = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' } as const
 const HOLD_OPTIONS = [
@@ -232,7 +233,7 @@ function GetOn({ row, them, left }: { row: BoutRow; them: string; left: number }
         disabled={!!missing}
         onClick={() => {
           setSaid(null)
-          void getOn(row, trainer ? holds : 'me').catch((e: unknown) => setSaid(e instanceof Error ? e.message : String(e)))
+          void getOn(row, trainer ? holds : 'me').catch((e: unknown) => setSaid(errorWords(e)))
         }}
       >
         Ready to fight

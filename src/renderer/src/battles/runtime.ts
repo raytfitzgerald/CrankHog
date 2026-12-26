@@ -5,7 +5,7 @@
 // or a ride records, so a friend's challenge is seen while it still stands (a
 // live one lasts 15 minutes). A new one says so in a note. Signed in only, and
 // never in the iPhone app, which leaves PokéHog out.
-import { isLiveBout, type BoutRow } from '@core/battles/match'
+import { boutView, isLiveBout, type BoutRow } from '@core/battles/match'
 import { afterEachSync, cloudStore } from '../cloud/runtime'
 import { communityStore } from '../community/runtime'
 import { isNative } from '../platform/native'
@@ -15,7 +15,7 @@ import { windowShown } from '../stores/window-shown'
 import { pollMs, refreshBouts } from './bouts'
 import { boutsStore, type BoutNews } from './bouts-store'
 import { liveBoutStore } from './live-bout-store'
-import { readPenNow } from './pen'
+import { readPenNow, xpFromWin } from './pen'
 import { countSyncedRides } from './synced-rides'
 
 const TICK_MS = 500
@@ -94,6 +94,25 @@ function keepEnded(rows: readonly BoutRow[]): void {
   }
 }
 
+/**
+ * The bouts won to pay for now: those seen ending between two reads, and at the first read since opening those over
+ * that weren't when this device last looked (`seen`; none without a list). Older ones are never paid again here, so a
+ * win that fell off the kept list of paid ones can't pay twice.
+ */
+export function winsToPay(before: readonly BoutRow[] | null, rows: readonly BoutRow[], me: string, seen: ReadonlySet<string> | null): BoutRow[] {
+  const won = (r: BoutRow) => r.status === 'over' && r.winner !== null && r.winner === (r.a === me ? 'a' : 'b')
+  if (!before) return seen ? rows.filter((r) => won(r) && !seen.has(r.id)) : []
+  const was = new Map(before.map((r) => [r.id, r.status]))
+  return rows.filter((r) => won(r) && was.has(r.id) && was.get(r.id) !== 'over')
+}
+
+/** The highest level on the side beaten: how strong the team was (what Continue pays by). */
+function foeLevel(r: BoutRow, me: string): number {
+  const v = boutView(r, me)
+  const foe = v?.side === 'a' ? 'b' : 'a'
+  return Math.max(1, ...(v?.bout?.[foe].pets.map((p) => p.level) ?? [1]))
+}
+
 /** A bout's news in words, with the friend's name. */
 export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string, me = ''): { title: string; body: string } {
   const quick = !!r && r.turnS <= 60
@@ -146,9 +165,13 @@ export function startPetBattles(): void {
     const { profile, friends } = communityStore.getState()
     if (!profile) return
     const news = boutNews(prev.rows, s.rows, profile.userId, Date.now())
+    const seen = prev.rows ? null : readEnded()
+    // a win is paid as it's read, by the same rules as Continue and once a bout (its key), so one closed on its result
+    // or never opened again still pays: only bouts seen ending now or since the last opening, never older ones
+    for (const r of winsToPay(prev.rows, s.rows, profile.userId, seen)) void xpFromWin(`bout:${r.id}`, foeLevel(r, profile.userId))
     // the first read since opening says what ended while the app was closed, once
     if (!prev.rows) {
-      const away = endedAway(s.rows, profile.userId, readEnded())
+      const away = endedAway(s.rows, profile.userId, seen)
       if (away) news.push(away)
       // a bout on the bike still on from before (the app closed mid-fight): its rounds go on without the rider
       if (liveBoutStore.getState().boutId === null)
@@ -163,7 +186,13 @@ export function startPetBattles(): void {
     for (const n of news) {
       const r = s.rows.find((x) => x.id === n.id)
       const them = r ? (r.a === profile.userId ? r.b : r.a) : ''
-      pushToast({ tone: 'info', ...newsWords(n, r, friends.find((f) => f.userId === them)?.name ?? 'A friend', profile.userId) })
+      // a challenge taken, sent, or a bout on the bike still on: Open, held up while its turn can still be made
+      const act = r && (n.kind === 'taken' || n.kind === 'asked' || n.kind === 'liveOn')
+      pushToast({
+        tone: 'info',
+        ...newsWords(n, r, friends.find((f) => f.userId === them)?.name ?? 'A friend', profile.userId),
+        ...(act ? { action: { label: 'Open', to: '/pokehog/town', search: { bout: r.id } }, holdMs: Math.max(8_000, r.dueAt - Date.now()) } : {}),
+      })
     }
   })
   cloudStore.subscribe((s, prev) => {

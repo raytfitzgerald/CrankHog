@@ -47,7 +47,7 @@ import { PetCard } from './PetCard'
 import { PetIcon } from './PetIcon'
 import { useGameKeys } from './game-keys'
 import { useCloud } from '../../../cloud/runtime'
-import { noProfileWords } from '../bout-rows'
+import { errorWords, noProfileWords } from '../bout-rows'
 import { useCommunity } from '../../../community/runtime'
 
 const TYPE: Record<BattleType, string> = { sprint: 'Sprint', climb: 'Climb', diesel: 'Diesel', spin: 'Spin' }
@@ -107,7 +107,7 @@ export function PetsScreen({
   const wake = (uids: readonly string[], item: string, n: number, done: string) =>
     void wakeInPen(uids, () => spendItem(item, n, 'pen')).then(
       () => setSaid(done),
-      (e: unknown) => setSaid(e instanceof Error ? e.message : 'That didn’t work. Nothing was spent.'),
+      (e: unknown) => setSaid(errorWords(e, 'That didn’t work. Nothing was spent.')),
     )
   const banked = Object.values(bank).reduce((a, n) => a + n, 0)
   const waiting = pen.encounters.filter((e) => isOpen(e, now) && (e.state === 'open' || e.state === 'won'))
@@ -159,7 +159,7 @@ export function PetsScreen({
               orAsk(baitsHad, baitPrice, 'Buy a scent bait and put it down?', () =>
                 void baitInPen(baitKey(), () => spendItem(BAIT, baitsHad, 'grass')).then(
                   () => setSaid(`Scent bait down. Rarer Hoggeymon come out more for your next ${BAIT_FINDS} finds.`),
-                  (e: unknown) => setSaid(e instanceof Error ? e.message : 'That didn’t work. Nothing was spent.'),
+                  (e: unknown) => setSaid(errorWords(e, 'That didn’t work. Nothing was spent.')),
                 ),
               ),
             label: 'Put down a scent bait',
@@ -898,6 +898,7 @@ export function BoardScreen({ me, nameOf, onClose }: { me: string | null; nameOf
   const [rows, setRows] = useState<PetBoardRow[] | null>(null)
   const [by, setBy] = useState<BoardBy>('rating')
   const [error, setError] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
   const card = cardOf(pen, Object.keys(gyms.badges).length)
   const boardNoProfile = useNoProfileWords('to see your friends on the board.')
   const cardKey = `${card.badges}.${card.caught}.${card.kinds}`
@@ -913,14 +914,20 @@ export function BoardScreen({ me, nameOf, onClose }: { me: string | null; nameOf
           setError(null)
         }
       } catch (e) {
-        if (live) setError(e instanceof Error ? e.message : String(e))
+        if (live) setError(errorWords(e))
       }
     })()
     return () => {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cardKey, me])
+  }, [cardKey, me, tries])
+  // a board that failed tries again by itself every 10 s, and at once on Try again
+  useEffect(() => {
+    if (!error) return
+    const id = setTimeout(() => setTries((n) => n + 1), 10_000)
+    return () => clearTimeout(id)
+  }, [error, tries])
   const i = BOARDS.findIndex((b) => b.by === by)
   useGameKeys(true, (k) => {
     if (k === 'left') setBy(BOARDS[Math.max(0, i - 1)]!.by)
@@ -956,7 +963,12 @@ export function BoardScreen({ me, nameOf, onClose }: { me: string | null; nameOf
       {!me ? (
         <p className="text-[0.85em] text-ink-dim">{boardNoProfile}</p>
       ) : error ? (
-        <p className="text-[0.85em] text-bad">{error}</p>
+        <p className="text-[0.85em] text-bad">
+          {error}{' '}
+          <button type="button" className="underline" onClick={() => setTries((n) => n + 1)} data-testid="board-retry">
+            Try again
+          </button>
+        </p>
       ) : rows === null ? (
         <p className="text-[0.85em] text-ink-dim">Reading the board…</p>
       ) : (
