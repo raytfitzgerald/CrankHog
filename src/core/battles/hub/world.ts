@@ -115,6 +115,11 @@ function upTo(lower: Draft, x: number, upper: Draft): void {
   upper.door(dx, upper.h - 1, lower.id, x, 1, 'down')
 }
 
+/** Paints a whole outdoor map from its rows, one letter a tile (kit.ts OUTSIDE). */
+function paintRows(d: Draft, rows: readonly string[]): void {
+  rows.forEach((r, y) => [...r].forEach((ch, x) => d.p.set(x, y, ch)))
+}
+
 /** A home: a bed, a dresser, a table and the stove, and whoever lives there. */
 function home(out: Draft, door: [number, number], id: string, name: string, who: string, says: string, extra?: (d: Draft) => void): Draft {
   const d = room(id, name, 11, 8, 5)
@@ -311,26 +316,64 @@ folk(town, 'Gardener', 13, 28, 'up', 'Mind my grass. Actually, don’t. Walk rig
 /* ---------- Spoke Lane, north to Millbrook ---------- */
 
 const lane = outdoors('hub.route1', 'Spoke Lane', 26, 44)
-{
-  const p = lane.p
-  p.rect(15, 36, 8, 6, ':').rect(2, 26, 9, 6, ':').rect(8, 13, 9, 7, ':').rect(2, 3, 8, 6, ':')
-  p.rect(12, 34, 2, 10, 'p')
-    .rect(5, 34, 9, 2, 'p')
-    .rect(5, 22, 2, 14, 'p')
-    .rect(5, 22, 15, 2, 'p')
-    .rect(18, 10, 2, 14, 'p')
-    .rect(12, 10, 8, 2, 'p')
-    .rect(12, 0, 2, 12, 'p')
-  p.rect(20, 26, 4, 5, 'w').rect(14, 26, 4, 4, 't').rect(1, 37, 3, 5, 't').rect(21, 3, 4, 5, 't').rect(15, 14, 2, 2, 'O')
-  p.rect(8, 37, 2, 2, 'O').rect(21, 16, 3, 3, 'O').rect(2, 12, 3, 3, 't')
-  p.set(14, 42, 's').set(11, 1, 's')
-}
+// A country lane (round 2): north out of Pen Town between hedgerows, over the brook by the little bridge, past the
+// lengthsman's cottage and its garden and the old orchard, to Millbrook. The meadow, the copse, the ruined barn and the
+// muddy brook banks are where things hide.
+paintRows(lane, [
+  'ttttttttttttpptttttttttttt',
+  'tggggggggggsppgggggggggggt',
+  'tgggggggggggppgggggggggggt',
+  'tgO::O::O:ggppgggggggggggt',
+  'tg::::::::ggppgggggggggggt',
+  'tg::::::::ggpppppppggggggt',
+  'tgO::O::O:ggppppppppppgggt',
+  'tg::::::::gggggggppggggggt',
+  'tg::::::::ggggghgppfVVVVgt',
+  'tgO::O::O:ggggghgppfVVVVgt',
+  'tg::::::::ggggghgppffgffgt',
+  'tgggggggggggggghgppggggggt',
+  'tggggggggggggggggppghggggt',
+  'tggg::::::::::ghgppghggggt',
+  'tggg::::::::::ghgppghggggt',
+  'tggg::::::::::ghgppghggggt',
+  'tggg:mmmm:::::ghgppghggggt',
+  'twwwwggggggmmmgggppgmmmmgt',
+  'twwwwwwwwwwwwwwww==wwwwwwt',
+  'twwwwwwwwwwwwwwww==wwwwwwt',
+  'tgmmmmmggwwwgggggppggwwwwt',
+  'tgmmmmmggggggggggppggggggt',
+  'tggggggggggggggggppggtttgt',
+  'tgggggggghhhhhhhgppggtttgt',
+  'tggkggpppppppppppppggtttgt',
+  'tgggggpppppppppppppggtttgt',
+  'tgggggppghhhhghhhhgggggggt',
+  'tGGGGgppgg:::::::::::::ggt',
+  'tGggggppgg:::::::::::::ggt',
+  'tGggGgppgg:::::::::::::ggt',
+  'tGggggppgg:::::::::::::ggt',
+  'tGGGggppgg:::::::::::::ggt',
+  'tgggggppgg:::::::::::::ggt',
+  'tgggggppggggggYggggggggggt',
+  'tgggggppppppppgg::::gggggt',
+  'tgggggppppppppgg::::gggggt',
+  'tgggggggggggppgggggggggggt',
+  'tg::::::::ggppgggtttttttgt',
+  'tg::::::::ggppgggtttttttgt',
+  'tg::::::::ggppggggggegttgt',
+  'tg::::::::ggppgggttgggttgt',
+  'tg::::::::ggppgggtttttttgt',
+  'tgggggggggggppsggtttttttgt',
+  'ttttttttttttpptttttttttttt',
+])
 lane.thing(14, 42, 'SPOKE LANE. North to Millbrook.', { k: 'map' })
 lane.thing(11, 1, 'SPOKE LANE. South to Pen Town.', { k: 'map' })
-trainer(lane, 'tr.pip', 14, 31, 'left')
-trainer(lane, 'tr.dell', 7, 17, 'right')
-trainer(lane, 'tr.juno', 17, 7, 'down')
-folk(lane, 'Birdwatcher', 22, 24, 'left', 'That pond has a heron. It has watched me fall off three times.')
+lane.thing(14, 33, 'An old milestone, the letters nearly worn away: MILLBROOK 2. PEN TOWN 1. Somebody has scratched FLAT underneath.')
+lane.thing(4, 29, 'What’s left of the old tithe barn. The roof went years ago. Swallows still use it, and so does everything else.')
+lane.thing(20, 39, 'A woodcutter’s stack in the middle of the copse, neatly split and never collected.')
+trainer(lane, 'tr.pip', 14, 36, 'left')
+trainer(lane, 'tr.dell', 11, 22, 'down')
+trainer(lane, 'tr.juno', 16, 9, 'right')
+folk(lane, 'Birdwatcher', 20, 21, 'up', 'That brook has a heron. It has watched me fall off the bridge three times.')
 joinNS(lane, 12, town, 23)
 
 /* ---------- Millbrook ---------- */
@@ -1362,6 +1405,8 @@ inQuest(skyHut!, 'Hut keeper', BELL, 'rope')
 }
 // Skyhold's shop, down onto the square
 sky.p.rect(19, 13, 1, 2, 'c')
+// Spoke Lane's lengthsman, in the cottage by the lane
+home(lane, house(lane, 19, 2, 5, 2), 'hub.house.lane', 'The lengthsman’s cottage', 'Lengthsman', 'I keep the lane. The hedges, the ditches, the potholes. Mostly the potholes. Riders have opinions about potholes.')
 // Fernhollow's woodcutter, up the west path from the ring
 {
   const door = house(fern, 7, 6, 6, 3)
