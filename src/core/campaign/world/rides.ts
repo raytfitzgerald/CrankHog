@@ -99,6 +99,12 @@ export interface StoryRide {
    */
   readonly keptFlag?: string
   /**
+   * (Chapter 8 round 16) A flag left when the ride was never pedalled at all (no second at NO_POWER or more), sat to the
+   * clock or stopped: the chase told as never got going, neither a surge nor ridden with sense. Missing on an older save:
+   * taken as pedalled.
+   */
+  readonly stillFlag?: string
+  /**
    * (Chapter 8 round 6) Sprints inside the ride, [share of its go, seconds]: the bracket's drags. Their seconds are left
    * out of the band and every judgement of it (`easyPart`), and judged on their own against DRAG_SPRINT (`dragFlags`).
    */
@@ -509,6 +515,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     evenFlag: 'c8.chase.even',
     // (round 9) and stayed up to the end, rather than going out hard and fading
     keptFlag: 'c8.chase.kept',
+    // (round 16) never pedalled at all: no surge to show him, and nothing ridden with sense either
+    stillFlag: 'c8.chase.still',
   },
   // the road company's line: six riders a wheel apart, a pull at the front and the rest sat in, all morning
   'c8.form': {

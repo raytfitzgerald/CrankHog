@@ -1088,6 +1088,11 @@ export class Game {
       if (well === undefined && early.some((s) => s >= NO_POWER) && !surgedEarly(early)) this.flags.add(r.ride.evenFlag)
       else this.flags.delete(r.ride.evenFlag)
     }
+    // (Chapter 8 round 16) never pedalled at all, sat to the clock or stopped (a skip counts as ridden as written: not still)
+    if (r.ride.stillFlag) {
+      if (well === undefined && !(cut ? cut.pushed : samples).some((s) => s >= NO_POWER)) this.flags.add(r.ride.stillFlag)
+      else this.flags.delete(r.ride.stillFlag)
+    }
     // (Chapter 8 round 9) stayed up to the end, not out hard and faded (a skip counts as ridden as written: neither)
     if (r.ride.keptFlag) {
       if (well === undefined && keptUp(samples, r.ride)) this.flags.add(r.ride.keptFlag)

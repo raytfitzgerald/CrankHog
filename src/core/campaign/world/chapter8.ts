@@ -339,6 +339,10 @@ interface ByRide { readonly all?: readonly Step[]; readonly often: readonly Step
 const YESTERDAY: readonly Step[] = [{ if: ['c8.chase.even'], then: [
   { say: 'isolde', text: 'Nothing to show you. Not one surge, today, in the line, or yesterday on the heath. Good. This is what one looks like.', mood: 0 },
   { narrate: 'She draws it for him in the margin: a surge, and the hole a few minutes after it, like a bill coming due. His own page is flat as the Pan.' },
+], else: [{ if: ['c8.chase.still'], then: [
+  // (round 16) a chase never pedalled: nothing on the heath to show him, and nothing to praise
+  { say: 'isolde', text: 'Nothing to show you. Not one surge, today or in the line. And yesterday you never turned a pedal. So this is what one looks like.', mood: 0 },
+  { narrate: 'She draws it for him in the margin: a surge, and the hole a few minutes after it, like a bill coming due. His own page is flat as the Pan.' },
 ], else: [
   { say: 'isolde', text: 'Nothing to show you from today. Not one surge, today or in the line. So look at yesterday. The heath.', mood: 0 },
   // (round 7) a chase ridden flat out to the end had no hole in it: the bill came all at once
@@ -351,7 +355,14 @@ const YESTERDAY: readonly Step[] = [{ if: ['c8.chase.even'], then: [
   ], else: [
     { narrate: 'And he can see it, when she shows him: the chase across the heath, all of it out in the first minutes, and the hole after it he fell into, like a bill coming due. Today\u2019s page is flat as the Pan.' },
   ] }] },
-] }]
+] }] }]
+/** (round 4) The drills ridden under, after a chase with no surge on it (paced, or round 16: never pedalled): today's page. */
+const SAVING: readonly Step[] = [
+  { say: 'isolde', text: 'You were saving it. For what? Nobody\u2019s going to wait for you where I\u2019m sending you.', mood: 0 },
+  { narrate: 'And he can see it, when she shows him: every place she came by him, her line going up the page past his.' },
+  // (round 9) a page with no surge of his on it: a lead-in, so "That's your fury" points at something
+  { say: 'isolde', text: 'What you spend has a number. So does what you don\u2019t. Same number, the other way.', mood: 0 },
+]
 /** (round 4) The line's ending for every way but clean. */
 const CANT_RIDE: readonly Step[] = [
   { narrate: 'It\u2019s the first time anybody\u2019s spoken to him like a person in a month. Not like the one who lived. Like a squire who can\u2019t ride in a line.' },
@@ -483,9 +494,12 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     ], else: [{ if: ['c8.chase.even'], then: [
       // (round 4) stopped early but never out over the top: no blow-up to tell
       { narrate: 'After them, off the road, into the bracken, a few minutes of it, and then they\u2019re gone and he stops pedalling and the bike doesn\u2019t, and he goes over the bars into the heather.' },
+    ], else: [{ if: ['c8.chase.still'], then: [
+      // (round 16) never pedalled: he never really got going after them
+      { narrate: 'He points the bike after them, off the road, into the bracken, and never really gets going. It rolls a while on its own, then the front wheel finds a rut, and he goes over the bars into the heather.' },
     ], else: [
       { narrate: 'After them, off the road, into the bracken, flat out from the first turn of the pedals, and a few minutes in his legs just go, and he goes over the bars into the heather.' },
-    ] }] },
+    ] }] }] },
     { narrate: 'He lies there. The sky goes round. Somewhere a long way off, horns.' },
     { fade: 'in' },
     { run: 'c8.isolde.found' },
@@ -578,9 +592,12 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     // (round 5) after a chase ridden even, she's seen the other way he rides too
     { if: ['c8.chase.even'], then: [
       { say: 'isolde', text: 'You ride like a man on fire. Yesterday on the heath you rode like one with sense. Pick one. In a line, the fire puts four people in a ditch.', mood: 0 },
+    ], else: [{ if: ['c8.chase.still'], then: [
+      // (round 16) a chase never pedalled: she hasn't seen him ride yet
+      { say: 'isolde', text: 'Yesterday on the heath you never turned a pedal. So I don\u2019t know how you ride yet. Get it wrong in a line and you put four people in a ditch.', mood: 0 },
     ], else: [
       { say: 'isolde', text: 'You ride like a man on fire. That\u2019s fine on your own. In a line it puts four people in a ditch.', mood: 0 },
-    ] },
+    ] }] },
     { say: 'isolde', text: 'A line is six riders a wheel apart. You take your pull at the front, you swing off, you go to the back and you sit there and recover. Then you come round again. All morning.', mood: 0 },
     { say: 'isolde', text: 'Your wheel is my squire. Wren. Don\u2019t touch it.', mood: 0 },
     { set: 'c8.form.told' },
@@ -688,12 +705,8 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
           { say: 'isolde', text: 'I came past you. Again and again. Nobody past, I said, and I came past.', mood: 0 },
         ] }] }] },
         // (round 4) the heath only where he blew up on it
-        { if: ['c8.chase.even'], then: [
-          { say: 'isolde', text: 'You were saving it. For what? Nobody\u2019s going to wait for you where I\u2019m sending you.', mood: 0 },
-          { narrate: 'And he can see it, when she shows him: every place she came by him, her line going up the page past his.' },
-          // (round 9) a page with no surge of his on it: a lead-in, so "That's your fury" points at something
-          { say: 'isolde', text: 'What you spend has a number. So does what you don\u2019t. Same number, the other way.', mood: 0 },
-        ], else: [
+        // (round 16) and a chase never pedalled had no surge either: today's page, as for one paced
+        { if: ['c8.chase.even'], then: SAVING, else: [{ if: ['c8.chase.still'], then: SAVING, else: [
           { say: 'isolde', text: 'You were saving it. For what? Look at yesterday. The heath.', mood: 0 },
           // (round 7) and the whole heath of it, where he rode it to the end (round 9: and stayed up, `c8.chase.kept`)
           { if: ['c8.chase.kept', 'c8.chase.all'], then: [
@@ -704,7 +717,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
           ], else: [
             { narrate: 'And he can see it, when she shows him: the chase across the heath, all of it out in the first minutes, and the hole after it he fell into, like a bill coming due.' },
           ] }] },
-        ] },
+        ] }] },
       ],
       clean: [
         // (round 4) held, but she came up level once or twice: said, and never passed over
