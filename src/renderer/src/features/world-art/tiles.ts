@@ -203,6 +203,7 @@ function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
   const verge = (dx: number, dy: number) => {
     const a = tileAt(map, tx + dx, ty + dy)?.art
     if (a === 'sand' || a === 'dunes' || (sandy(map) && a !== 'grass' && a !== 'tallgrass')) return '#d0b878'
+    if (map.id.startsWith('hub.') && stony(map) && a !== 'grass' && a !== 'flowers' && a !== 'cliff' && a !== 'drop') return '#8a8270'
     return a === 'scree' || a === 'rock' || a === 'slab' || a === 'rail' || a === 'pine' ? '#8a8270' : a === 'cliff' ? '#4e4a44' : a === 'drop' ? '#6a645a' : '#5b8a3c'
   }
   if (!isPath(-1, 0)) dith(g, x, y, 2, TILE, verge(-1, 0), 0.6)
@@ -298,6 +299,8 @@ function scree(g: G, x: number, y: number, tx: number, ty: number, map: GameMap)
   // it stands on grass, so the hairpin's spring on its scree isn't framed by a U of tufts
   const grassy = (dx: number, dy: number) => {
     const art = tileAt(map, tx + dx, ty + dy)?.art ?? ''
+    // (a town in the mountains stands its signs on the scree, so they bring no grass with them)
+    if (art === 'sign' && map.id.startsWith('hub.') && stony(map)) return false
     return ['grass', 'flowers', 'tree', 'cross', 'sign', 'waystone'].includes(art) || (art === 'trough' && !troughOnScree(map, tx + dx, ty + dy))
   }
   const edge = (side: number, along: (i: number, d: number) => [number, number]) => {
@@ -884,7 +887,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'stonewall': {
-      grass(g, x, y, tx, ty)
+      if (map.id.startsWith('hub.') && stony(map)) scree(g, x, y, tx, ty, map)
+      else grass(g, x, y, tx, ty)
       rect(g, x, y + 4, TILE, 10, '#8a8a92')
       for (let j = 0; j < 2; j++) for (let i = (j ? 4 : 0); i < TILE; i += 8) { rect(g, x + i, y + 4 + j * 5, 7, 4, '#a4a4ac'); rect(g, x + i, y + 8 + j * 5, 7, 1, '#6a6a72') }
       dith(g, x, y + 13, TILE, 2, '#0a140a', 0.5)
@@ -900,6 +904,19 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
           const bx = x + 1 + (k % 2) * 8 + Math.floor(hash(tx, ty, k + 30) * 3), by = y + 3 + Math.floor(k / 2) * 6 + Math.floor(hash(tx, ty, k + 64) * 2)
           dith(g, bx, by + 5, 6, 2, '#8a7040', 0.45)
           for (let b = 0; b < 3; b++) { rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 6, b % 2 ? '#8a8a3a' : '#a89a4a'); rect(g, bx + b * 2, by + 1 - (b % 2), 1.4, 1.2, '#d8c878') }
+        }
+        return
+      }
+      if (map.id.startsWith('hub.') && stony(map)) {
+        // in the mountains it's rough grass: tussocks on the scree, thinner towards the edge of a patch so it frays
+        // out rather than stopping in a straight line
+        scree(g, x, y, tx, ty, map)
+        const edge = [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art !== 'tallgrass').length
+        for (let k = 0; k < 6; k++) {
+          if (hash(tx, ty, k + 70) < 0.12 + edge * 0.16) continue
+          const bx = x + 1 + (k % 3) * 5 + Math.floor(hash(tx, ty, k + 30) * 2), by = y + 2 + Math.floor(k / 3) * 7 + Math.floor(hash(tx, ty, k + 64) * 2)
+          dith(g, bx, by + 5, 5, 2, '#3a3020', 0.4)
+          for (let b = 0; b < 3; b++) { rect(g, bx + b * 1.6, by + 1 - (b % 2), 1.3, 6, b % 2 ? '#5a6a34' : '#6e7a3e'); rect(g, bx + b * 1.6, by + 1 - (b % 2), 1.3, 1.2, '#a8a860') }
         }
         return
       }

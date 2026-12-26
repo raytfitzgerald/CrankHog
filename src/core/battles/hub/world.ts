@@ -703,7 +703,7 @@ const crag = outdoors('hub.crag', 'Crag End', 56, 44, 'z', 'C')
   // to the caves goes back and forth: through the gap in the rim wall, along the top ledge to the first ramp, back
   // along the middle ledge to the second, and along the pit floor to the cave mouth in its north face
   const p = crag.p
-  p.rect(4, 14, 50, 2, 'p').rect(19, 0, 2, 16, 'p').rect(4, 23, 46, 1, 'p').rect(4, 14, 1, 10, 'p').rect(36, 14, 1, 10, 'p').rect(49, 14, 1, 10, 'p')
+  p.rect(2, 14, 52, 2, 'p').rect(19, 0, 2, 16, 'p').rect(2, 23, 48, 1, 'p').rect(2, 14, 1, 10, 'p').rect(36, 14, 1, 10, 'p').rect(49, 14, 1, 10, 'p')
   p.rect(30, 2, 7, 1, 'G')
     .rect(2, 10, 6, 1, 'G')
     .set(16, 4, 'k')
@@ -719,6 +719,7 @@ const crag = outdoors('hub.crag', 'Crag End', 56, 44, 'z', 'C')
   // the top ledge: cut blocks waiting for a cart, and the first ramp at its west end
   p.rect(40, 25, 2, 4, 'p').rect(12, 28, 30, 1, 'p').rect(4, 26, 5, 1, 'Z').rect(4, 27, 3, 1, 'Z').rect(46, 26, 4, 1, 'Z')
   p.rect(25, 25, 5, 2, ':').rect(33, 25, 6, 2, ':').rect(46, 10, 6, 3, ':')
+  p.set(25, 26, 'z').set(29, 25, 'z').set(24, 25, ':').set(33, 26, 'z').set(38, 25, 'z').set(39, 26, ':').set(46, 12, 'z').set(51, 10, 'z').set(52, 11, ':').set(48, 13, ':')
   p.set(24, 26, 'k').set(31, 26, 'k').set(51, 28, 'k')
   p.rect(1, 30, 54, 2, 'C').rect(12, 30, 2, 2, 'p')
   // the middle ledge, and the second ramp at its east end
@@ -1195,6 +1196,8 @@ folk(salt, 'Salt-pan walker', 12, 30, 'left', 'The pans go pink in summer. Somet
   )
   crag.p.set(46, 22, 'p')
 }
+// paths from the gym's and the shop's doors down to the rim road
+crag.p.set(7, 22, 'p').set(20, 22, 'p')
 inQuest(cragForge!, 'Smith', LAMPS, 'oil')
 inQuest(crag, 'Old climber', LAMPS, 'mantles')
 folk(crag, 'Block cutter', 7, 28, 'right', 'Brannock had us cut the ledges into steps so the climbers would have somewhere to suffer.', 1)
