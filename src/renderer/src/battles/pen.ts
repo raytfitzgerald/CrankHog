@@ -89,9 +89,21 @@ export function usePen(): Pen {
   return useLiveQuery(readPenNow, [], PEN_LOADING)
 }
 
-/** Whether Fen should greet the player with a starter to pick: the pen has been read and holds nobody. */
-export function fenGreets(pen: Pen): boolean {
-  return pen !== PEN_LOADING && !pen.pets.length
+/** How long Fen waits on a signed-in rider's first sync before offering a starter anyway (a sync that hangs). */
+export const FIRST_SYNC_WAIT_MS = 20_000
+
+/**
+ * Whether the pen may still be on its way from the account: signed in on a device whose first sync this launch hasn't
+ * finished or failed. A second device, not synced yet, reads nothing saved, and offering a starter there gave a rider
+ * with a team a second one under the same id (the Mac's find, 26 December 2026). Signed out or offline, nothing waits.
+ */
+export function mayStillSync(c: { signedIn: boolean; available: boolean; lastSyncAt: number | null; lastError: string | null }): boolean {
+  return c.available && c.signedIn && c.lastSyncAt === null && c.lastError === null
+}
+
+/** Whether Fen should greet the player with a starter to pick: the pen has been read, holds nobody, and isn't on its way. */
+export function fenGreets(pen: Pen, syncing = false): boolean {
+  return pen !== PEN_LOADING && !syncing && !pen.pets.length
 }
 
 /** Minutes ridden for real, ever: what makes a pet possible. */

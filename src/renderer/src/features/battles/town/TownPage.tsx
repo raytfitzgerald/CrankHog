@@ -39,6 +39,8 @@ import {
   chooseStarter,
   evolveInPen,
   fenGreets,
+  FIRST_SYNC_WAIT_MS,
+  mayStillSync,
   foundInGrass,
   HOG_BALL,
   nameCaught,
@@ -369,10 +371,19 @@ export function TownPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linked, !!bouts.rows])
 
-  // no starter yet: Fen says so the first time the town opens
+  // no starter yet: Fen says so the first time the town opens, once the pen is read and any first sync is in (a second
+  // device's pen comes with it), never waiting on a sync longer than FIRST_SYNC_WAIT_MS
   const greeted = useRef(false)
+  const syncing = useCloud((s) => mayStillSync({ ...s.status, lastSyncAt: s.lastSyncAt, lastError: s.lastError }))
+  const [waitedOut, setWaitedOut] = useState(false)
   useEffect(() => {
-    if (greeted.current || pen === PEN_LOADING) return
+    if (!syncing) return
+    const t = setTimeout(() => setWaitedOut(true), FIRST_SYNC_WAIT_MS)
+    return () => clearTimeout(t)
+  }, [syncing])
+  const holdGreeting = syncing && !waitedOut
+  useEffect(() => {
+    if (greeted.current || pen === PEN_LOADING || holdGreeting) return
     greeted.current = true
     if (fenGreets(pen))
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the pen is read after the town opens
@@ -385,7 +396,7 @@ export function TownPage() {
         ],
       )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pen === PEN_LOADING])
+  }, [pen === PEN_LOADING, holdGreeting])
 
   // a Hoggeymon that has reached its next stage asks to evolve as soon as nothing else is open (once a visit each:
   // a not now that didn't save never asks twice in a row)

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { activePet, canUse } from './bout'
 import { BANKABLE } from './bank'
+import { nextStages } from './evolve'
 import {
   EMPTY_PEN,
   ENCOUNTER_FROM_KM,
@@ -25,6 +26,7 @@ import {
   readPen,
   replayWild,
   takeWildTurn,
+  type Caught,
   type Encounter,
   type Pen,
   type RideForCatching,
@@ -320,5 +322,39 @@ describe('losing a bout to a friend', () => {
     expect(readPen({ pets: [], encounters: [{ ...old, state: 'won' }], rides: [] }).encounters[0]!.state).toBe('open')
     // one fought under these rules keeps its turns
     expect(readPen({ pets: [], encounters: [{ ...started, turns: [{ kind: 'rest' }] }], rides: [] }).encounters[0]!.turns).toHaveLength(1)
+  })
+})
+
+describe('two devices that each picked a starter', () => {
+  const pick = (kind: string, name: string, xp: number, caughtAt: number, more: Partial<Caught> = {}): Caught => ({ uid: 'starter', kind, name, look: 'plain' as Caught['look'], xp, caughtAt, ...more })
+  const pen = (...pets: Caught[]): Pen => ({ ...EMPTY_PEN, pets })
+  const old = pick('pet.pigeon', 'Biscuit', 900, 1_000)
+  const caught: Caught = { uid: 'ride-7', kind: 'pet.dog', name: 'Rex', look: 'plain' as Caught['look'], xp: 40, caughtAt: 2_000 }
+  const fresh = pick('pet.crab', 'Crabby', 10, 5_000)
+
+  it('keep the starter picked first, whole, and the same on both devices', () => {
+    const here = mergePens(pen(fresh), pen(old, caught))
+    const there = mergePens(pen(old, caught), pen(fresh))
+    expect(here.pets).toEqual(there.pets)
+    expect(here.pets.find((p) => p.uid === 'starter')).toEqual(old)
+    expect(here.pets.find((p) => p.uid === 'ride-7')).toEqual(caught)
+  })
+
+  it('keep a starter that has evolved since, with what was caught after it', () => {
+    const evolved = { ...old, kind: nextStages('pet.pigeon')[0]!.into, evolvedAt: 3_000 }
+    for (const [a, b] of [[pen(fresh), pen(evolved, caught)], [pen(evolved, caught), pen(fresh)]] as const) {
+      const m = mergePens(a, b)
+      expect(m.pets.find((p) => p.uid === 'starter')).toEqual(evolved)
+      expect(m.pets.find((p) => p.uid === 'ride-7')).toEqual(caught)
+    }
+  })
+
+  it('still put one Hoggeymon’s two copies together the same way either side', () => {
+    const grown = nextStages('pet.pigeon')[0]!.into
+    const evolvedHere = { ...old, kind: grown, evolvedAt: 3_000 }
+    const xpThere = { ...old, xp: 1_500 }
+    const one = mergePens(pen(evolvedHere), pen(xpThere))
+    expect(one).toEqual(mergePens(pen(xpThere), pen(evolvedHere)))
+    expect(one.pets[0]).toMatchObject({ kind: grown, xp: 1_500, name: 'Biscuit' })
   })
 })

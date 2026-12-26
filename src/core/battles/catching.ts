@@ -19,6 +19,7 @@ import { GEL_TURN, gelProblem, mergeBaits, playFight, playRound, readBaits, read
 import { FEAT_PETS } from './dex/text-feats'
 import { featJoinLevel, HOURS_MILESTONES, hoursJoinLevel, mapJoinLevel } from './power'
 import { ROAMERS } from './roamers'
+import { lineOf } from './evolve'
 import { sightingChance } from './feats'
 import { ALL_KINDS, kindWords, petDef, petKind, type PetKind } from './pets'
 import { clampLevel, MAX_LEVEL, type Stats } from './stats'
@@ -752,12 +753,18 @@ export function readPen(value: unknown): Pen {
  */
 export function mergePens(a: Pen, b: Pen): Pen {
   const pets = new Map<string, Caught>()
-  for (const p of [...a.pets, ...b.pets]) {
-    const had = pets.get(p.uid)
-    if (!had) {
+  // taken in the same order whichever device merges, so both come out the same
+  for (const p of [...a.pets, ...b.pets].sort(petOrder)) {
+    const was = pets.get(p.uid)
+    if (!was) {
       pets.set(p.uid, p)
       continue
     }
+    // two different Hoggeymon under one id (a second device, not synced yet, picked its own starter): the one caught
+    // first stands whole, kind, name, XP and all, and the other goes (26 December 2026)
+    if (lineOf(p.kind)[0] !== lineOf(was.kind)[0]) continue
+    // the same Hoggeymon on both: `had` is whichever sorts first, so equal XP or stage settles the same way everywhere
+    const had = was
     // the most XP either has, at the later stage either reached (an evolution on one device isn't lost to XP on the other)
     const more = p.xp > had.xp ? p : had
     const later = (p.evolvedAt ?? 0) > (had.evolvedAt ?? 0) ? p : had
@@ -813,6 +820,12 @@ export function mergePens(a: Pen, b: Pen): Pen {
     ...(spans ? { spans } : {}),
     ...(news ? { news } : {}),
   }
+}
+
+/** The order pens are merged in: by id, then caught first, then anything else that tells two apart. */
+function petOrder(x: Caught, y: Caught): number {
+  const key = (p: Caught) => JSON.stringify([p.kind, p.name, p.xp, p.evolvedAt ?? 0, p.notNowAt ?? 0, p.unnamed ? 1 : 0, p.look])
+  return x.uid < y.uid ? -1 : x.uid > y.uid ? 1 : x.caughtAt - y.caughtAt || (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0)
 }
 
 /** Charges the rider has for a move in a fight, for the move grid. */

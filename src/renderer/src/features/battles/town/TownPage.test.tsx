@@ -36,7 +36,9 @@ const rows = readBoutRows([
 const turn = vi.fn(async () => undefined)
 const resign = vi.fn(async () => undefined)
 const answer = vi.fn(async () => undefined)
-vi.mock('../../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: { signedIn: boolean } }) => T) => pick({ status: { signedIn: true } }) }))
+// signed in and synced, unless a test sets lastSyncAt back to null (a second device's first sync still running)
+const cloudNow = { status: { signedIn: true, available: true }, lastSyncAt: 1 as number | null, lastError: null }
+vi.mock('../../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: typeof cloudNow) => T) => pick(cloudNow) }))
 vi.mock('../../../community/runtime', () => ({
   useCommunity: <T,>(pick: (s: unknown) => T) => pick({ profile: { userId: 'me' }, friends: [{ userId: 'sam', name: 'Sam', direction: 'friend' }] }),
 }))
@@ -71,7 +73,10 @@ const PEN_LOADING = { pets: [], encounters: [], rides: [] }
 vi.mock('../../../battles/pen', () => ({
   usePen: () => penNow,
   PEN_LOADING,
-  fenGreets: (p: { pets: unknown[] }) => p !== PEN_LOADING && !p.pets.length,
+  fenGreets: (p: { pets: unknown[] }, syncing = false) => p !== PEN_LOADING && !syncing && !p.pets.length,
+  mayStillSync: (c: { signedIn: boolean; available: boolean; lastSyncAt: number | null; lastError: string | null }) =>
+    c.available && c.signedIn && c.lastSyncAt === null && c.lastError === null,
+  FIRST_SYNC_WAIT_MS: 20_000,
   HOG_BALL: 'hog-ball',
   chooseStarter: vi.fn(),
   keepPet: vi.fn(),
@@ -195,6 +200,22 @@ describe('the town', () => {
       expect(document.body.textContent).toContain('Nobody walks this country without a Hoggeymon')
     } finally {
       penNow.pets = was
+    }
+  })
+  it('has Fen wait for a second device’s first sync before offering a starter, and not for ever', () => {
+    vi.useFakeTimers()
+    const was = penNow.pets
+    penNow.pets = []
+    cloudNow.lastSyncAt = null
+    try {
+      render(<TownPage />)
+      expect(document.body.textContent).not.toContain('Nobody walks this country')
+      act(() => void vi.advanceTimersByTime(20_000))
+      expect(document.body.textContent).toContain('Nobody walks this country')
+    } finally {
+      penNow.pets = was
+      cloudNow.lastSyncAt = 1
+      vi.useRealTimers()
     }
   })
 })
