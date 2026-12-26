@@ -66,6 +66,9 @@ export function petCanvas(id: string, px: number, asleep = false): HTMLCanvasEle
 
 const made = new Map<string, string>()
 
+/** The menu picture if it's been made already, without making it. */
+export const madePicture = (id: string): string | null => made.get(`${id} ${PX}`) || null
+
 /** The pet's picture as a data URL, made once per kind and size. */
 export function pictureOf(id: string, px = PX): string | null {
   const key = `${id} ${px}`

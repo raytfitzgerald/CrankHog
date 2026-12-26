@@ -85,6 +85,8 @@ const penNow = { pets: [{ uid: 'starter', kind: 'pet.dog', name: 'Biscuit', xp: 
 const PEN_LOADING = { pets: [], encounters: [], rides: [] }
 vi.mock('../../../battles/pen', () => ({
   usePen: () => penNow,
+  meet: async () => undefined,
+  meetFromSave: async () => undefined,
   xpFromWin,
   PEN_LOADING,
   fenGreets: (p: { pets: unknown[] }, syncing = false) => p !== PEN_LOADING && !syncing && !p.pets.length,
@@ -205,6 +207,30 @@ describe('the town', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.click(screen.getByText('BADGES'))
     expect(screen.getByRole('dialog', { name: 'Badge case' }).textContent).toContain('1 of 9')
+  })
+
+  it('has the index in its menu: gray and nameless until met, then a card to open', () => {
+    render(<TownPage />)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByText('INDEX'))
+    expect(screen.getByRole('dialog', { name: 'Hoggeymon index' }).textContent).toMatch(/1 of \d+ met/)
+    // one not met says so, and opens nothing
+    fireEvent.click(screen.getAllByRole('button', { name: 'Not met yet' })[0]!)
+    expect(document.body.textContent).toContain('Not met yet. ')
+    expect(screen.queryByRole('dialog', { name: 'Sausage dog' })).toBeNull()
+    // search finds only those met
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'drag' } })
+    expect(document.body.textContent).toContain('Nobody you’ve met has that name.')
+    fireEvent.change(search, { target: { value: 'saus' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Sausage dog/ }))
+    const card = screen.getByRole('dialog', { name: 'Sausage dog' })
+    expect(card.textContent).toContain('From the start')
+    fireEvent.click(screen.getByRole('button', { name: 'About' }))
+    expect(card.textContent).toContain('One in your Pen, level 1.')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Sausage dog' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Hoggeymon index' })).toBeTruthy()
   })
 
   it('has Fen greet a brand new player, with nothing saved, and offer a starter', () => {
