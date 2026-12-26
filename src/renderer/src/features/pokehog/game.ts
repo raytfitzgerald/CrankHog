@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerSoon, namedFirst, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, pedalled, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
+  FILM_RUNS_ON, withPlace, actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, sayerSoon, namedFirst, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, isDragFlag, dragFlags, dragNow, furyOf, autoRide, DRAG_SPRINT, overFlag, rodeOver, rodeUnder, underFlag, wentOver, surgedEarly, keptUp, pedalled, NO_POWER, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick, warpAhead,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, pipOffLoin, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -1082,7 +1082,10 @@ export class Game {
     else this.flags.delete(aheadFlag(r.ride))
     // (Chapter 8 round 4) paced, never out over the top early (the dev panel's skip counts as ridden as written)
     if (r.ride.evenFlag) {
-      if (well === undefined && !surgedEarly(samples)) this.flags.add(r.ride.evenFlag)
+      // (round 15) and only when he pedalled at all: a chase never ridden wasn't ridden with sense
+      // (out over the top told from the seconds he pedalled, so a few seconds hard a minute is still out over the top)
+      const early = cut ? cut.pushed : samples
+      if (well === undefined && early.some((s) => s >= NO_POWER) && !surgedEarly(early)) this.flags.add(r.ride.evenFlag)
       else this.flags.delete(r.ride.evenFlag)
     }
     // (Chapter 8 round 9) stayed up to the end, not out hard and faded (a skip counts as ridden as written: neither)
@@ -2558,8 +2561,13 @@ export class Game {
     // of him and Pip on his shoulder, so his snout and head, and her, never cover their face from either side (Ivo held on
     // the salt, talked to from east or west)
     // (round 14) and all through a step along their row onto or off that tile, so the order never swaps at either end of it
-    const besideSat = (a: Actor) => sitsUp(a) !== 0 && me.y === a.w.y && (!isWalking(me) ? Math.abs(me.x - a.w.x) === 1
-      : me.fromY === a.w.y && (Math.abs(me.x - a.w.x) === 1 || Math.abs(me.fromX - a.w.x) === 1))
+    // (round 15) and through any step onto or off that tile, up or down too (onto it from the tile below, or off it down),
+    // drawn in front of him the whole step however far down he is, so neither end swaps
+    const besideSat = (a: Actor) => {
+      if (sitsUp(a) === 0) return false
+      const nextTo = (x: number | undefined, y: number | undefined) => y === a.w.y && x !== undefined && Math.abs(x - a.w.x) === 1
+      return nextTo(me.x, me.y) || (isWalking(me) && nextTo(me.fromX, me.fromY))
+    }
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
       const who = a.as ?? a.npc.who, onGround = who.endsWith('.sat') && !isWalking(a.w)
@@ -2571,7 +2579,7 @@ export class Game {
       // of heave, still under Reduce Motion
       const rise = rise0 + (a.npc.id === 'hogfather.road' && !isWalking(a.w) && !REDUCED ? Math.round(Math.max(0, Math.sin(this.time * 5))) : 0)
       put(who, a.w, i * 3.7, (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w), true, (shifts.get(a) ?? 0) + standOff(a) + along(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + sitsUp(a) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
-        lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : besideSat(a) ? position(a.w).y + 0.05 : undefined)
+        lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : besideSat(a) ? Math.max(position(a.w).y, mp.y) + 0.05 : undefined)
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
     const bn = this.actors.find((a) => a.npc.id === 'brannock'), gs = this.actors.find((a) => a.npc.id === 'gristle')

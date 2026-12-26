@@ -763,23 +763,40 @@ export function untilStopped(samples: readonly number[], stop = STOPPED_S): read
 
 /** (Chapter 8 round 14) What an open ride is judged on, and how long it was ridden. */
 export interface Pedalled {
-  /** The seconds he pedalled (NO_POWER or more), up to the stop: no freewheel, long or short, counts against him. */
+  /**
+   * The seconds he pedalled (NO_POWER or more), up to the stop: no freewheel, long or short, counts against him.
+   * (round 15) Unless he freewheeled more than he pedalled: then his short freewheels are judged too, so a chase mostly
+   * coasted is never told as kept up.
+   */
   readonly judged: readonly number[]
-  /** How long he rode: from his first turn of the pedals to the stop, freewheels under STOPPED_S in, longer stops out. */
+  /**
+   * How long he rode: from his first turn of the pedals to the stop, longer stops out. (round 15) Freewheels under
+   * STOPPED_S count as riding only while he pedalled at least as long as he freewheeled, so a few seconds a minute is
+   * never the whole heath.
+   */
   readonly seconds: number
+  /** (round 15) Only the seconds he pedalled, up to the stop: whether he went out over the top early is told from these. */
+  readonly pushed: readonly number[]
 }
 export function pedalled(samples: readonly number[], stop = STOPPED_S): Pedalled {
   const until = untilStopped(samples, stop)
-  let seconds = 0, run = 0, started = false
+  // the seconds pedalled, and the short freewheels between them (with each stretch, so they can be judged)
+  let pushed = 0, free = 0, run = 0, started = false
+  const spans: number[] = []
+  let gap: number[] = []
   for (const s of until) {
-    if (s < NO_POWER) { run++; continue }
-    if (started && run < stop) seconds += run
+    if (s < NO_POWER) { if (started) { run++; gap.push(s) } continue }
+    if (started && run < stop) { free += run; spans.push(...gap) }
     started = true
     run = 0
-    seconds++
+    gap = []
+    pushed++
+    spans.push(s)
   }
-  if (started && run < stop) seconds += run
-  return { judged: until.filter((s) => s >= NO_POWER), seconds }
+  if (started && run < stop) { free += run; spans.push(...gap) }
+  const coasted = free > pushed
+  const only = until.filter((s) => s >= NO_POWER)
+  return { judged: coasted ? spans : only, seconds: coasted ? pushed : pushed + free, pushed: only }
 }
 
 /** The flag a ride leaves when it was ridden too easy: `<id>.under`. */

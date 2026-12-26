@@ -92,7 +92,7 @@ describe('p1-2: freewheels under a minute never count against him', () => {
   })
   it('a last coast over a minute is the stop: 130 % for 15 minutes then coasting is the whole heath, kept', () => {
     const s = [...secs(900, 1.3), ...secs(300, 0)]
-    expect(pedalled(s)).toEqual({ judged: secs(900, 1.3), seconds: 900 })
+    expect(pedalled(s)).toEqual({ judged: secs(900, 1.3), seconds: 900, pushed: secs(900, 1.3) })
     const f = chaseFlags(s)
     expect(f).toEqual(expect.arrayContaining(['c8.chase.all', 'c8.chase.kept']))
     expect(debrief(f)).toContain(KEPT_WHOLE)
