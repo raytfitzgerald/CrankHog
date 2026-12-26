@@ -10,6 +10,7 @@ import type { Dir } from '@core/world/types'
 import { isOpen, meetsNow, replayWild, TIRED_RIDE_MIN, type Caught, type Encounter } from '@core/battles/catching'
 import { xpForLevel } from '@core/battles/xp'
 import { PetCard } from './PetCard'
+import { IndexScreen } from './IndexScreen'
 import { gymById, gymOpen, openRunAt, replayGym } from '@core/battles/gyms'
 import { hallGuests } from '@core/battles/hub/hall'
 import { inTheBarn, PADDOCK_ID, PADDOCK_IN, paddockGuests } from '@core/battles/hub/paddock'
@@ -58,6 +59,8 @@ import {
   notNowInPen,
   STAGES,
   startFight,
+  meet,
+  meetFromSave,
   usePen,
   wildTurn,
   putOutQuestFind,
@@ -124,6 +127,7 @@ type Over =
   | { k: 'talk'; name?: string; lines: readonly string[]; choices?: readonly Choice[]; then?: () => void }
   | { k: 'menu' }
   | { k: 'pets' }
+  | { k: 'index' }
   | { k: 'badges' }
   | { k: 'board' }
   | { k: 'map' }
@@ -142,7 +146,7 @@ type Over =
   | { k: 'card'; uid: string }
 
 /** What a challenge taken may show over: a menu, shop, list or talk box, never a fight, a ride or an evolution. */
-const OVER_NEWS: ReadonlySet<Over['k']> = new Set(['talk', 'menu', 'pets', 'badges', 'board', 'map', 'post', 'desk', 'starter', 'name', 'shop', 'card'])
+const OVER_NEWS: ReadonlySet<Over['k']> = new Set(['talk', 'menu', 'pets', 'index', 'badges', 'board', 'map', 'post', 'desk', 'starter', 'name', 'shop', 'card'])
 
 /** Where you were and the towns you've been to, kept between visits (this device and profile). */
 interface Kept {
@@ -272,6 +276,10 @@ export function TownPage() {
       body: 'Your best rested Hoggeymon, while the ones you picked are tired or gone. They go back when yours are.',
     })
   })
+  // whoever a save from before the index shows was met, and the Pen's lent ones on the team, are in the index
+  const lent = team.flatMap((m) => (m.loan ? [m.id] : [])).join(' ')
+  useEffect(() => void meetFromSave(), [])
+  useEffect(() => void (lent && meet(lent.split(' '))), [lent])
   const ready = team.length === 3
   // the team's own names for the fight screen, place by place (by the Hoggeymon itself, never another of its kind)
   const fightNames = useMemo<FightName[]>(() => team.map((m) => ({ id: m.id, ...(!m.loan && m.name !== m.kindName ? { name: m.name } : {}) })), [team])
@@ -1168,7 +1176,8 @@ export function TownPage() {
           {over && !liveRow && renderOver()}
           {/* a challenge taken starts its clock, so that news comes over a menu, shop or talk box too (never a fight or a ride) */}
           {news?.urgent && over && OVER_NEWS.has(over.k) && !liveRow && newsBanner}
-          <Pad game={game} paused={over !== null} />
+          {/* the index is all taps and swipes, and the pad would lie over its places */}
+          {over?.k !== 'index' && <Pad game={game} paused={over !== null} />}
         </div>
         {upright && <p className="max-w-[20em] text-center text-sm text-white/70">Turn your phone sideways to play with a bigger picture.</p>}
       </div>
@@ -1202,6 +1211,8 @@ export function TownPage() {
         )
       case 'pets':
         return <PetsScreen onClose={close} onWild={openWild} onStarter={() => setOver({ k: 'starter' })} onEvolve={evolveNow} />
+      case 'index':
+        return <IndexScreen onClose={close} />
       case 'evolve':
         return (
           <EvolveScene
@@ -1753,12 +1764,13 @@ function StartMenu({
   quests: number
   /** A training track session is running: a way back to its screen. */
   training: boolean
-  onPick: (k: 'training' | 'pets' | 'post' | 'badges' | 'quests' | 'board' | 'map' | 'close' | 'exit') => void
+  onPick: (k: 'training' | 'pets' | 'index' | 'post' | 'badges' | 'quests' | 'board' | 'map' | 'close' | 'exit') => void
   onClose: () => void
 }) {
   const items = [
     ...(training ? [{ key: 'training' as const, label: 'TRAINING' }] : []),
     { key: 'pets' as const, label: 'HOGGEYMON' },
+    { key: 'index' as const, label: 'INDEX' },
     { key: 'post' as const, label: 'BOUTS', right: waiting ? `${waiting}` : undefined },
     { key: 'badges' as const, label: 'BADGES', right: `${badges}` },
     ...(quests ? [{ key: 'quests' as const, label: 'QUESTS', right: `${quests}` }] : []),

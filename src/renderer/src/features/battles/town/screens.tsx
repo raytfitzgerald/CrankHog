@@ -10,7 +10,7 @@ import { boutView, type BoutRow, type TurnClock } from '@core/battles/match'
 import { liveRow, type HallFriend } from '@core/battles/hub/hall'
 import { answerLearn, freshMemory, learnProblem, learnset, LIVE_ASK_MAX_S, PICK_MAX, waitingMoves, type LearnChoice } from '@core/battles/learnset'
 import { askLine, askSeconds, effectWords, moveById } from '@core/battles/moves'
-import { kindWords, petKind } from '@core/battles/pets'
+import { aOrAn, kindWords, petKind } from '@core/battles/pets'
 import { homeOf } from '@core/battles/areas'
 import {
   onTrack,
@@ -197,7 +197,7 @@ export function PetsScreen({
     ? [
         { key: 'card', label: 'Card', hint: 'Stats, moves, size and more', go: () => setCarded(member.uid) },
         ...(ready
-          ? [{ key: 'evolve', label: 'Evolve', hint: `Into a ${seen.has(ready) ? kindWords(ready) : '???'}`, go: () => onEvolve(member.uid) }]
+          ? [{ key: 'evolve', label: 'Evolve', hint: seen.has(ready) ? `Into ${aOrAn(kindWords(ready))} ${kindWords(ready)}` : 'Into a ???', go: () => onEvolve(member.uid) }]
           : []),
         ...(member.tired && !member.loan
           ? [

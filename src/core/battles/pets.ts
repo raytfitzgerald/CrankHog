@@ -184,6 +184,9 @@ export const kindWords = (id: string, or = 'Hoggeymon'): string => {
   return k ? plainName(k.name) : or
 }
 
+/** "a" or "an" before a name, by how it's said: an Elder dragon, a UFO, a Unicorn. */
+export const aOrAn = (name: string): string => (/^(?!ufo|uni|eu|one)[aeiou]/i.test(name) ? 'an' : 'a')
+
 /** A type's core moves and its power skill: what every pet of it knows at level 1. */
 export const movesForType = (type: BattleType): readonly string[] => coreFor(type)
 

@@ -126,7 +126,7 @@ export interface Pen {
   readonly bouts?: readonly string[]
   /** What has earned XP already (earn-xp.ts): rides by id and wins as `day|key`, newest last; absent until the first. */
   readonly earned?: { readonly rides: readonly string[]; readonly wins: readonly string[] }
-  /** Kinds the rider has seen (caught, evolved into, fought): a stage not seen is a silhouette. */
+  /** Kinds the rider has met (found, caught, evolved into, fought): the index opens these, and a stage not met is a silhouette. */
   readonly seen?: readonly string[]
   /** When a shake or a feed bag last woke each pet (items.ts), so a merge with an older copy can't tire it again. */
   readonly woke?: Readonly<Record<string, number>>

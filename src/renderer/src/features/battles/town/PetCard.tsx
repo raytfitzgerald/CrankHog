@@ -11,7 +11,8 @@ import { dexCard, heightWords, weightWords } from '@core/battles/dex-card'
 import { lineFrom } from '@core/battles/evolution'
 import type { Rarity } from '@core/battles/habitats'
 import { askLine, effectWords, moveById, PUSH_ON, type Move } from '@core/battles/moves'
-import { kindWords, petKind } from '@core/battles/pets'
+import { learnset } from '@core/battles/learnset'
+import { kindWords, petKind, plainName } from '@core/battles/pets'
 import { MAX_LEVEL, statsAt } from '@core/battles/stats'
 import type { BattleType } from '@core/battles/types'
 import { levelForXp, xpForLevel } from '@core/battles/xp'
@@ -60,10 +61,10 @@ function moveWords(m: Move): string {
   return e.charAt(0).toUpperCase() + e.slice(1)
 }
 
-/** A move as a little card of its own. */
-function MoveCard({ m, have, ftp }: { m: Move; have: number; ftp: number | null }) {
+/** A move as a little card of its own: with the charges the rider has, or (`learns`) the level a kind learns it at. */
+function MoveCard({ m, have, ftp, learns }: { m: Move; have: number; ftp: number | null; learns?: number }) {
   const free = m.id === PUSH_ON
-  const empty = !free && have === 0
+  const empty = !free && learns === undefined && have === 0
   const ride = m.ask.length ? askLine(m.ask, ftp) : ''
   return (
     <div className={`flex min-w-0 flex-col overflow-hidden rounded-[0.35em] border-[0.15em] ${TYPE_BORDER[m.type]} bg-panel ${empty ? 'opacity-75' : ''}`}>
@@ -89,7 +90,9 @@ function MoveCard({ m, have, ftp }: { m: Move; have: number; ftp: number | null 
         <span className="font-display text-[0.82em] leading-tight [overflow-wrap:anywhere]">{m.name}</span>
         <p className="mt-[0.1em] flex-1 text-[0.58em] leading-snug text-ink-dim">{moveWords(m)}</p>
         <div className="mt-[0.25em] flex items-center justify-between gap-[0.3em] text-[0.6em]">
-          {free ? (
+          {learns !== undefined ? (
+            <span className="text-ink-dim">{learns <= 1 ? 'From the start' : `At level ${learns}`}</span>
+          ) : free ? (
             <span className="text-ink-dim">Always ready</span>
           ) : (
             <span className="flex items-center gap-[0.2em]" aria-label={`${have} of ${MAX_CHARGES} charges`}>
@@ -156,7 +159,45 @@ function useCardSize(): [RefObject<HTMLDivElement | null>, number, boolean] {
   return own < TWO_COLUMNS_MIN ? [ref, ROOMY_PX, true] : [ref, own, false]
 }
 
-export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: Caught; seen: ReadonlySet<string>; onBack: () => void }) {
+/** The level a kind's card in the index gives its stats at: all it can be. */
+const KIND_LEVEL = MAX_LEVEL
+
+/** A kind's card, for the index: one of nobody's, with everything it learns and its stats at KIND_LEVEL. */
+export function KindCard({ id, mine, seen, onBack }: { id: string; mine: readonly Caught[]; seen: ReadonlySet<string>; onBack: () => void }) {
+  const k = petKind(id)
+  if (!k) return null
+  const name = plainName(k.name)
+  return (
+    <PetCard
+      member={{ uid: `kind:${id}`, id, name, kindName: name, type: k.type, level: KIND_LEVEL, tired: false }}
+      mine={mine}
+      seen={seen}
+      onBack={onBack}
+    />
+  )
+}
+
+/** The rider's own of a kind, in a line. */
+function mineWords(mine: readonly Caught[]): string {
+  if (!mine.length) return 'None in your Pen.'
+  const top = Math.max(...mine.map((p) => levelForXp(p.xp)))
+  return mine.length === 1 ? `One in your Pen, level ${top}.` : `${mine.length} in your Pen, the highest level ${top}.`
+}
+
+/** A Hoggeymon's card. With `mine` it's a kind's (KindCard), not one the rider has: no level, XP or charges of its own. */
+export function PetCard({
+  member,
+  pet,
+  mine,
+  seen,
+  onBack,
+}: {
+  member: Member
+  pet?: Caught
+  mine?: readonly Caught[]
+  seen: ReadonlySet<string>
+  onBack: () => void
+}) {
   const [side, setSide] = useState<'moves' | 'about'>('moves')
   const [sizeRef, px, roomy] = useCardSize()
   const tabsRef = useRef<HTMLDivElement | null>(null)
@@ -217,7 +258,9 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
   const from = xpForLevel(level)
   const to = level >= MAX_LEVEL ? from : xpForLevel(level + 1)
   const share = to > from ? Math.min(1, (xp - from) / (to - from)) : 1
-  const moves = [...new Set([...movesOf(member), PUSH_ON])].flatMap((id) => moveById(id) ?? [])
+  const learns = new Map<string, number>()
+  if (mine) for (const l of learnset(member.id, member.type)) if (!learns.has(l.moveId)) learns.set(l.moveId, l.level)
+  const moves = [...new Set(mine ? learns.keys() : [...movesOf(member), PUSH_ON])].flatMap((id) => moveById(id) ?? [])
   const line = lineFrom(STAGES, member.id)
   const tag = member.test ? 'Test, not caught' : member.loan ? 'On loan' : null
   const rarity = card?.rarity
@@ -235,7 +278,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
   )
   return (
     <Panel
-      title={`${title}, level ${level}`}
+      title={mine ? title : `${title}, level ${level}`}
       bare
       onBack={onBack}
       hint={scroll.can ? '← → moves or about · ↑↓ scroll · B back' : '← → moves or about · B back'}
@@ -260,8 +303,12 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
             </span>
             <span className="shrink-0 font-display text-[1em]">
               {tag && <span className="mr-[0.5em] text-[0.7em] text-ink-dim">{tag}</span>}
-              <span className="eyebrow mr-[0.2em]">Lv</span>
-              {level}
+              {!mine && (
+                <>
+                  <span className="eyebrow mr-[0.2em]">Lv</span>
+                  {level}
+                </>
+              )}
             </span>
           </div>
           <div
@@ -295,6 +342,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
           {card?.blurb && <p ref={blurbRef} className="mt-[0.3em] line-clamp-2 shrink-0 rounded-[0.25em] bg-panel px-[0.45em] py-[0.2em] text-[0.72em] leading-snug italic">{card.blurb}</p>}
           {stats && (
             <div className="mt-auto shrink-0 space-y-[0.1em] pt-[0.25em]">
+              {mine && <span className="eyebrow block text-[0.6em]">At level {level}</span>}
               {STAT_ROWS.map((r) => (
                 <div key={r.key} className="grid grid-cols-[1.2em_minmax(0,1fr)_2.2em] items-center gap-x-[0.35em] text-[0.8em]">
                   <PixelIcon name={r.icon} size="1.1em" className="text-ink-dim" />
@@ -329,11 +377,13 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                 className={`grid gap-[0.4em] ${roomy ? 'grid-cols-2' : 'min-h-0 flex-1 auto-rows-[minmax(min-content,1fr)] grid-cols-3 overflow-y-auto'}`}
               >
                 {moves.map((m) => (
-                  <MoveCard key={m.id} m={m} have={charges(bank, m.id)} ftp={ftp} />
+                  <MoveCard key={m.id} m={m} have={charges(bank, m.id)} ftp={ftp} learns={learns.get(m.id)} />
                 ))}
               </div>
               <p className="mt-[0.35em] text-[0.62em] text-ink-faint">
-                Each use spends a charge. Ride a move’s effort to fill it, up to {MAX_CHARGES}. Grit is its cost in a fight.
+                {mine
+                  ? `It holds five at a time. Ride a move’s effort to charge it. Grit is its cost in a fight.`
+                  : `Each use spends a charge. Ride a move’s effort to fill it, up to ${MAX_CHARGES}. Grit is its cost in a fight.`}
                 {ftp ? '' : ' Set your FTP in Settings to see the efforts in watts.'}
               </p>
             </div>
@@ -346,7 +396,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                   {cut.blurb && card?.blurb && <p className="italic">{card.blurb}</p>}
                 </div>
               )}
-              <div>
+              {!mine && <div>
                 <span className="eyebrow">Level {level}</span>
                 <span className="mt-[0.15em] block h-[0.55em] overflow-hidden rounded-full bg-panel-2" aria-hidden="true">
                   <span className="block h-full bg-accent" style={{ width: `${Math.round(share * 100)}%` }} />
@@ -355,7 +405,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                   {xp.toLocaleString('en-US')} XP{level < MAX_LEVEL ? ` · ${(to - xp).toLocaleString('en-US')} more to level ${level + 1}` : ' · as high as it goes'}. Riding
                   earns it.
                 </span>
-              </div>
+              </div>}
               <div className="grid grid-cols-4 gap-[0.4em]">
                 {card && (
                   <>
@@ -363,8 +413,12 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                     <Fact label="Weight" value={weightWords(card.weightKg)} />
                   </>
                 )}
-                <Fact label="Wearing" value={pet && LOOK_WORDS[pet.look] ? LOOK_WORDS[pet.look]! : 'Nothing'} />
-                <Fact label="Ready" value={member.tired ? 'Tired' : 'Fresh'} />
+                {!mine && (
+                  <>
+                    <Fact label="Wearing" value={pet && LOOK_WORDS[pet.look] ? LOOK_WORDS[pet.look]! : 'Nothing'} />
+                    <Fact label="Ready" value={member.tired ? 'Tired' : 'Fresh'} />
+                  </>
+                )}
               </div>
               {member.tired && <p>Tired from a lost fight: it sits out until a ride of {TIRED_RIDE_MIN} minutes or more, or a recovery shake.</p>}
               <div>
@@ -372,8 +426,8 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                 <p className="text-ink-dim">{card?.found}</p>
               </div>
               <div>
-                <span className="eyebrow">This one</span>
-                <p className="text-ink-dim">{caughtWords(pet, member)}</p>
+                <span className="eyebrow">{mine ? 'Yours' : 'This one'}</span>
+                <p className="text-ink-dim">{mine ? mineWords(mine) : caughtWords(pet, member)}</p>
               </div>
               <div>
                 <span className="eyebrow">Grows into</span>
@@ -385,7 +439,7 @@ export function PetCard({ member, pet, seen, onBack }: { member: Member; pet?: C
                         <span key={s.into} className="flex items-center gap-[0.25em]">
                           <span aria-hidden="true">›</span>
                           <PetIcon id={s.into} size="2em" hidden={!known} />
-                          <span className={level >= s.level ? 'text-accent' : ''}>
+                          <span className={!mine && level >= s.level ? 'text-accent' : ''}>
                             {known ? kindWords(s.into) : '???'} at level {s.level}
                           </span>
                         </span>

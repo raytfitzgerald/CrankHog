@@ -31,7 +31,10 @@ import {
   type Encounter,
   type Pen,
 } from '@core/battles/catching'
-import type { BoutRow, TeamPick, Turn } from '@core/battles/match'
+import { boutView, type BoutRow, type TeamPick, type Turn } from '@core/battles/match'
+import { cameOut, metFromSave } from '@core/battles/dex/index-list'
+import { NO_GYMS, readGyms } from '@core/battles/gyms'
+import { levelForXp } from '@core/battles/xp'
 import { BAIT_FINDS, baitAfterFind, baitLeft } from '@core/battles/items'
 import { earnFromRide, earnFromWin, type Gain } from '@core/battles/earn-xp'
 import { throwBall, throwKey } from '@core/battles/throw'
@@ -42,13 +45,15 @@ import { readTeamMembers, readTeamPicks, readTeamUids } from './team'
 import { GUARDS_KEY, readGuards } from './guards'
 import { featsAfterRide } from './feats'
 import type { RideMarks } from '@core/battles/ride-marks'
-import { evolve, knownStages, notNow, readyToEvolve, type StagesOf } from '@core/battles/evolution'
+import { evolve, keepSeen, knownStages, markSeen, notNow, readyToEvolve, type StagesOf } from '@core/battles/evolution'
 import { petKind } from '@core/battles/pets'
 import { evolvedMemory } from '@core/battles/evolve'
 import { freshMemory } from '@core/battles/learnset'
 import { MOVES_KEY, readMoveMemories, setMoveMemory } from './move-picks'
 
 export const PEN_KEY = 'battles.pen'
+/** gyms.ts's key, written here as gyms.ts reads this file. */
+const GYMS_KEY = 'battles.gyms'
 export const HOG_BALL = 'hog-ball'
 
 /** A name as given, refused when it has a listed word. */
@@ -74,7 +79,8 @@ export async function changePen<T>(f: (pen: Pen) => { pen: Pen; out: T }): Promi
   return db().transaction('rw', db().kv, async () => {
     const was = readPen((await db().kv.get(PEN_KEY))?.value)
     const { pen, out } = f(was)
-    if (pen !== was) await db().kv.put({ key: PEN_KEY, value: pen })
+    // whoever the change brought in counts as met, for the index: a find is dropped from the pen once it's over
+    if (pen !== was) await db().kv.put({ key: PEN_KEY, value: keepSeen(pen) })
     return out
   })
 }
@@ -359,10 +365,54 @@ export async function tireTheTeam(): Promise<void> {
   await changePen((pen) => ({ pen: tireTeam(pen, uids, Date.now()), out: null }))
 }
 
+/** These kinds met (come up against in a fight, or lent by the Pen): the index opens their cards. Never throws. */
+export async function meet(kinds: readonly string[]): Promise<void> {
+  try {
+    const known = kinds.filter((k) => petKind(k))
+    if (known.length) await changePen((pen) => ({ pen: markSeen(pen, ...known), out: null }))
+  } catch {
+    // met again the next time they come out
+  }
+}
+
+/**
+ * Fills in whoever a save from before the index shows the rider has met: in the pen, found, and on the teams of the
+ * guards, gyms and trainers they've beaten. Writes nothing once that's down. Never throws.
+ */
+export async function meetFromSave(): Promise<void> {
+  try {
+    const [guards, gyms] = await Promise.all([db().kv.get(GUARDS_KEY), db().kv.get(GYMS_KEY)])
+    const badges = (gyms ? readGyms(gyms.value) : NO_GYMS).badges
+    await changePen((pen) => {
+      const topLevel = Math.max(1, ...pen.pets.map((p) => levelForXp(p.xp)))
+      return { pen: markSeen(keepSeen(pen), ...metFromSave({ guards: readGuards(guards?.value), badges, wins: pen.earned?.wins ?? [], topLevel })), out: null }
+    })
+  } catch {
+    // tried again the next time the town opens
+  }
+}
+
+/** Finished bouts already looked at for who came out, this launch. */
+const lookedAt = new Set<string>()
+
+/** Whoever a friend sent out in a finished bout counts as met, even if its last rounds were never watched. */
+async function meetInBouts(rows: readonly BoutRow[], me: string): Promise<void> {
+  const fresh = rows.filter((r) => r.status === 'over' && !lookedAt.has(`${me} ${r.id}`))
+  if (!fresh.length) return
+  await meet(
+    fresh.flatMap((r) => {
+      const v = boutView(r, me)
+      return v?.bout ? cameOut(v.bout, v.side === 'a' ? 'b' : 'a') : []
+    }),
+  )
+  for (const r of fresh) lookedAt.add(`${me} ${r.id}`)
+}
+
 /** After the bouts are read: a bout lost to a friend wears out the pets that lost it (once each). Never throws. */
 export async function tireAfterBouts(rows: readonly BoutRow[], me: string): Promise<void> {
   try {
     if (!rows.some((r) => r.status === 'over')) return
+    await meetInBouts(rows, me)
     const team = await readTeamMembers()
     const pen = await readPenNow()
     if (tireForLostBouts(pen, rows, me, team, Date.now()) === pen) return
