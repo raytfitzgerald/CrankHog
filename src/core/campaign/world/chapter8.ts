@@ -154,7 +154,7 @@ export const HEATH_CAMP: GameMap = {
     { id: 'warden.fire', who: 'company.2', x: 11, y: 10, dir: 'right', when: ['c8.isolde'], talk: [{ script: 'c8.warden.fire' }] },
     // (round 3) held, the twins in a cart by the road for the night, Ivo at one end talking and Fenn at the other
     { id: 'ivo.cart', who: 'ivo.sat', x: 18, y: 10, dir: 'right', keepsFacing: true, when: ['c8.done', 'c8.twins.held'], talk: [{ script: 'c8.ivo.cart' }] },
-    { id: 'fenn.cart', who: 'fenn', x: 21, y: 10, dir: 'left', keepsFacing: true, when: ['c8.done', 'c8.twins.held'], talk: [{ script: 'c8.fenn.cart' }] },
+    { id: 'fenn.cart', who: 'fenn.tied', x: 21, y: 10, dir: 'left', keepsFacing: true, when: ['c8.done', 'c8.twins.held'], talk: [{ script: 'c8.fenn.cart' }] },
     // (round 4) Ivo's lurcher went west with them, and sits by the wheel; and a Warden a tile off them with their rope,
     // so they look held and not like carters on a break
     { id: 'lurcher.cart', who: 'lurcher', x: 19, y: 11, dir: 'left', keepsFacing: true, when: ['c8.done', 'c8.twins.held'], talk: [{ script: 'c8.lurcher.cart' }] },
