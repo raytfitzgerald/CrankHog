@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.19.0',
+    title: 'A KICKR CLIMB that follows the hills, in ERG too, and Home advice that fits your plan.',
+    points: [
+      'Have a CLIMB? Turn it on in Devices, then pick Follow the hills or Stay level for each route ride.',
+      'Home talks about the session on your calendar, never a spin over a planned run.',
+      'Form shows Still learning for your first six weeks, so it doesn’t call you very tired.',
+    ],
+  },
+  {
     version: '2.18.0',
     title: 'A richer 3D ride: sunlight and shadows, new kit, and a countryside around the road.',
     points: [
