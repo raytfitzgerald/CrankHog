@@ -221,6 +221,13 @@ const WHEEL_RISE = 6
 const HEAD_CLEAR = 4
 const PERCH_HEAD = 9
 const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9, kidlet: -15 }
+/**
+ * (Chapter 8 round 12) Someone sat on the ground drawn this much higher in their tile (px), so Loin talking to them from
+ * the tile below never stands over their face: Ivo sat on the salt at his book, in his sat look in the raid and held.
+ */
+const SITS_UP: Readonly<Record<string, number>> = { ivo: 12, 'ivo.held': 12 }
+const sitsUp = (a: { npc: { id: string; who: string }; as?: string; w: Walker }): number =>
+  (a.as ?? a.npc.who).endsWith('.sat') && !isWalking(a.w) ? -(SITS_UP[a.npc.id] ?? 0) : 0
 /** (Chapter 7 round 3) Someone lying in the road drawn this far along it from their tile (px), so all of them is on the road: the night rider, on his back, from his tile into his bike's (gone over on its side out of his way). */
 const LIES_ALONG: Readonly<Record<string, number>> = { nightrider: TP }
 /** (Chapter 7 round 4) A sooted bike wheeled up or down the map stays side on, as it's pushed beside its rider, never turned face on into a black T. */
@@ -2277,7 +2284,8 @@ export class Game {
     const { w, h } = mapSize(this.map)
     // the camera on someone, or on the middle of several (`a+b`)
     // (someone by their id, or a tile by its "x,y": the farm up the yard as it's named, with nobody stood there)
-    const tileOf = (id: string) => { const m = /^(\d+),(\d+)$/.exec(id); return m ? [{ x: Number(m[1]), y: Number(m[2]) }] : null }
+    // (Chapter 8 round 12) a tile and a fraction too ("9.84,6"), to frame a few pixels off a tile's middle
+    const tileOf = (id: string) => { const m = /^(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(id); return m ? [{ x: Number(m[1]), y: Number(m[2]) }] : null }
     // (Chapter 8 round 10) someone the map names but not stood up yet as their own actor (ivo.held, in Ivo's place till
     // the actors are next put up): their tile, as the map stands them
     const npcAt = (id: string) => { const n = this.actors.some((a) => a.npc.id === id) ? undefined : this.map.npcs.find((m) => m.id === id); return n ? [{ x: n.x, y: n.y }] : [] }
@@ -2548,7 +2556,7 @@ export class Game {
       // (Chapter 7 round 1) the masked rider stopped up the road after the ride, breathing as hard as Loin is: a pixel
       // of heave, still under Reduce Motion
       const rise = rise0 + (a.npc.id === 'hogfather.road' && !isWalking(a.w) && !REDUCED ? Math.round(Math.max(0, Math.sin(this.time * 5))) : 0)
-      put(who, a.w, i * 3.7, (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w), true, (shifts.get(a) ?? 0) + standOff(a) + along(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
+      put(who, a.w, i * 3.7, (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w), true, (shifts.get(a) ?? 0) + standOff(a) + along(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + sitsUp(a) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
         lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : undefined)
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
@@ -2776,7 +2784,7 @@ export class Game {
           const who = a.as ?? a.npc.who
           if (isLow(who) || Math.abs(a.w.x - me.x) > 2 || Math.abs(a.w.y - me.y) > 2) continue
           const seated = chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w)
-          at(this.spriteFor(who, a.w.dir, 0), a.w, (shiftTo.get(a) ?? 0) + standOff(a) + along(a), (liftTo.get(a) ?? 0) + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a),
+          at(this.spriteFor(who, a.w.dir, 0), a.w, (shiftTo.get(a) ?? 0) + standOff(a) + along(a), (liftTo.get(a) ?? 0) + (LIES_LOW[a.npc.id] ?? 0) + sitsUp(a) + wheelUp(a),
             who.endsWith('.sat') ? GROUND_SIT : seated ? DESK_SIT[a.npc.id] ?? 5 : 0)
         }
         const hits = (seat: Seat) => {

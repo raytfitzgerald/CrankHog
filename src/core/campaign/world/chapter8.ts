@@ -290,6 +290,9 @@ export const PAN_FLATS: GameMap = {
     // (round 9) two moved west and down, (2,10) and (4,12), so nothing parked reaches into column 6, the Wardens' way in,
     // nor onto Wren sat at (4,10)
     ...[[3, 6], [2, 10], [4, 12]].flatMap(([x, y]) => RAID_BIKES_GO.map((when) => ({ who: 'bike.warden', x: x ?? 0, y: y ?? 0, dir: 'right' as const, block: true, when }))),
+    // (round 12) the first one's back wheel reaches into the tile east of it, (4,6): nobody stands there once the
+    // Wardens are in (Gristle trailing Loin up to Ivo had his head in its spokes), till the bike goes
+    ...RAID_BIKES_GO.map((when) => ({ who: 'blank.low', x: 4, y: 6, block: true, when: [...when, 'c8.raid.in'] })),
     // (round 10) Isolde's a tile west, (2,11), its bars clear of Wren's lap at (4,10)
     ...RAID_BIKES.map((when) => ({ who: 'bike.warden', x: 2, y: 11, dir: 'right' as const, block: true, when })),
     { who: 'bunting', x: 8, y: 2 },
@@ -353,6 +356,8 @@ const YESTERDAY: readonly Step[] = [{ if: ['c8.chase.even'], then: [
 const CANT_RIDE: readonly Step[] = [
   { narrate: 'It\u2019s the first time anybody\u2019s spoken to him like a person in a month. Not like the one who lived. Like a squire who can\u2019t ride in a line.' },
 ]
+/** (round 12) The heath opening's camera: a tile, in tiles and a fraction, so the picture's west edge is 8 px in off the map's. */
+export const HEATH_OPENING = '9.84,6'
 const byRide = (id: string, w: ByRide): Step => {
   const chain: [string, readonly Step[]][] = [[`${id}.ahead.all`, w.all ?? w.often], [`${id}.ahead.often`, w.often], [`${id}.ahead.twice`, w.twice], [`${id}.ahead.once`, w.once], [`${id}.under`, w.under], [`${id}.behind.all`, w.under], [`${id}.behind.often`, w.under]]
   return chain.reduceRight<Step>((rest, [flag, then]) => ({ if: [flag], then, else: [rest] }), { if: [], then: w.clean })
@@ -365,11 +370,12 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c8' },
     { warp: { map: 'heath.road', x: 2, y: 6, dir: 'right' } },
     { checkpoint: true },
+    // (round 12) framed from the first line a few pixels east of the map's west edge, so the second carter by the far
+    // cart (19,8) is whole at the right with Loin and Gristle whole at the left, through all three lines
+    { camera: HEATH_OPENING },
     { fade: 'in' },
     { narrate: 'The heath, in the morning: bracken and long grass, and a road across it straight as a rule toward Halden.' },
     { narrate: 'Up the road, two Warden carts stopped nose to tail, the blue and gold banner on the first one hanging limp.' },
-    // (round 11) a tile short of the toll-rider, so the pan stops with all of Loin still in the picture
-    { camera: '9,6' },
     { narrate: 'And Family riders all round them, black and gold, in no hurry. A hold-up.' },
     { camera: null },
   ],
@@ -1307,6 +1313,10 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
     { wait: 0, walks: true },
     { set: 'c8.raid.in' },
     { camera: 'ivo.held' },
+    // (round 12) and they sit as it says, on the line that says it: Ivo in his sat look where he stood, the lurcher a
+    // step down and along to its spot beside him, so the scene's end swaps each for its held self on the same tile
+    { look: 'ivo', as: 'ivo.sat' },
+    { walk: 'lurcher', path: ['down', 'left'], facing: 'down', together: true },
     { narrate: 'The twins don\u2019t run. Ivo sits down on the salt and puts his hands out to be tied as if he\u2019s done it before. His lurcher sits down beside him to be tied too. Fenn won\u2019t leave his bike.' },
     { say: 'ivo', text: 'You! Pig! Look at you.', mood: 0 },
     { say: 'ivo', text: 'A jumped-up pig-farm orphan with a dead family and a borrowed bike. Riding for the Wardens.', mood: 0 },

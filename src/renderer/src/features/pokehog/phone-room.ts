@@ -135,3 +135,23 @@ export function rideCopy(o: {
   else if (o.brief) out.push({ kind: 'say', name: o.brief.label, text: o.brief.text })
   return out
 }
+
+/**
+ * (Chapter 8 round 12) The picked move's help beside the picture: always four lines high, the most any help takes there
+ * (a move short of Grit says what it needs and when it comes back), so picking a move never moves the rows under it and
+ * a second tap takes the row the first picked. Anything longer scrolls in its own box rather than pushing the list.
+ */
+export const HELP_BESIDE = 'h-[4lh] overflow-y-auto'
+
+/**
+ * (Chapter 8 round 12) Once a turned phone or a resized window settles: how far to scroll so the picture's top lands
+ * where a fresh load at that size puts it (just under the bar on a short phone, on the chip's strip on a bigger phone
+ * held sideways with the pad beside it), 0 to leave it (already there, or scrolled on down to the panel under it), or
+ * null where the page's own rest decides (clear of the devices chip).
+ */
+export function turnScroll(o: { short: boolean; padColumn: boolean; top: number; height: number; shortStrip: number; chipStrip: number }): number | null {
+  if (!o.short && !o.padColumn) return null
+  if (o.top < -o.height / 3) return 0
+  const by = o.top - (o.short ? o.shortStrip : o.chipStrip)
+  return Math.abs(by) < 1 ? 0 : by
+}

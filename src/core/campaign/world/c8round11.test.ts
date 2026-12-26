@@ -102,7 +102,7 @@ describe('p3-5: the heath\u2019s opening pan stops short of the toll-rider, with
     const i = open.findIndex((s) => 'narrate' in s && s.narrate.startsWith('And Family riders'))
     const cam = open.slice(0, i).reverse().find((s) => 'camera' in s) as { camera: string }
     const rider = MAPS['heath.road']!.npcs.find((n) => n.id === 'heath.rider')!
-    const m = /^(\d+),(\d+)$/.exec(cam.camera)!
+    const m = /^([\d.]+),([\d.]+)$/.exec(cam.camera)!
     expect(Number(m[1])).toBeLessThan(rider.x)
   })
 })

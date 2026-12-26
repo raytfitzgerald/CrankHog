@@ -8,7 +8,7 @@ import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
 import { MOVE_LINE, MoveList } from './MoveList'
-import { besidePadWidth, besidePicture, PAD_COLUMN, padColumn, phoneFitWidth, roomKept, roomShows, shortPhone as isShortPhone, sidePad, type RideCopyLine } from './phone-room'
+import { besidePadWidth, besidePicture, HELP_BESIDE, PAD_COLUMN, padColumn, phoneFitWidth, roomKept, roomShows, shortPhone as isShortPhone, sidePad, turnScroll, type RideCopyLine } from './phone-room'
 import { TouchPad, type Pad } from './TouchPad'
 import { useCoarsePointer } from './use-coarse-pointer'
 
@@ -207,6 +207,8 @@ export function CampaignPage() {
   const [rideNote, setRideNote] = useState<readonly RideCopyLine[] | null>(null)
   /** (Chapter 8 round 11) A bigger phone held sideways: the pad in a narrow column of its own beside the picture. */
   const [padCol, setPadCol] = useState(false)
+  /** (Chapter 8 round 12) the pad in its own column beside the picture, as the last fit had it, for the resize settle. */
+  const padColNow = useRef(false)
   // (Chapter 6 round 3) the copy box under the picture keeps one height, so nothing under it moves; when what's in it
   // is longer (a choice with many options, a fight's move list), it scrolls, back to the top for a new line and to the
   // option picked whenever the pick moves, so the picked option is never cut off
@@ -240,6 +242,7 @@ export function CampaignPage() {
       const shownNow = col ? besidePadWidth({ room: el.clientWidth, tall, gridW: W, gridH: H, steps: [W, (W * UI * 3) / 4, W * UI] }) : next
       setShown((was) => (was.w === shownNow.w && was.smooth === shownNow.smooth ? was : shownNow))
       setPadCol(col)
+      padColNow.current = col
       setRideW(fitted)
     }
     fit()
@@ -512,6 +515,29 @@ export function CampaignPage() {
     })
     return () => cancelAnimationFrame(id)
   }, [])
+  // (Chapter 8 round 12) the phone turned, or the window resized, into another shape: once it settles, the picture's top
+  // goes where a fresh load at that size puts it (just under the bar on a short phone, else clear of the devices chip),
+  // never left where the old shape's scroll had it (under the chip, on a bigger phone held sideways)
+  useEffect(() => {
+    let wait = 0
+    const onResize = () => {
+      clearTimeout(wait)
+      wait = window.setTimeout(() => {
+        const el = room.current, view = canvas.current
+        const scroller = el?.closest('.overflow-auto')
+        if (!el || !view || !scroller) return
+        const box = el.getBoundingClientRect(), top = box.top - scroller.getBoundingClientRect().top
+        const by = turnScroll({ short: shortPhone(view), padColumn: padColNow.current, top, height: box.height, shortStrip: SHORT_STRIP, chipStrip: CHIP_STRIP })
+        // (anywhere else but a short phone or a bigger one held sideways, as clear of the chip as a page at rest keeps it)
+        if (by === null) { clearChip(); return }
+        if (!by) return
+        weScrolled.current = performance.now()
+        scroller.scrollBy({ top: by })
+      }, 250)
+    }
+    window.addEventListener('resize', onResize)
+    return () => { clearTimeout(wait); window.removeEventListener('resize', onResize) }
+  }, [])
   const playing = view.riding || view.busy
   useEffect(() => {
     if (!playing) return
@@ -599,8 +625,9 @@ export function CampaignPage() {
                   })}
                   {/* (round 5) the picked move's help keeps room for three lines whatever its length, so the list under it never hops */}
                   {fightNote.some((l) => MOVE_LINE.test(l))
-                    // (round 11) beside the picture, set tighter, the help kept two lines high
-                    ? fightNote.filter((l) => !MOVE_LINE.test(l)).slice(2).map((l, i) => <p key={i} className={`mt-0.5 shrink-0 text-xs text-ink-dim ${side ? `leading-tight ${i === 0 ? 'min-h-[2lh]' : ''}` : i === 0 ? 'min-h-[3lh]' : ''}`}>{l}</p>)
+                    // (round 11) beside the picture, set tighter; (round 12) and a fixed height there, so a picked move whose
+                    // help is shorter or longer never moves the list under the finger
+                    ? fightNote.filter((l) => !MOVE_LINE.test(l)).slice(2).map((l, i) => <p key={i} className={`mt-0.5 shrink-0 text-xs text-ink-dim ${side ? `leading-tight ${i === 0 ? HELP_BESIDE : ''}` : i === 0 ? 'min-h-[3lh]' : ''}`}>{l}</p>)
                     // (round 5) no menu: the round's telling (or the effort being ridden) in the copy's own type
                     : fightNote.slice(2).map((l, i) => <p key={i} className="mt-1 shrink-0 text-ink">{l}</p>)}
                   {fightNote.some((l) => MOVE_LINE.test(l)) && <MoveList lines={fightNote.filter((l) => MOVE_LINE.test(l))} />}

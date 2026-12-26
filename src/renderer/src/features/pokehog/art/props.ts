@@ -8,7 +8,9 @@ import { S } from '../../world-art/grid'
 
 export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'trestle.bare', 'trestle.bare.l', 'trestle.bare.r', 'window.dark', 'hat.dropped', 'cart', 'plough', 'bike.agathe', 'bike.agathe.wheel', 'bowl', 'lamp.cup', 'bowls', 'bowls.empty', 'chair.in', 'bowls.l', 'bowls.r', 'moths', 'gate.bar', 'cap.dropped', 'stump', 'log', 'ferns', 'toadstools', 'bike.dark', 'bike.dark.down', 'tent', 'tent.big', 'banner', 'fan',
   // (Chapter 8 round 1)
-  'cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'bike.warden', 'tent.wide', 'bike.loin.down', 'bag'])
+  'cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'bike.warden', 'tent.wide', 'bike.loin.down', 'bag',
+  // (Chapter 8 round 12)
+  'blank.low'])
 
 const NIGHT = '#111d36'
 
@@ -705,10 +707,11 @@ function endOn(dir: SpriteDir, u: number, nearOnly = false, paint: { frame: stri
  *   of timber, four sails of wooden slats foreshortened on their hub, and the crank behind it;
  * - `table.map`: Isolde's trestle with a map pinned out on it, pencil and her little book;
  * - `tent.wide`: Isolde's tent three tiles wide, in the Wardens' blue, the gold pennant on its pole;
- * - `blank`: nothing, for the second tile a two-tile thing stands in the way on.
+ * - `blank`: nothing, for the second tile a two-tile thing stands in the way on;
+ * - `blank.low`: nothing, for a tile something low beside it reaches into (a parked bike's wheel), stood on by nobody.
  */
 function big(id: string, u: number): HTMLCanvasElement {
-  if (id === 'blank') return canvas(1, 1, u)[0]
+  if (id === 'blank' || id === 'blank.low') return canvas(1, 1, u)[0]
   if (id === 'cart.long' || id === 'cart.long.banner') {
     const [c, , r, o] = canvas(40, 30, u)
     // the shafts out to the left, resting on the road
@@ -824,7 +827,7 @@ function big(id: string, u: number): HTMLCanvasElement {
   }
   return canvas(1, 1, u)[0]
 }
-const BIG = new Set(['cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'tent.wide'])
+const BIG = new Set(['cart.long', 'cart.long.banner', 'cookfire', 'cookfire.1', 'fan.side', 'fan.side.1', 'fan.side.2', 'table.map', 'blank', 'blank.low', 'tent.wide'])
 
 const cache = new Map<string, HTMLCanvasElement>()
 
