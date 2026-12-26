@@ -42,6 +42,8 @@ export interface FightProps {
    * bout (the players' test, December 2026). Left out for fights with no clock.
    */
   dueAt?: number
+  /** A miss now would be forgiven as a rest (the first in a row): the clock says so rather than "or the bout is lost". */
+  forgiven?: boolean
   /** What RUN offers: walk out, give up, or just back to town. The first is the way out. */
   run: readonly Choice[]
   /** Said once it's over, in place of the menu. */
@@ -293,7 +295,7 @@ export function FightScreen(p: FightProps) {
             </span>
           )}
           {/* the turn's clock in the box, on a line of its own, never over the arena's names and Legs */}
-          {p.dueAt !== undefined && !p.over && !bout.winner && <TurnClock dueAt={p.dueAt} mine={!!p.onTurn} them={p.them} />}
+          {p.dueAt !== undefined && !p.over && !bout.winner && <TurnClock dueAt={p.dueAt} mine={!!p.onTurn} them={p.them} forgiven={!!p.forgiven} />}
           {/* everything the last round said, both sides' hits named, scrolling where it runs long */}
           {/* the newest kept in view: the last hit's damage never waits behind a scroll (the players' test) */}
           <NewestInView className="max-h-[3.2em] overflow-y-auto text-[0.78em] leading-snug text-ink-dim" lines={lines} />
@@ -535,6 +537,8 @@ function eventWords(e: BoutEvent, side: SideId, them: string, names?: Readonly<R
       return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.${softWords(e.clean, e.side === side)}`
     case 'rest':
       return `${who(e.side)} ${nm(e.pet)} rested.`
+    case 'missed':
+      return e.side === side ? 'You missed the clock, so it was a rest. Miss the next one too and the bout is lost.' : `${them} missed the clock, so it was a rest.`
     case 'heal':
       return e.pet ? `${who(e.side)} ${nm(e.pet)} got ${Math.round(e.amount)} Legs back.` : `${who(e.side)} team got ${Math.round(e.amount)} Legs back.`
     case 'hit':
@@ -552,12 +556,13 @@ function eventWords(e: BoutEvent, side: SideId, them: string, names?: Readonly<R
   }
 }
 
-/** Time left on the turn, for a fight against another rider: missing a turn loses the bout, so it says so near the end. */
-function TurnClock({ dueAt, mine, them }: { dueAt: number; mine: boolean; them: string }) {
+/** Time left on the turn, for a fight against another rider: near the end it says what missing it means. */
+function TurnClock({ dueAt, mine, them, forgiven }: { dueAt: number; mine: boolean; them: string; forgiven: boolean }) {
   const now = useNow(1000)
   const left = Math.max(0, Math.ceil((dueAt - now) / 1000))
   const clock = left >= 3600 ? `${Math.floor(left / 3600)} h ${Math.floor((left % 3600) / 60)} min` : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
-  const words = mine ? `${clock} to pick${left <= 30 ? ', or the bout is lost' : ''}` : `${them} has ${clock} to pick`
+  // one missed turn is forgiven as a rest; a second in a row loses (*_pet_bouts_together.sql)
+  const words = mine ? `${clock} to pick${left <= 30 ? (forgiven ? ', or it’s a rest' : ', or the bout is lost') : ''}` : `${them} has ${clock} to pick`
   return (
     <span className={`block font-display text-[0.9em] leading-snug ${mine && left <= 30 ? 'text-bad' : 'text-ink'}`} data-testid="turn-clock" role="timer">
       {words}

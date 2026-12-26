@@ -9,6 +9,7 @@ import { readBoardRows, type PetBoardRow } from '@core/battles/board'
 import { readHallRows, type HallFriend } from '@core/battles/hub/hall'
 import { readRoamRows, type RoamFriend } from '@core/battles/hub/roam'
 import type { Dir } from '@core/world/types'
+import { readBelt, readCheers, readEfforts, readRivals, readWatchable, type Belt, type Cheer, type Rival, type WatchableBout } from '@core/battles/together'
 
 export class PetBoutsApi {
   constructor(
@@ -21,14 +22,60 @@ export class PetBoutsApi {
   }
 
   /** Ask a friend for a bout with these three, on a clock. Returns the bout's id. */
-  ask(friendId: string, team: readonly TeamPick[], opts: { ranked?: boolean; clock?: TurnClock } = {}): Promise<string> {
+  ask(friendId: string, team: readonly TeamPick[], opts: { ranked?: boolean; clock?: TurnClock; size?: 1 | 3; even?: boolean } = {}): Promise<string> {
     return this.rpc<string>('pet_bout_ask', {
       p_friend: friendId,
       p_team: team,
       p_ranked: opts.ranked ?? false,
       p_turn_s: TURN_CLOCKS[opts.clock ?? DEFAULT_CLOCK],
       p_rules: BATTLE_RULES,
+      // only when asked for, so a database from before *_pet_bouts_together.sql still takes an ordinary ask
+      ...(opts.size === 1 ? { p_size: 1 } : {}),
+      ...(opts.even && !opts.ranked ? { p_even: true } : {}),
     })
+  }
+
+  /** The bout is open on this rider's screen: on a short clock round 1's clock starts once both are. Says whether both are in. */
+  here(boutId: string): Promise<boolean> {
+    return this.rpc<boolean>('pet_bout_here', { p_id: boutId })
+  }
+
+  /** The rider's record against each friend they've fought. */
+  async rivals(): Promise<Rival[]> {
+    return readRivals(await this.rpc<unknown>('pet_rivals', {}))
+  }
+
+  /** How hard this rider is going this live round, as a share of their own target. */
+  async effort(boutId: string, round: number, pct: number): Promise<void> {
+    await this.rpc('pet_bout_effort', { p_id: boutId, p_round: round, p_pct: Math.round(pct) })
+  }
+
+  /** Both sides' effort this live round. */
+  async efforts(boutId: string): Promise<{ a: number | null; b: number | null }> {
+    return readEfforts(await this.rpc<unknown>('pet_bout_efforts', { p_id: boutId }))
+  }
+
+  /** Friends' bouts under way this rider may watch. */
+  async toWatch(): Promise<WatchableBout[]> {
+    return readWatchable(await this.rpc<unknown>('pet_bouts_to_watch', {}))
+  }
+
+  /** One friends' bout to watch, its played rounds only. */
+  async watch(boutId: string): Promise<BoutRow | null> {
+    return readBoutRows(await this.rpc<unknown>('pet_bout_watch', { p_id: boutId }))[0] ?? null
+  }
+
+  async cheer(boutId: string, sticker: string): Promise<void> {
+    await this.rpc('pet_bout_cheer', { p_id: boutId, p_sticker: sticker })
+  }
+
+  async cheers(boutId: string, after: number): Promise<Cheer[]> {
+    return readCheers(await this.rpc<unknown>('pet_bout_cheers_since', { p_id: boutId, p_after: after }))
+  }
+
+  /** Who holds the fight-night belt among the rider and their friends. */
+  async belt(): Promise<Belt | null> {
+    return readBelt(await this.rpc<unknown>('pet_belt', {}))
   }
 
   /**

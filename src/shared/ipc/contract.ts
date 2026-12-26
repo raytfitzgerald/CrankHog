@@ -1257,6 +1257,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
     team: PetTeamSchema,
     ranked: z.boolean(),
     clock: z.enum(['quick', 'sameDay', 'relaxed', 'live']),
+    size: z.union([z.literal(1), z.literal(3)]).optional(),
+    even: z.boolean().optional(),
   }),
   z.object({
     op: z.literal('petBoutAnswer'),
@@ -1282,6 +1284,16 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('petBoutRetire'), id: Uuid }),
   z.object({ op: z.literal('petBoutsMine') }),
   z.object({ op: z.literal('petBoard') }),
+  // the multiplayer playtest's ideas (*_pet_bouts_together.sql)
+  z.object({ op: z.literal('petBoutHere'), id: Uuid }),
+  z.object({ op: z.literal('petRivals') }),
+  z.object({ op: z.literal('petBoutEffort'), id: Uuid, round: z.number().int().min(1).max(1000), pct: z.number().finite().min(0).max(250) }),
+  z.object({ op: z.literal('petBoutEfforts'), id: Uuid }),
+  z.object({ op: z.literal('petBoutsToWatch') }),
+  z.object({ op: z.literal('petBoutWatch'), id: Uuid }),
+  z.object({ op: z.literal('petBoutCheer'), id: Uuid, sticker: z.string().regex(/^[a-z0-9-]{1,32}$/) }),
+  z.object({ op: z.literal('petBoutCheers'), id: Uuid, after: z.number().int().min(0) }),
+  z.object({ op: z.literal('petBelt') }),
   z.object({ op: z.literal('petHallHere'), on: z.boolean() }),
   z.object({ op: z.literal('petHallNow') }),
   z.object({

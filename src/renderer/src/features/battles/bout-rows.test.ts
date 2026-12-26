@@ -24,6 +24,7 @@ describe('rowMeta', () => {
   const base = {
     id: 'x', a: 'me', b: 'jo', aTeam: team, bTeam: team, ranked: false, turnS: 86400, status: 'on', round: 2, dueAt: 0,
     winner: null, ended: null, rounds: [], mine: null, theirsIn: false, rules: 5, claim: null,
+    aIn: true, bIn: true, missed: { a: 0, b: 0 }, swing: null, size: 3, even: false, night: null,
   } as const
   it('says ranked or friendly, the clock, and the time left while someone owes a turn', async () => {
     const { rowMeta, shortWait } = await import('./bout-rows')

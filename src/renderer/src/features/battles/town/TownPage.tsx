@@ -82,8 +82,8 @@ import { TrainingScreen } from './TrainingScreen'
 import { homeOf } from '@core/battles/areas'
 import { startWorkout } from '../../workouts/start'
 import { LiveBout } from './LiveBout'
-import { BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
-import { crossedAsk, crossedAsks, errorWords } from '../bout-rows'
+import { type AskOpts, BadgesScreen, BoardScreen, DeskScreen, MapScreen, PetsScreen, PostScreen, StarterScreen, TrackScreen } from './screens'
+import { crossedAsk, crossedAsks, errorWords, goneWords, shortWait } from '../bout-rows'
 
 /**
  * How a fight that just ended stands, held on screen: the round that ended it plays out in the arena, then what it
@@ -628,7 +628,7 @@ export function TownPage() {
     )
   }
 
-  const askFriend = (userId: string, clock: TurnClock, ranked: boolean) => {
+  const askFriend = (userId: string, clock: TurnClock, ranked: boolean, opts: AskOpts = {}) => {
     if (!ready) return say(undefined, [notReady])
     // they've challenged us already: answer theirs rather than cross it with a second bout (the players' test: two fights)
     const theirs = crossedAsk(bouts.rows, userId, mine ?? '', Date.now())
@@ -638,7 +638,7 @@ export function TownPage() {
         { label: 'Not now', run: close },
       ])
     void act(async () => {
-      await petBouts.ask(userId, picksOf(team), clock, ranked)
+      await petBouts.ask(userId, picksOf(team), clock, ranked, opts)
       await bouts.refresh()
     }).then(
       (ok) =>
@@ -1057,6 +1057,14 @@ export function TownPage() {
   useEffect(() => {
     if (openBout) boutsStore.setState((x) => (x.news.some((n) => n.id === openBout) ? { news: x.news.filter((n) => n.id !== openBout) } : x))
   }, [openBout])
+  // open on this screen: on a short clock round 1's clock waits until both riders have the bout open (idea 1)
+  const openRow = openBout && mine ? (bouts.rows?.find((r) => r.id === openBout) ?? null) : null
+  const notInYet = !!openRow && openRow.status === 'on' && !(openRow.a === mine ? openRow.aIn : openRow.bIn)
+  useEffect(() => {
+    if (!notInYet || !openBout) return
+    void petBouts.here(openBout).then(() => bouts.refresh()).catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notInYet, openBout])
   const readNews = (open: boolean) => {
     boutsStore.setState((x) => ({ news: x.news.slice(1) }))
     if (open && firstNews) setOver({ k: 'bout', id: firstNews.id })
@@ -1230,7 +1238,7 @@ export function TownPage() {
             whyNot={notReady}
             nameOf={nameOf}
             onBout={(id) => setOver({ k: 'bout', id })}
-            onAsk={(u, c) => askFriend(u, c, false)}
+            onAsk={(u, c, o) => askFriend(u, c, false, o)}
             onClose={close}
           />
         )
@@ -1586,9 +1594,13 @@ export function TownPage() {
         <TalkBox
           name={them}
           lines={[
-            `${them} wants a bout${isLiveBout(row) ? ' on the bike, both of you riding' : row.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''}${row.ranked ? ', ranked' : ''}.`,
+            `${them} wants a bout${isLiveBout(row) ? ' on the bike, both of you riding' : row.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''}${row.size === 1 ? ', one Hoggeymon each' : ''}${row.even ? ', every Hoggeymon at the same level' : ''}${row.ranked ? ', ranked' : ''}.`,
             // who'd fight it, or why they can't yet (a gray Take it said nothing: the players' test)
-            ready ? `You’d bring ${namesWords(team.map((m) => plainName(m.name)))}${team.some((m) => m.loan) ? ', some of them lent by the Pen' : ''}.` : notReady,
+            ready
+              ? row.size === 1
+                ? `You’d bring ${plainName(team[0]!.name)}${team[0]!.loan ? ', lent by the Pen' : ''}, the first of your team.`
+                : `You’d bring ${namesWords(team.map((m) => plainName(m.name)))}${team.some((m) => m.loan) ? ', some of them lent by the Pen' : ''}.`
+              : notReady,
           ]}
           choices={[
             {
@@ -1621,6 +1633,8 @@ export function TownPage() {
       )
     if (!view.bout) return <TalkBox name={them} lines={[sentence(boutWords(row, mine))]} onDone={close} />
     const done = row.status === 'over' || row.status === 'disputed' || view.next === 'settling' || view.next === 'report'
+    // round 1's clock waits for them to open it (this screen says I'm in)
+    const gathering = row.status === 'on' && !(view.side === 'a' ? row.bIn : row.aIn)
     return (
       <FightScreen
         names={fightNames}
@@ -1635,8 +1649,15 @@ export function TownPage() {
         note={fightNote}
         busy={busy}
         onTurn={view.next === 'go' ? (t) => doit(() => takeTurn(row, t)) : undefined}
-        status={view.next === 'wait' ? `Round ${row.round}: waiting on ${them}.` : undefined}
-        dueAt={row.status === 'on' && (view.next === 'go' || view.next === 'wait') ? row.dueAt : undefined}
+        status={
+          gathering
+            ? `${them} isn’t in yet: the clock starts when they open the bout. They have ${shortWait(row.dueAt - Date.now())} to turn up.`
+            : view.next === 'wait'
+              ? `Round ${row.round}: waiting on ${them}.`
+              : undefined
+        }
+        dueAt={!gathering && row.status === 'on' && (view.next === 'go' || view.next === 'wait') ? row.dueAt : undefined}
+        forgiven={row.missed[view.side] === 0}
         over={done ? sentence(boutWords(row, mine)) : undefined}
         run={
           done && row.status === 'over' && row.winner === view.side
@@ -1674,13 +1695,13 @@ function boutWords(r: BoutRow, me: string): string {
   if (r.status === 'over') {
     if (r.ended === 'resigned') return r.winner === mine ? 'they gave up, so you won' : 'you gave up'
     // a turn missed loses the bout: say so, or a loss on time reads as one lost in the arena
-    if (r.ended === 'timeout') return r.winner === mine ? 'you won on time: they didn’t pick in time' : 'you lost on time: a turn ran out before you picked'
+    if (r.ended === 'timeout') return r.winner === mine ? 'you won on time: they missed two turns running' : 'you lost on time: you missed two turns running'
     // a fight lost in the arena tires the three who fought it (tireForLostBouts), so it says so
     return r.winner === mine ? 'you won' : `you lost, and your three are worn out until a ${TIRED_RIDE_MIN}-minute ride or a recovery shake`
   }
   if (r.status === 'disputed') return 'your two CrankHogs disagreed on who won, so it counts for nobody'
   if (r.status === 'declined') return mine === 'b' ? 'you turned it down' : 'they turned it down'
-  if (r.status === 'gone') return 'nobody answered in time'
+  if (r.status === 'gone') return goneWords(r, mine)
   if (r.status === 'cancelled') return mine === 'a' ? 'you took it back' : 'they took it back'
   return 'you won, waiting for theirs to agree'
 }

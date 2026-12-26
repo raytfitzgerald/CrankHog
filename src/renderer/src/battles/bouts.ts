@@ -17,10 +17,20 @@ import { payForTurn } from './bank'
 import { boutsStore, useBoutsState } from './bouts-store'
 import { tireAfterBouts } from './pen'
 import { errorWords } from '../features/battles/bout-rows'
+import type { Belt, Cheer, Rival, WatchableBout } from '@core/battles/together'
 
 export const petBouts = {
-  ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false) =>
-    call<string>({ op: 'petBoutAsk', friend, team: [...team], ranked, clock }),
+  ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false, opts: { size?: 1 | 3; even?: boolean } = {}) =>
+    call<string>({ op: 'petBoutAsk', friend, team: [...team], ranked, clock, ...(opts.size === 1 ? { size: 1 as const } : {}), ...(opts.even ? { even: true } : {}) }),
+  here: (id: string) => call<boolean>({ op: 'petBoutHere', id }),
+  rivals: () => call<Rival[]>({ op: 'petRivals' }),
+  effort: (id: string, round: number, pct: number) => call<void>({ op: 'petBoutEffort', id, round, pct: Math.max(0, Math.min(250, pct)) }),
+  efforts: (id: string) => call<{ a: number | null; b: number | null }>({ op: 'petBoutEfforts', id }),
+  toWatch: () => call<WatchableBout[]>({ op: 'petBoutsToWatch' }),
+  watch: (id: string) => call<BoutRow | null>({ op: 'petBoutWatch', id }),
+  cheer: (id: string, sticker: string) => call<void>({ op: 'petBoutCheer', id, sticker }),
+  cheers: (id: string, after: number) => call<Cheer[]>({ op: 'petBoutCheers', id, after }),
+  belt: () => call<Belt | null>({ op: 'petBelt' }),
   answer: (id: string, team: readonly TeamPick[] | null, rules?: number) => call<void>({ op: 'petBoutAnswer', id, team: team ? [...team] : null, rules }),
   turn: (id: string, round: number, turn: Turn) => call<void>({ op: 'petBoutTurn', id, round, turn }),
   result: (id: string, winner: SideId) => call<string>({ op: 'petBoutResult', id, winner }),

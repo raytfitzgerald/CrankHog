@@ -200,7 +200,7 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'hogbucksShaveBlocked':
       return api.hogbucks.shaveBlocked()
     case 'petBoutAsk':
-      return api.petBouts.ask(op.friend, op.team, { ranked: op.ranked, clock: op.clock })
+      return api.petBouts.ask(op.friend, op.team, { ranked: op.ranked, clock: op.clock, size: op.size, even: op.even })
     case 'petBoutAnswer':
       return api.petBouts.answer(op.id, op.team, op.rules)
     case 'petBoutTurn':
@@ -219,6 +219,24 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.petBouts.mine()
     case 'petBoard':
       return api.petBouts.board()
+    case 'petBoutHere':
+      return api.petBouts.here(op.id)
+    case 'petRivals':
+      return api.petBouts.rivals()
+    case 'petBoutEffort':
+      return api.petBouts.effort(op.id, op.round, op.pct)
+    case 'petBoutEfforts':
+      return api.petBouts.efforts(op.id)
+    case 'petBoutsToWatch':
+      return api.petBouts.toWatch()
+    case 'petBoutWatch':
+      return api.petBouts.watch(op.id)
+    case 'petBoutCheer':
+      return api.petBouts.cheer(op.id, op.sticker)
+    case 'petBoutCheers':
+      return api.petBouts.cheers(op.id, op.after)
+    case 'petBelt':
+      return api.petBouts.belt()
     case 'petHallHere':
       return api.petBouts.hallHere(op.on)
     case 'petHallNow':

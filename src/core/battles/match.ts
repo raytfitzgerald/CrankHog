@@ -20,7 +20,8 @@ import { clampLevel, RANKED_LEVEL } from './stats'
  */
 export type Turn =
   | { readonly kind: 'move'; readonly moveId: string; readonly clean?: number; readonly overcooked?: boolean; readonly under?: number }
-  | { readonly kind: 'rest' }
+  /** `missed`: put in by the database for a side that missed the clock (one forgiven, *_pet_bouts_together.sql). */
+  | { readonly kind: 'rest'; readonly missed?: true }
   | { readonly kind: 'swap'; readonly to: number }
 
 export interface TeamPick {
@@ -37,6 +38,10 @@ export interface MatchSetup {
   readonly ranked: boolean
   /** Fought on the bike: a picked move whose ask runs too long there sends that pet in with its core moves. */
   readonly live?: boolean
+  /** Hoggeymon each: 1 fights only the first of each team (a short bout, idea 7 of the multiplayer playtest). */
+  readonly size?: 1 | 3
+  /** Every Hoggeymon at the same level, the middle of all six (evenLevel). Never with ranked. */
+  readonly even?: boolean
 }
 
 export const OFF_BIKE_CLEAN = 1
@@ -78,13 +83,20 @@ export function teamProblem(team: readonly TeamPick[]): string | null {
 
 /** The bout before round 1. Throws on a setup with a pet this build doesn't know (check teamProblem first). */
 export function startMatch(setup: MatchSetup): Bout {
+  const level = setup.ranked ? RANKED_LEVEL : setup.even ? evenLevel(setup.a, setup.b) : null
   const pets = (team: readonly TeamPick[]) =>
-    team.slice(0, 3).map((p) => {
+    team.slice(0, setup.size === 1 ? 1 : 3).map((p) => {
       const def = petDef(p.id, clampLevel(p.level), p.moves, { live: setup.live })
       if (!def) throw new Error(`Unknown Hoggeymon ${p.id}`)
-      return petForBout(def, setup.ranked ? { level: RANKED_LEVEL } : {})
+      return petForBout(def, level === null ? {} : { level })
     })
   return newBout(pets(setup.a), pets(setup.b))
+}
+
+/** The level every Hoggeymon fights at in an even bout: the middle (mean, rounded) of both teams' six levels. */
+export function evenLevel(a: readonly TeamPick[], b: readonly TeamPick[]): number {
+  const all = [...a.slice(0, 3), ...b.slice(0, 3)].map((p) => clampLevel(p.level))
+  return all.length ? clampLevel(Math.round(all.reduce((n, l) => n + l, 0) / all.length)) : 1
 }
 
 /** Why a side can't take this turn now, or null when it can. The bank is only asked about a move. */
@@ -135,7 +147,13 @@ export function playTurns(
   if (b.winner) return { bout: { ...b, round: b.round + 1 }, log: [{ k: 'win', side: b.winner }] }
   const aAct = act('a', ta)
   const bAct = act('b', tb)
-  const played = playRound(b, aAct, bAct, luck === undefined ? {} : { luck: `${luck}|${b.round}|${turnSeed(ta)}|${turnSeed(tb)}` })
+  const raw = playRound(b, aAct, bAct, luck === undefined ? {} : { luck: `${luck}|${b.round}|${turnSeed(ta)}|${turnSeed(tb)}` })
+  // a missed turn is told (only the log: it plays as the rest it is)
+  const missed: BoutEvent[] = [
+    ...(ta?.kind === 'rest' && ta.missed ? [{ k: 'missed', side: 'a' } as const] : []),
+    ...(tb?.kind === 'rest' && tb.missed ? [{ k: 'missed', side: 'b' } as const] : []),
+  ]
+  const played = missed.length ? { bout: raw.bout, log: [...missed, ...raw.log] } : raw
   if (played.bout.winner || played.bout.round <= MAX_ROUNDS) return played
   return { bout: { ...played.bout, winner: onPoints(played.bout) }, log: played.log }
 }
@@ -180,7 +198,7 @@ export function replay(
 export function readTurn(value: unknown): Turn | null {
   if (typeof value !== 'object' || value === null) return null
   const v = value as { kind?: unknown; moveId?: unknown; to?: unknown }
-  if (v.kind === 'rest') return { kind: 'rest' }
+  if (v.kind === 'rest') return (value as { missed?: unknown }).missed === true ? { kind: 'rest', missed: true } : { kind: 'rest' }
   if (v.kind === 'move' && typeof v.moveId === 'string') {
     const r = value as { clean?: unknown; overcooked?: unknown; under?: unknown }
     const clean = typeof r.clean === 'number' && Number.isFinite(r.clean) ? clampClean(r.clean) : undefined
@@ -220,6 +238,17 @@ export interface BoutRow {
   readonly rules: number
   /** The side whose app has said it won, waiting for the other to agree. */
   readonly claim: SideId | null
+  /** Whether each side has the bout open yet: on a short clock round 1's clock waits for both (true from an older database). */
+  readonly aIn: boolean
+  readonly bIn: boolean
+  /** Turns each side has missed in a row: the first is forgiven as a rest, the second loses. */
+  readonly missed: { readonly a: number; readonly b: number }
+  /** The rating a ranked bout moved, once over. */
+  readonly swing: number | null
+  readonly size: 1 | 3
+  readonly even: boolean
+  /** The fight night a ranked bout was fought in (its start, ms), or null. */
+  readonly night: number | null
 }
 
 const STATUSES = ['asked', 'on', 'over', 'declined', 'disputed', 'gone', 'cancelled'] as const
@@ -273,6 +302,13 @@ export function readBoutRows(value: unknown, now = Date.now()): BoutRow[] {
         theirsIn: r.theirs_in === true,
         rules: typeof r.rules === 'number' ? r.rules : 1,
         claim: r.claim === 'a' || r.claim === 'b' ? r.claim : null,
+        aIn: r.a_in !== false,
+        bIn: r.b_in !== false,
+        missed: { a: typeof r.a_missed === 'number' ? r.a_missed : 0, b: typeof r.b_missed === 'number' ? r.b_missed : 0 },
+        swing: typeof r.swing === 'number' ? r.swing : null,
+        size: r.size === 1 ? 1 : 3,
+        even: r.even === true,
+        night: typeof r.night === 'string' ? Date.parse(r.night) : null,
       },
     ]
   })
@@ -307,13 +343,16 @@ export function boutView(row: BoutRow, me: string): BoutView | null {
   if (row.status === 'asked') return { side, bout: null, logs: [], next: side === 'b' ? 'answer' : 'wait' }
   if (!row.bTeam) return { side, bout: null, logs: [], next: row.status === 'on' ? 'wait' : 'done' }
   const luck = row.rules >= LUCK_FROM_RULES ? `bout:${row.id}` : undefined
-  const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked, live: isLiveBout(row) }, row.rounds, luck)
+  const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked, live: isLiveBout(row), size: row.size, even: row.even }, row.rounds, luck)
   if (row.status !== 'on') return { side, bout, logs, next: 'done' }
   if (bout.winner) return { side, bout, logs, next: row.claim === side ? 'settling' : 'report' }
   return { side, bout, logs, next: row.mine ? 'wait' : 'go' }
 }
 
 const clampClean = (c: number): number => Math.min(MAX_CLEAN, Math.max(MIN_CLEAN, c))
+
+/** A bout on a short clock whose round-1 clock is waiting for one side to turn up (pet_bout_here). */
+export const waitingToStart = (row: BoutRow): boolean => row.status === 'on' && !(row.aIn && row.bIn)
 
 /** A bout still open under rules too old to play out: it's closed for both riders with no result. */
 export const oldRulesBout = (row: BoutRow): boolean => (row.status === 'asked' || row.status === 'on') && row.rules < BATTLE_RULES && !PLAYABLE_RULES.includes(row.rules)

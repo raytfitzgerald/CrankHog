@@ -32,6 +32,7 @@ export function roundSummary(round: readonly BoutEvent[], side: SideId, ridden =
       return out ? `${did} and were knocked out` : did
     }
     if (out) return `${who} were knocked out`
+    if (round.some((e) => e.k === 'missed' && e.side === s)) return `${who} missed the clock`
     if (round.some((e) => e.k === 'in' && e.side === s)) return `${who} swapped`
     if (round.some((e) => e.k === 'heal' && e.side === s)) return `${who} healed`
     return `${who} rested`
@@ -51,6 +52,8 @@ export function eventWords(e: BoutEvent, side: SideId, them: string, names?: Rea
       return `${who(e.side)} ${nm(e.pet)} used ${moveById(e.move)?.name ?? e.move}.${softWords(e.clean, e.side === side)}`
     case 'rest':
       return `${who(e.side)} ${nm(e.pet)} rested.`
+    case 'missed':
+      return e.side === side ? 'You missed the clock, so it was a rest. Miss the next one too and the bout is lost.' : `${them} missed the clock, so it was a rest.`
     case 'hit':
       return `  ${e.damage} damage${e.crit ? ', a critical hit' : ''}${e.eff > 1 ? ', very effective' : e.eff < 1 ? ', not very effective' : ''}.`
     case 'reflect':

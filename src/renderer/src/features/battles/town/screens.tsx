@@ -1105,12 +1105,24 @@ export function MapScreen({
 
 /* ---------- the post office: bouts with friends ---------- */
 
+/** On the bike a bout of one Hoggeymon each is the short one, about 8 minutes (idea 7 of the multiplayer playtest). */
+const SIZES: readonly { size: 1 | 3; label: string; hint: string }[] = [
+  { size: 1, label: 'One each', hint: 'Your first Hoggeymon against theirs. About 8 minutes.' },
+  { size: 3, label: 'Three each', hint: 'The whole team. Often 15 minutes or more.' },
+]
+
 const CLOCKS: readonly { clock: TurnClock; label: string; hint: string }[] = [
   { clock: 'quick', label: 'A minute a turn', hint: 'For when you’re both on now.' },
   { clock: 'sameDay', label: 'An hour a turn', hint: 'Back and forth through the day.' },
   { clock: 'relaxed', label: 'A day a turn', hint: 'Whenever you get to it.' },
   { clock: 'live', label: 'On the bike', hint: 'Both of you ride your moves live.' },
 ]
+
+/** How a bout is set up past its clock: one Hoggeymon each (a short one on the bike), and even levels. */
+export interface AskOpts {
+  readonly size?: 1 | 3
+  readonly even?: boolean
+}
 
 export function PostScreen({
   me,
@@ -1131,10 +1143,16 @@ export function PostScreen({
   whyNot?: string
   nameOf: (id: string) => string
   onBout: (id: string) => void
-  onAsk: (userId: string, clock: TurnClock, ranked: boolean) => void
+  onAsk: (userId: string, clock: TurnClock, ranked: boolean, opts?: AskOpts) => void
   onClose: () => void
 }) {
-  const [step, setStep] = useState<{ k: 'list' } | { k: 'friend' } | { k: 'clock'; userId: string } | { k: 'ranked'; userId: string; clock: TurnClock }>({
+  const [step, setStep] = useState<
+    | { k: 'list' }
+    | { k: 'friend' }
+    | { k: 'clock'; userId: string }
+    | { k: 'size'; userId: string; clock: TurnClock }
+    | { k: 'ranked'; userId: string; clock: TurnClock; size: 1 | 3 }
+  >({
     k: 'list',
   })
   const now = useNow(15_000)
@@ -1183,8 +1201,22 @@ export function PostScreen({
           <span className="block font-display text-[0.85em]">How long a turn?</span>
           <MenuList
             items={CLOCKS.map((c) => ({ key: c.clock, label: c.label, hint: c.hint }))}
-            onPick={(i) => setStep({ k: 'ranked', userId: step.userId, clock: CLOCKS[i]!.clock })}
+            onPick={(i) =>
+              CLOCKS[i]!.clock === 'live'
+                ? setStep({ k: 'size', userId: step.userId, clock: 'live' })
+                : setStep({ k: 'ranked', userId: step.userId, clock: CLOCKS[i]!.clock, size: 3 })
+            }
             onBack={() => setStep({ k: 'friend' })}
+          />
+        </GBox>
+      )}
+      {step.k === 'size' && (
+        <GBox className="absolute right-[4%] bottom-[10%] w-[50%] px-[0.6em] py-[0.4em]" label="How many">
+          <span className="block font-display text-[0.85em]">How many Hoggeymon each?</span>
+          <MenuList
+            items={SIZES.map((z) => ({ key: String(z.size), label: z.label, hint: z.hint }))}
+            onPick={(i) => setStep({ k: 'ranked', userId: step.userId, clock: step.clock, size: SIZES[i]!.size })}
+            onBack={() => setStep({ k: 'clock', userId: step.userId })}
           />
         </GBox>
       )}
@@ -1194,13 +1226,14 @@ export function PostScreen({
           <MenuList
             items={[
               { key: 'friendly', label: 'Friendly', hint: 'Your Hoggeymon at their own levels.' },
+              { key: 'even', label: 'Friendly, even levels', hint: 'Every Hoggeymon at the same level, the middle of both teams. Fair when one of you is newer.' },
               { key: 'ranked', label: 'Ranked', hint: 'Every Hoggeymon at level 50, and it moves your rating.' },
             ]}
             onPick={(i) => {
-              onAsk(step.userId, step.clock, i === 1)
+              onAsk(step.userId, step.clock, i === 2, { size: step.size, even: i === 1 })
               setStep({ k: 'list' })
             }}
-            onBack={() => setStep({ k: 'clock', userId: step.userId })}
+            onBack={() => (step.clock === 'live' ? setStep({ k: 'size', userId: step.userId, clock: step.clock }) : setStep({ k: 'clock', userId: step.userId }))}
           />
         </GBox>
       )}
@@ -1229,7 +1262,7 @@ export function DeskScreen({
   whyNot?: string
   nameOf: (id: string) => string
   onBout: (id: string) => void
-  onAsk: (userId: string, clock: TurnClock) => void
+  onAsk: (userId: string, clock: TurnClock, opts?: AskOpts) => void
   onClose: () => void
 }) {
   const [asking, setAsking] = useState<string | null>(null)
@@ -1268,11 +1301,12 @@ export function DeskScreen({
           <MenuList
             items={[
               { key: 'quick', label: 'A minute a turn', hint: 'Off the bike, with your banked moves.' },
-              { key: 'live', label: 'On the bike', hint: 'Both of you ride your moves there and then.' },
+              { key: 'short', label: 'On the bike, one each', hint: 'Both of you ride your moves there and then, your first Hoggeymon against theirs. About 8 minutes.' },
+              { key: 'live', label: 'On the bike, three each', hint: 'The whole team, ridden. Often 15 minutes or more.' },
               { key: 'no', label: 'Not now' },
             ]}
             onPick={(i) => {
-              if (i < 2) onAsk(asking, i === 0 ? 'quick' : 'live')
+              if (i < 3) onAsk(asking, i === 0 ? 'quick' : 'live', { size: i === 1 ? 1 : 3 })
               setAsking(null)
             }}
             onBack={() => setAsking(null)}

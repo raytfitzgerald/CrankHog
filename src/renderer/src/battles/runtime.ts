@@ -18,6 +18,7 @@ import { boutsStore, type BoutNews } from './bouts-store'
 import { liveBoutStore } from './live-bout-store'
 import { readPenNow, xpFromWin } from './pen'
 import { countSyncedRides } from './synced-rides'
+import { playWatchSound } from '../audio/watch-sounds'
 
 const TICK_MS = 500
 const LIVE_POLL_MS = 1_500
@@ -140,14 +141,20 @@ export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string, me 
     case 'taken':
       return {
         title: `${name} took your challenge`,
-        body: r?.turnS === 210 ? 'Get on the bike: the bout is on.' : quick ? 'The bout is on, a minute a turn: a turn missed loses it.' : 'The bout is on.',
+        // the clock waits for both of you on a short one (*_pet_bouts_together.sql)
+        body:
+          r?.turnS === 210
+            ? 'Open it and get on the bike: the clock starts once you’re in. You have 15 minutes.'
+            : quick
+              ? 'Open it: the clock starts once you’re in, then a minute a turn. You have 15 minutes.'
+              : 'The bout is on.',
       }
     case 'declined':
       return { title: `${name} turned your challenge down`, body: 'Nothing is lost.' }
     case 'lostOnTime':
-      return { title: `You lost on time to ${name}`, body: 'A turn ran out before you picked.' }
+      return { title: `You lost on time to ${name}`, body: 'You missed two turns running.' }
     case 'wonOnTime':
-      return { title: `You won on time against ${name}`, body: 'Their turn ran out before they picked.' }
+      return { title: `You won on time against ${name}`, body: 'They missed two turns running.' }
     case 'liveOn':
       return { title: `Your bout with ${name} on the bike is still on`, body: 'Open it to get back on: its rounds go on without you.' }
     case 'away': {
@@ -155,7 +162,7 @@ export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string, me 
       const won = !!r && r.winner !== null && r.winner === (r.a === me ? 'a' : 'b')
       return {
         title: won ? `You beat ${name} while you were away` : `${name} beat you while you were away`,
-        body: r?.ended === 'timeout' ? (won ? 'Their turn ran out before they picked.' : 'A turn ran out before you picked.') : 'Your bouts list has the fight.',
+        body: r?.ended === 'timeout' ? (won ? 'They missed two turns running.' : 'You missed two turns running.') : 'Your bouts list has the fight.',
       }
     }
   }
@@ -207,6 +214,8 @@ export function startPetBattles(): void {
     const stale = staleNews(boutsStore.getState().news, s.rows, liveBoutStore.getState().boutId)
     if (stale.length) boutsStore.setState((x) => ({ news: x.news.filter((n) => !stale.includes(n)) }))
     if (!news.length) return
+    // a challenge to the rider, or theirs taken, is heard as well as seen, on any page (idea 1 of the multiplayer playtest)
+    if (news.some((n) => n.kind === 'taken' || n.kind === 'asked') && !rideStore.getState().active) playWatchSound('chime', 0.6)
     if (s.watching > 0) {
       boutsStore.setState((x) => ({ news: [...x.news, ...news].slice(-8) }))
       return

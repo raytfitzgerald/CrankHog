@@ -12,7 +12,7 @@ export function rowWords(r: BoutRow, me: string): string {
     case 'declined':
       return 'turned down'
     case 'gone':
-      return r.bTeam ? 'nobody played it out' : 'nobody answered in time'
+      return goneWords(r, mine)
     case 'cancelled':
       if (r.ended === 'old_rules') return 'closed with no result: the battle rules changed before it was played out'
       return mine === 'a' ? 'you took it back' : 'they took it back'
@@ -27,6 +27,14 @@ export function rowWords(r: BoutRow, me: string): string {
       if (nextOf(r, me) === 'settling' || nextOf(r, me) === 'report') return 'you won, waiting for theirs to agree'
       return nextOf(r, me) === 'go' ? `round ${r.round}, your turn` : `round ${r.round}, their turn`
   }
+}
+
+/** Why a bout went with no result: never answered, someone never came in, or both missed two turns running. */
+export function goneWords(r: BoutRow, mine: SideId): string {
+  if (!r.bTeam) return 'nobody answered in time'
+  if (!(r.aIn && r.bIn)) return (mine === 'a' ? r.aIn : r.bIn) ? 'they never came in, so it counts for nobody' : 'you never came in, so it counts for nobody'
+  if (r.missed.a > 0 && r.missed.b > 0) return 'you both missed two turns running, so nobody won'
+  return 'nobody played it out'
 }
 
 /**
@@ -72,7 +80,7 @@ export function shortWait(ms: number): string {
  */
 export function rowMeta(r: BoutRow, me: string, now: number): string {
   const clock = isLiveBout(r) ? ' on the bike' : r.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''
-  const kind = `${r.ranked ? 'Ranked' : 'Friendly'}${clock}`
+  const kind = `${r.ranked ? 'Ranked' : r.even ? 'Friendly, even levels' : 'Friendly'}${clock}${r.size === 1 ? ', one each' : ''}`
   const waiting = r.status === 'asked' || (r.status === 'on' && (nextOf(r, me) === 'go' || nextOf(r, me) === 'wait'))
   if (!waiting || !Number.isFinite(r.dueAt)) return kind
   const left = r.dueAt - now

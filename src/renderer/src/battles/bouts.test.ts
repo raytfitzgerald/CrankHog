@@ -91,7 +91,7 @@ describe('pet bouts at runtime', () => {
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'timeout', winner: 'b' }], 'me', due - 1)).toEqual([{ id: 'on', kind: 'lostOnTime' }])
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'timeout', winner: 'a' }], 'me', due - 1)).toEqual([{ id: 'on', kind: 'wonOnTime' }])
     expect(boutNews([on], [{ ...on, status: 'over', ended: 'won', winner: 'b' }], 'me', due - 1)).toEqual([])
-    expect(newsWords({ id: 'mine', kind: 'taken' }, mine, 'Sam')).toEqual({ title: 'Sam took your challenge', body: 'The bout is on, a minute a turn: a turn missed loses it.' })
+    expect(newsWords({ id: 'mine', kind: 'taken' }, mine, 'Sam')).toEqual({ title: 'Sam took your challenge', body: 'Open it: the clock starts once you’re in, then a minute a turn. You have 15 minutes.' })
   })
   it('drops news no longer true, and says what a win paid', () => {
     const live = row({ id: 'l', turn_s: 210 })
@@ -121,7 +121,7 @@ describe('pet bouts at runtime', () => {
     expect(endedAway([lost], 'me', null)).toBeNull()
     expect(endedAway([lost], 'me', new Set(['lost']))).toBeNull()
     expect(endedAway([lost, quit], 'me', new Set())).toEqual({ id: 'lost', kind: 'away' })
-    expect(newsWords({ id: 'lost', kind: 'away' }, lost, 'Sam', 'me')).toEqual({ title: 'Sam beat you while you were away', body: 'A turn ran out before you picked.' })
+    expect(newsWords({ id: 'lost', kind: 'away' }, lost, 'Sam', 'me')).toEqual({ title: 'Sam beat you while you were away', body: 'You missed two turns running.' })
     expect(endedAway([lost, won], 'me', new Set())).toEqual({ id: 'lost', kind: 'away', count: 2 })
     expect(newsWords({ id: 'lost', kind: 'away', count: 2 }, lost, 'Sam', 'me').title).toBe('2 of your bouts ended while you were away')
   })
