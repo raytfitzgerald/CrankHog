@@ -56,7 +56,7 @@ export function RecordingBar({ plan, startLabel = 'Start recording', compact = f
         {wbal !== null && <Stat label="W′bal" value={`${wbal} %`} />}
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        <RideButtons />
+        <RideButtons compact={compact} />
       </div>
     </div>
   )
