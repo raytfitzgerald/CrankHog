@@ -20,10 +20,14 @@ export function roundSummary(round: readonly BoutEvent[], side: SideId): string 
     const move = round.find((e) => e.k === 'move' && e.side === s)
     const dealt = round.reduce((n, e) => n + ((e.k === 'hit' || e.k === 'extra') && e.side === s ? e.damage : 0), 0)
     const who = you ? 'you' : 'they'
+    // knocked out: the one coming in after is a replacement, not a swap
+    const out = round.some((e) => e.k === 'bonk' && e.side === s)
     if (move && move.k === 'move') {
       const soft = move.clean < 0.995 ? ` (${Math.round(move.clean * 100)} %)` : ''
-      return dealt > 0 ? `${who} hit ${Math.round(dealt)}${soft}` : `${who} moved${soft}`
+      const did = dealt > 0 ? `${who} hit ${Math.round(dealt)}${soft}` : `${who} moved${soft}`
+      return out ? `${did} and were knocked out` : did
     }
+    if (out) return `${who} were knocked out`
     if (round.some((e) => e.k === 'in' && e.side === s)) return `${who} swapped`
     if (round.some((e) => e.k === 'heal' && e.side === s)) return `${who} healed`
     return `${who} rested`

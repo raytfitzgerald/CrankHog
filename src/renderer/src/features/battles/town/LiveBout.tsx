@@ -92,8 +92,8 @@ export function LiveBout({
     // During a bout the fight and the moves both stay in view with no scrolling (the Mac's check, December 2026): the
     // arena fills what the round's panel leaves, beside it on a wide window and over it on a narrow one, and the
     // panel is kept short (one line of words per move, what it does on hover)
-    // the last round in a line while the next move is picked: on a short screen it takes the Grit line's place in the
-    // footer (the arena's plates show Grit), so the moves keep their room
+    // the last round in a line while the next move is picked: on a short screen it goes over the Grit line in the
+    // footer, so the moves keep their room
     const lastRound = view.logs.length ? roundSummary(view.logs[view.logs.length - 1]!, side) : null
     const footer = (
       <>
@@ -104,13 +104,12 @@ export function LiveBout({
             {riding && <WatchCheers />}
             <div className={`flex flex-wrap items-center ${short ? 'gap-1' : 'gap-2'}`}>
               <p className={`font-display text-xs text-ink-dim ${short ? 'w-full' : ''}`}>
-                {tiny && lastRound && on ? (
-                  <span data-testid="live-last-round">Last round: {lastRound}</span>
-                ) : (
-                  <>
-                    <span className={short ? 'hidden' : 'max-md:hidden'}>Your </span>Grit {bout[side].grit}/{MAX_GRIT} · {them}’s {bout[foe].grit}/{MAX_GRIT}
-                  </>
+                {tiny && lastRound && on && (
+                  <span className="block" data-testid="live-last-round">
+                    Last round: {lastRound}
+                  </span>
                 )}
+                <span className={short ? 'hidden' : 'max-md:hidden'}>Your </span>Grit {bout[side].grit}/{MAX_GRIT} · {them}’s {bout[foe].grit}/{MAX_GRIT}
               </p>
               {on && holds === 'me' && (
                 <>

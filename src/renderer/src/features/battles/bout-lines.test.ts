@@ -13,6 +13,24 @@ describe('a round in words', () => {
     expect(roundSummary(round, 'a')).toBe('You hit 12 (50 %), they hit 16.')
     expect(roundSummary(round, 'b')).toBe('You hit 16, they hit 12 (50 %).')
   })
+  it('says who was knocked out, rather than calling the one coming in a swap', () => {
+    const round: BoutEvent[] = [
+      { k: 'move', side: 'b', pet: 'pet.crab', move: 'push-on', clean: 1 },
+      { k: 'hit', side: 'b', target: 'pet.dog', damage: 10, eff: 1, blocked: false },
+      { k: 'bonk', side: 'a', pet: 'pet.dog' },
+      { k: 'in', side: 'a', pet: 'pet.ufo' },
+    ]
+    expect(roundSummary(round, 'a')).toBe('You were knocked out, they hit 10.')
+    expect(roundSummary(round, 'b')).toBe('You hit 10, they were knocked out.')
+    const traded: BoutEvent[] = [
+      { k: 'move', side: 'a', pet: 'pet.dog', move: 'push-on', clean: 1 },
+      { k: 'hit', side: 'a', target: 'pet.crab', damage: 8, eff: 1, blocked: false },
+      { k: 'move', side: 'b', pet: 'pet.crab', move: 'push-on', clean: 1 },
+      { k: 'hit', side: 'b', target: 'pet.dog', damage: 10, eff: 1, blocked: false },
+      { k: 'bonk', side: 'a', pet: 'pet.dog' },
+    ]
+    expect(roundSummary(traded, 'a')).toBe('You hit 8 and were knocked out, they hit 10.')
+  })
   it('says both rested, in the log and the line, rather than nothing', () => {
     expect(roundLines([], 'a', 'Sam')).toEqual(['Both rested.'])
     expect(roundSummary([], 'a')).toBe('Both rested.')
