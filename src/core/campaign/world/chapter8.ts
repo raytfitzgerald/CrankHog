@@ -178,6 +178,8 @@ export const HEATH_CAMP: GameMap = {
     { who: 'blank', x: 23, y: 4, block: true, when: ['c8.twins.held'] },
     { who: 'cart.long', x: 19, y: 10, dx: 8, block: true, when: ['c8.done', 'c8.twins.held'] },
     { who: 'blank', x: 20, y: 10, block: true, when: ['c8.done', 'c8.twins.held'] },
+    // (final check) and the rope between Fenn and the Warden: nobody stands on it
+    { who: 'blank', x: 22, y: 10, block: true, when: ['c8.done', 'c8.twins.held'] },
   ],
   triggers: [
     ...[7, 8].flatMap((y) => [
@@ -232,7 +234,8 @@ export const PAN_FLATS: GameMap = {
   warps: [],
   npcs: [
     // Ivo Dacre at his book, talking; Fenn by his bike at the line, not
-    { id: 'ivo', who: 'ivo', x: 4, y: 4, dir: 'down', keepsFacing: true, when: ['c8.pan', '!c8.raid.in'], talk: [
+    // (final check) gone after `c8.done` too: the old one-scene raid never set `c8.raid.in`, so its done saves have only that
+    { id: 'ivo', who: 'ivo', x: 4, y: 4, dir: 'down', keepsFacing: true, when: ['c8.pan', '!c8.raid.in', '!c8.done'], talk: [
       { when: ['c8-twins.lost'], script: 'c8.twins.again' },
       { when: ['c8-twins.p1.won'], script: 'c8.twins.again' },
       { when: ['c8-twins.p1.lost'], script: 'c8.twins.again' },
@@ -243,7 +246,7 @@ export const PAN_FLATS: GameMap = {
     ] },
     { id: 'fenn', who: 'fenn', x: 10, y: 5, dir: 'left', keepsFacing: true, when: ['c8.pan', '!c8.raid'], talk: [{ when: ['c8-twins.lost'], script: 'c8.fenn.again' }, { when: ['c8.bracket'], script: 'c8.fenn.final' }, { script: 'c8.fenn' }] },
     // their dogs: Ivo's lurcher at the book, and Squall, the whippet, sat at Fenn's back wheel till she's given over
-    { id: 'lurcher', who: 'lurcher', x: 6, y: 4, dir: 'down', keepsFacing: true, when: ['c8.pan', '!c8.raid.in'], talk: [{ script: 'c8.lurcher' }] },
+    { id: 'lurcher', who: 'lurcher', x: 6, y: 4, dir: 'down', keepsFacing: true, when: ['c8.pan', '!c8.raid.in', '!c8.done'], talk: [{ script: 'c8.lurcher' }] },
     { id: 'squall', who: 'squall', x: 10, y: 6, dir: 'left', keepsFacing: true, when: ['c8.pan', '!c8.squall.given', '!c8.done'], talk: [{ script: 'c8.squall' }] },
     // Wren, in a black-and-gold cap she got from somewhere, pretending not to know him
     { id: 'wren.pan', who: 'wren.cap', x: 5, y: 9, dir: 'right', when: ['c8.pan', '!c8.raid'], talk: [{ when: ['c8.bracket'], script: 'c8.wren.pan.final' }, { script: 'c8.wren.pan' }] },
@@ -254,9 +257,9 @@ export const PAN_FLATS: GameMap = {
     { id: 'wren.up', who: 'wren.cap', x: 5, y: 9, dir: 'right', when: ['c8.raid.up'], talk: [{ script: 'c8.wren.raid' }] },
     { id: 'wren.raid', who: 'wren.sat', x: 4, y: 10, dir: 'right', when: ['c8.raid', '!c8.raid.up', '!c8.done'], talk: [{ script: 'c8.wren.raid' }] },
     // the Family's crowd, here for the money, till the Wardens come in
-    { id: 'pan.rider', who: 'tollrider', x: 15, y: 3, dir: 'down', when: ['c8.pan', '!c8.raid.in'], talk: [{ script: 'c8.crowd.1' }] },
-    { id: 'pan.rider2', who: 'tollrider', x: 17, y: 12, dir: 'up', when: ['c8.pan', '!c8.raid.in'], talk: [{ script: 'c8.crowd.2' }] },
-    { id: 'pan.rider3', who: 'tollrider', x: 2, y: 9, dir: 'right', when: ['c8.pan', '!c8.raid.in'], talk: [{ script: 'c8.crowd.3' }] },
+    { id: 'pan.rider', who: 'tollrider', x: 15, y: 3, dir: 'down', when: ['c8.pan', '!c8.raid.in', '!c8.done'], talk: [{ script: 'c8.crowd.1' }] },
+    { id: 'pan.rider2', who: 'tollrider', x: 17, y: 12, dir: 'up', when: ['c8.pan', '!c8.raid.in', '!c8.done'], talk: [{ script: 'c8.crowd.2' }] },
+    { id: 'pan.rider3', who: 'tollrider', x: 2, y: 9, dir: 'right', when: ['c8.pan', '!c8.raid.in', '!c8.done'], talk: [{ script: 'c8.crowd.3' }] },
     // the salt crab, under the start line, which has lost its shell
     { id: 'crab', who: 'crab', x: 8, y: 9, dir: 'down', keepsFacing: true, when: ['c8.pan', '!c8-crab.won'], talk: [{ when: ['c8.raid', '!c8.choice'], script: 'c8.crab.raid' }, { when: ['c8-crab.lost'], script: 'c8.crab.again' }, { when: ['c8.crab.1'], script: 'c8.crab.short' }, { script: 'c8.crab' }] },
     // and after: the Wardens in off the heath, Isolde among them, Ivo sat on the salt with his hands out, his lurcher
@@ -859,7 +862,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
       { if: ['c8.twins.held'], then: [
         { say: 'squire', text: 'I had to drag a fan back. Half the night across the heath, Fenn\u2019s bike in one hand and the fan in the other. It\u2019s evidence. I still don\u2019t know of what.', mood: 0 },
       ], else: [
-        { say: 'squire', text: 'I untied Ivo. Captain made me. He thanked me. I didn\u2019t like it.', mood: 0 },
+        { say: 'squire', text: 'I untied Ivo. Captain made me. He shook my hand. I didn\u2019t like it.', mood: 0 },
       ] },
       { set: 'c8.hask.done.1' },
     ] },
@@ -895,7 +898,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
   'c8.lurcher.cart': [{ narrate: 'Ivo\u2019s lurcher, sat by the cart\u2019s wheel, much better at waiting than its owner. It\u2019s had practice now.' }],
   'c8.warden.cart': [{ say: 'company', text: 'Their rope\u2019s round my wrist till Halden. I\u2019ve heard about the Pan road three times. He\u2019s started on the fourth.', mood: 0 }],
   'c8.fenn.cart': [{ if: ['c8.fenn.cart.1'], then: [
-    { narrate: 'Fenn has his back to the cart\u2019s side and his eyes shut. He isn\u2019t asleep.' },
+    { narrate: 'Fenn is looking at the cart\u2019s wheel and nothing else.' },
   ], else: [
     { say: 'fenn', text: 'Is she eating?', mood: 0 },
     { narrate: 'Loin looks round. Squall is sat against Gristle on the cold side, chewing something of Gristle\u2019s. Fenn sees it. He doesn\u2019t say anything else.' },

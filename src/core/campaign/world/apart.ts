@@ -55,7 +55,10 @@ export function apart(me: { x: number; y: number; dir?: Spot['dir'] }, spots: re
     [-1, 0, 1].some((dy) => !(skip && skip.x === x && skip.y === y + dy) && at(x, y + dy)) || (!(skip && skip.x === x && skip.y === y) && satAt(x, y))
   const vertical = at(me.x, me.y - 1) || at(me.x, me.y + 1) || spots.some((s) => s.feet && s.x === me.x && s.y === me.y - 1)
   const leftSide = at(me.x - 1, me.y), rightSide = at(me.x + 1, me.y)
-  const leftFree = !crowded(me.x - 1, me.y), rightFree = !crowded(me.x + 1, me.y)
+  // (Chapter 8 final check) Loin's own step aside also keeps off a column with someone sat a row up: stepped under them,
+  // his head sits on their lap (held Ivo's tied wrists at the raid, Loin on (3,5) with Gristle on (2,4))
+  const sideFree = (x: number) => !crowded(x, me.y) && !satAt(x, me.y - 1)
+  const leftFree = sideFree(me.x - 1), rightFree = sideFree(me.x + 1)
   // Pip, beside him (level or a row off): he'd rather step the other way, so the two never share a half tile
   const pipSide = pip && Math.abs(pip.x - me.x) === 1 && Math.abs(pip.y - me.y) <= 1 ? Math.sign(pip.x - me.x) : 0
   let mine = 0
