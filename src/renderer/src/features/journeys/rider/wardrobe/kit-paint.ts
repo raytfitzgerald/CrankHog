@@ -709,6 +709,13 @@ roughnessFactor = kitPart == ${PART.shorts} ? 0.55 : kitPart == ${PART.skin} ? 0
 if (kitPart == ${PART.jersey} && kitAx < 0.23) roughnessFactor = 0.42;
 #endif
 `
+/** Cloth scatters the sun rather than mirroring it: without this a low sun behind the rider bleaches dark kit to grey. */
+const CLOTH_GLARE = /* glsl */ `
+#ifdef KIT_PLATE
+if (kitPart != ${PART.jersey})
+#endif
+reflectedLight.directSpecular *= kitPart == ${PART.skin} ? 0.6 : 0.25;
+`
 /** Light caught along an edge: a bloom on cloth, a warm glow through skin. By the light that falls there, so never at night. */
 const CLOTH_RIM = /* glsl */ `
 float kitRim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
@@ -781,6 +788,7 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
       f = f
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${CLOTH_ROUGHNESS}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${CLOTH_NORMAL}`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLOTH_GLARE}`)
         .replace('#include <opaque_fragment>', `${CLOTH_RIM}\n#include <opaque_fragment>`)
     shader.fragmentShader = f
   }

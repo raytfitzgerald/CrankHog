@@ -33,7 +33,7 @@ function dome(mat: THREE.Material, r = SHELL_R): THREE.Mesh {
   shell.scale.copy(SHELL_SCALE)
   // the foam under its edge, so it isn't a bare shell seen from below
   const rim = new THREE.Mesh(new THREE.TorusGeometry(r * Math.sin(Math.PI * SHELL_DOWN) * 0.94, 0.006, 6, 44), new THREE.MeshStandardMaterial({ color: '#1b1c20', roughness: 0.9 }))
-  rim.rotation.x = Math.PI / 2 + 0.07
+  rim.rotation.x = Math.PI / 2 - 0.09
   rim.position.set(0, r * Math.cos(Math.PI * SHELL_DOWN) - NAPE * 0.28, 0)
   shell.add(rim)
   return shell
