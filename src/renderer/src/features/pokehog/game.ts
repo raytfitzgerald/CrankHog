@@ -227,6 +227,8 @@ const LIES_LOW: Readonly<Record<string, number>> = { 'brannock.ditch': 9, kidlet
  * the tile below never stands over their face: Ivo sat on the salt at his book, in his sat look in the raid and held.
  */
 const SITS_UP: Readonly<Record<string, number>> = { ivo: 12, 'ivo.held': 12 }
+/** (Chapter 8 round 17) A sat person's head, down to the chin, in art pixels from the top of their sprite: drawn again over the party on the row below. */
+const SAT_HEAD = grid(14.5)
 const sitsUp = (a: { npc: { id: string; who: string }; as?: string; w: Walker }): number =>
   (a.as ?? a.npc.who).endsWith('.sat') && !isWalking(a.w) ? -(SITS_UP[a.npc.id] ?? 0) : 0
 /** (Chapter 7 round 3) Someone lying in the road drawn this far along it from their tile (px), so all of them is on the road: the night rider, on his back, from his tile into his bike's (gone over on its side out of his way). */
@@ -2402,7 +2404,7 @@ export class Game {
     const panes: (() => void)[] = []
     // dx and dy in pixels
     // `sit` pixels of legs go into the grass: sitting down, the top of him drawn that much lower
-    const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0, sit = 0, order?: number, u = S) => {
+    const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0, sit = 0, order?: number, u = S): { s: HTMLCanvasElement; x: number; y: number } | undefined => {
       const pos = position(wk)
       const s = this.spriteFor(who, wk.dir, this.frameOf(wk, seed), u)
       const x = Math.round(offX + sx + pos.x * TP + TP / 2 - s.width / 2) + dx
@@ -2422,6 +2424,7 @@ export class Game {
         else pg.drawImage(s, x, y)
         pg.globalAlpha = 1
       } })
+      return { s, x, y }
     }
     // two people a tile apart up and down would stand in each other (the sprites are taller than a tile): while Loin
     // stands still next to someone, they step a little apart, sideways and only toward room (world/apart.ts). Props
@@ -2573,6 +2576,14 @@ export class Game {
       const nextTo = (x: number | undefined, y: number | undefined) => y === a.w.y && x !== undefined && Math.abs(x - a.w.x) === 1
       return nextTo(me.x, me.y) || (isWalking(me) && nextTo(me.fromX, me.fromY))
     }
+    // (round 17) and from the row below, a tile either side or straight under (or a step onto or off it), Loin's head,
+    // Pip on his shoulder or head, and Gristle following along that row would cover their mouth and jaw: their head, down
+    // to the chin, is drawn again over all of them. Where nothing covers it this draws nothing new, so it never swaps
+    const coveredFromBelow = (a: Actor) => {
+      if (sitsUp(a) === 0) return false
+      const near = (p: { x: number; y: number }) => Math.abs(p.x - a.w.x) < 2 && p.y > a.w.y + 0.5 && p.y < a.w.y + 2.5
+      return near(mp) || (!!pal && near(position(pal.w)))
+    }
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
       const who = a.as ?? a.npc.who, onGround = who.endsWith('.sat') && !isWalking(a.w)
@@ -2583,8 +2594,18 @@ export class Game {
       // (Chapter 7 round 1) the masked rider stopped up the road after the ride, breathing as hard as Loin is: a pixel
       // of heave, still under Reduce Motion
       const rise = rise0 + (a.npc.id === 'hogfather.road' && !isWalking(a.w) && !REDUCED ? Math.round(Math.max(0, Math.sin(this.time * 5))) : 0)
-      put(who, a.w, i * 3.7, (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w), true, (shifts.get(a) ?? 0) + standOff(a) + along(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + sitsUp(a) + wheelUp(a) - rise, onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
+      const alpha = (a.appear ? 1 - a.appear / APPEAR : 1) * intoTrees(a.w)
+      const sit = onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0
+      const at = put(who, a.w, i * 3.7, alpha, true, (shifts.get(a) ?? 0) + standOff(a) + along(a) - Math.round(lead), lift + (LIES_LOW[a.npc.id] ?? 0) + sitsUp(a) + wheelUp(a) - rise, sit,
         lift ? position(a.w).y : wheeled(a) || back > 0.5 ? position(a.w).y - 0.05 : besideSat(a) ? Math.max(position(a.w).y, mp.y) + 0.05 : undefined)
+      if (at && coveredFromBelow(a)) {
+        const h = Math.min(SAT_HEAD, at.s.height - sit)
+        people.push({ y: a.w.y + 2.9, draw: () => {
+          pg.globalAlpha = alpha
+          pg.drawImage(at.s, 0, 0, at.s.width, h, at.x, at.y + sit, at.s.width, h)
+          pg.globalAlpha = 1
+        } })
+      }
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
     const bn = this.actors.find((a) => a.npc.id === 'brannock'), gs = this.actors.find((a) => a.npc.id === 'gristle')

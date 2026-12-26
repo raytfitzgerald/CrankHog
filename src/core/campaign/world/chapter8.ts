@@ -1548,7 +1548,7 @@ export const CHAPTER8_SCRIPTS: Readonly<Record<string, Script>> = {
       { narrate: 'The crab gives up, sideways, and goes off across the salt to look for a shell somewhere it isn\u2019t bothered.' },
       { if: ['moth'], then: [{ set: 'c8.crab.moth' }] },
       { if: ['squall'], then: [{ set: 'c8.crab.squall' }] },
-      { narrate: 'Every pet in the crate goes up a level.' },
+      { narrate: 'Every one of them goes up a level, Gristle too.' },
     ], else: [
       { narrate: 'It doesn\u2019t let go. Not of anything. In the end your pets do.' },
     ] },
