@@ -161,7 +161,8 @@ describe('the town', () => {
     fireEvent.click(screen.getByText('BOUTS'))
     fireEvent.click(screen.getAllByText(/Sam/).find((el) => el.closest('[data-i="2"]'))!)
     // the words type out; a press finishes them and the choices come up
-    fireEvent.keyDown(window, { key: 'Enter' })
+    // press through the lines until the choices come up
+    for (let i = 0; i < 6 && !screen.queryByText('Turn it down'); i++) fireEvent.keyDown(window, { key: 'Enter' })
     await act(async () => {
       fireEvent.click(screen.getByText('Take it'))
     })
@@ -232,7 +233,8 @@ describe('the town', () => {
     try {
       searchNow.bout = 'live-to-me'
       render(<TownPage />)
-      fireEvent.keyDown(window, { key: 'Enter' })
+      // press through the lines until the choices come up
+      for (let i = 0; i < 6 && !screen.queryByText('Turn it down'); i++) fireEvent.keyDown(window, { key: 'Enter' })
       expect(screen.getByText('Turn it down')).toBeTruthy()
       await act(async () => {
         fireEvent.click(screen.getByText('Take it'))

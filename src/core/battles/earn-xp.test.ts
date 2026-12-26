@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_PEN, mergePens, readPen, type Pen } from './catching'
-import { earnFromRide, earnFromWin, WIN_XP, WINS_A_DAY, winXp } from './earn-xp'
+import { earnFromRide, earnFromWin, whyNoWinXp, WIN_XP, WINS_A_DAY, winXp } from './earn-xp'
 import { xpForLevel } from './xp'
 
 const pen: Pen = {
@@ -15,6 +15,15 @@ const pen: Pen = {
 const at = Date.UTC(2026, 11, 24, 12)
 
 describe('earning XP', () => {
+  it('says why a win pays nothing: paid already, no ride lately, or five today', () => {
+    expect(whyNoWinXp(pen, 'bout:b1', at)).toBeNull()
+    const paid = earnFromWin(pen, ['a'], 'bout:b1', 10, at).pen
+    expect(whyNoWinXp(paid, 'bout:b1', at + 60_000)).toBe('paid')
+    expect(whyNoWinXp({ ...pen, spans: [] }, 'trainer:x', at)).toBe('ride')
+    let full = pen
+    for (let i = 0; i < WINS_A_DAY; i++) full = earnFromWin(full, ['a'], `trainer:t${i}`, 10, at).pen
+    expect(whyNoWinXp(full, 'trainer:y', at)).toBe('day')
+  })
   it('pays wins only in the two days after a ride (a wild win’s ride is its own)', () => {
     const idle: Pen = { ...pen, spans: [] }
     expect(earnFromWin(idle, ['a'], 'trainer:x', 10, at).gains).toEqual([])

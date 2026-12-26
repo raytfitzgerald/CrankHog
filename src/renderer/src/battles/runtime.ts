@@ -5,7 +5,7 @@
 // or a ride records, so a friend's challenge is seen while it still stands (a
 // live one lasts 15 minutes). A new one says so in a note. Signed in only, and
 // never in the iPhone app, which leaves PokéHog out.
-import type { BoutRow } from '@core/battles/match'
+import { isLiveBout, type BoutRow } from '@core/battles/match'
 import { afterEachSync, cloudStore } from '../cloud/runtime'
 import { communityStore } from '../community/runtime'
 import { isNative } from '../platform/native'
@@ -111,6 +111,8 @@ export function newsWords(n: BoutNews, r: BoutRow | undefined, name: string, me 
       return { title: `You lost on time to ${name}`, body: 'A turn ran out before you picked.' }
     case 'wonOnTime':
       return { title: `You won on time against ${name}`, body: 'Their turn ran out before they picked.' }
+    case 'liveOn':
+      return { title: `Your bout with ${name} on the bike is still on`, body: 'Open it to get back on: its rounds go on without you.' }
     case 'away': {
       if (n.count) return { title: `${n.count} of your bouts ended while you were away`, body: 'Your bouts list says how each went.' }
       const won = !!r && r.winner !== null && r.winner === (r.a === me ? 'a' : 'b')
@@ -148,6 +150,9 @@ export function startPetBattles(): void {
     if (!prev.rows) {
       const away = endedAway(s.rows, profile.userId, readEnded())
       if (away) news.push(away)
+      // a bout on the bike still on from before (the app closed mid-fight): its rounds go on without the rider
+      if (liveBoutStore.getState().boutId === null)
+        for (const r of s.rows) if (isLiveBout(r) && r.status === 'on' && r.dueAt > Date.now()) news.push({ id: r.id, kind: 'liveOn' })
     }
     keepEnded(s.rows)
     if (!news.length) return

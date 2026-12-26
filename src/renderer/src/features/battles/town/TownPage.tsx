@@ -33,7 +33,7 @@ import { petBouts, takeTurn, useBouts, useHall, useRoam } from '../../../battles
 import { boutsStore, useBoutsState } from '../../../battles/bouts-store'
 import { newsWords } from '../../../battles/runtime'
 import { sendWave } from '../../../community/waves'
-import type { Gain } from '@core/battles/earn-xp'
+import { whyNoWinXp, type Gain } from '@core/battles/earn-xp'
 import type { Bout, BoutEvent, SideId } from '@core/battles/bout'
 import { gymTurn, useGyms, walkIn, walkOut } from '../../../battles/gyms'
 import { changeQuests, useQuests } from '../../../battles/quests'
@@ -582,12 +582,18 @@ export function TownPage() {
   // only Hoggeymon in the Pen earn: a team of test or loaned ones gets none, and the win isn't counted as paid
   const earners = team.some((m) => pen.pets.some((p) => p.uid === m.uid))
   /** What a win brought each pet, a line each, and a level gone up in a line of its own. */
-  const xpLines = (gains: readonly Gain[]): string[] =>
+  const xpLines = (gains: readonly Gain[], why?: 'paid' | 'ride' | 'day' | null): string[] =>
     gains.length
       ? gains.flatMap((g) => [`${g.name} gained ${g.gained} XP.`, ...(g.to > g.from ? [`${g.name} grew to level ${g.to}.`] : [])])
-      : earners
-        ? ['No XP for this one. Wins pay in the two days after a ride, five a day. Riding with them always counts.']
-        : [NO_EARNERS]
+      : !earners
+        ? [NO_EARNERS]
+        : why === 'paid'
+          ? ['This win’s XP was paid when it ended.']
+          : why === 'day'
+            ? ['No XP for this one: that’s five paid wins today. Riding with them always counts.']
+            : why === 'ride'
+              ? ['No XP for this one: wins pay in the two days after a ride. Riding with them always counts.']
+              : ['No XP for this one. Wins pay in the two days after a ride, five a day. Riding with them always counts.']
 
   /** A win's XP in a few words for the fight's last box: " Pip +12 XP, Bun +8 XP." */
   const xpWords = (gains: readonly Gain[]): string =>
@@ -611,7 +617,9 @@ export function TownPage() {
   // a win ends on the town: the fight closes, whoever lost says their piece, then what the team earned
   const finishWin = (key: string, foeLevel: number, who: string | undefined, quip: string) => {
     setOver(null)
-    void xpFromWin(key, foeLevel).then((gains) => say(who, [quip, ...xpLines(gains)]))
+    // why it might pay nothing, read before it's paid (once paid, every win looks paid)
+    const why = whyNoWinXp(pen, key, Date.now())
+    void xpFromWin(key, foeLevel).then((gains) => say(who, [quip, ...xpLines(gains, why)]))
   }
 
   // a wave goes as Community's waves do: a note on their screen, wherever they are in CrankHog
@@ -837,7 +845,7 @@ export function TownPage() {
       const inHall = where === 'hub.hall'
       return say(
         them,
-        [inHall ? `${them} is here for a bout.` : `${them} is out here too.`],
+        [inHall ? `${them} is here for a bout.` : `${them} is out here too.`, ...(ready ? [] : [notReady])],
         [
           { label: 'Wave', run: () => wave(a.userId) },
           { label: 'A minute a turn', disabled: !ready, run: () => askFriend(a.userId, 'quick', false) },
@@ -898,8 +906,8 @@ export function TownPage() {
     firstNews && mine
       ? {
           words: newsWords(firstNews, newsRow, newsRow ? nameOf(newsRow.a === mine ? newsRow.b : newsRow.a) : 'A friend', mine),
-          open: !!newsRow && (firstNews.kind === 'asked' || firstNews.kind === 'taken'),
-          urgent: firstNews.kind === 'taken',
+          open: !!newsRow && (firstNews.kind === 'asked' || firstNews.kind === 'taken' || firstNews.kind === 'liveOn'),
+          urgent: firstNews.kind === 'taken' || firstNews.kind === 'liveOn',
         }
       : null
   const readNews = (open: boolean) => {
@@ -1057,6 +1065,7 @@ export function TownPage() {
             rows={bouts.rows}
             friends={friends}
             ready={ready}
+            whyNot={notReady}
             nameOf={nameOf}
             onBout={(id) => setOver({ k: 'bout', id })}
             onAsk={askFriend}
@@ -1070,6 +1079,7 @@ export function TownPage() {
             rows={bouts.rows}
             here={here}
             ready={ready}
+            whyNot={notReady}
             nameOf={nameOf}
             onBout={(id) => setOver({ k: 'bout', id })}
             onAsk={(u, c) => askFriend(u, c, false)}
@@ -1416,7 +1426,9 @@ export function TownPage() {
         <TalkBox
           name={them}
           lines={[
-            `${them} wants a bout${isLiveBout(row) ? ' on the bike, both of you riding' : row.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''}${row.ranked ? ', ranked' : ''}. You’d bring your three.`,
+            `${them} wants a bout${isLiveBout(row) ? ' on the bike, both of you riding' : row.turnS <= TURN_CLOCKS.quick ? ', a minute a turn' : ''}${row.ranked ? ', ranked' : ''}.`,
+            // who'd fight it, or why they can't yet (a gray Take it said nothing: the players' test)
+            ready ? `You’d bring ${namesWords(team.map((m) => plainName(m.name)))}${team.some((m) => m.loan) ? ', some of them lent by the Pen' : ''}.` : notReady,
           ]}
           choices={[
             { label: 'Take it', disabled: !ready, run: () => doit(() => petBouts.answer(row.id, picksOf(team), row.rules)) },
@@ -1431,8 +1443,9 @@ export function TownPage() {
         <TalkBox
           lines={[`Waiting for ${them} to answer.`]}
           choices={[
-            { label: 'Take it back', run: () => doit(() => petBouts.cancel(row.id)) },
+            // the safe choice first, so a second press of Enter never takes a challenge back
             { label: 'Leave it', run: close },
+            { label: 'Take it back', run: () => doit(() => petBouts.cancel(row.id)) },
           ]}
           onDone={close}
         />
@@ -1482,6 +1495,8 @@ export function TownPage() {
 const topLevel = (b: Bout, side: SideId): number => Math.max(1, ...b[side].pets.map((p) => p.level))
 
 const TYPE_WORD = { sprint: 'sprinters', climb: 'climbers', diesel: 'diesels', spin: 'spinners' } as const
+/** Names in a list: "Pip, Bun and Nip". */
+const namesWords = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 const sentence = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`
 function boutWords(r: BoutRow, me: string): string {
   const mine = r.a === me ? 'a' : 'b'
@@ -1489,7 +1504,8 @@ function boutWords(r: BoutRow, me: string): string {
     if (r.ended === 'resigned') return r.winner === mine ? 'they gave up, so you won' : 'you gave up'
     // a turn missed loses the bout: say so, or a loss on time reads as one lost in the arena
     if (r.ended === 'timeout') return r.winner === mine ? 'you won on time: they didn’t pick in time' : 'you lost on time: a turn ran out before you picked'
-    return r.winner === mine ? 'you won' : 'you lost'
+    // a fight lost in the arena tires the three who fought it (tireForLostBouts), so it says so
+    return r.winner === mine ? 'you won' : `you lost, and your three are worn out until a ${TIRED_RIDE_MIN}-minute ride or a recovery shake`
   }
   if (r.status === 'disputed') return 'your two CrankHogs disagreed on who won, so it counts for nobody'
   if (r.status === 'declined') return mine === 'b' ? 'you turned it down' : 'they turned it down'

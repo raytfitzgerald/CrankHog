@@ -936,7 +936,7 @@ export function BoardScreen({ me, nameOf, onClose }: { me: string | null; nameOf
         ? `${r.wins} won · ${r.losses} lost`
         : by === 'badges'
           ? `${r.badges} of ${GYMS.length}`
-          : `${r.caught} caught · ${r.kinds} kinds`
+          : `${r.caught} caught · ${r.kinds} kind${r.kinds === 1 ? '' : 's'}`
   return (
     <Panel title="The noticeboard" right="You and your friends" onBack={onClose} hint="← → another board · B back">
       <div className="mb-[0.4em] flex gap-[0.3em]" role="tablist">
@@ -1105,6 +1105,7 @@ export function PostScreen({
   rows,
   friends,
   ready,
+  whyNot,
   nameOf,
   onBout,
   onAsk,
@@ -1114,6 +1115,8 @@ export function PostScreen({
   rows: readonly BoutRow[] | null
   friends: readonly { userId: string; name: string }[]
   ready: boolean
+  /** Why the team can't fight yet (tired, or fewer than three), for the gray choices. */
+  whyNot?: string
   nameOf: (id: string) => string
   onBout: (id: string) => void
   onAsk: (userId: string, clock: TurnClock, ranked: boolean) => void
@@ -1139,7 +1142,7 @@ export function PostScreen({
           {
             key: 'ask',
             label: 'Send a challenge',
-            hint: ready ? 'To a friend, on the clock you pick.' : 'Pick your three first.',
+            hint: ready ? 'To a friend, on the clock you pick.' : whyNot ?? 'Pick your three first.',
             disabled: !ready || friends.length === 0,
           },
           ...list.map((r) => ({
@@ -1199,6 +1202,7 @@ export function DeskScreen({
   rows,
   here,
   ready,
+  whyNot,
   nameOf,
   onBout,
   onAsk,
@@ -1208,6 +1212,8 @@ export function DeskScreen({
   rows: readonly BoutRow[] | null
   here: readonly HallFriend[]
   ready: boolean
+  /** Why the team can't fight yet (tired, or fewer than three), for the gray choices. */
+  whyNot?: string
   nameOf: (id: string) => string
   onBout: (id: string) => void
   onAsk: (userId: string, clock: TurnClock) => void
@@ -1228,7 +1234,7 @@ export function DeskScreen({
     ...here.map((f) => ({
       key: f.userId,
       label: `${nameOf(f.userId)} is here`,
-      hint: !ready ? 'Pick your three first.' : busy.has(f.userId) ? 'You already have a bout on with them.' : 'Challenge them there and then.',
+      hint: !ready ? whyNot ?? 'Pick your three first.' : busy.has(f.userId) ? 'You already have a bout on with them.' : 'Challenge them there and then.',
       disabled: !ready || busy.has(f.userId),
       go: () => setAsking(f.userId),
     })),

@@ -98,6 +98,17 @@ export function winCounts(pen: Pen, key: string, at: number): boolean {
   return today.length < WINS_A_DAY && !today.includes(`${day}|${key}`)
 }
 
+/** Why a win pays nothing, for the words: paid already (a bout reopened), no ride in the last 48 hours, or the day's five used. */
+export function whyNoWinXp(pen: Pen, key: string, at: number): 'paid' | 'ride' | 'day' | null {
+  const wins = earnedOf(pen).wins
+  const day = utcDay(at)
+  if (wins.some((w) => (key.startsWith('bout:') ? w.endsWith(`|${key}`) : w === `${day}|${key}`))) return 'paid'
+  const fromRide = key.startsWith('wild:') && !(WALKING_FINDS_NEED_A_RIDE && WALKING_FIND.test(key))
+  if (!fromRide && !rodeLately(pen, at)) return 'ride'
+  if (wins.filter((w) => w.startsWith(`${day}|`)).length >= WINS_A_DAY) return 'day'
+  return null
+}
+
 /** A win's points for the team, if it still counts today; written down either way it counted. */
 export function earnFromWin(pen: Pen, uids: readonly string[], key: string, foeLevel: number, at: number): { pen: Pen; gains: Gain[] } {
   if (!winCounts(pen, key, at) || !anyEarner(pen, uids)) return { pen, gains: [] }
