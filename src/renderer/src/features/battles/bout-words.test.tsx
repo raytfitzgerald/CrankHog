@@ -18,7 +18,7 @@ describe('a bout’s log', () => {
         ]}
       />,
     )
-    expect(container.textContent).toContain('Ridden under what it asked, so it hit at 70 %.')
+    expect(container.textContent).toContain('Ridden under what it asked: a glancing hit at 70 %.')
     expect(container.textContent).not.toContain('They rode it')
   })
 })
