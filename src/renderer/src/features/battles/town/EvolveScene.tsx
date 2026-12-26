@@ -4,7 +4,7 @@
 // (B, or Not now): it settles back and asks again after its next level. Under Reduce Motion the two shapes fade across slowly
 // and the light holds still.
 import { useEffect, useRef, useState } from 'react'
-import { kindWords } from '@core/battles/pets'
+import { aOrAn, kindWords } from '@core/battles/pets'
 import { GBox } from './game-ui'
 import { useGameKeys } from './game-keys'
 import { pictureOf } from './pet-picture'
@@ -247,7 +247,7 @@ export function EvolveScene({
       : phase === 'morph' || phase === 'flash'
         ? `${name} is evolving.`
         : phase === 'done'
-          ? `${name} evolved into a ${intoName}.`
+          ? `${name} evolved into ${aOrAn(intoName)} ${intoName}.`
           : phase === 'stopping'
             ? `${name} settles down.`
             : `${name} is still a ${fromName}. It'll want to evolve again after its next level.`

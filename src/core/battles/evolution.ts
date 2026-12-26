@@ -2,7 +2,7 @@
 // A Hoggeymon that reaches its next stage's level asks to evolve: the rider says yes (it changes kind, keeping its
 // name, look, level and XP) or not now, and a pet told not now asks again once it has gone up a level. What each kind
 // becomes comes from the evolution lines (evolve.ts `nextStages`): the wild ones', the ladder's and the stages that can
-// only be grown. The pen remembers every kind the rider has seen (caught, evolved into, or fought), so a stage not seen yet
+// only be grown. The pen remembers every kind the rider has seen (found, caught, evolved into, or fought), so a stage not seen yet
 // is drawn as a silhouette.
 
 import type { Caught, Pen } from './catching'
@@ -76,8 +76,14 @@ export function notNow(pen: Pen, uid: string): Pen {
   return { ...pen, pets: pen.pets.map((x) => (x.uid === uid ? { ...x, notNowAt: levelOf(x.xp) } : x)) }
 }
 
-/** Kinds the rider has seen: the pen's record and every pet in it now. */
-export const seenKinds = (pen: Pen): ReadonlySet<string> => new Set([...(pen.seen ?? []), ...pen.pets.map((p) => p.kind)])
+/** Everyone in the pen and every wild one found, whatever came of it. */
+const inPen = (pen: Pen): string[] => [...pen.pets.map((p) => p.kind), ...pen.encounters.map((e) => e.kind)]
+
+/** Kinds the rider has seen: the pen's record, every pet in it now and every find. */
+export const seenKinds = (pen: Pen): ReadonlySet<string> => new Set([...(pen.seen ?? []), ...inPen(pen)])
 
 /** Marks kinds as seen (met in a fight, say). */
 export const markSeen = (pen: Pen, ...kinds: string[]): Pen => (kinds.every((k) => pen.seen?.includes(k)) ? pen : { ...pen, seen: seenWith(pen, ...kinds) })
+
+/** Writes down everyone in the pen and every find as seen, since a find is dropped once it's over (pen.ts changePen). */
+export const keepSeen = (pen: Pen): Pen => markSeen(pen, ...inPen(pen))

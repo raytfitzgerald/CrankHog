@@ -3,6 +3,8 @@ import { arenaBeats, arenaPet } from '@core/battles/arena-script'
 import { MAX_GRIT, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { moveById } from '@core/battles/moves'
 import { plainName } from '@core/battles/pets'
+import { cameOut } from '@core/battles/dex/index-list'
+import { meet } from '../../../battles/pen'
 import { createArena, type ArenaStage } from './stage'
 import { stagePet } from './pet-sprite'
 
@@ -64,6 +66,12 @@ export function BattleArena({
       stage.current = null
     }
   }, [theme]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // whoever has come out on the other side is met, for the index
+  const out = cameOut(bout, foe).join(' ')
+  useEffect(() => {
+    void meet(out.split(' '))
+  }, [out])
 
   const wasInBall = useRef(false)
   useEffect(() => {
