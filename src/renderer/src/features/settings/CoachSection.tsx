@@ -354,7 +354,7 @@ export function CoachSection() {
         </Field>
         <Field
           label="Flash the screen"
-          hint="The whole window pulses when it’s time to eat or drink, hard interval or not, until you press Got it or 30 seconds pass. An FTP test’s effort is left alone."
+          hint="The whole window pulses for 3 seconds when it’s time to eat or drink, hard interval or not, with nothing to press. An FTP test’s effort is left alone."
         >
           <div className="flex items-center gap-3">
             <Switch checked={fuel.flash} disabled={!fuel.enabled} onChange={(v) => setFuel({ flash: v })} label={fuel.flash ? 'On' : 'Off'} />

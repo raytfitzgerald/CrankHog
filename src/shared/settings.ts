@@ -88,7 +88,7 @@ export const FuelingPrefsSchema = z.object({
   drinkEveryMin: z.number().min(5).max(60).default(15),
   /** How much to drink each time: 0 names no amount. */
   drinkMl: z.number().min(0).max(1000).default(0),
-  /** Flash the whole window for each reminder until the rider puts it away, in place of the note in the corner. */
+  /** Flash the whole window for a few seconds for each reminder, in place of the note in the corner. */
   flash: z.boolean().default(false),
 })
 

@@ -50,11 +50,11 @@ export class FuelingTimer {
 
 /**
  * The flashing alarm (Settings → Coach → Flash the screen): one slow pulse of the whole window every FLASH_PERIOD_MS,
- * for ALARM_SHOW_MS or until the rider puts it away. Photosensitive epilepsy: never more than three flashes a second
+ * for ALARM_SHOW_MS (whole pulses, so it ends faded out), then gone by itself. Photosensitive epilepsy: never more than three flashes a second
  * (WCAG 2.3.1), and this stays well under it. A test holds it there.
  */
 export const FLASH_PERIOD_MS = 1000
-export const ALARM_SHOW_MS = 30_000
+export const ALARM_SHOW_MS = 3 * FLASH_PERIOD_MS
 
 /**
  * What the flashing alarm shows, and when. Reminders that fall due together make one alarm, and during an FTP-test

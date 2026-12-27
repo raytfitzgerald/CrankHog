@@ -21,14 +21,17 @@ afterEach(() => {
 const show = () => act(() => showFuelAlarm([{ kind: 'drink', ml: 0 }, { kind: 'eat', grams: 20 }]))
 
 describe('FuelAlarm', () => {
-  it('flashes with what to take until Got it, and no ride moment is taken under it', () => {
+  it('flashes with what to take for three seconds, nothing to press, and no ride moment is taken under it', () => {
     render(<FuelAlarm />)
     expect(screen.queryByTestId('fuel-alarm')).toBeNull()
     show()
     expect(screen.getByRole('alert').textContent).toContain('Eat about 20 g of carbs')
     expect(screen.getByTestId('fuel-flash').style.animation).toContain('1000ms')
+    expect(screen.queryByRole('button')).toBeNull()
     expect(windowCovered()).toBe(true)
-    fireEvent.click(screen.getByTestId('fuel-alarm-done'))
+    act(() => vi.advanceTimersByTime(2999))
+    expect(screen.queryByTestId('fuel-alarm')).not.toBeNull()
+    act(() => vi.advanceTimersByTime(1))
     expect(screen.queryByTestId('fuel-alarm')).toBeNull()
     expect(windowCovered()).toBe(false)
   })
@@ -44,14 +47,11 @@ describe('FuelAlarm', () => {
     expect(screen.queryByTestId('fuel-alarm')).toBeNull()
   })
 
-  it('takes Esc before the full window does, once', () => {
+  it('leaves Esc to the page', () => {
     const page = vi.fn()
     window.addEventListener('keydown', page)
     render(<FuelAlarm />)
     show()
-    fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(screen.queryByTestId('fuel-alarm')).toBeNull()
-    expect(page).not.toHaveBeenCalled()
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(page).toHaveBeenCalledTimes(1)
     window.removeEventListener('keydown', page)
