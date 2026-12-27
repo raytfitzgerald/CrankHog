@@ -58,10 +58,15 @@ export const ALARM_SHOW_MS = 3 * FLASH_PERIOD_MS
 
 /**
  * What the flashing alarm shows, and when. Reminders that fall due together make one alarm, and during an FTP-test
- * effort (`hold`) they wait for its end, so nothing flashes over the pace.
+ * effort or a safety moment (`hold`) they wait for its end, so nothing flashes over the pace or a warning.
  */
 export class FuelAlarmQueue {
   private waiting: FuelingReminder[] = []
+
+  /** An alarm that had to make way waits again, unless a newer reminder of its kind already does. */
+  putBack(reminders: readonly FuelingReminder[]): void {
+    this.waiting = [...reminders.filter((r) => !this.waiting.some((w) => w.kind === r.kind)), ...this.waiting]
+  }
 
   /** The alarm to show now, or null. `due` is null while the alarm is off, which drops anything waiting. */
   next(due: readonly FuelingReminder[] | null, hold: boolean): FuelingReminder[] | null {

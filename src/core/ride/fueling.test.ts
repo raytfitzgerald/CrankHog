@@ -75,6 +75,15 @@ describe('the flashing alarm', () => {
     expect(q.next([], false)).toBeNull()
   })
 
+  it('shows an alarm that made way again, a newer one of its kind first', () => {
+    const q = new FuelAlarmQueue()
+    q.next([eat(30)], true)
+    q.putBack([eat(20), drink])
+    expect(q.next([], true)).toBeNull()
+    expect(q.next([], false)).toEqual([drink, eat(30)])
+    expect(q.next([], false)).toBeNull()
+  })
+
   it('drops what was waiting when the alarm is switched off', () => {
     const q = new FuelAlarmQueue()
     q.next([drink], true)

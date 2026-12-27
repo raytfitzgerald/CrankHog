@@ -33,7 +33,7 @@ import { endRoadDrop, wantsRoad } from '../journeys/road'
 import { dropMoments } from '../moments/store'
 import { saveMoments } from '../moments/save'
 import { bridge } from '../platform/bridge'
-import { pushToast, rideStore, showFuelAlarm } from '../stores/ride'
+import { dismissFuelAlarm, pushToast, rideStore, showFuelAlarm } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
@@ -73,6 +73,8 @@ export interface RideRunnerDeps {
   calibrating?: () => boolean
   /** The newer version a new ride waits for (src/core/updates/required.ts), or null: no ride starts until it's installed. */
   updateRequired?: () => { version: string } | null
+  /** Whether the coach sees distress or has a safety line up (CoachRuntime.safetyMoment): the eat and drink alarm waits. */
+  safetyMoment?: () => boolean
 }
 
 export class RideRunner {
@@ -196,7 +198,14 @@ export class RideRunner {
       fueling.prefs = prefs
       const due = fueling.due(session.movingSeconds)
       const flash = prefs.enabled && prefs.flash
-      const alarm = alarms.next(flash ? due : null, !!session.liveTick?.effort)
+      const safety = this.deps.safetyMoment?.() ?? false
+      const up = rideStore.getState().fuelAlarm
+      if (safety && up) {
+        // it makes way at once, and comes again when the moment's over
+        alarms.putBack(up.reminders)
+        dismissFuelAlarm()
+      }
+      const alarm = alarms.next(flash ? due : null, safety || !!session.liveTick?.effort)
       if (alarm) showFuelAlarm(alarm)
       if (!flash) for (const r of due) pushToast({ tone: 'fuel', ...fuelingWords([r], units === 'imperial') })
       if (snapshotDue(now, this.lastMetrics)) {
