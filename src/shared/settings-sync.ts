@@ -138,7 +138,8 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * routes to friends, Hide where I start and finish). 18: the journey's line in uploaded rides' descriptions
  * (rideDescription.journey). 19: which rides that went up as totals only a profile's Activities tab lists
  * (community.activityList). 20: friends riding at the same time, beside you (community.rideWithFriends). 21: the flat course a Flat ride
- * goes round on Strava's map (journeys.flatCourse). 22: the flashing eat and drink alarm (fueling.flash). Letting the
+ * goes round on Strava's map (journeys.flatCourse). 22: the flashing eat and drink alarm (fueling.flash), and
+ * how often and how much to eat and drink (fueling.eatEveryMin, eatG, drinkMl). Letting the
  * coach see Garmin data isn't a setting: it's consent the rider can take
  * back, so it's a record of its own (renderer plan/garmin-consent.ts), out of reach of a push-back.
  */

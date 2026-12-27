@@ -18,7 +18,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
-const show = () => act(() => showFuelAlarm([{ kind: 'drink' }, { kind: 'eat', grams: 20 }]))
+const show = () => act(() => showFuelAlarm([{ kind: 'drink', ml: 0 }, { kind: 'eat', grams: 20 }]))
 
 describe('FuelAlarm', () => {
   it('flashes with what to take until Got it, and no ride moment is taken under it', () => {

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { CupSoda, Utensils } from 'lucide-react'
 import { ALARM_SHOW_MS, FLASH_PERIOD_MS, fuelingWords } from '@core/ride/fueling'
 import { dismissFuelAlarm, useRide } from '../../stores/ride'
+import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 
@@ -13,6 +14,7 @@ import { useReducedMotion } from '../../ui/use-reduced-motion'
  */
 export function FuelAlarm() {
   const alarm = useRide((s) => s.fuelAlarm)
+  const imperial = useSettings((s) => s.units) === 'imperial'
   const still = useReducedMotion()
   useEffect(() => {
     if (!alarm) return
@@ -31,7 +33,7 @@ export function FuelAlarm() {
     }
   }, [alarm])
   if (!alarm) return null
-  const { title, body } = fuelingWords(alarm.reminders)
+  const { title, body } = fuelingWords(alarm.reminders, imperial)
   const Icon = alarm.reminders.some((r) => r.kind === 'eat') ? Utensils : CupSoda
   return (
     <div className="pointer-events-none fixed inset-0 z-[65]" data-testid="fuel-alarm">

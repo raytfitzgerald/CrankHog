@@ -191,12 +191,14 @@ export class RideRunner {
       session.tick(now)
       rideStore.setState({ plan: session.liveTick })
       if (workout) this.trackActual(session, workout)
+      // the reminders can be changed mid-ride
+      const { fueling: prefs, units } = settingsStore.getState()
+      fueling.prefs = prefs
       const due = fueling.due(session.movingSeconds)
-      // the flash can be switched on or off mid-ride
-      const flash = settingsStore.getState().fueling.enabled && settingsStore.getState().fueling.flash
+      const flash = prefs.enabled && prefs.flash
       const alarm = alarms.next(flash ? due : null, !!session.liveTick?.effort)
       if (alarm) showFuelAlarm(alarm)
-      if (!flash) for (const r of due) pushToast({ tone: 'fuel', ...fuelingWords([r]) })
+      if (!flash) for (const r of due) pushToast({ tone: 'fuel', ...fuelingWords([r], units === 'imperial') })
       if (snapshotDue(now, this.lastMetrics)) {
         this.lastMetrics = now
         rideStore.setState({ snapshot: session.snapshot(), metrics: session.liveMetrics() })
