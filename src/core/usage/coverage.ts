@@ -124,6 +124,7 @@ export const UNCOUNTED_SETTINGS: readonly string[] = [
   'fueling.enabled',
   'fueling.carbsPerHourG',
   'fueling.drinkEveryMin',
+  'fueling.flash',
   'beeps.enabled',
   'beeps.volume',
   'hud.free',

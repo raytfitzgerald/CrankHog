@@ -83,6 +83,8 @@ export const FuelingPrefsSchema = z.object({
   /** Target carbohydrate intake for rides over 60 min. */
   carbsPerHourG: z.number().min(0).max(150).default(60),
   drinkEveryMin: z.number().min(5).max(60).default(15),
+  /** Flash the whole window for each reminder until the rider puts it away, in place of the note in the corner. */
+  flash: z.boolean().default(false),
 })
 
 /** Interval countdown beeps (src/core/ride/countdown.ts): ticks before a step ends, a go as the next starts. Not muted with the coach. */

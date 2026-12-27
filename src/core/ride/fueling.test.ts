@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FuelingTimer } from './fueling'
+import { FLASH_PERIOD_MS, FuelAlarmQueue, FuelingTimer, fuelingWords } from './fueling'
 
 const ride = (t: FuelingTimer, toS: number) => {
   const out: string[] = []
@@ -24,5 +24,43 @@ describe('FuelingTimer', () => {
     expect(t.due(901)).toEqual([{ kind: 'drink' }])
     expect(t.due(899)).toEqual([])
     expect(t.due(902)).toEqual([])
+  })
+})
+
+describe('the flashing alarm', () => {
+  const drink = { kind: 'drink' } as const
+  const eat = (grams: number) => ({ kind: 'eat', grams }) as const
+
+  it('flashes no more than three times a second, for photosensitive epilepsy', () => {
+    expect(1000 / FLASH_PERIOD_MS).toBeLessThanOrEqual(3)
+  })
+
+  it('shows what falls due together as one alarm', () => {
+    const q = new FuelAlarmQueue()
+    expect(q.next([], false)).toBeNull()
+    expect(q.next([drink, eat(20)], false)).toEqual([drink, eat(20)])
+    expect(q.next([], false)).toBeNull()
+  })
+
+  it('waits out an FTP-test effort, then shows the latest of each kind once', () => {
+    const q = new FuelAlarmQueue()
+    expect(q.next([drink], true)).toBeNull()
+    expect(q.next([eat(20)], true)).toBeNull()
+    expect(q.next([drink], true)).toBeNull()
+    expect(q.next([], false)).toEqual([eat(20), drink])
+    expect(q.next([], false)).toBeNull()
+  })
+
+  it('drops what was waiting when the alarm is switched off', () => {
+    const q = new FuelAlarmQueue()
+    q.next([drink], true)
+    expect(q.next(null, false)).toBeNull()
+    expect(q.next([], false)).toBeNull()
+  })
+
+  it('says what to take', () => {
+    expect(fuelingWords([drink]).title).toBe('Drink')
+    expect(fuelingWords([eat(20)])).toEqual({ title: 'Eat about 20 g of carbs', body: 'A gel, a bar or a banana.' })
+    expect(fuelingWords([drink, eat(25)])).toEqual({ title: 'Eat about 25 g of carbs', body: 'A gel, a bar or a banana, and a few good sips.' })
   })
 })

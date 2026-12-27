@@ -7,7 +7,7 @@ import { FlatRoadLayer } from '@core/ride/flat-road'
 import { flatCourseForBuild } from '@core/journeys/flat-courses'
 import { isNative } from '../platform/native'
 import { decideFtpUpdate, FTP_SOURCE } from '@core/ride/ftp-update'
-import { FuelingTimer } from '@core/ride/fueling'
+import { FuelAlarmQueue, FuelingTimer, fuelingWords } from '@core/ride/fueling'
 import { freeRidePlan, type RidePlan } from '@core/ride/plan'
 import type { RideRecord } from '@core/ride/recorder'
 import { RideSession, type JournalSink } from '@core/ride/session'
@@ -33,7 +33,7 @@ import { endRoadDrop, wantsRoad } from '../journeys/road'
 import { dropMoments } from '../moments/store'
 import { saveMoments } from '../moments/save'
 import { bridge } from '../platform/bridge'
-import { pushToast, rideStore } from '../stores/ride'
+import { pushToast, rideStore, showFuelAlarm } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
@@ -186,13 +186,17 @@ export class RideRunner {
       if (e.type === 'pr') pushToast({ tone: 'pr', title: `New ${prLabel(e.durationS)} best: ${e.watts} W`, body: e.previous === null ? undefined : `Previous best ${Math.round(e.previous)} W` })
     })
     const fueling = new FuelingTimer(settingsStore.getState().fueling)
+    const alarms = new FuelAlarmQueue()
     this.offTick = this.deps.engine.onTick((now) => {
       session.tick(now)
       rideStore.setState({ plan: session.liveTick })
       if (workout) this.trackActual(session, workout)
-      for (const r of fueling.due(session.movingSeconds)) {
-        pushToast(r.kind === 'drink' ? { tone: 'fuel', title: 'Drink', body: 'A few good sips.' } : { tone: 'fuel', title: `Eat about ${r.grams} g of carbs`, body: 'A gel, a bar or a banana.' })
-      }
+      const due = fueling.due(session.movingSeconds)
+      // the flash can be switched on or off mid-ride
+      const flash = settingsStore.getState().fueling.enabled && settingsStore.getState().fueling.flash
+      const alarm = alarms.next(flash ? due : null, !!session.liveTick?.effort)
+      if (alarm) showFuelAlarm(alarm)
+      if (!flash) for (const r of due) pushToast({ tone: 'fuel', ...fuelingWords([r]) })
       if (snapshotDue(now, this.lastMetrics)) {
         this.lastMetrics = now
         rideStore.setState({ snapshot: session.snapshot(), metrics: session.liveMetrics() })
@@ -465,7 +469,7 @@ async function recordTestOnRide(rideId: string): Promise<void> {
   })
 }
 
-const ENDED = { plan: null, workout: null, actual: null, actualHr: null, rescue: null, planFinished: false, journeyCourse: null, kind: null, flatCourse: null, mission: null } as const
+const ENDED = { plan: null, workout: null, actual: null, actualHr: null, rescue: null, fuelAlarm: null, planFinished: false, journeyCourse: null, kind: null, flatCourse: null, mission: null } as const
 
 async function saveTestFtp(session: RideSession, plan: WorkoutPlan, ftpW: number, basisW: number): Promise<number> {
   return recordFtp({

@@ -16,6 +16,7 @@ import { CoachToon } from '../../coach/toon/CoachToon'
 import { toonFor } from '../../coach/toon/heads'
 import { getRuntime } from '../../runtime/composition'
 import { isNative } from '../../platform/native'
+import { showFuelAlarm } from '../../stores/ride'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Section, Select, Slider, Switch } from '../../ui/form'
@@ -330,6 +331,17 @@ export function CoachSection() {
         </Field>
         <Field label="Drink every">
           <Slider ariaLabel="Drink every" value={fuel.drinkEveryMin} min={5} max={60} step={5} format={(v) => `${v} min`} onChange={(v) => setFuel({ drinkEveryMin: v })} />
+        </Field>
+        <Field
+          label="Flash the screen"
+          hint="The whole window pulses when it’s time to eat or drink, hard interval or not, until you press Got it or 30 seconds pass. An FTP test’s effort is left alone."
+        >
+          <div className="flex items-center gap-3">
+            <Switch checked={fuel.flash} disabled={!fuel.enabled} onChange={(v) => setFuel({ flash: v })} label={fuel.flash ? 'On' : 'Off'} />
+            <Button size="sm" onClick={() => showFuelAlarm([{ kind: 'drink' }])} disabled={!fuel.enabled || !fuel.flash} data-testid="fuel-flash-test">
+              See it
+            </Button>
+          </div>
         </Field>
       </Section>
     </>
