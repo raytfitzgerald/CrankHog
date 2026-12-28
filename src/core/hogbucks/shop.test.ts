@@ -89,6 +89,7 @@ describe('the shop’s catalogue', () => {
     expect(shopShows(clav, { phone: false, secrets: ['mog'] })).toBe(true)
     expect(shopShows(clav, { phone: true, secrets: ['mog'] })).toBe(false)
     expect(shopShows({ ...shopItem('kit-googly')!, ready: false }, { phone: false, secrets: [] })).toBe(false)
+    expect(shopShows({ ...shopItem('kit-googly')!, elsewhere: true }, { phone: false, secrets: [] })).toBe(false)
   })
 })
 

@@ -39,6 +39,8 @@ export interface ShopItem {
   noPhone?: true
   /** Only once this secret is found (and kept out of notes, What's new and the README). */
   secret?: 'mog'
+  /** Sold somewhere else in the app, so never on a shelf of the Trough or the Locker. */
+  elsewhere?: true
   /** Drawn and working in this build: for sale (the database's `active`, which a test keeps the same). */
   ready: boolean
 }
@@ -210,9 +212,9 @@ export function buyProblem(item: ShopItem, price: number | null, balance: number
   return null
 }
 
-/** Items the shop shows: ready, the secret found where there is one, and not on the iPhone where they're left off it. */
+/** Items the shop shows: ready, not sold elsewhere, the secret found where there is one, and not on the iPhone where they're left off it. */
 export function shopShows(i: ShopItem, opts: { phone: boolean; secrets: readonly string[] }): boolean {
-  if (!i.ready) return false
+  if (!i.ready || i.elsewhere) return false
   if (i.noPhone && opts.phone) return false
   if (i.secret && !opts.secrets.includes(i.secret)) return false
   return true
