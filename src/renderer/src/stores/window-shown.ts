@@ -11,7 +11,7 @@ const listeners = new Set<() => void>()
 
 /** For the stylesheet: moving pictures of its own stand still while nobody can see them (styles.css). */
 function mark(): void {
-  if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-unseen', !shown || covered)
+  if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-unseen', !windowSeen())
 }
 
 /** Starts listening; call once, as soon as the bridge is there. Returns the way to stop (for tests). */
@@ -29,6 +29,8 @@ export function startWindowShown(): () => void {
 
 export const windowShown = (): boolean => shown
 export const windowCovered = (): boolean => covered
+/** Whether anything drawn now would be seen. */
+export const windowSeen = (): boolean => shown && !covered
 
 /** Hears each time main says how the window stands. */
 export function onWindowShown(listener: () => void): () => void {
