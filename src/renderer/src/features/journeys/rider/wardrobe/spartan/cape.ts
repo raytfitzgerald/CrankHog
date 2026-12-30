@@ -47,6 +47,8 @@ export class Cape {
   readonly mesh: THREE.Mesh
   /** Laid flat over it (the shield on his back): the cape goes under, never through. */
   over: { disc: THREE.Object3D; r: number } | null = null
+  /** On a device that can't keep up (ShadowPace has stepped down): one step a frame at most, so it moves slower but costs less. */
+  light = false
   private readonly n = (ACROSS + 1) * (DOWN + 1)
   private readonly p = new Float32Array(this.n * 3)
   private readonly was = new Float32Array(this.n * 3)
@@ -102,7 +104,7 @@ export class Cape {
       this.run(SETTLE, speedMps, true)
       this.hung = true
     } else {
-      this.owed = Math.min(this.owed + dt, MOST * STEP)
+      this.owed = Math.min(this.owed + dt, (this.light ? 1 : MOST) * STEP)
       const steps = Math.floor(this.owed / STEP)
       if (!steps && dt <= 0) return
       this.owed -= steps * STEP

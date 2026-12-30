@@ -80,6 +80,23 @@ describe('the Spartan’s armour', () => {
     expect(hem(rig)).toBeLessThan(slow - 0.05)
   })
 
+  it('still streams the cape on a device that can’t keep up, a step a frame', async () => {
+    const moved = async (light: boolean) => {
+      const rig = await dressed(ARMOUR)
+      for (let i = 0; i < 60; i++) rig.update(1 / 30, { ...RIDING, speedMps: 0 })
+      const slow = hem(rig)
+      rig.cape!.light = light
+      for (let i = 0; i < 3; i++) rig.update(1 / 30, { ...RIDING, speedMps: 13 })
+      const soon = slow - hem(rig)
+      for (let i = 0; i < 180; i++) rig.update(1 / 30, { ...RIDING, speedMps: 13 })
+      expect(finite(rig.root)).toBe(true)
+      return { soon, later: slow - hem(rig) }
+    }
+    const [full, light] = [await moved(false), await moved(true)]
+    expect(light.soon).toBeLessThan(full.soon)
+    expect(light.later).toBeGreaterThan(0.05)
+  })
+
   it('holds the cape still under Reduce Motion', async () => {
     const rig = await dressed(ARMOUR)
     const still: RiderMotion = { ...RIDING, cadence: 0, speedMps: 0, still: true }
