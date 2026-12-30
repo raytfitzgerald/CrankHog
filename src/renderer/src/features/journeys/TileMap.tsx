@@ -11,6 +11,7 @@ import { X } from 'lucide-react'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { bridgeAt, type JourneyCourse } from '@core/journeys/course'
 import { damp, dampAngle, damped, leanInto, turnTo, type Damped } from '@core/journeys/chase'
+import { roundBends } from '@core/journeys/bends'
 import { boundsOf, headingAt, lineBetween, mapWindow, pointAt, type LonLat, type MapZoom } from '@core/journeys/map'
 import type { JourneyTick } from '@core/journeys/types'
 import { sampleAt } from '@core/routes/lookup'
@@ -178,6 +179,10 @@ const line = (coords: LonLat[], properties: Record<string, number> = {}): Line =
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
+/** How far a rounded bend may cut inside its corner, m: what the shipped roads were thinned by (scripts/journeys/build.mjs). */
+const BEND_M = 6
+const BEND_GRAND_M = 12
+
 /** The road's points from `fromM` to `toM`, cut exactly at both ends. */
 function pointsWithin(points: readonly RoutePoint[], fromM: number, toM: number): RoutePoint[] {
   const cut = (m: number): RoutePoint => {
@@ -264,7 +269,11 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
     tiles: [
       carvedTerrainTiles(
         `${course.id}:${Math.round(course.lengthM)}`,
-        course.route.profile.map((pt) => ({ lon: pt.lon, lat: pt.lat, ele: pt.ele, bridge: bridgeAt(course.bridges, pt.distM) !== null })),
+        // along the road as it's drawn, its bends rounded
+        course.route.profile.map((pt) => {
+          const [lon, lat] = pointAt(points, pt.distM)
+          return { lon, lat, ele: pt.ele, bridge: bridgeAt(course.bridges, pt.distM) !== null }
+        }),
       ),
     ],
     encoding: 'terrarium',
@@ -574,7 +583,8 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   useEffect(() => {
     tickRef.current = tick
   }, [tick])
-  const points = course.route.points
+  // the road as it's drawn and ridden along here: its bends rounded, every distance along it as it was
+  const points = useMemo(() => roundBends(course.route.points, course.kind === 'grand' ? BEND_GRAND_M : BEND_M), [course])
   // the rider's own road packs (never on a friend's ride being watched): the map's sky and photos here, the rest in the
   // riders' layer
   const allPacks = useRoadPacks()
