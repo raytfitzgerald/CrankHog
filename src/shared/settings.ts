@@ -379,6 +379,17 @@ export const CommunityPrefsSchema = z.object({
    */
   garminShare: GarminSharePrefsSchema.default(GarminSharePrefsSchema.parse({})),
   /**
+   * Sessions the rider logged themselves (the Gym page, typed in, a FIT file) go to friends: sport, time and distance
+   * under a plain name (core/community/session-share.ts). Off until they turn it on: nothing of these went up before.
+   */
+  shareSessions: z.boolean().default(false),
+  /**
+   * The rider's runs, swims and other sessions go in friends' feed and on their leaderboards, with kudos and comments
+   * (profiles.every_sport). Off until they turn it on (Ray, 30 Dec 2026): off, Community shows them as before, on the
+   * profile alone, and sessions they logged themselves don't go up at all.
+   */
+  everySport: z.boolean().default(false),
+  /**
    * Which rides that went up as totals only the profile's Activities tab lists (ActivityListPrefsSchema). A group of its
    * own, two levels deep: an older version that drops it gets it put back (RIDER_SETTINGS_VERSION 19), so neither switch
    * turned off ever turns itself back on.
@@ -560,6 +571,8 @@ export const AppSettingsSchema = z.object({
   upgrades: z.array(z.string().max(80)).max(100).default([]),
   trainer: TrainerPrefsSchema.default(TrainerPrefsSchema.parse({})),
   climb: ClimbPrefsSchema.default(ClimbPrefsSchema.parse({})),
+  /** The phone's bottom row, left to right without Ride and More (renderer app/nav.ts shownTabs); empty is the usual one. */
+  tabBar: z.array(z.string().max(40)).max(3).default([]),
   coach: CoachPrefsSchema.default(CoachPrefsSchema.parse({})),
   fueling: FuelingPrefsSchema.default(FuelingPrefsSchema.parse({})),
   beeps: BeepPrefsSchema.default(BeepPrefsSchema.parse({})),

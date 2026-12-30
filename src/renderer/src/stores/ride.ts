@@ -191,3 +191,6 @@ export function viewTickOf(s: Pick<RideStoreState, 'plan' | 'journeyCourse' | 'v
 export function useRide<T>(selector: (s: RideStoreState) => T): T {
   return useStore(rideStore, selector)
 }
+
+/** The ride under way is paused, by the rider or by itself (not one still waiting for the first pedal stroke). */
+export const usePaused = (): boolean => useRide((s) => s.active && s.snapshot?.state === 'paused')

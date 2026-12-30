@@ -18,6 +18,47 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.24.0',
+    title: 'A new calendar: an open week, a week drawn day by day, and your whole plan at a glance.',
+    points: [
+      'In Month, this week opens into full cards and every week shows its hours and load against the plan.',
+      'Week puts a column on each day, with every session as tall as it is long.',
+      'Plan shows your hours a week by sport under the plan’s training blocks, which you can rename and move.',
+      'Missed sessions are grey now, and import and Google Calendar share one Sync and import button.',
+    ],
+  },
+  {
+    version: '2.23.0',
+    title: 'Your finish time on the ride screen, and pedaling picks a pause back up.',
+    points: [
+      'Workouts and route rides show when you’ll be done, under the ride’s time.',
+      'After you press Pause, stop and then pedal for a second and the ride carries on, even with auto-pause off.',
+    ],
+  },
+  {
+    version: '2.22.0',
+    title: 'Every sport in Community, if you want it, and a bottom row on the phone you choose.',
+    points: [
+      'Turn on Every sport in Community in Settings and friends see your runs, swims and gym sessions, with kudos and comments.',
+      'On the phone, More → Edit bottom row picks the three tabs around Ride.',
+      'Once you’ve trained today, Home suggests an easy spin or calling it done, not another hard workout.',
+      'A swim written in yards goes to Garmin as a 25 yd pool, at the distances it says.',
+    ],
+  },
+  {
+    version: '2.21.6',
+    title: 'Each Hogbucks rank has a badge you can tell apart.',
+    points: ['The two ranks of each metal no longer look alike: one is a dark boar on a bright coin, the other a bright boar on a dark one, and the top ranks have colours of their own.'],
+  },
+  {
+    version: '2.21.5',
+    title: 'Strength sessions from Garmin Connect count their minutes.',
+    points: [
+      'Strength, yoga, racket sports and other sessions done on the spot now count by their timer, on the calendar and for Hogbucks.',
+      'A friend with no photo shows their avatar’s face, and the Friends page shows each friend’s Hogbucks rank.',
+    ],
+  },
+  {
     version: '2.21.4',
     title: 'Boar chases in ERG are fair again.',
     points: [

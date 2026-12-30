@@ -96,6 +96,7 @@ There are two themes: **Night** (the default) and **Track day** (light). Every t
 - **The accent means "you can act here".** Never use it for decoration or emphasis in running text.
 - **Status colours always come with an icon and a word.** Green and red are never the only difference.
 - **Text wears text tokens.** A value, label or legend is `ink`, `ink-dim` or `ink-faint`, never a series or zone colour. The colour goes on a mark beside it, like the short tick before a HUD label.
+- **The paused sign is yellow** (`--color-pause`, `#ffd94a`) with Night text, in both themes, always with the pause icon and the word. Nothing else uses it: gold is Hogbucks, and the zone yellow is power Z4.
 - **The mini-HUD always uses Night,** whatever the app's theme, because it floats over video.
 
 ### Data colours
@@ -115,6 +116,9 @@ Each theme has its own steps, checked with the dataviz validator: colour-blind s
   - Night: `#cf8020 #dc374f #348dd7 #2f9e71 #8c69c5`.
   - Track day: `#c3760a #c23246 #1274bd #0c8a5e #7347af`.
   - One metric per chart, except the workout chart while riding: your power, and over it your heart rate on a scale of its own, in its zones' colours, with a key.
+- **Sport colours (the Calendar, and the plan overview's stacked bars):** the series steps again: ride in cadence's blue, run in power's orange, swim in speed's green, strength in W′bal's purple, anything else in the Z1 grey (`DISCIPLINE_COLOR` in `features/calendar/discipline-color.ts`). Always beside the sport's icon or its name.
+  - Filled means done, a wash of the same colour means planned. A missed session loses its colour: grey, struck through, with a dash. Never red, as a missed session is no emergency.
+  - Workout shapes keep their zone colours; they're drawn in a box of their own on the card.
 - **Route grade:** a single-hue ramp in six classes, always with a legend and the grade as a number. Steeper is brighter at night and darker by day.
 
 ## Typography
@@ -406,7 +410,8 @@ in 3D (`rider/wardrobe/`).
 - **A secret in the wardrobe.** Type SPQR on the Wardrobe page (or, on the
   iPhone, long press the rider and inscribe it) and the Roman set comes out: a
   full-face crested helm, a bronze cuirass and cape, a red skirt over bronze
-  greaves, and a road bike in disguise as a war chariot. It isn't listed until
+  greaves, a round shield for the back, and a road bike in disguise as a war
+  chariot. It isn't listed until
   it's found. Like Crank, keep it out of What's new and the README.
 
 ## The trophy case
@@ -443,9 +448,12 @@ amounts are ordinary ink (good and bad only for gains and losses in the
 piggy bank's list), and never a UI state.
 
 - **Ranks are coins too.** Each rank's badge is a 16 × 16 pixel coin in the
-  trophy case's metals (`core/hogbucks/rank-art.ts`): bronze, silver, gold,
-  then gold with tusks and a crown. The boar struck into it is the metal's own
-  shade, never pink: Sir Loin is still the only pink thing.
+  trophy case's metals (`core/hogbucks/rank-art.ts`): two ranks each in bronze,
+  silver and gold, the first a dark boar on a bright coin and the second a
+  bright boar on a dark one, then gold on brick red with tusks and gold on night
+  blue with a crown. Each has to be told from the rest at 18 px, beside a name.
+  The boar is the metal's own shade, never pink: Sir Loin is still the only pink
+  thing.
 - **Boards and the year in review in pixels.** The just-for-fun boards wear
   16 × 16 badges (a boar, a bolt, the burn pile's fire, a gift) and the year
   in review a gold piggy bank with a coin going in (`core/hogbucks/board-art.ts`),
