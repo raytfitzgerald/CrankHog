@@ -50,6 +50,11 @@ export type ProfilePush = Omit<MyProfile, 'friendCode' | 'userId'> & {
   avatar?: AvatarCard | null
   /** Whether other riders can find them by name (*_rider_search.sql). Undefined leaves the cloud's as it is. */
   findable?: boolean
+  /**
+   * Whether this rider's runs, swims and other sessions go in friends' feed and on their leaderboards (Settings →
+   * Community → Every sport in Community, *_every_sport_social.sql `profiles.every_sport`). Undefined leaves the cloud's as it is.
+   */
+  everySport?: boolean
 }
 
 /** A friend waving at this rider (or waving back), with their name and avatar (waves_since()). */
@@ -511,6 +516,7 @@ export class CommunityApi {
             ...(p.card !== undefined ? { card: p.card } : {}),
             ...(p.avatar !== undefined ? { avatar: p.avatar } : {}),
             ...(p.findable !== undefined ? { findable: p.findable } : {}),
+            ...(p.everySport !== undefined ? { every_sport: p.everySport } : {}),
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'user_id' },
@@ -891,10 +897,14 @@ export class CommunityApi {
     return orphans
   }
 
-  /** This rider's and their friends' Garmin runs, swims and the rest started in [from, to), newest first (one rider's with `userId`). */
-  async sportShares(from: number, to: number, userId?: string): Promise<SportShare[]> {
+  /**
+   * This rider's and their friends' runs, swims and the rest started in [from, to), newest first (one rider's with
+   * `userId`). `feed` keeps only riders who put every sport in Community (the boards), as the feed does.
+   */
+  async sportShares(from: number, to: number, userId?: string, feed = false): Promise<SportShare[]> {
     let q = this.client.from('sport_shares').select(SPORT_COLUMNS).gte('started_at', iso(from)).lt('started_at', iso(to)).order('started_at', { ascending: false }).limit(1000)
     if (userId) q = q.eq('user_id', userId)
+    if (feed) q = q.eq('in_feed', true)
     // a database from before sport_shares has none
     return ((await sportSharesOr(this.check, q, [])) as SportRow[]).map(fromSport)
   }
@@ -1007,7 +1017,8 @@ export class CommunityApi {
   async feed(limit = 30, before?: number): Promise<Feed> {
     const ask = pageAsk(limit)
     let r = this.client.from('activities').select(ACTIVITY_COLUMNS).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`)
-    let s = this.client.from('sport_shares').select(SPORT_COLUMNS)
+    // only riders who put every sport in Community (off until they turn it on); the rest stay on their profiles
+    let s = this.client.from('sport_shares').select(SPORT_COLUMNS).eq('in_feed', true)
     if (before !== undefined) {
       r = r.lt('started_at', iso(before))
       s = s.lt('started_at', iso(before))

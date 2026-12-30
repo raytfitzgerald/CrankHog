@@ -140,7 +140,8 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * (community.activityList). 20: friends riding at the same time, beside you (community.rideWithFriends). 21: the flat course a Flat ride
  * goes round on Strava's map (journeys.flatCourse). 22: the flashing eat and drink alarm (fueling.flash), and
  * how often and how much to eat and drink (fueling.eatEveryMin, eatG, drinkMl). 23: sessions the
- * rider logged themselves going to friends (community.shareSessions). Letting the
+ * rider logged themselves going to friends (community.shareSessions), and every sport in friends' feed and boards
+ * (community.everySport). Letting the
  * coach see Garmin data isn't a setting: it's consent the rider can take
  * back, so it's a record of its own (renderer plan/garmin-consent.ts), out of reach of a push-back.
  */

@@ -177,6 +177,7 @@ export const UNCOUNTED_SETTINGS: readonly string[] = [
   'community.shareSyncedRides',
   'community.shareGarminRides',
   'community.shareSessions',
+  'community.everySport',
   'community.garminShare.routes',
   'community.garminShare.hideEnds',
   'community.activityList.synced',

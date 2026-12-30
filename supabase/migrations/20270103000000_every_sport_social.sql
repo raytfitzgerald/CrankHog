@@ -369,3 +369,36 @@ begin
 end $$;
 
 revoke execute on function public.session_name(text, text) from public, anon, authenticated;
+
+-- 3. Every sport in Community is the rider's choice, off until they turn it on (Ray, 30 Dec 2026) ----------------------
+-- Their runs, swims and the rest go in friends' feed and on their boards only with Settings → Community → Every sport in
+-- Community on, which their app puts on their profile. Off (and for every app from before it), they stay on the profile.
+-- Friends can't read each other's profile rows, so each share carries it (in_feed), kept by the database alone.
+alter table public.profiles add column if not exists every_sport boolean not null default false;
+grant insert (every_sport), update (every_sport) on public.profiles to authenticated;
+alter table public.sport_shares add column if not exists in_feed boolean not null default false;
+create index if not exists sport_shares_in_feed on public.sport_shares (started_at desc) where in_feed;
+
+create or replace function public.sport_shares_in_feed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  new.in_feed := coalesce((select p.every_sport from public.profiles p where p.user_id = new.user_id), false);
+  return new;
+end $$;
+-- named to run before sport_shares_guard (triggers go in name order), which may skip the row altogether
+drop trigger if exists sport_shares_a_in_feed on public.sport_shares;
+create trigger sport_shares_a_in_feed before insert or update on public.sport_shares
+  for each row execute function public.sport_shares_in_feed();
+
+create or replace function public.profiles_every_sport() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.sport_shares set in_feed = new.every_sport where user_id = new.user_id and in_feed is distinct from new.every_sport;
+  return null;
+end $$;
+drop trigger if exists profiles_every_sport on public.profiles;
+create trigger profiles_every_sport after update of every_sport on public.profiles
+  for each row when (old.every_sport is distinct from new.every_sport) execute function public.profiles_every_sport();
+
+revoke execute on function public.sport_shares_in_feed() from public, anon, authenticated;
+revoke execute on function public.profiles_every_sport() from public, anon, authenticated;

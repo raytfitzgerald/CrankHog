@@ -39,7 +39,7 @@ export function BoardsTab() {
 
   useEffect(() => {
     let live = true
-    Promise.all([community.activities(from, to), community.sportShares(from, to)])
+    Promise.all([community.activities(from, to), community.sportShares(from, to, undefined, true)])
       .then(([rides, sports]) => live && setData({ key: `${from}-${to}`, acts: boardEntries(rides, sports) }))
       .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)))
     return () => {

@@ -132,7 +132,7 @@ export const community = {
   unpublishSports: (shareIds: string[]) => call<void>({ op: 'unpublishSports', shareIds }),
   garminRows: () => call<GarminRowShape[]>({ op: 'garminRows' }),
   dropGarminCopies: (shareIds: string[], shape: number, noHr: boolean) => call<string[] | undefined>({ op: 'dropGarminCopies', shareIds, shape, noHr }),
-  sportShares: (from: number, to: number, userId?: string) => call<SportShare[]>({ op: 'sportShares', from, to, ...(userId ? { userId } : {}) }),
+  sportShares: (from: number, to: number, userId?: string, feed = false) => call<SportShare[]>({ op: 'sportShares', from, to, ...(userId ? { userId } : {}), ...(feed ? { feed } : {}) }),
   garminShare: (id: string, from: 'ride' | 'sport') => call<{ ride: FeedActivity | null; sport: SportShare | null; bytes: Uint8Array | null } | null>({ op: 'garminShare', id, from }),
   activities: (from: number, to: number) => call<FeedActivity[]>({ op: 'activities', from, to }),
   feed: (limit = 30, before?: number) => call<Feed>({ op: 'feed', limit, ...(before !== undefined ? { before } : {}) }),

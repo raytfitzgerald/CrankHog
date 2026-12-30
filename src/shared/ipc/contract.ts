@@ -603,7 +603,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('unpublishSports'), shareIds: z.array(SportShareId).max(500) }),
   z.object({ op: z.literal('garminRows') }),
   z.object({ op: z.literal('dropGarminCopies'), shareIds: z.array(z.string().regex(/^garmin-[0-9]{1,16}$/)).max(5000), shape: z.number().int().min(0).max(32767), noHr: z.boolean() }),
-  z.object({ op: z.literal('sportShares'), from: z.number(), to: z.number(), userId: Uuid.optional() }),
+  z.object({ op: z.literal('sportShares'), from: z.number(), to: z.number(), userId: Uuid.optional(), feed: z.boolean().optional() }),
   z.object({ op: z.literal('garminShare'), id: Uuid, from: z.enum(['ride', 'sport']) }),
   z.object({ op: z.literal('activities'), from: z.number(), to: z.number() }),
   z.object({ op: z.literal('feed'), limit: z.number().int().min(1).max(100), before: z.number().optional() }),
