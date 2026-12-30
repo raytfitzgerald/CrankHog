@@ -39,21 +39,36 @@ const HOUSE_M2 = 380
 const HOUSE_TALL_M = 14
 const GARDEN_M = 6
 
+/** Nothing grows wild round a building without a garden: this many times its height from its walls, m, and never more or less than these. */
+const YARD_OF_HEIGHT = 1.4
+const YARD_MIN_M = 7
+const YARD_MAX_M = 24
+
 /** The gardens round the houses: each the house's own rectangle grown, as a ring of [lon, lat]. */
 export function gardens(footprints: readonly Footprint[]): [number, number][][] {
-  const out: [number, number][][] = []
+  return grounds(footprints).gardens
+}
+
+/** The yards round everything too big or tall to have a garden (blocks, halls, towers): as rings, like the gardens. */
+export function yards(footprints: readonly Footprint[]): [number, number][][] {
+  return grounds(footprints).yards
+}
+
+function grounds(footprints: readonly Footprint[]): { gardens: [number, number][][]; yards: [number, number][][] } {
+  const out = { gardens: [] as [number, number][][], yards: [] as [number, number][][] }
   for (const fp of footprints) {
     const [lon0 = 0, lat0 = 0] = fp.parts[0]?.rings[0]?.[0] ?? []
-    if (fp.height > HOUSE_TALL_M) continue
     const kx = M_PER_DEG * Math.cos((lat0 * Math.PI) / 180)
     const r = minRect(fp.parts.flatMap((p) => p.rings[0]!.map(([lon = 0, lat = 0]): [number, number] => [(lon - lon0) * kx, (lat - lat0) * M_PER_DEG])))
-    if (!r || r.hl * r.hw * 4 > HOUSE_M2) continue
+    if (!r) continue
+    const house = fp.height <= HOUSE_TALL_M && r.hl * r.hw * 4 <= HOUSE_M2
+    const reach = house ? GARDEN_M : Math.max(YARD_MIN_M, Math.min(YARD_MAX_M, fp.height * YARD_OF_HEIGHT))
     const corner = (a: number, b: number): [number, number] => {
-      const along = a * (r.hl + GARDEN_M)
-      const across = b * (r.hw + GARDEN_M)
+      const along = a * (r.hl + reach)
+      const across = b * (r.hw + reach)
       return [lon0 + (r.c[0] + r.u[0] * along + r.v[0] * across) / kx, lat0 + (r.c[1] + r.u[1] * along + r.v[1] * across) / M_PER_DEG]
     }
-    out.push([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), corner(-1, -1)])
+    out[house ? 'gardens' : 'yards'].push([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), corner(-1, -1)])
   }
   return out
 }

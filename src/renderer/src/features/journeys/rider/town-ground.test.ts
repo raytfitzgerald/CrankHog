@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Footprint } from './buildings'
-import { builtUp, gardens } from './town-ground'
+import { builtUp, gardens, yards } from './town-ground'
 
 const M = 111_319.49
 const house = (x: number, y: number, size = 10, height = 7): Footprint => {
@@ -30,5 +30,15 @@ describe('gardens', () => {
     const xs = ring!.map((p) => p[0] * M)
     expect(Math.min(...xs)).toBeCloseTo(8, 1)
     expect(Math.max(...xs)).toBeCloseTo(30, 1)
+  })
+})
+
+describe('yards', () => {
+  it('go round what has no garden, wider round something tall', () => {
+    const rings = yards([house(14, 0), house(60, 0, 40), house(14, 40, 12, 24)])
+    expect(rings).toHaveLength(2)
+    const left = rings.map((r) => Math.min(...r.map((p) => p[0] * M)))
+    expect(60 - left[0]!).toBeCloseTo(9.8, 1)
+    expect(14 - left[1]!).toBeCloseTo(24, 1)
   })
 })

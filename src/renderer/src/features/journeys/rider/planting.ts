@@ -9,7 +9,8 @@ import { BROADLEAF, MAX_TREES, SPRUCE, type Tree } from './trees'
 // roads), all through `Site`, and every choice comes from where along the road it is, so a stretch looks the
 // same each time it's ridden and each time it's laid again.
 
-export type Land = 'wood' | 'grass' | 'rock' | 'water'
+/** What the map says the land is; `rough` is open country it says nothing about, and null is ground where nothing grows (ice, a yard). */
+export type Land = 'wood' | 'grass' | 'rock' | 'water' | 'rough'
 
 /** What the planting needs to know of the place. */
 export interface Site {
@@ -32,6 +33,8 @@ export interface Site {
   /** Whether another road or path runs there. */
   otherRoad(x: number, z: number): boolean
   bridged(m: number): boolean
+  /** Whether there are woods anywhere near: with none (a desert), rough ground gets bushes, and no trees, walls or fences. */
+  wooded?: boolean
   /** How built-up a side of the road is at `m`, 0 to 1 (town-ground.ts); left out, there's no town. */
   town?(m: number, side: 1 | -1): number
 }
@@ -54,6 +57,12 @@ const ROAD_HALF_M = 3.1
 /** Above this height, m, it's mostly spruce; above the next, no tree stands alone in a field. */
 const SPRUCE_FROM_M = 1_300
 const LONE_TREES_TO_M = 1_900
+/** Bushes stand out in open ground up to this height, m. */
+const BUSHES_TO_M = 2_350
+/** Rows of bushes out in the fields and on rough ground: how far off the road, m, how much each may stray, and how far apart along it. */
+const BUSH_ROWS = [0, 1, 2, 3, 4, 5].map((row) => ({ off: 11 + row * 13, stray: 12, every: 13 + row * 2 }))
+/** How many of them there are, of all there could be, by the land. */
+const BUSHES: Partial<Record<Land, number>> = { grass: 0.1, rough: 0.3 }
 
 /** Rows of trees either side: how far off the row is, m, how much each may stray, how far apart along the road, and how many of them there are. */
 const ROWS = [
@@ -84,7 +93,7 @@ function growWoods(site: Site, lo: number, hi: number, out: Planted): void {
         const at = site.beside(m, side * (r.off + hash(k + 13) * r.stray))
         const land = site.land(at.lon, at.lat)
         // a tree here and there in the fields near the road, the woods where the map has them, none anywhere else
-        const lone = land === 'grass' && row < 5 && hash(k + 71) < (row === 0 ? 0.035 : 0.05)
+        const lone = (land === 'grass' || (land === 'rough' && !!site.wooded)) && row < 5 && hash(k + 71) < (row === 0 ? 0.035 : 0.05)
         if (!lone && (land !== 'wood' || hash(k) > r.share)) continue
         if (site.built(at.lon, at.lat, 'by') || site.otherRoad(at.x, at.z)) continue
         const y = site.ground(at.lon, at.lat)
@@ -108,15 +117,41 @@ function growWoods(site: Site, lo: number, hi: number, out: Planted): void {
       const k = i * 2 + (side > 0 ? 1 : 0) + 50_000
       const at = site.beside(i * 5 + hash(k) * 5, side * (6 + hash(k + 1) * 4))
       const land = site.land(at.lon, at.lat)
-      if (hash(k + 2) > (land === 'wood' ? 0.5 : land === 'grass' ? 0.06 : 0)) continue
+      if (hash(k + 2) > (land === 'wood' ? 0.5 : land === 'grass' ? 0.06 : land === 'rough' ? 0.16 : 0)) continue
       const heightM = 1.6 + hash(k + 3) * 2.2
       if (site.offRoad(at.x, at.z) < ROAD_HALF_M + 1 + heightM * 0.36 || site.built(at.lon, at.lat, 'by') || site.otherRoad(at.x, at.z)) continue
       const y = site.ground(at.lon, at.lat)
       if (y === null) out.missing++
       // sunk to its lowest leaves
-      else out.trees.push(tree(at.x, y - heightM * 0.26, at.z, heightM, k, false))
+      else if (land !== 'rough' || site.above(y) <= BUSHES_TO_M) out.trees.push(tree(at.x, y - heightM * 0.26, at.z, heightM, k, false))
     }
   }
+  scrub(site, lo, hi, out)
+}
+
+/** Bushes out in open country, a few together more often than one alone, so no stretch of it lies empty. */
+function scrub(site: Site, lo: number, hi: number, out: Planted): void {
+  for (const [row, r] of BUSH_ROWS.entries())
+    for (let i = Math.floor(lo / r.every); i * r.every <= hi; i++)
+      for (const side of [-1, 1] as const) {
+        const k = (i * 2 + (side > 0 ? 1 : 0)) * BUSH_ROWS.length + row + 130_000
+        const m = i * r.every + hash(k + 1) * r.every
+        const off = side * (r.off + hash(k + 2) * r.stray)
+        const mid = site.beside(m, off)
+        if (hash(k) > (BUSHES[site.land(mid.lon, mid.lat) ?? 'water'] ?? 0)) continue
+        const many = 1 + Math.floor(hash(k + 3) * 3)
+        for (let n = 0; n < many && out.trees.length < MAX_TREES - 2; n++) {
+          const kn = k * 3 + n + 400_000
+          const at = n === 0 ? mid : site.beside(m + (hash(kn) - 0.5) * 7, off + (hash(kn + 1) - 0.5) * 6)
+          const land = site.land(at.lon, at.lat)
+          if (land !== 'grass' && land !== 'rough') continue
+          const heightM = 0.9 + hash(kn + 2) * 1.5
+          if (site.offRoad(at.x, at.z) < ROAD_HALF_M + 2 + heightM * 0.36 || site.built(at.lon, at.lat, 'by') || site.otherRoad(at.x, at.z)) continue
+          const y = site.ground(at.lon, at.lat)
+          if (y === null) out.missing++
+          else if (site.above(y) <= BUSHES_TO_M) out.trees.push(tree(at.x, y - heightM * 0.26, at.z, heightM, kn, false))
+        }
+      }
 }
 
 function tree(x: number, y: number, z: number, heightM: number, k: number, spruce: boolean): Tree {
@@ -240,7 +275,7 @@ function lineRoad(site: Site, from: number, to: number, out: Planted): void {
         continue
       }
       const land = site.land(out8.lon, out8.lat)
-      const rail = railAt(m, side, { land: land === 'water' ? null : land, dropM: roadY - outY })
+      const rail = railAt(m, side, { land: land === 'water' || (land === 'rough' && !site.wooded) ? null : land, dropM: roadY - outY })
       if (!rail || !free(m, side, RAIL_OFF_M[rail])) continue
       const a = site.beside(m - LENGTH_M / 2, side * RAIL_OFF_M[rail])
       const b = site.beside(m + LENGTH_M / 2, side * RAIL_OFF_M[rail])

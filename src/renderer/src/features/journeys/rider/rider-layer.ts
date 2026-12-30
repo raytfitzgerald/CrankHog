@@ -19,7 +19,7 @@ import { plant, type Land, type Site } from './planting'
 import { RoadsideThings } from './roadside'
 import { RoadSurface, SURFACE_HALF_M } from './road-surface'
 import { clearOfRoad, streetKind, townGround, type Street, type TownGround } from './streets'
-import { builtUp, gardens } from './town-ground'
+import { builtUp, gardens, yards } from './town-ground'
 import { Trees, treesNearM } from './trees'
 import { currentPace } from '../frame-pace'
 import { naturalHeight } from '../terrain'
@@ -173,11 +173,13 @@ const ID = 'ch-riders'
 const MAX_SHADOW_PX = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 1024 : 2048
 
 /** OpenMapTiles land cover classes, as the ground detail draws them (anything else gets a fine grain). */
-const COVER: Record<string, Cover> = { grass: 'grass', farmland: 'grass', wetland: 'grass', rock: 'rock', sand: 'rock', wood: 'wood' }
+const COVER: Record<string, Cover> = { grass: 'grass', farmland: 'grass', wetland: 'grass', rock: 'rock', sand: 'rock', wood: 'wood', ice: 'bare' }
+/** Its land use classes where nothing grows wild, and those kept as grass. The rest (housing, schools) is left to the buildings. */
+const USE: Record<string, Cover> = { industrial: 'bare', commercial: 'bare', retail: 'bare', railway: 'bare', bus_station: 'bare', garages: 'bare', quarry: 'rock', pitch: 'grass', cemetery: 'grass', playground: 'grass' }
 
 /** A piece of the land cover: what it is, its outline (and holes), and the box around it for a quick first check. */
 interface LandPiece {
-  land: Land
+  land: Land | 'bare'
   bbox: [number, number, number, number]
   rings: number[][][]
 }
@@ -331,6 +333,7 @@ export function riderLayer(
   let otherFrom: { lon: number; lat: number; ele: number } | null = null
   let streetsNow: Street[] = []
   let gardensNow: [number, number][][] = []
+  let yardsNow: [number, number][][] = []
   // when each building was first seen, by its corners: it fades in from then
   const seen = new Map<string, number>()
   let landCount = 0
@@ -430,9 +433,10 @@ export function riderLayer(
     cover: (box) => {
       const found = map && featuresNear(map, 'landcover', box)
       if (!found) return null
-      const out: CoverPolygon[] = gardensNow.map((ring) => ({ cover: 'grass', rings: [ring] }))
-      for (const f of found) {
-        const cover = COVER[String(f.properties.class)]
+      const out: CoverPolygon[] = [...gardensNow.map((ring): CoverPolygon => ({ cover: 'grass', rings: [ring] })), ...yardsNow.map((ring): CoverPolygon => ({ cover: 'bare', rings: [ring] }))]
+      const uses = (map && featuresNear(map, 'landuse', box)) ?? []
+      for (const [i, f] of [...uses, ...found].entries()) {
+        const cover = (i < uses.length ? USE : COVER)[String(f.properties.class)]
         if (!cover) continue
         const g = f.geometry
         const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
@@ -692,7 +696,7 @@ export function riderLayer(
     const found = map && featuresNear(map, 'landcover', box)
     if (!found) return null
     const out: LandPiece[] = []
-    const add = (f: GeoJSONFeature, land: Land) => {
+    const add = (f: GeoJSONFeature, land: LandPiece['land']) => {
       const g = f.geometry
       const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
       for (const rings of polys) {
@@ -700,7 +704,11 @@ export function riderLayer(
         if (b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1]) out.push({ land, bbox: b, rings })
       }
     }
-    for (const land of ['grass', 'rock', 'wood'] as const) for (const f of found) if (COVER[String(f.properties.class)] === land) add(f, land)
+    const uses = (map && featuresNear(map, 'landuse', box)) ?? []
+    for (const land of ['bare', 'grass', 'rock', 'wood'] as const) {
+      for (const f of uses) if (USE[String(f.properties.class)] === land) add(f, land)
+      for (const f of found) if (COVER[String(f.properties.class)] === land) add(f, land)
+    }
     for (const f of (map && featuresNear(map, 'water', box)) ?? []) add(f, 'water')
     return out
   }
@@ -769,6 +777,7 @@ export function riderLayer(
     const footprints = footprintsIn(map, townBox(f))
     const by = nearBuildings(footprints ?? [], TREE_CLEAR_M)
     const among = nearBuildings(footprints ?? [], AMONG_M)
+    const yard = yards(footprints ?? []).map((ring) => ({ bbox: bboxOf(ring), rings: [ring] }))
     const m = map
     const sea = nearSeaLevel(f)
     const a = anchor!
@@ -795,10 +804,12 @@ export function riderLayer(
         // the last over it wins, as they're painted
         for (let i = land.length - 1; i >= 0; i--) {
           const w = land[i]!
-          if (lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)) return w.land
+          if (lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)) return w.land === 'bare' ? null : w.land
         }
-        return null
+        // the map says nothing here: open country, unless it's a building's yard
+        return yard.some((w) => lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)) ? null : 'rough'
       },
+      wooded: land.some((w) => w.land === 'wood'),
       built: (lon, lat, how) => (how === 'by' ? by : among)(lon, lat),
       offRoad: (x, z) => road.distance(x, z),
       otherRoad: otherRoadsIn(box, road),
@@ -1042,6 +1053,7 @@ export function riderLayer(
       }
     }
     gardensNow = gardens(footprints)
+    yardsNow = yards(footprints)
     townSide = builtUp(footprints, besideRoad)
     otherStreets = otherRoadsIn(box, road)
     otherFrom = { ...anchor! }

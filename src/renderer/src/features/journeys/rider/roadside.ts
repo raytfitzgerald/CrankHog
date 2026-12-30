@@ -21,7 +21,7 @@ const SHARP_DEG = 62
 
 export interface Beside {
   /** What the land is there. */
-  land: 'grass' | 'wood' | 'rock' | null
+  land: 'grass' | 'wood' | 'rock' | 'rough' | null
   /** How far the ground has fallen a few metres out from the edge, m. */
   dropM: number
 }
@@ -29,7 +29,7 @@ export interface Beside {
 /** What stands along the road at `m` on `side`, or nothing. */
 export function railAt(m: number, side: 1 | -1, beside: Beside): Rail | null {
   if (beside.dropM > DROP_M) return 'steel'
-  if (beside.land !== 'grass') return null
+  if (beside.land !== 'grass' && beside.land !== 'rough') return null
   const k = Math.floor(m / STRETCH_M) * 2 + (side > 0 ? 1 : 0)
   // gaps for gates, and the stretch's own ends
   if (hash(Math.floor(m / 45) * 2 + side + 900) < 0.12) return null

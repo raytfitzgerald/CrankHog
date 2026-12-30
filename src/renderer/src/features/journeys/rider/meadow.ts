@@ -6,11 +6,17 @@ import type { GroundDetail } from './ground'
 // the rider, wrapping round as they go, so a tuft stays where it is on the ground while the square moves on
 // (none of it is worked out again on the way). Each looks up the ground under it as it's drawn: its height
 // and what the land is come from the near ground patch (ground.ts), so grass stands only on the map's grass
-// and thins into its woods, and there's none on the road, in towns or on water.
+// and thins into its woods, dry and mixed with stones where the map has nothing for the land, and there's none on
+// the road, in yards or on water. Past the first square a wider one of coarse clumps carries on, so the grass doesn't
+// stop at a line a few dozen metres out.
 
 /** The travelling square's side, m, and how far ahead of the rider its middle is. */
 export const FIELD_M = 76
 const AHEAD_M = 21
+/** The same for the wider square of coarse clumps beyond it, and from how far out from the rider they stand, m: from nothing to full. */
+const WIDE_M = 210
+const WIDE_AHEAD_M = 70
+const WIDE_FROM_M = [24, 46] as const
 
 interface Plant {
   geometry: THREE.BufferGeometry
@@ -23,7 +29,11 @@ interface Plant {
   /** Its own colour, and where in the square: drifts for flowers, anywhere for the rest. */
   colours: readonly string[]
   drifts?: boolean
+  /** In the wider square, further out. */
+  wide?: boolean
 }
+
+const fieldOf = (plant: { wide?: boolean }) => (plant.wide ? WIDE_M : FIELD_M)
 
 /** Where `p` (m along one axis) has got to in a square of side `field` whose near edge is at `from`: always inside it. */
 export const wrapInto = (p: number, from: number, field: number): number => {
@@ -59,6 +69,33 @@ export function tuft(seed: number, blades = 12): THREE.BufferGeometry {
         col.push(light, light, light * (1 - 0.2 * t))
       }
     index.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4)
+  }
+  return built(pos, nor, col, index)
+}
+
+/** A clump of coarse grass for further off: a few broad blades, enough to stand up out of the ground and no more. */
+export function clump(seed: number): THREE.BufferGeometry {
+  const r = randoms(seed)
+  const pos: number[] = []
+  const nor: number[] = []
+  const col: number[] = []
+  const index: number[] = []
+  const blades = 9
+  for (let k = 0; k < blades; k++) {
+    const a = ((k + r() * 0.8) / blades) * Math.PI * 2
+    const d = 0.08 + r() * 0.5
+    const h = 0.26 + r() * 0.24
+    const w = 0.05 + r() * 0.04
+    const x = Math.cos(a) * d
+    const z = Math.sin(a) * d
+    const across = r() * Math.PI
+    const o = pos.length / 3
+    pos.push(x - Math.cos(across) * w, 0, z - Math.sin(across) * w, x + Math.cos(across) * w, 0, z + Math.sin(across) * w, x + Math.cos(a) * h * 0.4, h, z + Math.sin(a) * h * 0.4)
+    for (const light of [0.55, 0.55, 1.05]) {
+      nor.push(0, 1, 0)
+      col.push(light, light, light * 0.9)
+    }
+    index.push(o, o + 1, o + 2)
   }
   return built(pos, nor, col, index)
 }
@@ -146,8 +183,10 @@ const STONES = ['#a7a296', '#98958c', '#b4ad9d'] as const
 const PLANTS: readonly Plant[] = [
   { geometry: tuft(3), count: 7_000, size: 1, on: { grass: 1, rock: 0.05, wood: 0.35 }, sways: true, colours: GREENS },
   { geometry: tuft(8, 13), count: 5_000, size: 1.15, on: { grass: 1, rock: 0.03, wood: 0.2 }, sways: true, colours: GREENS },
+  { geometry: clump(11), count: 9_000, size: 1.35, on: { grass: 1, rock: 0.06, wood: 0.2 }, sways: false, colours: GREENS, wide: true },
   { geometry: flowers(5), count: 1_100, size: 1, on: { grass: 0.95, rock: 0, wood: 0.06 }, sways: true, colours: PETALS, drifts: true },
   { geometry: stone(2), count: 150, size: 0.34, on: { grass: 0.16, rock: 1, wood: 0.3 }, sways: false, colours: STONES },
+  { geometry: stone(9), count: 260, size: 0.5, on: { grass: 0.08, rock: 1, wood: 0.1 }, sways: false, colours: STONES, wide: true },
 ]
 
 const uniformsOf = () => ({
@@ -160,6 +199,9 @@ const uniformsOf = () => ({
   /** The travelling square's middle in the scene, and where the scene's origin is on the ground, wrapped by the square. */
   middle: { value: new THREE.Vector2() },
   origin: { value: new THREE.Vector2() },
+  middleWide: { value: new THREE.Vector2() },
+  originWide: { value: new THREE.Vector2() },
+  rider: { value: new THREE.Vector2() },
   eye: { value: new THREE.Vector3() },
   biasM: { value: 0 },
   time: { value: 0 },
@@ -169,6 +211,7 @@ type Uniforms = ReturnType<typeof uniformsOf>
 function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: plant.sways ? THREE.DoubleSide : THREE.FrontSide })
   const { grass, rock, wood } = plant.on
+  const field = fieldOf(plant)
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms)
     s.vertexShader = s.vertexShader
@@ -180,8 +223,9 @@ function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMater
         uniform vec3 patchAt;
         uniform float patchM;
         uniform float patchCells;
-        uniform vec2 middle;
-        uniform vec2 origin;
+        uniform vec2 ${plant.wide ? 'middleWide' : 'middle'};
+        uniform vec2 ${plant.wide ? 'originWide' : 'origin'};
+        uniform vec2 rider;
         uniform vec3 eye;
         uniform float biasM;
         uniform float time;
@@ -202,13 +246,17 @@ function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMater
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `
-        vec2 from = middle - ${(FIELD_M / 2).toFixed(1)};
-        vec2 at = from + mod(spot.xy + origin - from, ${FIELD_M.toFixed(1)});
+        vec2 mid = ${plant.wide ? 'middleWide' : 'middle'};
+        vec2 from = mid - ${(field / 2).toFixed(1)};
+        vec2 at = from + mod(spot.xy + ${plant.wide ? 'originWide' : 'origin'} - from, ${field.toFixed(1)});
         vec2 onPatch = vec2(at.x - patchAt.x, patchAt.z - at.y) / patchM + 0.5;
         vec4 land = texture2D(mask, onPatch);
         float road = min(land.r, min(land.g, land.b));
+        // rough ground is painted some of both grass and rock (ground.ts): drier there, and few flowers
+        float dry = smoothstep(0.08, 0.2, min(land.r, land.g) - road);
         // the likelihood of this one here, against its own number
         float chance = max(land.r - road, 0.0) * ${grass.toFixed(2)} + max(land.g - road, 0.0) * ${rock.toFixed(2)} + max(land.b - road, 0.0) * ${wood.toFixed(2)};
+        ${plant.drifts ? 'chance *= 1.0 - 0.75 * dry;' : ''}${plant.colours === GREENS ? 'vColor.rgb *= mix(vec3(1.0), vec3(1.75, 1.02, 1.5), dry);' : ''}
         float number = fract(spot.w * 7.31 + spot.z * 3.17);
         float grown = step(number, chance * 0.999) * step(0.5, land.a) * step(road, 0.02);
         vec2 cell = onPatch * patchCells;
@@ -223,7 +271,8 @@ function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMater
         // none on a cliff, nor where the ground hasn't loaded
         grown *= step(slope, 1.1) * step(-400.0, min(min(h00, h10), min(h01, h11)));
         // up out of the ground at the square's edge, so none of it pops in
-        grown *= 1.0 - smoothstep(${(FIELD_M * 0.36).toFixed(1)}, ${(FIELD_M * 0.49).toFixed(1)}, distance(at, middle));
+        grown *= 1.0 - smoothstep(${(field * 0.36).toFixed(1)}, ${(field * 0.49).toFixed(1)}, distance(at, mid));
+        ${plant.wide ? `grown *= smoothstep(${WIDE_FROM_M[0].toFixed(1)}, ${WIDE_FROM_M[1].toFixed(1)}, distance(at, rider));` : ''}
         vec3 p = position * spot.z * grown;
         vec3 transformed = vec3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca);
         ${plant.sways ? 'transformed.x += (sin(time * 1.7 + at.x * 0.35 + at.y * 0.21) + 0.5 * sin(time * 4.3 + spot.w * 30.0)) * 0.22 * p.y * p.y * 1.6;' : ''}
@@ -239,23 +288,24 @@ function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMater
     // lit the same from both sides: a blade is thin
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
   }
-  m.customProgramCacheKey = () => `ch-meadow-${JSON.stringify(plant.on)}-${plant.sways}-${!!plant.drifts}`
+  m.customProgramCacheKey = () => `ch-meadow-${JSON.stringify(plant.on)}-${plant.sways}-${!!plant.drifts}-${!!plant.wide}`
   return m
 }
 
 /** Where each of a plant stands in the square, its size, its turn, and its colour. */
-export function sow(plant: Pick<Plant, 'count' | 'size' | 'drifts' | 'colours'>, seed: number): { spot: Float32Array; tint: Float32Array } {
+export function sow(plant: Pick<Plant, 'count' | 'size' | 'drifts' | 'colours' | 'wide'>, seed: number): { spot: Float32Array; tint: Float32Array } {
+  const field = fieldOf(plant)
   const r = randoms(seed)
   const spot = new Float32Array(plant.count * 4)
   const tint = new Float32Array(plant.count * 3)
   const c = new THREE.Color()
   let drift = { x: 0, z: 0, wide: 1, colour: plant.colours[0]! }
   for (let i = 0; i < plant.count; i++) {
-    if (plant.drifts && i % 30 === 0) drift = { x: r() * FIELD_M, z: r() * FIELD_M, wide: 2 + r() * 6, colour: plant.colours[Math.floor(r() * plant.colours.length)]! }
+    if (plant.drifts && i % 30 === 0) drift = { x: r() * field, z: r() * field, wide: 2 + r() * 6, colour: plant.colours[Math.floor(r() * plant.colours.length)]! }
     const a = r() * Math.PI * 2
     const d = Math.sqrt(r()) * drift.wide
-    spot[i * 4] = plant.drifts ? wrapInto(drift.x + Math.cos(a) * d, 0, FIELD_M) : r() * FIELD_M
-    spot[i * 4 + 1] = plant.drifts ? wrapInto(drift.z + Math.sin(a) * d, 0, FIELD_M) : r() * FIELD_M
+    spot[i * 4] = plant.drifts ? wrapInto(drift.x + Math.cos(a) * d, 0, field) : r() * field
+    spot[i * 4 + 1] = plant.drifts ? wrapInto(drift.z + Math.sin(a) * d, 0, field) : r() * field
     spot[i * 4 + 2] = plant.size * (0.7 + r() * r() * 1.1)
     spot[i * 4 + 3] = r()
     c.set(plant.drifts ? drift.colour : plant.colours[Math.floor(r() * plant.colours.length)]!)
@@ -310,6 +360,9 @@ export class Meadow {
     u.middle.value.set(at.x + Math.sin(h) * AHEAD_M, at.z - Math.cos(h) * AHEAD_M)
     // a spot on the ground is `spot - origin` in the scene, whichever anchor the scene hangs from
     u.origin.value.set(wrapInto(-originM[0], 0, FIELD_M), wrapInto(-originM[1], 0, FIELD_M))
+    u.middleWide.value.set(at.x + Math.sin(h) * WIDE_AHEAD_M, at.z - Math.cos(h) * WIDE_AHEAD_M)
+    u.originWide.value.set(wrapInto(-originM[0], 0, WIDE_M), wrapInto(-originM[1], 0, WIDE_M))
+    u.rider.value.set(at.x, at.z)
     u.eye.value.copy(eye)
     u.time.value = seconds
     for (const b of this.beds) b.mesh.geometry.instanceCount = Math.round(b.count * share)
