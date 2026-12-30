@@ -75,9 +75,12 @@ export interface Roadside {
   /** Boards whose arrows point left as the rider comes to them, and right. */
   left: Placed[]
   right: Placed[]
+  /** A town's street lamps, arm toward the road, and lengths of clipped hedge. */
+  lamp: Placed[]
+  hedge: Placed[]
 }
-export const emptyRoadside = (): Roadside => ({ wall: [], fence: [], steel: [], post: [], left: [], right: [] })
-const MOST: Record<keyof Roadside, number> = { wall: 640, fence: 640, steel: 640, post: 90, left: 36, right: 36 }
+export const emptyRoadside = (): Roadside => ({ wall: [], fence: [], steel: [], post: [], left: [], right: [], lamp: [], hedge: [] })
+const MOST: Record<keyof Roadside, number> = { wall: 640, fence: 640, steel: 640, post: 90, left: 36, right: 36, lamp: 80, hedge: 480 }
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: string, wonky = 0): THREE.BufferGeometry => {
   const g = new THREE.BoxGeometry(w, h, d)
@@ -219,6 +222,37 @@ function chevronGeometry(way: 'left' | 'right'): THREE.BufferGeometry {
   return join(parts)
 }
 
+/** A street lamp: a tapered post, an arm toward the road (+z) and a flat head. */
+function lampGeometry(): THREE.BufferGeometry {
+  const iron = '#4b5157'
+  const post = (r0: number, r1: number, h: number, y: number) => {
+    const g = new THREE.CylinderGeometry(r1, r0, h, 7).translate(0, y + h / 2, 0)
+    return coloured(g, iron)
+  }
+  return join([post(0.11, 0.1, 1.1, -0.3), post(0.07, 0.045, 5.2, 0.8), box(0.05, 0.05, 1.3, 0, 5.95, 0.6, iron), box(0.24, 0.09, 0.62, 0, 5.95, 1.4, iron), box(0.18, 0.02, 0.5, 0, 5.895, 1.4, '#f1ead6')])
+}
+
+/** A length of hedge: clipped, its faces a little uneven and its shades of green mixed. */
+function hedgeGeometry(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(LENGTH_M + 0.1, 1.45, 0.72, 14, 6, 3).translate(0, 0.42, 0)
+  const p = g.getAttribute('position')
+  const col = new Float32Array(p.count * 3)
+  const c = new THREE.Color()
+  const [dark, light] = [new THREE.Color('#33502a'), new THREE.Color('#66863f')]
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]
+    const r = hash(Math.round(x * 17) * 3.1 + Math.round(y * 23) * 7.7 + Math.round(z * 29) * 1.3)
+    // its ends stay put, so two lengths meet
+    const k = Math.abs(x) > LENGTH_M / 2 - 0.05 ? 0 : 1
+    p.setXYZ(i, x, y + (r - 0.5) * 0.09 * k, z + (hash(r * 91) - 0.5) * 0.12 * k)
+    c.lerpColors(dark, light, Math.max(0, Math.min(1, (y + 0.1) * 0.45 + r * 0.55)))
+    col.set([c.r, c.g, c.b], i * 3)
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  g.computeVertexNormals()
+  return g
+}
+
 export class RoadsideThings {
   readonly group = new THREE.Group()
   private readonly meshes: Record<keyof Roadside, THREE.InstancedMesh>
@@ -242,6 +276,8 @@ export class RoadsideThings {
       post: mesh('post', postGeometry(), plain),
       left: mesh('left', chevronGeometry('left'), plain),
       right: mesh('right', chevronGeometry('right'), plain),
+      lamp: mesh('lamp', lampGeometry(), metal),
+      hedge: mesh('hedge', hedgeGeometry(), plain),
     }
   }
 

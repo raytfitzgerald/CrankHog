@@ -211,6 +211,23 @@ describe('buildTown in a town the map measured from its roofs', () => {
   })
 })
 
+describe('how a building comes into view', () => {
+  it('fades each in from when it was first seen, and has the same look whatever tile it was read from', () => {
+    const at = (seed: number): Footprint => ({ parts: [{ rings: [square(10)] }], height: 7, minHeight: 0, seed })
+    const { roofs } = buildTown([at(1)], toLocal, () => 0, undefined, { bornAt: () => 12.5 })
+    expect(roofs.getAttribute('born').getX(0)).toBe(12.5)
+    const piece = (id: number): Piece => ({ id, tile: null, rings: [square(10)], height: 7, minHeight: 0 })
+    expect(joinPieces([piece(3)])[0]!.seed).toBe(joinPieces([piece(99)])[0]!.seed)
+  })
+
+  it('has a shop only in a wall facing the road', () => {
+    const block: Footprint = { parts: [{ rings: [square(15)] }], height: 9, minHeight: 0, seed: 1 }
+    const shops = (off: number) => Array.from({ length: 12 }, (_, i) => buildTown([{ ...block, seed: i }], toLocal, () => 0, undefined, { offRoad: () => off }).walls.shop.getAttribute('position').count).reduce((a, b) => a + b, 0)
+    expect(shops(8)).toBeGreaterThan(0)
+    expect(shops(40)).toBe(0)
+  })
+})
+
 describe('buildTown over a big block', () => {
   /** 40 m by 16 m, its south-west corner at (0, 0). */
   const slab = [
@@ -236,11 +253,22 @@ describe('buildTown over a big block', () => {
     expect(ridge).toBeLessThan(1815 + 4)
   })
 
-  it('keeps it flat lower down, for a tower, and where the outline is no rectangle', () => {
-    const l = [...slab.slice(0, 2), [40 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 16 / M_PER_DEG], ...slab.slice(3)]
+  it('keeps it flat lower down, for a tower, and where the walls slant', () => {
+    const slanting = [...slab.slice(0, 2), [28 / M_PER_DEG, 22 / M_PER_DEG], ...slab.slice(3)]
     expect(pitched(buildTown([block(slab)], toLocal, () => 200).roofs)).toBe(false)
     expect(pitched(buildTown([block(slab, 45)], toLocal, () => 1800).roofs)).toBe(false)
-    expect(pitched(buildTown([block(l)], toLocal, () => 1800).roofs)).toBe(false)
+    expect(pitched(buildTown([block(slanting)], toLocal, () => 1800).roofs)).toBe(false)
+  })
+
+  it('gives a house with a wing a gable over each, the narrower one lower', () => {
+    const l = [...slab.slice(0, 2), [40 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 6 / M_PER_DEG], [12 / M_PER_DEG, 16 / M_PER_DEG], ...slab.slice(3)]
+    const { roofs } = buildTown([block(l)], toLocal, () => 0)
+    expect(pitched(roofs)).toBe(true)
+    // a ridge over the long wing, 3 m from its edge, and one over the short one, 6 m from its own
+    const p = roofs.getAttribute('position')
+    const over = (x: number, z: number) => Math.max(...Array.from({ length: p.count }, (_, i) => (Math.abs(p.getX(i) - x) < 1.2 && Math.abs(p.getZ(i) - z) < 0.6 ? p.getY(i) : 0)))
+    expect(over(40, -3)).toBeGreaterThan(16)
+    expect(over(6, -16)).toBeGreaterThan(over(40, -3) + 0.8)
   })
 
   it('puts a parapet round a flat roof and a stair head on it, inside its edges', () => {

@@ -1,0 +1,59 @@
+import { minRect, nearBuildings, type Footprint } from './buildings'
+
+// What the buildings say about the ground between them: where the road runs through a town (it gets a kerb, pavements,
+// lamps and trees there), and the garden round each house.
+
+const M_PER_DEG = 111_319.49
+/** The road is in a town on a side where a building stands within this, m, of a spot this far off the road's middle. */
+const REACH_M = 14
+const LOOK_M = 10
+/** How far along the road each way it looks, m, and how finely: a gap between two houses is still the town. */
+const ALONG_M = 30
+const STEP_M = 10
+
+/** How built-up each side of the road is at `m` along it, 0 to 1. `beside` is where a spot `off` m to its right is. */
+export function builtUp(footprints: readonly Footprint[], beside: (m: number, off: number) => readonly [number, number]): (m: number, side: 1 | -1) => number {
+  const near = nearBuildings(footprints, REACH_M)
+  const spots = new Map<number, boolean>()
+  const spot = (i: number, side: 1 | -1) => {
+    const key = i * 2 + (side > 0 ? 1 : 0)
+    let hit = spots.get(key)
+    if (hit === undefined) {
+      const [lon, lat] = beside(i * STEP_M, side * LOOK_M)
+      spots.set(key, (hit = near(lon, lat)))
+    }
+    return hit
+  }
+  const n = ALONG_M / STEP_M
+  return (m, side) => {
+    const at = Math.round(m / STEP_M)
+    let on = 0
+    for (let i = -n; i <= n; i++) if (spot(at + i, side)) on++
+    // half of it built-up is a town
+    return Math.min(1, on / (n + 1))
+  }
+}
+
+/** A house with a garden: up to this floor area, m2, and no taller than this, m; and how far the garden goes from its walls, m. */
+const HOUSE_M2 = 380
+const HOUSE_TALL_M = 14
+const GARDEN_M = 6
+
+/** The gardens round the houses: each the house's own rectangle grown, as a ring of [lon, lat]. */
+export function gardens(footprints: readonly Footprint[]): [number, number][][] {
+  const out: [number, number][][] = []
+  for (const fp of footprints) {
+    const [lon0 = 0, lat0 = 0] = fp.parts[0]?.rings[0]?.[0] ?? []
+    if (fp.height > HOUSE_TALL_M) continue
+    const kx = M_PER_DEG * Math.cos((lat0 * Math.PI) / 180)
+    const r = minRect(fp.parts.flatMap((p) => p.rings[0]!.map(([lon = 0, lat = 0]): [number, number] => [(lon - lon0) * kx, (lat - lat0) * M_PER_DEG])))
+    if (!r || r.hl * r.hw * 4 > HOUSE_M2) continue
+    const corner = (a: number, b: number): [number, number] => {
+      const along = a * (r.hl + GARDEN_M)
+      const across = b * (r.hw + GARDEN_M)
+      return [lon0 + (r.c[0] + r.u[0] * along + r.v[0] * across) / kx, lat0 + (r.c[1] + r.u[1] * along + r.v[1] * across) / M_PER_DEG]
+    }
+    out.push([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), corner(-1, -1)])
+  }
+  return out
+}

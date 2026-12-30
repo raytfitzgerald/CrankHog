@@ -32,6 +32,8 @@ export interface Site {
   /** Whether another road or path runs there. */
   otherRoad(x: number, z: number): boolean
   bridged(m: number): boolean
+  /** How built-up a side of the road is at `m`, 0 to 1 (town-ground.ts); left out, there's no town. */
+  town?(m: number, side: 1 | -1): number
 }
 
 export interface Planted {
@@ -69,6 +71,7 @@ export function plant(site: Site): Planted {
   const from = Math.max(0, Math.min(site.atM - site.dir * ROADSIDE_BEHIND_M, site.atM + site.dir * ROADSIDE_AHEAD_M))
   const to = Math.min(site.lengthM, Math.max(site.atM - site.dir * ROADSIDE_BEHIND_M, site.atM + site.dir * ROADSIDE_AHEAD_M))
   lineRoad(site, from, to, out)
+  plantTown(site, from, to, out)
   return out
 }
 
@@ -151,6 +154,66 @@ function graze(site: Site, lo: number, hi: number, out: Planted): void {
       if (Math.abs(next - y) / 2 > GRAZE_SLOPE) continue
       out.grazers.push({ animal: herd.animal, x: at.x, y: y - 0.03, z: at.z, yaw: hash(k + 2) * Math.PI * 2, size: 0.9 + hash(k + 3) * 0.2 })
     }
+}
+
+/** A town's things: trees and lamps by the pavement's edge, m off the road's middle, and a garden's hedge or wall behind them. */
+const STREET_TREE_OFF_M = 5.5
+const LAMP_OFF_M = 4.65
+const HEDGE_OFF_M = 5.2
+/** How built-up it is there to count, and how far apart its trees and lamps are, m. */
+const TOWN_FROM = 0.5
+const STREET_TREE_M = 13
+const LAMP_M = 34
+/** A garden's front, m: each has a hedge, a low wall or nothing. */
+const FRONT_M = 15
+
+/** What stands along the road through a town: lamps, street trees, and hedges and low walls along the gardens. */
+function plantTown(site: Site, from: number, to: number, out: Planted): void {
+  if (!site.town) return
+  const town = site.town
+  const { roadside } = out
+  /** The ground at a spot where something can stand, or null: in the town, off this bend and the next, off streets, clear of the houses. */
+  const spot = (m: number, side: 1 | -1, off: number) => {
+    if (site.bridged(m) || town(m, side) < TOWN_FROM) return null
+    const at = site.beside(m, side * off)
+    if (site.offRoad(at.x, at.z) < off - 0.5 || site.otherRoad(at.x, at.z) || site.built(at.lon, at.lat, 'by')) return null
+    const y = site.ground(at.lon, at.lat)
+    if (y === null) out.missing++
+    return y === null ? null : { x: at.x, y, z: at.z }
+  }
+  for (const side of [-1, 1] as const) {
+    for (let i = Math.ceil(from / LAMP_M); i * LAMP_M <= to; i++) {
+      // the two sides take turns
+      if ((i % 2 === 0) !== side > 0) continue
+      const at = spot(i * LAMP_M, side, LAMP_OFF_M)
+      const h = (site.headingAt(i * LAMP_M) * Math.PI) / 180
+      if (at) roadside.lamp.push({ ...at, yaw: Math.atan2(-side * Math.cos(h), -side * Math.sin(h)), slope: 0, seed: i })
+    }
+    for (let i = Math.ceil(from / STREET_TREE_M); i * STREET_TREE_M <= to && out.trees.length < MAX_TREES - 2; i++) {
+      const k = i * 2 + (side > 0 ? 1 : 0) + 90_000
+      // a row of trees along some stretches, gaps along others
+      const row = hash(Math.floor((i * STREET_TREE_M) / 120) * 2 + side + 1_700)
+      if (hash(k) > (row < 0.45 ? 0.9 : 0.3)) continue
+      const at = spot(i * STREET_TREE_M + (hash(k + 1) - 0.5) * 2, side, STREET_TREE_OFF_M + 0.4)
+      if (at) out.trees.push(tree(at.x, at.y - 0.1, at.z, 4.6 + hash(k + 2) * 2.6, k, false))
+    }
+    for (let i = Math.floor(from / LENGTH_M); (i + 1) * LENGTH_M <= to; i++) {
+      const m = (i + 0.5) * LENGTH_M
+      const front = Math.floor(m / FRONT_M) * 2 + (side > 0 ? 1 : 0)
+      const r = hash(front + 2_300)
+      // the gate
+      if (r > 0.72 || i % Math.round(FRONT_M / LENGTH_M) === 2) continue
+      if (!spot(m, side, HEDGE_OFF_M)) continue
+      const a = site.beside(m - LENGTH_M / 2, side * HEDGE_OFF_M)
+      const b = site.beside(m + LENGTH_M / 2, side * HEDGE_OFF_M)
+      const ya = site.ground(a.lon, a.lat)
+      const yb = site.ground(b.lon, b.lat)
+      if (ya === null || yb === null) continue
+      const run = Math.max(0.5, Math.hypot(b.x - a.x, b.z - a.z))
+      const yaw = side > 0 ? Math.atan2(-(a.z - b.z), a.x - b.x) : Math.atan2(-(b.z - a.z), b.x - a.x)
+      roadside[r < 0.46 ? 'hedge' : 'wall'].push({ x: (a.x + b.x) / 2, y: (ya + yb) / 2, z: (a.z + b.z) / 2, yaw, slope: (side > 0 ? ya - yb : yb - ya) / run, seed: i })
+    }
+  }
 }
 
 function lineRoad(site: Site, from: number, to: number, out: Planted): void {

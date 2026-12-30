@@ -313,6 +313,23 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
   const layout = { 'line-join': 'round', 'line-cap': 'round' } as const
   // up close in 3D, a bridge's road is on its deck (rider/bridges.ts), not draped over the water or the valley under it
   const offBridges = (near: number, far: number) => (p.tilt ? (['interpolate', ['linear'], ['zoom'], 16, far, 17, ['case', ['==', ['get', 'bridge'], 1], 0, near]] as unknown as number) : upClose(near, far))
+  // up close in 3D, a town's gardens and its other streets with their pavements (rider/streets.ts), under the journey's road
+  if (p.tilt) {
+    const at = (z: number, more: number) => ['*', ['+', ['get', 'w'], more], (2 ** z) / (M_PER_PX_Z0 * Math.cos((lat * Math.PI) / 180))]
+    const width = (more: number) => ['interpolate', ['exponential', 2], ['zoom'], 14, at(14, more), 24, at(24, more)] as unknown as number
+    map.addSource('ch-town', { type: 'geojson', data: EMPTY })
+    map.addLayer({ id: 'ch-town-garden', type: 'fill', source: 'ch-town', minzoom: 15, filter: ['==', ['get', 'kind'], 'garden'], paint: { 'fill-color': '#6f8a45', 'fill-opacity': upClose(0.5, 0), 'fill-antialias': false } })
+    map.addLayer({ id: 'ch-town-kerb', type: 'line', source: 'ch-town', minzoom: 15, filter: ['==', ['get', 'kind'], 'street'], layout, paint: { 'line-color': '#a8a398', 'line-opacity': upClose(1, 0), 'line-width': width(2.6) } })
+    map.addLayer({
+      id: 'ch-town-street',
+      type: 'line',
+      source: 'ch-town',
+      minzoom: 15,
+      filter: ['!=', ['get', 'kind'], 'garden'],
+      layout,
+      paint: { 'line-color': ['match', ['get', 'kind'], 'street', '#5a5c60', '#a89a7c'], 'line-opacity': upClose(1, 0), 'line-width': width(0) },
+    })
+  }
   map.addLayer({
     id: 'ch-road-casing',
     type: 'line',
@@ -342,7 +359,7 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
     source: 'ch-road',
     layout,
     paint: {
-      'line-color': '#4a4d52',
+      'line-color': '#55575a',
       'line-opacity': offBridges(1, 0),
       'line-width': widthExpr([2, 4], ROAD_M - 0.6, lat),
     },
@@ -914,7 +931,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       points,
       built,
       headsOf(coachId),
-      { bridges: course.bridges, deckAt, stripeAt, gradeAt, summits },
+      { bridges: course.bridges, deckAt, stripeAt, gradeAt, summits, drawTown: (g) => map.getSource<GeoJSONSource>('ch-town')?.setData(g) },
       // the rider's own road packs each frame; none on a friend's ride being watched
       () => {
         if (watchedRef.current) return null

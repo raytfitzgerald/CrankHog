@@ -465,6 +465,11 @@ export class GroundDetail {
     return this.patch?.mask ?? null
   }
 
+  /** Has the land cover painted again soon: a town's streets and gardens have come in. */
+  coverChanged(): void {
+    if (this.patch) this.patch.repaintAt = Math.min(this.patch.repaintAt, performance.now())
+  }
+
   /** The clock, s: the water's ripples move with it. */
   tick(seconds: number): void {
     const t = this.material.uniforms.time
