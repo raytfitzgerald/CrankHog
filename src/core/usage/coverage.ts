@@ -58,6 +58,7 @@ export const COUNTED_SETTINGS: Readonly<Record<string, UsageName>> = {
   'journeys.activeId': 'ride.start',
   'journeys.gps': 'ride.start',
   'journeys.flatCourse': 'ride.start',
+  tabBar: 'nav.tabs',
   rememberedShifter: 'ride.start',
   'googleCalendar.enabled': 'connect',
   'wardrobe.outfit.helmet': 'wardrobe.wear',
