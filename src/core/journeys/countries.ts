@@ -9,7 +9,7 @@ export interface StartPlace {
   region?: string
 }
 
-/** Where each shipped course starts. A new journey needs a line here (a test checks). */
+/** Where each shipped course starts. A new journey needs a line here (a test checks), but not a nature route: it's made up. */
 export const COURSE_START: Readonly<Record<string, StartPlace>> = {
   'alpe-dhuez': { country: 'France' },
   amsterdam: { country: 'Netherlands' },

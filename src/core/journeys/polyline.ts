@@ -1,7 +1,8 @@
 // Google's encoded polyline format at 1e-5 degrees (about a metre): how the
-// journey data stores road geometry compactly.
+// journey data stores road geometry compactly. A road drawn by hand, with bends
+// close up in 3D (a nature route's), is kept finer, at 1e-6 (`perDeg`).
 
-export function encodePolyline(points: readonly (readonly [number, number])[]): string {
+export function encodePolyline(points: readonly (readonly [number, number])[], perDeg = 1e5): string {
   let out = ''
   let pLat = 0
   let pLon = 0
@@ -14,8 +15,8 @@ export function encodePolyline(points: readonly (readonly [number, number])[]): 
     out += String.fromCharCode(n + 63)
   }
   for (const [lat, lon] of points) {
-    const la = Math.round(lat * 1e5)
-    const lo = Math.round(lon * 1e5)
+    const la = Math.round(lat * perDeg)
+    const lo = Math.round(lon * perDeg)
     enc(la - pLat)
     enc(lo - pLon)
     pLat = la
@@ -24,7 +25,7 @@ export function encodePolyline(points: readonly (readonly [number, number])[]): 
   return out
 }
 
-export function decodePolyline(s: string): [number, number][] {
+export function decodePolyline(s: string, perDeg = 1e5): [number, number][] {
   const out: [number, number][] = []
   let i = 0
   let lat = 0
@@ -44,7 +45,7 @@ export function decodePolyline(s: string): [number, number][] {
   while (i < s.length) {
     lat += dec()
     lon += dec()
-    out.push([lat / 1e5, lon / 1e5])
+    out.push([lat / perDeg, lon / perDeg])
   }
   return out
 }

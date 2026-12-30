@@ -2,6 +2,7 @@
 // face and the back, bits on the bike and the wheels. Drawn on the seated
 // skeleton the mockups were approved on (compose.ts moves them for a rider
 // standing on the pedals), each reacting to the ride where its card says so.
+import { MOUNTAINEER as M } from '../../wardrobe'
 import type { BackKind, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
 import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
 import { ART, BACK_N, BACK_U, BEANIE, BEANIE_ROWS, C, CUP, DUCK, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
@@ -409,6 +410,28 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
       const b = backAt(-0.1 + (i / 12) * 1.1, 1.2)
       g.dot(b[0], b[1], '#c9b37a')
     }
+  },
+  'mountaineer'(g) {
+    // the summit pack side on: white over a black bottom, a coiled rope over the top, an ice axe up the outside
+    const at = (i: number, h: number): Vec => {
+      const b = backAt(-0.05 + (i / 12) * 1.15, 1.6)
+      return [b[0] + BACK_N[0] * h, b[1] + BACK_N[1] * h]
+    }
+    g.use('front')
+    g.poly([at(0, 0), at(12.5, 0), at(12.5, 4), at(11, 6.5), at(1, 7), at(0, 5.5)], M.pack)
+    g.poly([at(0, 0), at(3, 0), at(3, 7), at(1, 7), at(0, 5.5)], M.web)
+    // the rope, over the roll and down the side
+    const loops: Vec[] = [at(12.5, 0.5), at(14.4, 2), at(14, 4.6), at(12, 5.4)]
+    for (let i = 0; i < 3; i++) g.line(...loops[i]!, ...loops[i + 1]!, M.rope, 3)
+    g.line(...at(12, 2.6), ...at(7.5, 2.4), M.rope, 3)
+    g.use('fx')
+    for (const [i, h] of [[13.6, 1.4], [14.2, 3.6], [11, 2.2], [9, 3]] as const) g.dot(...at(i, h), M.ropeFleck)
+    g.line(...at(6, 0.4), ...at(6, 6.4), M.web, 1)
+    // the axe: an orange shaft, a black grip low down, and its steel pick over the top
+    g.line(...at(4, 7), ...at(12, 7.6), M.tool, 1)
+    g.line(...at(1.5, 6.6), ...at(4, 7), M.web, 1)
+    g.line(...at(12.4, 5.4), ...at(12.6, 8.4), M.steel, 1)
+    g.line(...at(12.6, 8.4), ...at(11.6, 10.4), M.steel, 1)
   },
   shield(g) {
     // the Spartan's round shield edge on: a shallow bronze bowl, its rim against the back, the red lambda just in sight

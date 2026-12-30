@@ -1,6 +1,7 @@
 import { EARLY_COLOURS } from './colours'
 import { COSTUME_INK } from './costumes'
 import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopCostume, type ShopFrame, type Slot } from './look'
+import { MOUNTAINEER } from './mountaineer'
 import { BELLY, BONE, DEEP, HIDE, HIDE_DARK, SUIT } from './riders'
 import type { Unlock } from './unlock'
 
@@ -40,6 +41,8 @@ const SPQR: Unlock = { kind: 'secret', id: 'spqr' }
 const MOG: Unlock = { kind: 'secret', id: 'mog' }
 /** Operation Hoarfrost ridden to the ridge (core/missions/hoarfrost). */
 const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
+/** 100 km on the Tuskhorn Loop, over as many rides as it takes (Jackson's call, December 2026). */
+const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
 const SNOW = '#eef2f5'
 const ICE_GREY = '#8d98a3'
 const BRONZE = '#b8862b'
@@ -77,6 +80,7 @@ const helmets: WardrobeItem<'helmet'>[] = [
   // a full-face bronze helm with an eye slot and nose guard, and a tall plume front to back
   // Operation Hoarfrost's kit: snow white, ice grey, for the north face
   item('helmet', 'hoarfrost', 'Hoarfrost helmet', { shape: 'mtb', shell: SNOW, trim: ICE_GREY }, HOARFROST),
+  item('helmet', 'mountaineer', 'Climbing helmet', { shape: 'alpine', shell: MOUNTAINEER.shell, trim: MOUNTAINEER.ember }, TUSKHORN),
   item('helmet', 'crested', 'Centurion helm', { shape: 'crested', shell: BRONZE, trim: '#7a5a1e', crest: ROMAN_RED }, SPQR),
 ]
 
@@ -102,6 +106,7 @@ const jerseys: WardrobeItem<'jersey'>[] = [
   item('jersey', 'gold', 'Gold', { pattern: 'band', base: GOLD, trim: ['#1b1d22'] }, { kind: 'distance', km: 10_000 }),
   // white with grey blotches, as snow camo
   item('jersey', 'hoarfrost', 'Snow camo', { pattern: 'dots', base: SNOW, trim: [ICE_GREY] }, HOARFROST),
+  item('jersey', 'mountaineer', 'Shell jacket', { pattern: 'alpine', base: MOUNTAINEER.ember, trim: [MOUNTAINEER.coal, MOUNTAINEER.line] }, TUSKHORN),
   // trims: the sculpting's shadow, then its shine
   item('jersey', 'cuirass', 'Breastplate and cape', { pattern: 'cuirass', base: BRONZE, trim: ['#7a5a1e', '#e8c374'], cape: ROMAN_RED }, SPQR),
 ]
@@ -120,6 +125,7 @@ const pants: WardrobeItem<'pants'>[] = [
   item('pants', 'panel-gold', 'Side panel, gold', { pattern: 'panel', base: '#17191e', trim: GOLD, socks: '#f1f1ee' }, { kind: 'hours', hours: 150 }),
   item('pants', 'tights-navy', 'Tights, navy', { pattern: 'tights', base: '#1b2a4a', trim: '#3a3d44', socks: '#1b2a4a' }, { kind: 'distance', km: 4000 }),
   item('pants', 'hoarfrost', 'Hoarfrost bibs', { pattern: 'bibs', base: SNOW, trim: ICE_GREY, socks: SNOW }, HOARFROST),
+  item('pants', 'mountaineer', 'Climbing trousers and boots', { pattern: 'alpine', base: MOUNTAINEER.slate, trim: MOUNTAINEER.panel, socks: MOUNTAINEER.boot, shoes: MOUNTAINEER.rubber }, TUSKHORN),
   // a red tunic under bronze shin guards, and leather sandal straps
   item('pants', 'greaves', 'Leg armour', { pattern: 'greaves', base: ROMAN_RED, trim: BRONZE, socks: '#6b3f22' }, SPQR),
 ]
@@ -150,6 +156,7 @@ const eyewear: WardrobeItem<'eyewear'>[] = [
   item('eyewear', 'goggles', 'Racing goggles', { shape: 'goggles', frame: '#6b3f22', lens: '#7fb3c8' }, { kind: 'hours', hours: 75 }),
   item('eyewear', 'mirror-gold', 'Mirrored, gold', { shape: 'wrap', frame: '#1b1d22', lens: GOLD }, { kind: 'hours', hours: 100 }),
   item('eyewear', 'shield', 'Shield', { shape: 'shield', frame: '#f2f2ee', lens: '#ec7a1c' }, achievement('two-hours')),
+  item('eyewear', 'mountaineer', 'Glacier goggles', { shape: 'alpine', frame: MOUNTAINEER.panel, lens: MOUNTAINEER.lens }, TUSKHORN),
 ]
 
 // ---------- the minutes ladder ----------
@@ -289,6 +296,11 @@ const romanExtras: AnyItem[] = [
   { ...item('back', 'shield', 'Round shield', { kind: 'shield' }, SPQR), blurb: 'Bronze, dented, and slung across your back. Come home with it or on it.' },
 ]
 
+// The mountaineer's pack, earned on the Tuskhorn Loop with the rest of the outfit.
+const mountainExtras: AnyItem[] = [
+  { ...item('back', 'mountaineer', 'Summit pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
+]
+
 // ---------- the brainrot set ----------
 // Behind the second secret: the word typed anywhere turns the whole app into a brainrot one for a while, and whoever
 // comes back out finds these waiting (and the coach who comes with them). Kit in the deep-fried colours, and an extra
@@ -408,7 +420,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...romanExtras, ...brainrot,
+  ...romanExtras, ...mountainExtras, ...brainrot,
   ...shop,
 ]
 

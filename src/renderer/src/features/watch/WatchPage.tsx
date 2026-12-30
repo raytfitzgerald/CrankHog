@@ -249,7 +249,7 @@ export function Watched3d({ courseId, look, ftpW, onFail }: { courseId: string; 
   return (
     <FailsQuietly onFail={onFail}>
       <Suspense fallback={<div className="size-full bg-panel-2" />}>
-        <TileMap course={course} tick={jt} zoom="today" tilt height={0} fill onFail={onFail} watched={watched} />
+        <TileMap course={course} tick={jt} zoom="today" tilt offline={course.madeUp === true} height={0} fill onFail={onFail} watched={watched} />
       </Suspense>
     </FailsQuietly>
   )

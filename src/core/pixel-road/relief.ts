@@ -60,9 +60,19 @@ export function routeRise(climb: ProfileClimb, o: { atM: number; lapM: number; t
 
 /**
  * A journey: on to the end, then back the way it came, as the ride goes (foldPosition). `travelM` is how far the
- * camera has come along the course, there and back, from its start.
+ * camera has come along the course, there and back, from its start. A loop is ridden round and round instead, and its
+ * lap ends at the height it started.
  */
-export function journeyRise(climb: ProfileClimb, o: { travelM: number; lengthM: number }): Rise {
+export function journeyRise(climb: ProfileClimb, o: { travelM: number; lengthM: number; loop?: boolean }): Rise {
+  if (o.loop && o.lengthM > 0) {
+    const perLap = climb.at(o.lengthM)
+    const round = (t: number) => {
+      const lap = Math.floor(t / o.lengthM)
+      return lap * perLap + climb.at(t - lap * o.lengthM)
+    }
+    const from = round(o.travelM)
+    return (d) => round(o.travelM + d) - from
+  }
   const along = (t: number) => climb.at(foldPosition(Math.max(0, t), o.lengthM).positionM)
   const here = along(o.travelM)
   return (d) => along(o.travelM + d) - here

@@ -9,6 +9,8 @@ import INDEX from './data/index.json'
 export const CATALOGUE: readonly JourneyMeta[] = INDEX as JourneyMeta[]
 export const DROPS = CATALOGUE.filter((j) => j.kind === 'drop')
 export const GRAND = CATALOGUE.filter((j) => j.kind === 'grand')
+/** Roads made up for CrankHog, in country made up for them (core/nature). */
+export const NATURE = CATALOGUE.filter((j) => j.kind === 'nature')
 
 const files = import.meta.glob<JourneyData>(['./data/*.json', '!./data/index.json'], { import: 'default' })
 const cache = new Map<string, Promise<JourneyCourse>>()

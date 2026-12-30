@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MapPin } from 'lucide-react'
-import type { JourneyCourse } from '@core/journeys/course'
+import { isLoop, type JourneyCourse } from '@core/journeys/course'
 import { gridLines, mapFrame, mapWindow, niceStepM, pointsBetween, type MapFrame, type MapZoom } from '@core/journeys/map'
 import { sampleAt } from '@core/routes/lookup'
 import type { JourneyTick } from '@core/journeys/types'
@@ -62,6 +62,8 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
   const { ground, allowed, fail } = useGround(course, view)
   // a Flat ride's road goes round and round, with no end to measure to and nothing coming up
   const flat = course.madeUp === true && tick.terrain === 'flat'
+  // a nature route is made up through and through: nothing about its country is a stand-in, and its whole lap is drawn as a line
+  const nature = course.kind === 'nature'
   // a route ride shows its route here, not a journey: named so, and measured over all its laps (tick.lengthM)
   const route = tick.routeRide === true
   const dist = (m: number) => `${formatLongDistance(m, units)} ${distanceUnit(units)}`
@@ -77,7 +79,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
             {course.name}
           </span>
           <span className="tabular text-sm text-ink-dim" data-testid="journey-progress">
-            {flat || course.kind === 'drop' ? `${dist(tick.rideM)} ridden` : `${dist(course.madeUp ? Math.min(tick.rideM, tick.lengthM) : tick.progressM)} of ${dist(tick.lengthM)}`}
+            {flat || course.kind === 'drop' ? `${dist(tick.rideM)} ridden` : `${dist(course.madeUp && !nature ? Math.min(tick.rideM, tick.lengthM) : tick.progressM)} of ${nature ? 'a ' : ''}${dist(tick.lengthM)}${nature ? ' lap' : ''}`}
           </span>
         </div>
         <div className="flex items-center gap-1" data-snap-hide>
@@ -89,14 +91,14 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
             onChange={setZoom}
             options={[
               { value: 'today', label: view === '3d' ? 'Behind you' : 'Today' },
-              { value: 'journey', label: route ? 'Route' : 'Journey' },
+              { value: 'journey', label: route ? 'Route' : nature ? 'Lap' : 'Journey' },
             ]}
           />
           {onExpand && <ExpandButton onExpand={onExpand} />}
         </div>
       </div>
       <div className="relative mt-1 w-full">
-        {ground !== 'none' ? (
+        {ground !== 'none' && !(nature && zoom === 'journey') ? (
           <FailsQuietly onFail={fail}>
             <Suspense fallback={<div className="w-full rounded-xl bg-panel-2" style={{ height: TILE_H }} />}>
               <TileMap course={course} tick={tick} zoom={zoom} tilt={view === '3d'} offline={ground === 'made'} height={TILE_H} labels={!idle} onFail={fail} spot={spot} />
@@ -115,7 +117,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
           <MapPin className="size-3.5 text-accent" aria-hidden />
           {tick.next ? `${tick.next.name} in ${dist(tick.next.inM)}` : flat ? 'Flat all the way' : tick.finished ? `Arrived at ${course.end}. Riding on.` : `Heading back toward ${course.start}`}
         </span>
-        {allowed && ground !== 'real' && (
+        {allowed && !nature && ground !== 'real' && (
           <span className="text-ink-faint" data-testid="journey-map-offline">
             {ground === 'made' ? 'Map offline, so the country is made up for now' : 'Map offline, so just the road for now'}
           </span>
@@ -135,11 +137,13 @@ function RoadSketch({ course, tick, zoom }: { course: JourneyCourse; tick: Journ
   const units = useSettings((s) => s.units)
   const pts = course.route.points
   const pos = tick.positionM
+  const loop = isLoop(course)
   const [fromM, toM] = mapWindow(zoom, pos, course.lengthM)
   const frame = useMemo(() => mapFrame(pts, fromM, toM, W, H), [pts, fromM, toM, W])
   const road = useMemo(() => frame.path(fromM, toM), [frame, fromM, toM])
   const done = useMemo(() => frame.path(fromM, Math.min(toM, Math.max(fromM, tick.progressM))), [frame, fromM, toM, tick.progressM])
-  const trailFrom = Math.max(fromM, Math.min(tick.startM, pos))
+  // on a loop, once past the lap's end the trail starts again from there
+  const trailFrom = Math.max(fromM, loop && tick.startM > pos ? 0 : Math.min(tick.startM, pos))
   const trail = frame.path(trailFrom, Math.max(trailFrom, Math.min(toM, tick.reversed ? tick.progressM : pos)))
   const [x, y] = frame.project(tick.lat, tick.lon)
   const at = (m: number): [number, number] => {

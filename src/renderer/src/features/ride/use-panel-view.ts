@@ -15,7 +15,9 @@ export function usePanelView(): { views: PanelView[]; shown: PanelView | null; t
   const course = useRide((s) => (courseTickOf(s) ? s.journeyCourse : null))
   // every ride has a road to draw in 3D, once it's started
   const road = useRide((s) => viewTickOf(s) !== null)
-  const tiles = course !== null && realMapAllowed(realMap, course.id, course.public)
-  const { views, shown, made } = panelChoice({ views: panelViews({ rideAlong, journey: course !== null, road }), tiles, view: chosen, madeView, rideAlong })
+  // a nature route is on no map: only its own country in 3D, and the Pixel Road
+  const nature = course?.kind === 'nature'
+  const tiles = course !== null && !nature && realMapAllowed(realMap, course.id, course.public)
+  const { views, shown, made } = panelChoice({ views: panelViews({ rideAlong, journey: course !== null && !nature, road }), tiles, nature, view: chosen, madeView, rideAlong })
   return { views, shown, tiles, made }
 }

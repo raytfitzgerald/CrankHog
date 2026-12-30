@@ -38,6 +38,11 @@ describe('the wardrobe’s unlock data', () => {
     ])
   })
 
+  it('says which course a ride was on and how far along it, laps and all', () => {
+    const lap = ride('l', { extras: { journey: { courseId: 'tuskhorn-loop', fromM: 40_000, toM: 95_000 } } })
+    expect(unlockInput(data([lap, ride('b')])).rides.map((r) => r.course)).toEqual([{ id: 'tuskhorn-loop', m: 55_000 }, undefined])
+  })
+
   it('earns achievement unlocks from the rides', () => {
     const test = ride('t', { kind: 'ftp-test' })
     expect(unlockInput(data([test])).achievements.has('ftp-test')).toBe(true)

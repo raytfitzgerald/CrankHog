@@ -4,7 +4,7 @@
 // won, climbs held). The work itself is pure (core/awards, core/community/profile-card).
 import { earnedAwards, evaluateAwards, newlySeen, type AwardInput, type AwardJourney, type AwardRide, type AwardSocial, type AwardStatus } from '@core/awards/evaluate'
 import type { JourneyCourse } from '@core/journeys/course'
-import type { Journey } from '@core/journeys/progress'
+import { coveredM, type Journey } from '@core/journeys/progress'
 import { countdown } from '@core/home/countdown'
 import { buildProfileCard, YEAR_DAYS, type PassportEntry, type ProfileCard } from '@core/community/profile-card'
 import { difficulty } from '@core/progression/difficulty'
@@ -49,7 +49,7 @@ async function journeyStamps(j: Journey): Promise<AwardJourney['stamps']> {
   if (!c) return []
   const rides = [...j.rides].sort((a, b) => a.at - b.at)
   return c.milestones
-    .filter((m) => (m.kind === 'place' || m.kind === 'summit' || m.kind === 'border') && m.atM <= j.progressM)
+    .filter((m) => (m.kind === 'place' || m.kind === 'summit' || m.kind === 'border') && m.atM <= coveredM(j))
     .map((m) => ({ key: `${m.kind}:${m.name}`, summit: m.kind === 'summit', at: rides.find((r) => r.toM >= m.atM)?.at ?? j.updatedAt }))
 }
 
@@ -143,7 +143,7 @@ async function passport(): Promise<PassportEntry[]> {
   const out: PassportEntry[] = []
   for (const j of journeys) {
     if (j.kind === 'route') continue
-    out.push({ courseId: j.courseId, name: j.name, kind: j.kind, lengthM: j.lengthM, progressM: Math.round(j.progressM), finishedAt: j.finishedAt, stamps: (await journeyStamps(j)).length })
+    out.push({ courseId: j.courseId, name: j.name, kind: j.kind, lengthM: j.lengthM, progressM: Math.round(coveredM(j)), finishedAt: j.finishedAt, stamps: (await journeyStamps(j)).length })
   }
   return out.sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0) || b.progressM / b.lengthM - a.progressM / a.lengthM)
 }

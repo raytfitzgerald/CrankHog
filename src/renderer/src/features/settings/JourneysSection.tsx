@@ -4,8 +4,8 @@ import { Play, Trash2 } from 'lucide-react'
 import { journeyTotals, type Journey } from '@core/journeys/progress'
 import { distanceUnit, formatLongDistance } from '@core/units'
 import { db } from '../../db/db'
-import { GRAND, loadCourse, routeJourneys } from '../../journeys/catalogue'
-import { deleteJourney, startJourney } from '../../journeys/repo'
+import { GRAND, NATURE, loadCourse, routeJourneys } from '../../journeys/catalogue'
+import { deleteJourney, loopJourney, startJourney } from '../../journeys/repo'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -30,7 +30,7 @@ export function JourneysSection() {
     if (!pick) return
     setBusy(true)
     try {
-      const j = await startJourney(await loadCourse(pick))
+      const j = (await loopJourney(pick)) ?? (await startJourney(await loadCourse(pick)))
       setPrefs({ enabled: true, activeId: j.id, mode: 'continue' })
     } finally {
       setBusy(false)
@@ -103,6 +103,11 @@ export function JourneysSection() {
                   {g.name} · {km(g.lengthM)}
                 </option>
               ))}
+              {NATURE.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.name} · {km(n.lengthM)} a lap
+                </option>
+              ))}
               {routes.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name} (your route) · {km(r.lengthM)}
@@ -134,7 +139,7 @@ export function JourneysSection() {
                       <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
                     </div>
                     <div className="tabular mt-1 text-xs text-ink-dim">
-                      {km(j.progressM)} of {km(j.lengthM)} · {t.rides} {t.rides === 1 ? 'ride' : 'rides'}
+                      {j.loop ? `Next ride from ${km(j.progressM)} of a ${km(j.lengthM)} lap` : `${km(j.progressM)} of ${km(j.lengthM)}`} · {t.rides} {t.rides === 1 ? 'ride' : 'rides'}
                     </div>
                   </div>
                   {j.finishedAt === null && !active && (

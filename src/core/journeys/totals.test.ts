@@ -58,7 +58,7 @@ describe('journeyHighlights and stretchName', () => {
   })
 
   it('finds the longest, hilliest and fastest days and what was reached', () => {
-    const h = journeyHighlights({ ...journey, progressM: 130_000 }, [ride('a', { elevationGainM: 1200 }), ride('b', { movingS: 7200 }), ride('c', { movingS: 900 })], course.milestones)
+    const h = journeyHighlights({ ...journey, lengthM: 200_000, progressM: 130_000 }, [ride('a', { elevationGainM: 1200 }), ride('b', { movingS: 7200 }), ride('c', { movingS: 900 })], course.milestones)
     expect(h.longest).toEqual({ day: 2, m: 60_000 })
     expect(h.climbiest).toEqual({ day: 1, m: 1200 })
     // 30 km in 15 minutes

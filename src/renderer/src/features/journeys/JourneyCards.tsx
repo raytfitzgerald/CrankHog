@@ -19,7 +19,7 @@ export function SavedJourneyLine({ j }: { j: SavedJourney }) {
   const units = useSettings((s) => s.units)
   const km = (m: number) => `${formatLongDistance(m, units, m < 100_000 ? 1 : 0)} ${distanceUnit(units)}`
   const where =
-    j.kind === 'drop' ? `${j.name} · ${km(j.rodeM)} ridden` : `${j.name}${j.day !== null ? `, day ${j.day}` : ''} · ${km(j.rodeM)} today · ${km(j.progressM)} of ${km(j.lengthM)}`
+    j.kind === 'drop' ? `${j.name} · ${km(j.rodeM)} ridden` : j.loop ? `${j.name} · ${km(j.rodeM)} today · your next ride carries on ${km(j.progressM)} into the lap` : `${j.name}${j.day !== null ? `, day ${j.day}` : ''} · ${km(j.rodeM)} today · ${km(j.progressM)} of ${km(j.lengthM)}`
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-ink-dim" data-testid="saved-journey">
       <MapPinned className="size-4 text-accent" aria-hidden />

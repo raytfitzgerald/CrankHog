@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import type { JourneyCourse } from '@core/journeys/course'
 import { mapFrame } from '@core/journeys/map'
+import { lapsRidden, stretches } from '@core/journeys/progress'
 import { journeyHighlights, journeyStats, stretchName } from '@core/journeys/totals'
 import { distanceUnit, formatElevation, formatLongDistance, formatSpeedKmh, speedUnit } from '@core/units'
 import { db } from '../../db/db'
@@ -68,6 +69,7 @@ export function JourneyPage() {
   const kmh = (v: number) => `${formatSpeedKmh(v, speedUnits) ?? '—'} ${speedUnit(speedUnits)}`
   // only the road the rides still in History covered, over their time
   const speed = s.movingS > 0 && s.foundDistanceM > 0 ? kmh((s.foundDistanceM / s.movingS) * 3.6) : null
+  const onLap = (m: number) => (j.loop ? m % j.lengthM : m)
   const W = 960
   const H = 260
   const frame = course ? mapFrame(course.route.points, 0, course.lengthM, W, H, 18) : null
@@ -95,7 +97,7 @@ export function JourneyPage() {
               <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (100 * j.progressM) / Math.max(1, j.lengthM))}%` }} />
             </div>
             <span className="tabular shrink-0 text-sm text-ink-dim">
-              {dist(j.progressM)} of {dist(j.lengthM)}
+              {j.loop ? `${lapsRidden(j).toFixed(1)} laps · next ride from ${dist(j.progressM)} of ${dist(j.lengthM)}` : `${dist(j.progressM)} of ${dist(j.lengthM)}`}
             </span>
           </div>
         )}
@@ -105,9 +107,11 @@ export function JourneyPage() {
         <div className="mb-4 overflow-hidden rounded-2xl border border-line bg-panel-2">
           <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${j.name}, each ride's stretch in its own colour`}>
             <polyline points={frame.path(0, course.lengthM)} fill="none" stroke="var(--color-line-strong)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
-            {j.rides.map((r, i) => (
-              <polyline key={`${r.rideId}-${i}`} points={frame.path(r.fromM, r.toM)} fill="none" stroke={rideColour(i)} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
-            ))}
+            {j.rides.flatMap((r, i) =>
+              stretches(r, j.lengthM, j.loop).map(([from, to], k) => (
+                <polyline key={`${r.rideId}-${i}-${k}`} points={frame.path(from, to)} fill="none" stroke={rideColour(i)} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
+              )),
+            )}
             {(() => {
               const a = course.route.points[0]!
               const b = course.route.points.at(-1)!
@@ -120,9 +124,11 @@ export function JourneyPage() {
                 </>
               )
             })()}
-            <text x={W - 6} y={H - 6} textAnchor="end" fontSize={10} fill="var(--color-ink-faint)">
-              © OpenStreetMap contributors
-            </text>
+            {j.kind !== 'nature' && (
+              <text x={W - 6} y={H - 6} textAnchor="end" fontSize={10} fill="var(--color-ink-faint)">
+                © OpenStreetMap contributors
+              </text>
+            )}
           </svg>
         </div>
       )}
@@ -158,8 +164,8 @@ export function JourneyPage() {
               <tbody>
                 {j.rides.map((r, i) => {
                   const ride = byId.get(r.rideId)
-                  const from = course ? stretchName(course, r.fromM) : null
-                  const to = course ? stretchName(course, r.toM) : null
+                  const from = course ? stretchName(course, onLap(r.fromM)) : null
+                  const to = course ? stretchName(course, onLap(r.toM)) : null
                   return (
                     <tr
                       key={`${r.rideId}-${i}`}

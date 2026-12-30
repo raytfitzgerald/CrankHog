@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { BELLY, BONE, COACH_INK, darken, HIDE, HIDE_DARK, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
+import { BELLY, BONE, COACH_INK, darken, HIDE, HIDE_DARK, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import { SHIELD } from '../pixel-road/extras/rider'
@@ -100,6 +100,30 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
       a.dot(cx - s * 12, U(24), C.woodD)
       a.line(cx + s * 9, U(60), cx + s * 4, U(52), P('#d9a46a'), 1)
       return
+    case 'mountaineer': {
+      // the summit pack: from behind its white face and black bottom, both ice axes and the rope coiled over the top;
+      // from the front, what shows past the shoulders
+      const [web, steel, tool] = [P(MOUNTAINEER.web), P(MOUNTAINEER.steel), P(MOUNTAINEER.tool)]
+      a.rect(cx - 12, U(51), 25, 28, P(MOUNTAINEER.pack))
+      a.rect(cx - 12, U(29), 25, 6, web)
+      a.rect(cx - 13, U(54), 27, 4, P('#d3d7da'))
+      for (const d of [-1, 1]) {
+        a.line(cx + d * 5, U(57), cx + d * 13, U(54), P(MOUNTAINEER.rope), 4)
+        a.line(cx + d * 14, U(54), cx + d * 15, U(40), P(MOUNTAINEER.rope), 4)
+        for (let i = 0; i < 4; i++) a.dot(cx + d * 15, U(51 - i * 4), P(MOUNTAINEER.ropeFleck))
+      }
+      a.line(cx - 6, U(56), cx + 6, U(56), P(MOUNTAINEER.rope), 4)
+      if (back) for (const y of [46, 34]) a.rect(cx - 12, U(y), 25, 1, web)
+      for (const d of [-1, 1]) {
+        // an axe up each side, its pick out
+        const x = back ? cx + d * 6 : cx + d * 11
+        a.line(x, U(back ? 32 : 50), x + d, U(60), tool, 2)
+        if (back) a.line(x, U(26), x, U(33), web, 2)
+        a.line(x - d * 3, U(61), x + d * 4, U(62), steel, 2)
+        a.line(x + d * 4, U(62), x + d * 9, U(57), steel, 1)
+      }
+      return
+    }
     case 'shield': {
       // round and as wide as the shoulders: its leather inside from the front, its face and the red lambda from behind
       const [y, r] = [U(38), 19]

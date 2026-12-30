@@ -255,7 +255,9 @@ for (const [def, kind] of all) {
 }
 // catalogue order, so the picker lists them the way catalogue.mjs does
 const order = all.map(([d]) => d.id)
-index.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+// roads made up for CrankHog (scripts/nature) aren't built here: they stay, at the end
+const place = (id) => (order.includes(id) ? order.indexOf(id) : order.length)
+index.sort((a, b) => place(a.id) - place(b.id))
 writeFileSync(join(OUT, 'index.json'), JSON.stringify(index, null, 1))
 console.log(`wrote ${index.length} journeys to ${OUT}`)
 if (failed.length) {

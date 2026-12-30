@@ -25,7 +25,7 @@ export const SPORT_BIT = { ride: 1, run: 2, swim: 4, other: 8 } as const
 export interface PassportEntry {
   courseId: string
   name: string
-  kind: 'drop' | 'grand'
+  kind: 'drop' | 'grand' | 'nature'
   lengthM: number
   progressM: number
   finishedAt: number | null

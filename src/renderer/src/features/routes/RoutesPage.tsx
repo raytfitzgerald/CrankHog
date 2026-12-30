@@ -9,6 +9,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { cn } from '../../ui/cn'
 import { ROUTE_FILE_EXTENSIONS, importRouteFile, listRoutes, offeredHere } from '../../routes/routes-repo'
 import { FlatCourses } from './FlatCourses'
+import { NatureRoutes } from './NatureRoutes'
 import { RouteCard } from './RouteCard'
 import { RouteDetailDialog, type Notice } from './RouteDetailDialog'
 
@@ -123,6 +124,8 @@ export function RoutesPage() {
           </div>
         )}
       </section>
+
+      <NatureRoutes onNotice={setNotice} />
 
       <FlatCourses onNotice={setNotice} />
 

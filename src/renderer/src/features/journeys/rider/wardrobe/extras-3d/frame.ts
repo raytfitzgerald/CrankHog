@@ -59,6 +59,8 @@ export interface Kx {
   /** The bike's frame: a costume's briefcase and whisk ride only on one built like the road bike's. */
   bikeFrame: BikeLook['frame']
   backZ: number
+  /** The dressed body, where it stood in its rest pose, and where its chest and pelvis were then, m. */
+  rest: { body: THREE.SkinnedMesh; at: THREE.Matrix4; chest: V3; pelvis: V3 } | null
   saddle: V3
   bar: V3
   rear: V3
@@ -202,6 +204,7 @@ export class Extras3D {
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned ??= o as THREE.SkinnedMesh
     })
     let backZ = -0.12
+    let rest: Kx['rest'] = null
     let helmTop = 0.105
     let eyes = new THREE.Vector3()
     // the pose it's in now, to put it back in once the frames are on (the avatar poses it its own way)
@@ -224,6 +227,7 @@ export class Extras3D {
       if (skinned) {
         const s: THREE.SkinnedMesh = skinned
         s.updateMatrixWorld(true)
+        rest = { body: s, at: s.matrixWorld.clone(), chest, pelvis: pelF.position.clone() }
         const pos = s.geometry.getAttribute('position')
         const p = new THREE.Vector3()
         let z = Infinity
@@ -269,6 +273,7 @@ export class Extras3D {
       helmet: rig.helmetObject,
       bikeFrame: rig.bikeFrame,
       backZ,
+      rest,
       saddle: rig.saddle.clone(),
       bar: rig.barPoint.clone(),
       rear: centres[0] ?? new THREE.Vector3(0, 0.34, -0.5),

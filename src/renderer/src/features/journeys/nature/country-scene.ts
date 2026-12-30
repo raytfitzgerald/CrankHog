@@ -1,0 +1,489 @@
+import {
+  FINEST, pathAt, soonest, TILE_CELLS, tileId, tileIndex, tilesFrom, tileSize, toCountry, type Country, type CountryLook, type RoadPath, type Shade, type Tile, type TileKey,
+  sunAt,
+} from '@core/nature'
+import * as THREE from 'three'
+import { countryUniforms, sunDirection } from './country-shaders'
+import { groundLook, groundMaterial, roadMaterial } from './ground-material'
+import { openLand, type LandClient } from './land-client'
+import type { LandReply } from './land-server'
+import { CountryPlants } from './plants-scene'
+import { lakeWater, skyDome, skyUniforms, type WaterUniforms } from './sky-and-water'
+
+// A made-up country as three.js draws it: the ground in squares, the road, what
+// grows, the lakes and the sky. It goes in the rider layer's own scene, under
+// the same sun as the riders. Everything's placed in the country's own metres
+// (x east, y up, z south of its middle) and moved into the scene as a whole.
+
+/** What seen in a lake is on this layer too. */
+const MIRRORED = 7
+/** Squares asked for at once. */
+const IN_FLIGHT = 28
+/** Shown by now, coarse in places, on a device too slow to have it all, ms. */
+const SETTLE_BY_MS = 12_000
+/** Squares kept for the way back, and for the next lap. */
+const KEEP_TILES = 620
+const ROAD_CHUNKS = 40
+const ROAD_STEP_M = 3
+const ACROSS = [-2.75, -1.4, 0, 1.4, 2.75] as const
+/** A lake's mirror picture is only taken this near it, m. */
+const MIRROR_M = 2_600
+/** The least of the sun left on a rider in a mountain's shadow. */
+const IN_SHADE = 0.12
+
+/** The light a road pack asks for (rider-layer's `lightUp`). */
+export type CountryLight = 'day' | 'golden' | 'moon' | 'snow' | 'rain' | 'fog' | 'sandstorm' | 'meteors'
+
+/** Overcast and what's in the air: the sky's and the haze's colours, how far you see, and the light left. */
+const WEATHER: Partial<Record<CountryLight, { sky: string; haze: string; hazeM: number; sun: number; fill: number }>> = {
+  snow: { sky: '#c3ccd8', haze: '#c9d2de', hazeM: 2_600, sun: 0.28, fill: 1.35 },
+  rain: { sky: '#8f9aa8', haze: '#97a3b2', hazeM: 4_200, sun: 0.2, fill: 0.95 },
+  fog: { sky: '#c4c9cf', haze: '#c8cdd2', hazeM: 420, sun: 0.25, fill: 1.2 },
+  sandstorm: { sky: '#c79a63', haze: '#c99c66', hazeM: 700, sun: 0.35, fill: 1.1 },
+}
+
+export interface CountryLights {
+  sky: string
+  ground: string
+  skyPower: number
+  sun: string
+  sunPower: number
+  at: readonly [number, number, number]
+}
+
+interface Square {
+  key: TileKey
+  mesh: THREE.Mesh | null
+  tile: Tile | null
+  used: number
+}
+
+export class CountryScene {
+  readonly group = new THREE.Group()
+  readonly sky: THREE.Mesh
+  /** Drawn once and for all with a sun of its own power. */
+  readonly exposure: number
+  private readonly u
+  private readonly groundU = { snowM: { value: 0 }, tundra: { value: 0 }, grassA: { value: new THREE.Color() }, grassB: { value: new THREE.Color() } }
+  private readonly skyU = skyUniforms()
+  private readonly water: WaterUniforms = { mirror: { value: null }, through: { value: new THREE.Matrix4() }, mirrored: { value: 0 }, seconds: { value: 0 } }
+  private readonly ground: THREE.Material
+  private readonly road: THREE.Material
+  private readonly plants: CountryPlants
+  private readonly lakes: THREE.Mesh[] = []
+  private readonly squares = new Map<number, Square>()
+  private readonly byAsk = new Map<number, Square>()
+  private readonly index = new THREE.BufferAttribute(tileIndex(), 1)
+  private readonly roadGroup = new THREE.Group()
+  private mirror: THREE.WebGLRenderTarget | null = null
+  private client: LandClient | null = null
+  private shade: Shade | null = null
+  private golden = false
+  private goldenHere = false
+  private light: CountryLight = 'day'
+  private at = { x: Infinity, y: Infinity }
+  private stale = true
+  private frames = 0
+  private settled = false
+  private readonly begun = performance.now()
+  private closed = false
+  private readonly place = new THREE.Vector3()
+  private readonly look = new THREE.Color()
+
+  constructor(
+    readonly country: Country,
+    readonly path: RoadPath,
+    /** Called once there's a whole picture from where the camera is. */
+    private readonly ready: () => void,
+    private readonly failed: (e: unknown) => void,
+  ) {
+    this.exposure = country.look.exposure
+    this.u = countryUniforms(country.boxM)
+    this.ground = groundMaterial(this.u, this.groundU)
+    this.road = roadMaterial(this.u)
+    this.group.matrixAutoUpdate = false
+    this.plants = new CountryPlants(this.u, (kind, i, j) => this.client?.ask({ type: 'plant', id: `${kind}/${i}/${j}`, kind, i, j }), MIRRORED)
+    this.sky = skyDome(this.u, this.skyU)
+    this.sky.layers.enable(MIRRORED)
+    for (const l of country.lakes) {
+      const m = lakeWater(l, this.u, this.water, this.skyU)
+      this.lakes.push(m)
+      this.group.add(m)
+    }
+    this.layRoad()
+    this.group.add(this.roadGroup, this.plants.group)
+    this.setLight('day')
+    openLand(country.courseId, path, false, (r) => this.heard(r))
+      .then((c) => {
+        if (this.closed) return c.close()
+        this.client = c
+        this.stale = true
+      })
+      .catch((e: unknown) => {
+        if (!this.closed) failed(e)
+      })
+  }
+
+  private layRoad(): void {
+    const { path } = this
+    const chunkM = path.lapM / ROAD_CHUNKS
+    const steps = Math.ceil(chunkM / ROAD_STEP_M)
+    for (let c = 0; c < ROAD_CHUNKS; c++) {
+      const from = pathAt(path, c * chunkM)
+      const position: number[] = []
+      const normal: number[] = []
+      const uv: number[] = []
+      const idx: number[] = []
+      for (let s = 0; s <= steps; s++) {
+        const m = c * chunkM + (s / steps) * chunkM
+        const p = pathAt(path, m)
+        const [rx, ry] = [Math.cos(p.heading), -Math.sin(p.heading)]
+        const g = p.gradePct / 100
+        const l = Math.hypot(g, 1)
+        for (const a of ACROSS) {
+          position.push(p.x + rx * a - from.x, p.z + 0.03 - Math.abs(a) * 0.012 - from.z, -(p.y + ry * a - from.y))
+          normal.push((-Math.sin(p.heading) * g) / l, 1 / l, (Math.cos(p.heading) * g) / l)
+          uv.push(a, m)
+        }
+        if (s === 0) continue
+        for (let i = 0; i < ACROSS.length - 1; i++) {
+          const e = (s - 1) * ACROSS.length + i
+          idx.push(e, e + 1, e + ACROSS.length, e + 1, e + ACROSS.length + 1, e + ACROSS.length)
+        }
+      }
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+      g.setIndex(idx)
+      g.computeBoundingSphere()
+      const mesh = new THREE.Mesh(g, this.road)
+      mesh.position.set(from.x, from.z, -from.y)
+      mesh.receiveShadow = true
+      mesh.updateMatrix()
+      mesh.matrixAutoUpdate = false
+      this.roadGroup.add(mesh)
+    }
+  }
+
+  private picture(px: Uint8Array<ArrayBuffer>, size: number, repeat: boolean): THREE.DataTexture {
+    const t = new THREE.DataTexture(px, size, size, THREE.RGBAFormat)
+    t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping
+    t.magFilter = THREE.LinearFilter
+    t.minFilter = THREE.LinearMipmapLinearFilter
+    t.generateMipmaps = true
+    if (repeat) t.anisotropy = 4
+    t.needsUpdate = true
+    return t
+  }
+
+  private heard(r: LandReply): void {
+    if (this.closed) return
+    if (r.type === 'failed') this.failed(new Error(r.why))
+    else if (r.type === 'noise') this.u.noise.value = this.picture(r.px, r.size, true)
+    else if (r.type === 'light') {
+      this.shade = r.shade
+      this.goldenHere = r.golden
+      this.u.shade.value?.dispose()
+      this.u.shade.value = this.picture(r.shade.px as Uint8Array<ArrayBuffer>, r.shade.n, false)
+      this.setLight(this.light)
+      this.stale = true
+    } else if (r.type === 'plant') {
+      const [kind, i, j] = r.id.split('/') as ['tree', string, string]
+      this.plants.got(kind, Number(i), Number(j), r.plants, r.golden)
+    } else {
+      const s = this.byAsk.get(r.id)
+      this.byAsk.delete(r.id)
+      this.askOn()
+      if (!s) return
+      const t = r.tile
+      const g = new THREE.BufferGeometry()
+      g.setIndex(this.index)
+      g.setAttribute('position', new THREE.BufferAttribute(t.position, 3))
+      g.setAttribute('normal', new THREE.BufferAttribute(t.normal, 4, true))
+      g.setAttribute('about', new THREE.BufferAttribute(t.about, 4))
+      const half = t.size / 2
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(half, (t.low + t.high) / 2, -half), Math.hypot(half * Math.SQRT2, (t.high - t.low) / 2) + 5)
+      const mesh = new THREE.Mesh(g, this.ground)
+      mesh.position.set(t.x, 0, -t.y)
+      mesh.updateMatrix()
+      mesh.matrixAutoUpdate = false
+      mesh.receiveShadow = true
+      mesh.visible = false
+      mesh.layers.enable(MIRRORED)
+      s.mesh = mesh
+      s.tile = t
+      this.group.add(mesh)
+      this.stale = true
+    }
+  }
+
+  /** The light a road pack asks for; returns the lights for the riders' scene. */
+  setLight(k: CountryLight): CountryLights {
+    this.light = k
+    const wantGolden = k === 'golden'
+    if (wantGolden !== this.golden) {
+      this.golden = wantGolden
+      this.client?.ask({ type: 'light', golden: wantGolden })
+    }
+    const look: CountryLook = this.golden ? this.country.golden : this.country.look
+    const w = WEATHER[k]
+    const moon = k === 'moon'
+    groundLook(this.groundU, k === 'snow' ? { ...look, snowM: 1_250 } : look)
+    const { u, skyU } = this
+    u.bare.value = moon ? 1 : 0
+    u.hazeCol.value.set(moon ? '#000000' : (w?.haze ?? look.haze))
+    u.hazeSun.value.set(moon ? '#000000' : (w?.haze ?? look.hazeSun))
+    u.hazeM.value = moon ? 1e7 : (w?.hazeM ?? look.hazeM)
+    sunDirection(look, u.toSun.value)
+    skyU.top.value.set(moon ? '#000000' : (w?.sky ?? look.top))
+    skyU.mid.value.set(moon ? '#000000' : (w?.sky ?? look.mid))
+    skyU.horizon.value.set(moon ? '#000000' : (w?.haze ?? look.horizon))
+    skyU.sunCol.value.set(look.sun).multiplyScalar(moon ? 1 : w ? 0 : 1)
+    skyU.cirrus.value = moon || w ? 0 : look.cirrus
+    this.plants.group.visible = !moon
+    const at = u.toSun.value
+    return {
+      sky: moon ? '#8a90a0' : (w?.sky ?? look.sky),
+      ground: moon ? '#1c1e24' : look.ground,
+      skyPower: moon ? 0.5 : look.skyPower * (w?.fill ?? 1),
+      sun: moon ? '#ffffff' : look.sun,
+      sunPower: look.sunPower * (w?.sun ?? 1),
+      at: [at.x, at.y, at.z],
+    }
+  }
+
+  /** Where a place on the globe is here: x east and z south of the middle. */
+  spot(lon: number, lat: number): { x: number; y: number } {
+    return toCountry(this.country, lat, lon)
+  }
+
+  /** How much of the sun gets to a place past the mountains, never quite none. */
+  sunOn(x: number, y: number): number {
+    return this.shade ? Math.max(IN_SHADE, sunAt(this.shade, this.country.boxM, x, y)) : 1
+  }
+
+  /** The ground's height at a place from the finest square there is here, or null before there's one. */
+  groundAt(x: number, y: number): number | null {
+    const { boxM } = this.country
+    for (let level = FINEST; level >= 0; level--) {
+      const size = tileSize(boxM, level)
+      const key = { level, i: Math.floor((x + boxM / 2) / size), j: Math.floor((y + boxM / 2) / size) }
+      const t = this.squares.get(tileId(key))?.tile
+      if (!t) continue
+      const cell = size / TILE_CELLS
+      const fx = Math.min(TILE_CELLS - 1e-3, Math.max(0, (x - t.x) / cell))
+      const fy = Math.min(TILE_CELLS - 1e-3, Math.max(0, (y - t.y) / cell))
+      const [a, b] = [Math.floor(fx), Math.floor(fy)]
+      const [s, v] = [fx - a, fy - b]
+      const h = (p: number, q: number) => t.position[(q * (TILE_CELLS + 1) + p) * 3 + 1]!
+      return (h(a, b) * (1 - s) + h(a + 1, b) * s) * (1 - v) + (h(a, b + 1) * (1 - s) + h(a + 1, b + 1) * s) * v
+    }
+    return null
+  }
+
+  private ask(key: TileKey): Square {
+    const id = tileId(key)
+    const had = this.squares.get(id)
+    if (had) return had
+    const s: Square = { key, mesh: null, tile: null, used: this.frames }
+    this.squares.set(id, s)
+    this.byAsk.set(id, s)
+    this.client!.ask({ type: 'tile', id, key })
+    return s
+  }
+
+  /** The squares still to ask for, the soonest needed first. */
+  private wanted: TileKey[] = []
+
+  /** Asks for as many as the worker should have waiting. Each answer asks for the next, so a slow frame rate doesn't slow the ground too. */
+  private askOn(): void {
+    while (this.byAsk.size < IN_FLIGHT && this.wanted.length > 0) this.ask(this.wanted.shift()!)
+  }
+
+  /** Which squares to draw from `x`, `y`, asking for the ones that aren't here. Returns how many are missing. */
+  private choose(x: number, y: number): number {
+    const { boxM } = this.country
+    let missing = 0
+    const want: TileKey[] = []
+    for (const k of tilesFrom(boxM, x, y)) for (let up = k; ; up = { level: up.level - 1, i: up.i >> 1, j: up.j >> 1 }) {
+      const s = this.squares.get(tileId(up))
+      if (!s) want.push(up)
+      else s.used = this.frames
+      if (!s?.mesh) missing++
+      if (up.level === 0) break
+    }
+    this.wanted = soonest(boxM, x, y, want)
+    this.askOn()
+    if (this.wanted.length > 0) this.stale = true
+    const here = (level: number, i: number, j: number) => !!this.squares.get(tileId({ level, i, j }))?.mesh
+    for (const s of this.squares.values()) if (s.mesh) s.mesh.visible = false
+    // a square gives way to its four parts once all four are here
+    for (const k of tilesFrom(boxM, x, y, (p) => here(p.level + 1, p.i * 2, p.j * 2) && here(p.level + 1, p.i * 2 + 1, p.j * 2) && here(p.level + 1, p.i * 2, p.j * 2 + 1) && here(p.level + 1, p.i * 2 + 1, p.j * 2 + 1))) {
+      const m = this.squares.get(tileId(k))?.mesh
+      if (m) m.visible = true
+    }
+    if (this.squares.size > KEEP_TILES) {
+      const old = [...this.squares.values()].filter((s) => s.mesh && s.used < this.frames).sort((a, b) => a.used - b.used)
+      for (const s of old.slice(0, this.squares.size - KEEP_TILES)) {
+        this.letGo(s)
+        this.squares.delete(tileId(s.key))
+      }
+    }
+    return missing
+  }
+
+  private letGo(s: Square): void {
+    if (!s.mesh) return
+    this.group.remove(s.mesh)
+    // the index is every square's
+    s.mesh.geometry.index = null
+    s.mesh.geometry.dispose()
+  }
+
+  /**
+   * Before a frame: `anchor` is the scene's middle on the globe, `eye` the camera in the scene, `amount` how much of what
+   * grows a device can draw (0 to 1), `fog` the fog prank's thickness, `sunBack` undoes the riders' own shade.
+   */
+  update(anchor: { lon: number; lat: number; ele: number }, eye: THREE.Vector3, o: { amount: number; fog: number; sunBack: number; seconds: number }): void {
+    this.frames++
+    const a = this.spot(anchor.lon, anchor.lat)
+    // the scene measures east at its own latitude, the country at its middle's
+    const s = Math.cos((anchor.lat * Math.PI) / 180) / Math.cos((this.country.lat * Math.PI) / 180)
+    this.group.matrix.makeScale(s, 1, 1).setPosition(-a.x * s, -anchor.ele, a.y)
+    this.group.matrixWorldNeedsUpdate = true
+    const { u } = this
+    u.frame.value.set(-a.x * s, -anchor.ele, a.y, s)
+    u.eye.value.copy(eye)
+    u.sunBack.value = o.sunBack
+    this.water.seconds.value = o.seconds
+    this.plants.blow(o.seconds)
+    if (o.fog > 0) {
+      const clear = WEATHER[this.light]?.hazeM ?? (this.golden ? this.country.golden : this.country.look).hazeM
+      u.hazeM.value = clear * (1 - o.fog) ** 2 + 60 * o.fog
+      u.hazeCol.value.lerp(this.look.set('#c8cdd2'), o.fog)
+    } else if (this.fogged) this.setLight(this.light)
+    this.fogged = o.fog > 0
+    if (!this.client || !this.shade) return
+    const x = eye.x / s + a.x
+    const y = a.y - eye.z
+    if (this.stale || Math.hypot(x - this.at.x, y - this.at.y) > 3) {
+      this.stale = false
+      this.at = { x, y }
+      const missing = this.choose(x, y)
+      const growing = this.plants.update(x, y, o.amount, this.goldenHere)
+      const more = missing > 0 || growing > 0
+      if (more) this.stale = true
+      const enough = !more || (performance.now() - this.begun > SETTLE_BY_MS && !!this.squares.get(tileId({ level: 0, i: 0, j: 0 }))?.mesh)
+      if (enough && !this.settled && u.noise.value) {
+        this.settled = true
+        this.ready()
+      }
+    }
+  }
+
+  private fogged = false
+
+  /** The tree's picture and the lakes' mirror, taken before the frame itself. `through` is the frame's own projection. */
+  takePictures(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, mirrors: boolean): void {
+    this.plants.takePictures(renderer)
+    this.water.mirrored.value = 0
+    if (!mirrors || !this.settled) return
+    const { u } = this
+    const eye = u.eye.value
+    const ground = u.frame.value.y
+    let near: THREE.Mesh | null = null
+    let nearM = MIRROR_M
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix)
+    const ball = new THREE.Sphere()
+    for (const l of this.lakes) {
+      ball.copy(l.geometry.boundingSphere!).applyMatrix4(l.matrixWorld)
+      const d = ball.center.distanceTo(eye) - ball.radius
+      if (d < nearM && frustum.intersectsSphere(ball)) {
+        nearM = d
+        near = l
+      }
+    }
+    if (!near) return
+    const level = near.position.y + ground
+    if (eye.y <= level) return
+    const { x: w, y: h } = renderer.getDrawingBufferSize(new THREE.Vector2())
+    const [mw, mh] = [Math.ceil(w / 2), Math.ceil(h / 2)]
+    this.mirror ??= new THREE.WebGLRenderTarget(mw, mh, { type: THREE.HalfFloatType })
+    if (this.mirror.width !== mw || this.mirror.height !== mh) this.mirror.setSize(mw, mh)
+    // the country upside down under the water, seen from where the camera is
+    const flip = new THREE.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * level, 0)
+    const kept = this.group.matrix.clone()
+    const keptFrame = u.frame.value.y
+    this.group.matrix.premultiply(flip)
+    this.group.matrixWorldNeedsUpdate = true
+    u.frame.value.y = 2 * level - keptFrame
+    u.upright.value = -1
+    this.skyU.up.value = -1
+    for (const l of this.lakes) l.visible = false
+    const seen = new THREE.Camera()
+    seen.layers.set(MIRRORED)
+    seen.projectionMatrix.copy(clippedAt(camera.projectionMatrix, level))
+    seen.projectionMatrixInverse.copy(seen.projectionMatrix).invert()
+    const due = renderer.shadowMap.needsUpdate
+    renderer.shadowMap.needsUpdate = false
+    renderer.setRenderTarget(this.mirror)
+    renderer.clear()
+    renderer.render(scene, seen)
+    renderer.setRenderTarget(null)
+    renderer.shadowMap.needsUpdate = due
+    for (const l of this.lakes) l.visible = true
+    this.skyU.up.value = 1
+    u.upright.value = 1
+    u.frame.value.y = keptFrame
+    this.group.matrix.copy(kept)
+    this.group.matrixWorldNeedsUpdate = true
+    this.water.mirror.value = this.mirror.texture
+    this.water.through.value.copy(camera.projectionMatrix)
+    this.water.mirrored.value = 1
+  }
+
+  /** Whether there's still something of the picture on its way. */
+  waiting(): number {
+    return this.settled && !this.stale ? 0 : this.byAsk.size + 1
+  }
+
+  /** The lights of the riders' scene, seen in the lakes too. */
+  shareLights(...lights: THREE.Light[]): void {
+    for (const l of lights) l.layers.enable(MIRRORED)
+  }
+
+  dispose(): void {
+    this.closed = true
+    this.client?.close()
+    for (const s of this.squares.values()) this.letGo(s)
+    this.squares.clear()
+    this.plants.dispose()
+    for (const m of [...this.lakes, this.sky, ...this.roadGroup.children] as THREE.Mesh[]) m.geometry.dispose()
+    for (const m of [...this.lakes, this.sky]) (m as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose()
+    this.ground.dispose()
+    this.road.dispose()
+    this.mirror?.dispose()
+    this.u.noise.value?.dispose()
+    this.u.shade.value?.dispose()
+    this.group.removeFromParent()
+    this.sky.removeFromParent()
+  }
+}
+
+/** `through` with everything above the height `level` cut off at its near side, for what's upside down under a lake. */
+export function clippedAt(through: THREE.Matrix4, level: number): THREE.Matrix4 {
+  const plane = new THREE.Vector4(0, -1, 0, level + 0.05)
+  const back = through.clone().invert()
+  // the plane as the projection has it, and the corner of the view furthest inside it
+  const c = plane.clone().applyMatrix4(back.clone().transpose())
+  const corner = new THREE.Vector4(Math.sign(c.x) || 1, Math.sign(c.y) || 1, 1, 1).applyMatrix4(back)
+  const k = 2 / plane.dot(corner)
+  const out = through.clone()
+  const e = out.elements
+  e[2] = plane.x * k - e[3]!
+  e[6] = plane.y * k - e[7]!
+  e[10] = plane.z * k - e[11]!
+  e[14] = plane.w * k - e[15]!
+  return out
+}

@@ -19,6 +19,11 @@ export async function deleteJourney(id: string): Promise<void> {
   await db().journeys.delete(id)
 }
 
+/** The rider's journey on a loop, which there's only one of (the latest, should two devices each have begun one). */
+export async function loopJourney(courseId: string): Promise<Journey | null> {
+  return (await listJourneys()).find((j) => j.courseId === courseId && j.loop === true) ?? null
+}
+
 export async function startJourney(course: JourneyCourse): Promise<Journey> {
   const j = newJourney(course, `j-${course.id}-${Date.now().toString(36)}`, Date.now())
   await saveJourney(j)

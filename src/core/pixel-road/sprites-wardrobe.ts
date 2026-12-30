@@ -258,6 +258,9 @@ export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoul
       case 'cuirass':
         // a shine down the back, the shadow under the chest
         return across < -1.2 ? (trim[1] ?? null) : across > 1.2 && u > 0.3 ? (trim[0] ?? null) : null
+      case 'alpine':
+        // the shell jacket: charcoal sweeping up the flank under a yellow line, ember above it
+        return u < 0.34 + across * 0.05 ? trim[0]! : u < 0.34 + across * 0.05 + 1.2 / len ? (trim[1] ?? null) : null
       case 'hog-rider':
         // the hog's hide: a darker stripe down its back, its belly paler, and bristles all over the rest
         if (across < -1.2) return trim[0] ?? null
@@ -305,6 +308,8 @@ export function arm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: Vec
     pen.body.dot(X, Y + 1, kit.skin)
     return
   }
+  // the shell jacket's sleeve goes on to the glove, charcoal from the elbow
+  if (j.pattern === 'alpine') return pen.L(elbow, lerp(elbow, hand, 0.9), hex(j.trim[0]!))
   pen.L(elbow, hand, kit.skin)
   if (bare) pen.L(lerp(elbow, hand, 0.25), lerp(elbow, hand, 0.8), hex(j.base))
 }
@@ -324,7 +329,7 @@ export function farArm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: 
   }
   const bare = j.pattern === 'cuirass' || j.pattern === 'skeleton'
   pen.L(shoulder, elbow, bare ? kit.skinFar : kit.jerseyShade)
-  pen.L(elbow, hand, kit.skinFar)
+  pen.L(elbow, hand, j.pattern === 'alpine' ? shade(j.trim[0]!) : kit.skinFar)
 }
 
 /**
@@ -388,10 +393,15 @@ export function leg(pen: Pen, p: PantsLook, kit: Kit, at: LegAt): void {
   } else {
     L(hip, knee, shorts, 3)
     if (p.pattern === 'panel') L(lerp(hip, knee, 0.1), lerp(hip, knee, 0.9), tone(p.trim), 1)
-    // a shop costume's knickers (socks in the trim's colour) cover the shin: no skin peeks out between the two
-    L(knee, pedal, p.pattern === 'knickers' && p.trim === p.socks ? tone(p.socks) : skin, 2)
-    const cover = p.pattern === 'tights' ? 0.85 : p.pattern === 'warmers' ? 0.5 : p.pattern === 'knickers' ? 0.3 : 0
+    // a shop costume's knickers (socks in the trim's colour) cover the shin, as mountain boots do: no skin peeks out between the two
+    L(knee, pedal, p.pattern === 'alpine' || (p.pattern === 'knickers' && p.trim === p.socks) ? tone(p.socks) : skin, 2)
+    const cover = p.pattern === 'tights' ? 0.85 : p.pattern === 'alpine' ? 0.5 : p.pattern === 'warmers' ? 0.5 : p.pattern === 'knickers' ? 0.3 : 0
     if (cover) L(knee, lerp(knee, pedal, cover), shorts, 2)
+    if (p.pattern === 'alpine') {
+      // the knee panel, and tall yellow boots under it
+      L(lerp(hip, knee, 0.86), lerp(knee, pedal, 0.14), tone(p.trim), 2)
+      L(lerp(knee, pedal, 0.5), pedal, tone(p.socks), 3)
+    }
     if (p.pattern === 'knickers') {
       L(lerp(knee, pedal, 0.3), pedal, tone(p.socks), 2)
       for (const t of [0.5, 0.75]) {
@@ -750,6 +760,12 @@ export function helmetDetails(body: Canvas, h: HelmetLook, X: number, Y: number,
       if (e) eyewear(body, e, X, Y)
       body.rect(X + 1, Y - 1, 4, 2, trim)
       return
+    case 'alpine':
+      // two stripes along the shell, and a headlamp over the brow
+      body.rect(X - 4, Y - 4, 4, 1, trim)
+      body.rect(X + 2, Y - 3, 2, 2, NIGHT)
+      body.dot(X + 3, Y - 3, hex('#ffe9a8'))
+      return eye()
     case 'crested':
       // the eye slot, the opening down the face beside the nose guard, a glint on the bowl
       body.rect(X + 1, Y - 1, 4, 1, NIGHT)
@@ -789,6 +805,14 @@ export function eyewear(body: Canvas, e: EyewearLook, X: number, Y: number): voi
       body.rect(X - 1, Y - 1, 7, 1, frame)
       body.rect(X + 1, Y, 5, 1, lens)
       body.rect(X + 1, Y + 1, 4, 1, lens)
+      return
+    case 'alpine':
+      // glacier goggles: one tall mirrored lens from the brow to the cheek, its strap going back round the helmet
+      body.rect(X - 4, Y - 1, 5, 2, frame)
+      body.rect(X, Y - 2, 6, 1, frame)
+      body.rect(X + 1, Y - 1, 5, 3, lens)
+      body.rect(X + 1, Y + 2, 4, 1, frame)
+      body.rect(X + 3, Y - 1, 2, 1, mix(lens, hex(BRAND.board), 0.55))
       return
     case 'goggles':
       // a strap round the helmet to a round cup over the eye, its glass in the middle

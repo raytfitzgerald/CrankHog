@@ -32,6 +32,8 @@ export type Unlock =
    * unlisted until then, like a secret, and opens from the saved ride on every device.
    */
   | { kind: 'mission'; id: 'hoarfrost' }
+  /** Ridden on one course, ever, over as many rides as it takes: the mountaineer's outfit, on the Tuskhorn Loop. */
+  | { kind: 'route'; courseId: 'tuskhorn-loop'; km: number }
   /** Bought with Hogbucks in the shop (core/hogbucks/shop.ts): open once the database says the rider owns it. `price` is for its card. */
   | { kind: 'bought'; price: number }
 

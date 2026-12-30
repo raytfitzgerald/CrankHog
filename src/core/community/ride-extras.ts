@@ -17,6 +17,8 @@ export interface TallyCourse {
   bridges: readonly Pick<Bridge, 'fromM' | 'toM'>[]
   /** The climbs to time: none when the ride isn't on the course's real terrain (a flat ride up a pass is no climb). */
   climbs: readonly Pick<Climb, 'id' | 'fromM' | 'toM'>[]
+  /** Ridden round and round: past the lap's end the dot is at its start again. */
+  loop?: boolean
 }
 
 /**
@@ -29,6 +31,9 @@ export interface TallyCourse {
  * timed in moving seconds from passing its foot to passing its top in one go:
  * riding back below the foot calls it off, and a ride that ends on the way up
  * doesn't count. A climb ridden more than once keeps its best time.
+ *
+ * On a loop the stretch ridden runs on past the lap's end (`toM - fromM` is what
+ * was ridden, laps and all).
  */
 export class CourseTally {
   private pos: number
@@ -59,6 +64,12 @@ export class CourseTally {
       this.move(reversed ? this.course.lengthM : 0, movingS)
       this.reversed = reversed
     }
+    if (this.course.loop && positionM < this.pos - this.course.lengthM / 2) {
+      // round the lap's end since the last tick
+      this.move(this.course.lengthM, movingS)
+      this.pos = 0
+      this.rearm(0)
+    }
     this.move(positionM, movingS)
   }
 
@@ -88,6 +99,12 @@ export class CourseTally {
         }
       }
     }
+    this.rearm(to)
+  }
+
+  /** Back at `to`: a bridge past it counts again, and a climb whose foot is past it is called off. */
+  private rearm(to: number): void {
+    const { bridges, climbs } = this.course
     for (let i = 0; i < bridges.length; i++) if (to <= bridges[i]!.fromM) this.armed[i] = true
     for (let i = 0; i < climbs.length; i++) if (to < climbs[i]!.fromM) this.startedAt[i] = null
   }
@@ -95,7 +112,8 @@ export class CourseTally {
   /** The journey's part of the extras. */
   result(): Pick<RideExtras, 'journey' | 'bridges' | 'climbs'> {
     const out: Pick<RideExtras, 'journey' | 'bridges' | 'climbs'> = {}
-    if (this.rideM >= MIN_JOURNEY_M) out.journey = { courseId: this.course.id, fromM: this.startM, toM: Math.min(this.course.lengthM, Math.max(this.startM, this.furthest)) }
+    const toM = this.course.loop ? this.startM + this.rideM : Math.min(this.course.lengthM, Math.max(this.startM, this.furthest))
+    if (this.rideM >= MIN_JOURNEY_M) out.journey = { courseId: this.course.id, fromM: this.startM, toM }
     if (this.bridgesCrossed > 0) out.bridges = this.bridgesCrossed
     const climbs: ClimbTime[] = []
     for (const c of this.course.climbs) {

@@ -32,6 +32,19 @@ describe('computeUnlocks', () => {
     for (const id of kit) expect(done.unlocked.has(id)).toBe(true)
   })
 
+  it('opens the mountaineer’s outfit at 100 km on the Tuskhorn Loop, over as many real rides as it takes', () => {
+    const outfit = CATALOG.filter((i) => i.unlock.kind === 'route').map((i) => i.id)
+    expect(outfit.sort()).toEqual(['back.mountaineer', 'eyewear.mountaineer', 'helmet.mountaineer', 'jersey.mountaineer', 'pants.mountaineer'])
+    const loop = (m: number, over: Partial<UnlockRide> = {}) => ride({ course: { id: 'tuskhorn-loop', m }, ...over })
+    const open = (rides: UnlockRide[]) => outfit.filter((id) => computeUnlocks(input({ rides })).unlocked.has(id))
+    // short of it, with a simulated ride, one on another road and one on no road at all, none of which count
+    const short = [loop(46_630), loop(53_000), loop(90_000, { simulated: true }), ride({ course: { id: 'stelvio', m: 90_000 } }), ride({ distanceM: 200_000 })]
+    expect(open(short)).toEqual([])
+    expect(computeUnlocks(input({ rides: short })).progress['jersey.mountaineer']).toEqual({ value: 99.6, target: 100 })
+    expect(open([...short, loop(400)])).toEqual(outfit)
+    expect(open([loop(100_000)])).toEqual(outfit)
+  })
+
   it('opens only the free items for a new rider', () => {
     expect([...computeUnlocks(input()).unlocked].sort()).toEqual([...free].sort())
   })

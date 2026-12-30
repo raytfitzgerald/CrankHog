@@ -32,6 +32,7 @@ function kx(): Kx {
     helmet: new THREE.Group(),
     bikeFrame: 'road',
     backZ: -0.12,
+    rest: null,
     saddle: v(),
     bar: v(),
     rear: v(),

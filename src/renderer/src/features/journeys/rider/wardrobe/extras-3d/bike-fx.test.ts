@@ -34,6 +34,7 @@ function kx(ride: Partial<Ride3D> = {}): Kx {
     helmTop: 0.105,
     helmet: null,
     backZ: -0.12,
+    rest: null,
     saddle: v(0, 0.9, -0.2),
     bar: v(0, 0.98, 0.42),
     rear: v(0, 0.336, -0.41),
