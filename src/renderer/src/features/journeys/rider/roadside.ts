@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { baleGeometry, boulderGeometry, joshuaGeometry, logGeometry, stumpGeometry } from './rocks-and-logs'
 import { hash } from './scatter'
 
 // The edge of the road: dry stone walls and wooden fences along the fields, a steel rail where the ground
@@ -66,6 +67,10 @@ export interface Placed {
   /** Rise over run along it. */
   slope: number
   seed: number
+  /** How many times its usual size; left out, 1. */
+  size?: number
+  /** What its colours are multiplied by; left out, nothing. */
+  tint?: readonly [number, number, number]
 }
 export interface Roadside {
   wall: Placed[]
@@ -78,9 +83,15 @@ export interface Roadside {
   /** A town's street lamps, arm toward the road, and lengths of clipped hedge. */
   lamp: Placed[]
   hedge: Placed[]
+  /** What lies about in the country (rocks-and-logs.ts). */
+  boulder: Placed[]
+  log: Placed[]
+  stump: Placed[]
+  bale: Placed[]
+  joshua: Placed[]
 }
-export const emptyRoadside = (): Roadside => ({ wall: [], fence: [], steel: [], post: [], left: [], right: [], lamp: [], hedge: [] })
-const MOST: Record<keyof Roadside, number> = { wall: 640, fence: 640, steel: 640, post: 90, left: 36, right: 36, lamp: 80, hedge: 480 }
+export const emptyRoadside = (): Roadside => ({ wall: [], fence: [], steel: [], post: [], left: [], right: [], lamp: [], hedge: [], boulder: [], log: [], stump: [], bale: [], joshua: [] })
+const MOST: Record<keyof Roadside, number> = { wall: 640, fence: 640, steel: 640, post: 90, left: 36, right: 36, lamp: 80, hedge: 480, boulder: 320, log: 60, stump: 60, bale: 90, joshua: 110 }
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: string, wonky = 0): THREE.BufferGeometry => {
   const g = new THREE.BoxGeometry(w, h, d)
@@ -260,6 +271,8 @@ export class RoadsideThings {
   constructor() {
     const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
     const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 })
+    const rough = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })
+    const spiky = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
     const stones = new THREE.MeshStandardMaterial({ vertexColors: true, map: stonePicture(), roughness: 0.95 })
     const mesh = (kind: keyof Roadside, g: THREE.BufferGeometry, m: THREE.Material) => {
       const one = new THREE.InstancedMesh(g, m, MOST[kind])
@@ -278,23 +291,33 @@ export class RoadsideThings {
       right: mesh('right', chevronGeometry('right'), plain),
       lamp: mesh('lamp', lampGeometry(), metal),
       hedge: mesh('hedge', hedgeGeometry(), plain),
+      boulder: mesh('boulder', boulderGeometry(), rough),
+      log: mesh('log', logGeometry(), rough),
+      stump: mesh('stump', stumpGeometry(), rough),
+      bale: mesh('bale', baleGeometry(), rough),
+      joshua: mesh('joshua', joshuaGeometry(), spiky),
     }
+    this.meshes.boulder.setColorAt(0, new THREE.Color())
   }
 
   lay(things: Roadside): void {
     const m = new THREE.Matrix4()
     const lean = new THREE.Matrix4()
+    const size = new THREE.Vector3()
+    const colour = new THREE.Color()
     for (const [kind, mesh] of Object.entries(this.meshes) as [keyof Roadside, THREE.InstancedMesh][]) {
       const here = things[kind].slice(0, MOST[kind])
       here.forEach((t, i) => {
         // walls and rails follow the ground by a shear, so their posts stay upright on a climb
         lean.identity()
         lean.elements[1] = t.slope
-        m.makeRotationY(t.yaw).multiply(lean).setPosition(t.x, t.y, t.z)
+        m.makeRotationY(t.yaw).multiply(lean).scale(size.setScalar(t.size ?? 1)).setPosition(t.x, t.y, t.z)
         mesh.setMatrixAt(i, m)
+        if (mesh.instanceColor) mesh.setColorAt(i, colour.setRGB(...(t.tint ?? [1, 1, 1])))
       })
       mesh.count = here.length
       mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
   }
 }

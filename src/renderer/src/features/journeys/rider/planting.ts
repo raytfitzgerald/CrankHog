@@ -1,8 +1,10 @@
 import type { Grazer } from './animals'
 import { herdsAlong } from './animals'
 import { DROP_M, emptyRoadside, LENGTH_M, RAIL_OFF_M, railAt, sharpBends, type Roadside } from './roadside'
+import type { Country } from './country'
+import { strew } from './rocks-and-logs'
 import { hash } from './scatter'
-import { BROADLEAF, MAX_TREES, SPRUCE, type Tree } from './trees'
+import { BIRCH, BROADLEAF, CYPRESS, MAX_TREES, PALM, PINE, SPRUCE, type Tree, type TreeKind } from './trees'
 
 // What stands beside the road, decided: which trees, animals, walls and signs go where from a little behind
 // the rider to a good way ahead. It asks the map only what it must (the land, heights, buildings, other
@@ -35,6 +37,10 @@ export interface Site {
   bridged(m: number): boolean
   /** Whether there are woods anywhere near: with none (a desert), rough ground gets bushes, and no trees, walls or fences. */
   wooded?: boolean
+  /** What kind of country a spot is, by how high it is too (country.ts); left out, a green and temperate one. */
+  country?(lon: number, lat: number, highM: number): Country
+  /** Whether a spot is a farmer's field. */
+  farmed?(lon: number, lat: number): boolean
   /** How built-up a side of the road is at `m`, 0 to 1 (town-ground.ts); left out, there's no town. */
   town?(m: number, side: 1 | -1): number
 }
@@ -81,6 +87,7 @@ export function plant(site: Site): Planted {
   const to = Math.min(site.lengthM, Math.max(site.atM - site.dir * ROADSIDE_BEHIND_M, site.atM + site.dir * ROADSIDE_AHEAD_M))
   lineRoad(site, from, to, out)
   plantTown(site, from, to, out)
+  strew(site, from, to, out)
   return out
 }
 
@@ -103,11 +110,14 @@ function growWoods(site: Site, lo: number, hi: number, out: Planted): void {
         }
         const high = site.above(y)
         if (lone && high > LONE_TREES_TO_M) continue
-        const spruce = hash(k + 31) < (high > SPRUCE_FROM_M ? 0.88 : lone ? 0.08 : 0.3)
-        const heightM = spruce ? 12 + hash(k + 21) * 13 : lone ? 7 + hash(k + 21) * 6 : 9 + hash(k + 21) * 9
+        const country = site.country?.(at.lon, at.lat, high)
+        const species = speciesAt(country, high, lone, hash(k + 31))
+        const [least, more, crown] = SPECIES[species]
+        const small = country === 'desert' ? 0.4 : country === 'alpine' ? 0.7 : 1
+        const heightM = (lone && species === 'broadleaf' ? 7 + hash(k + 21) * 6 : least + hash(k + 21) * more) * small
         // clear of the road (this bend, or the one above on a hairpin), crown and all
-        if (site.offRoad(at.x, at.z) < ROAD_HALF_M + 1 + heightM * (spruce ? 0.2 : 0.27)) continue
-        out.trees.push(tree(at.x, y - 0.1, at.z, heightM, k, spruce))
+        if (site.offRoad(at.x, at.z) < ROAD_HALF_M + 1 + heightM * crown) continue
+        out.trees.push(tree(at.x, y - 0.1, at.z, heightM, k, species, country))
       }
     }
   }
@@ -123,7 +133,7 @@ function growWoods(site: Site, lo: number, hi: number, out: Planted): void {
       const y = site.ground(at.lon, at.lat)
       if (y === null) out.missing++
       // sunk to its lowest leaves
-      else if (land !== 'rough' || site.above(y) <= BUSHES_TO_M) out.trees.push(tree(at.x, y - heightM * 0.26, at.z, heightM, k, false))
+      else if (land !== 'rough' || site.above(y) <= BUSHES_TO_M) out.trees.push(tree(at.x, y - heightM * 0.26, at.z, heightM, k, 'broadleaf', site.country?.(at.lon, at.lat, site.above(y))))
     }
   }
   scrub(site, lo, hi, out)
@@ -149,22 +159,70 @@ function scrub(site: Site, lo: number, hi: number, out: Planted): void {
           if (site.offRoad(at.x, at.z) < ROAD_HALF_M + 2 + heightM * 0.36 || site.built(at.lon, at.lat, 'by') || site.otherRoad(at.x, at.z)) continue
           const y = site.ground(at.lon, at.lat)
           if (y === null) out.missing++
-          else if (site.above(y) <= BUSHES_TO_M) out.trees.push(tree(at.x, y - heightM * 0.26, at.z, heightM, kn, false))
+          else if (site.above(y) <= BUSHES_TO_M) out.trees.push(tree(at.x, y - heightM * 0.26, at.z, heightM, kn, 'broadleaf', site.country?.(at.lon, at.lat, site.above(y))))
         }
       }
 }
 
-function tree(x: number, y: number, z: number, heightM: number, k: number, spruce: boolean): Tree {
+type Species = 'broadleaf' | 'spruce' | 'pine' | 'cypress' | 'palm' | 'birch'
+/** Each one's height: the least, and how much more it may be, m; and how far its crown reaches, of its height. */
+const SPECIES: Record<Species, readonly [number, number, number]> = {
+  broadleaf: [9, 9, 0.27],
+  spruce: [12, 13, 0.2],
+  pine: [10, 8, 0.34],
+  cypress: [8, 6, 0.1],
+  palm: [8, 6, 0.36],
+  birch: [8, 7, 0.2],
+}
+/** How the woods are mixed in each kind of country, and what stands alone in its fields; what's left of 1 is broadleaves. */
+type Mix = Partial<Record<Species, number>>
+const MIX: Record<Country, { wood: Mix; lone: Mix }> = {
+  alpine: { wood: { spruce: 0.72, pine: 0.23, birch: 0.05 }, lone: { spruce: 0.5, pine: 0.5 } },
+  temperate: { wood: { spruce: 0.2, pine: 0.1, birch: 0.14 }, lone: { spruce: 0.06, birch: 0.14 } },
+  heath: { wood: { pine: 0.44, birch: 0.32, spruce: 0.14 }, lone: { pine: 0.5, birch: 0.3 } },
+  mediterranean: { wood: { pine: 0.5, cypress: 0.07 }, lone: { cypress: 0.36, pine: 0.28 } },
+  desert: { wood: { pine: 0.6 }, lone: { pine: 0.5 } },
+  prairie: { wood: { pine: 0.08 }, lone: {} },
+  northwest: { wood: { spruce: 0.82, pine: 0.08 }, lone: { spruce: 0.5 } },
+  humid: { wood: { pine: 0.22, spruce: 0.12 }, lone: { pine: 0.3 } },
+  tropical: { wood: { palm: 0.24 }, lone: { palm: 0.55 } },
+}
+/** The high woods of a temperate country: nearly all conifers. */
+const HIGH_WOOD: Mix = { spruce: 0.76, pine: 0.12, birch: 0.05 }
+
+/** Which tree grows at a spot, `r` its throw of the dice. */
+function speciesAt(country: Country | undefined, high: number, lone: boolean, r: number): Species {
+  if (!country) return r < (high > SPRUCE_FROM_M ? 0.88 : lone ? 0.08 : 0.3) ? 'spruce' : 'broadleaf'
+  const mix = country === 'temperate' && high > SPRUCE_FROM_M ? HIGH_WOOD : MIX[country][lone ? 'lone' : 'wood']
+  let sum = 0
+  for (const [species, share] of Object.entries(mix) as [Species, number][]) if (r < (sum += share)) return species
+  return 'broadleaf'
+}
+
+/** What a country's leaves are multiplied by: olive and evergreen oak in the south, creosote and sage in the desert, deep green in the tropics. */
+const LEAVES: Partial<Record<Country, readonly [number, number, number]>> = {
+  mediterranean: [1.16, 0.96, 1.5],
+  desert: [1.75, 0.98, 2.3],
+  tropical: [0.8, 1.02, 0.75],
+  humid: [0.9, 1, 0.9],
+  heath: [1.08, 0.94, 1],
+}
+const KIND: Partial<Record<Species, TreeKind>> = { pine: PINE, cypress: CYPRESS, palm: PALM, birch: BIRCH }
+
+function tree(x: number, y: number, z: number, heightM: number, k: number, species: Species, country?: Country): Tree {
   const light = 0.84 + hash(k + 9) * 0.34
   const warm = hash(k + 5)
+  const needles = species !== 'broadleaf' && species !== 'birch'
+  const [r, g, b] = (species === 'broadleaf' && country && LEAVES[country]) || (species === 'palm' ? [1.25, 1.25, 0.9] : species === 'birch' ? [1.1, 1.08, 1] : [1, 1, 1])
+  const tint: Tree['tint'] = needles ? [light * (0.85 + warm * 0.2), light, light * (1.08 - warm * 0.16)] : [light * (0.86 + warm * 0.36), light, light * (0.95 - warm * 0.2)]
   return {
     x,
     y,
     z,
     heightM,
     turn: hash(k + 3) * Math.PI * 2,
-    kind: (spruce ? SPRUCE : BROADLEAF)[hash(k + 41) < 0.5 ? 0 : 1]!,
-    tint: spruce ? [light * (0.85 + warm * 0.2), light, light * (1.08 - warm * 0.16)] : [light * (0.86 + warm * 0.36), light, light * (0.95 - warm * 0.2)],
+    kind: KIND[species] ?? (species === 'spruce' ? SPRUCE : BROADLEAF)[hash(k + 41) < 0.5 ? 0 : 1]!,
+    tint: [tint[0] * r!, tint[1] * g!, tint[2] * b!],
   }
 }
 
@@ -230,7 +288,10 @@ function plantTown(site: Site, from: number, to: number, out: Planted): void {
       const row = hash(Math.floor((i * STREET_TREE_M) / 120) * 2 + side + 1_700)
       if (hash(k) > (row < 0.45 ? 0.9 : 0.3)) continue
       const at = spot(i * STREET_TREE_M + (hash(k + 1) - 0.5) * 2, side, STREET_TREE_OFF_M + 0.4)
-      if (at) out.trees.push(tree(at.x, at.y - 0.1, at.z, 4.6 + hash(k + 2) * 2.6, k, false))
+      if (!at) continue
+      const spotAt = site.beside(i * STREET_TREE_M, side * STREET_TREE_OFF_M)
+      const country = site.country?.(spotAt.lon, spotAt.lat, site.above(at.y))
+      out.trees.push(tree(at.x, at.y - 0.1, at.z, 4.6 + hash(k + 2) * 2.6, k, country === 'tropical' && row < 0.6 ? 'palm' : 'broadleaf', country))
     }
     for (let i = Math.floor(from / LENGTH_M); (i + 1) * LENGTH_M <= to; i++) {
       const m = (i + 0.5) * LENGTH_M

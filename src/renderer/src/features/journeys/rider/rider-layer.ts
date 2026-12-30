@@ -20,6 +20,7 @@ import { RoadsideThings } from './roadside'
 import { RoadSurface, SURFACE_HALF_M } from './road-surface'
 import { clearOfRoad, streetKind, townGround, type Street, type TownGround } from './streets'
 import { builtUp, gardens, yards } from './town-ground'
+import { countryAt } from './country'
 import { Trees, treesNearM } from './trees'
 import { currentPace } from '../frame-pace'
 import { naturalHeight } from '../terrain'
@@ -180,6 +181,8 @@ const USE: Record<string, Cover> = { industrial: 'bare', commercial: 'bare', ret
 /** A piece of the land cover: what it is, its outline (and holes), and the box around it for a quick first check. */
 interface LandPiece {
   land: Land | 'bare'
+  /** A farmer's field. */
+  farm: boolean
   bbox: [number, number, number, number]
   rings: number[][][]
 }
@@ -701,7 +704,7 @@ export function riderLayer(
       const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
       for (const rings of polys) {
         const b = bboxOf(rings[0] ?? [])
-        if (b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1]) out.push({ land, bbox: b, rings })
+        if (b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1]) out.push({ land, farm: f.properties.class === 'farmland', bbox: b, rings })
       }
     }
     const uses = (map && featuresNear(map, 'landuse', box)) ?? []
@@ -782,6 +785,7 @@ export function riderLayer(
     const sea = nearSeaLevel(f)
     const a = anchor!
     const spot = new THREE.Vector3()
+    const farms = land.filter((w) => w.farm)
     const site: Site = {
       atM: f.atM,
       dir: f.dir,
@@ -809,6 +813,8 @@ export function riderLayer(
         // the map says nothing here: open country, unless it's a building's yard
         return yard.some((w) => lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)) ? null : 'rough'
       },
+      country: countryAt,
+      farmed: (lon, lat) => farms.some((w) => lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)),
       wooded: land.some((w) => w.land === 'wood'),
       built: (lon, lat, how) => (how === 'by' ? by : among)(lon, lat),
       offRoad: (x, z) => road.distance(x, z),
@@ -1373,7 +1379,7 @@ export function riderLayer(
       trees.update(camAt, wind, treesNearM(shadowPx), sky.color, sunAt)
       herds.update(wind)
       birds.update(at, r.heading, wind, dt)
-      meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3)
+      meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3, countryAt(r.lon, r.lat, r.ele))
       nature.updateMatrixWorld()
       const depth = depthRangeOf(map, renderer)
       trees.takePictures(renderer, depth)

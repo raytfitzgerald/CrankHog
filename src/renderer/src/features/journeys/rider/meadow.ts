@@ -1,8 +1,11 @@
 import * as THREE from 'three'
+import { TURF, type Country } from './country'
 import { randoms } from './flora'
 import type { GroundDetail } from './ground'
+import { broadleaves, cottonGrass, fern, litter, mound, pricklyPear, scree, seedGrass, spikes, umbel, yucca } from './herbs'
 
-// What grows close by: tufts of grass, wild flowers in drifts, and stones. One square of each travels with
+// What grows close by: tufts of grass, wild flowers in drifts, stones, and the plants of that kind of country
+// (country.ts, herbs.ts). One square of each travels with
 // the rider, wrapping round as they go, so a tuft stays where it is on the ground while the square moves on
 // (none of it is worked out again on the way). Each looks up the ground under it as it's drawn: its height
 // and what the land is come from the near ground patch (ground.ts), so grass stands only on the map's grass
@@ -31,6 +34,14 @@ interface Plant {
   drifts?: boolean
   /** In the wider square, further out. */
   wide?: boolean
+  /** Only its white parts take its colour: a flower's petals, not its stem. */
+  bloom?: boolean
+  /** In patches some way across with none between, rather than evenly. */
+  patchy?: boolean
+  /** What of the country's own shade it takes (country.ts). */
+  shade?: 'turf' | 'stone'
+  /** The country it grows in; left out, all of it. */
+  in?: readonly Country[]
 }
 
 const fieldOf = (plant: { wide?: boolean }) => (plant.wide ? WIDE_M : FIELD_M)
@@ -180,14 +191,63 @@ const GREENS = ['#6c9034', '#76993a', '#5f8630', '#869d42', '#6a8b38'] as const
 const PETALS = ['#ffffff', '#ffe04a', '#fff6d0', '#8f7be0', '#ffd23a', '#e8503a', '#ffffff'] as const
 const STONES = ['#a7a296', '#98958c', '#b4ad9d'] as const
 
-const PLANTS: readonly Plant[] = [
-  { geometry: tuft(3), count: 7_000, size: 1, on: { grass: 1, rock: 0.05, wood: 0.35 }, sways: true, colours: GREENS },
-  { geometry: tuft(8, 13), count: 5_000, size: 1.15, on: { grass: 1, rock: 0.03, wood: 0.2 }, sways: true, colours: GREENS },
-  { geometry: clump(11), count: 9_000, size: 1.35, on: { grass: 1, rock: 0.06, wood: 0.2 }, sways: false, colours: GREENS, wide: true },
-  { geometry: flowers(5), count: 1_100, size: 1, on: { grass: 0.95, rock: 0, wood: 0.06 }, sways: true, colours: PETALS, drifts: true },
-  { geometry: stone(2), count: 150, size: 0.34, on: { grass: 0.16, rock: 1, wood: 0.3 }, sways: false, colours: STONES },
-  { geometry: stone(9), count: 260, size: 0.5, on: { grass: 0.08, rock: 1, wood: 0.1 }, sways: false, colours: STONES, wide: true },
+const PLAIN = ['#ffffff', '#f1f1ea', '#e2e6d8'] as const
+const GREEN_LANDS = ['temperate', 'northwest', 'humid', 'tropical'] as const
+const WET_WOODS = ['temperate', 'northwest', 'humid', 'tropical', 'heath'] as const
+
+export const PLANTS: readonly Plant[] = [
+  { geometry: tuft(3), count: 7_000, size: 1, on: { grass: 1, rock: 0.05, wood: 0.35 }, sways: true, colours: GREENS, shade: 'turf' },
+  { geometry: tuft(8, 13), count: 5_000, size: 1.15, on: { grass: 1, rock: 0.03, wood: 0.2 }, sways: true, colours: GREENS, shade: 'turf' },
+  { geometry: clump(11), count: 9_000, size: 1.35, on: { grass: 1, rock: 0.06, wood: 0.2 }, sways: false, colours: GREENS, wide: true, shade: 'turf' },
+  { geometry: stone(2), count: 150, size: 0.34, on: { grass: 0.16, rock: 1, wood: 0.3 }, sways: false, colours: STONES, shade: 'stone' },
+  { geometry: stone(9), count: 260, size: 0.5, on: { grass: 0.08, rock: 1, wood: 0.1 }, sways: false, colours: STONES, wide: true, shade: 'stone' },
+  { geometry: scree(4), count: 1_000, size: 1, on: { grass: 0.03, rock: 1, wood: 0.05 }, sways: false, colours: STONES, patchy: true, shade: 'stone' },
+
+  // wild flowers, by the country
+  { geometry: flowers(5), count: 1_100, size: 1, on: { grass: 0.95, rock: 0, wood: 0.06 }, sways: true, colours: PETALS, drifts: true, bloom: true, in: ['temperate', 'humid', 'prairie', 'northwest'] },
+  { geometry: flowers(6), count: 1_300, size: 0.72, on: { grass: 0.95, rock: 0.3, wood: 0 }, sways: true, colours: ['#3f56c4', '#f2d544', '#ffffff', '#6a7fe0', '#f6ecc0'], drifts: true, bloom: true, in: ['alpine'] },
+  { geometry: flowers(7), count: 900, size: 0.95, on: { grass: 0.9, rock: 0.2, wood: 0.06 }, sways: true, colours: ['#d43c22', '#f0cf3a', '#ffffff', '#e8a92c'], drifts: true, bloom: true, in: ['mediterranean'] },
+  { geometry: flowers(8), count: 260, size: 0.75, on: { grass: 0.5, rock: 0.5, wood: 0 }, sways: true, colours: ['#e9b93a', '#f3e7b4', '#dd7a2e'], drifts: true, bloom: true, in: ['desert'] },
+
+  // meadows and verges
+  { geometry: seedGrass(3), count: 1_500, size: 1, on: { grass: 0.8, rock: 0.15, wood: 0.05 }, sways: true, colours: PLAIN, patchy: true, in: ['temperate', 'mediterranean', 'humid', 'northwest', 'heath'] },
+  { geometry: seedGrass(5, 12), count: 3_200, size: 1.12, on: { grass: 0.95, rock: 0.4, wood: 0.1 }, sways: true, colours: ['#ffffff', '#ffe9c8', '#f3d9ae'], in: ['prairie'] },
+  { geometry: umbel(2), count: 420, size: 1, on: { grass: 0.8, rock: 0.05, wood: 0.25 }, sways: true, colours: ['#f7f6ec', '#fffdf4', '#ece9cf'], bloom: true, patchy: true, in: ['temperate', 'heath', 'northwest'] },
+  { geometry: broadleaves(4), count: 900, size: 0.9, on: { grass: 0.55, rock: 0.08, wood: 0.7 }, sways: false, colours: PLAIN, patchy: true, in: GREEN_LANDS },
+  { geometry: broadleaves(7), count: 700, size: 1.7, on: { grass: 0.3, rock: 0.05, wood: 1 }, sways: false, colours: ['#d8ffd0', '#ffffff'], patchy: true, in: ['humid', 'tropical'] },
+  { geometry: spikes(3, 5, 0.75, 0.16), count: 300, size: 1, on: { grass: 0.7, rock: 0.3, wood: 0 }, sways: true, colours: ['#5b62c8', '#7a70d0', '#4c58b8'], bloom: true, patchy: true, in: ['temperate', 'northwest', 'prairie', 'alpine'] },
+
+  // the forest floor
+  { geometry: fern(3), count: 1_000, size: 1.05, on: { grass: 0.03, rock: 0.02, wood: 0.85 }, sways: false, colours: PLAIN, patchy: true, in: WET_WOODS },
+  { geometry: litter(3), count: 1_100, size: 1, on: { grass: 0, rock: 0, wood: 0.9 }, sways: false, colours: PLAIN, in: ['temperate', 'northwest', 'humid', 'mediterranean', 'heath', 'prairie', 'alpine'] },
+
+  // high up
+  { geometry: cottonGrass(3), count: 700, size: 1, on: { grass: 0.8, rock: 0.05, wood: 0 }, sways: true, colours: ['#f8f8f2'], bloom: true, patchy: true, in: ['alpine', 'heath'] },
+  { geometry: mound(5, [0.08, 0.13, 0.055], 0, 0.3, 0.17, 46), count: 700, size: 1.5, on: { grass: 0.3, rock: 0.45, wood: 0.1 }, sways: false, colours: PLAIN, wide: true, patchy: true, in: ['alpine'] },
+  { geometry: mound(6, [0.09, 0.13, 0.05], 0, 0.26, 0.17), count: 170, size: 1.1, on: { grass: 0.35, rock: 0.6, wood: 0.1 }, sways: false, colours: PLAIN, patchy: true, in: ['alpine'] },
+
+  // moor
+  { geometry: mound(8, [0.075, 0.09, 0.04], 0.95, 0.34, 0.11), count: 520, size: 0.95, on: { grass: 0.6, rock: 1, wood: 0.25 }, sways: false, colours: ['#76588f', '#83659c', '#6a4f86'], bloom: true, patchy: true, in: ['heath'] },
+  { geometry: mound(9, [0.075, 0.09, 0.04], 0.95, 0.34, 0.15, 46), count: 2_400, size: 1.25, on: { grass: 0.6, rock: 1, wood: 0.2 }, sways: false, colours: ['#76588f', '#83659c', '#6a4f86'], bloom: true, wide: true, patchy: true, in: ['heath'] },
+  { geometry: mound(12, [0.08, 0.15, 0.04], 0.8, 0.75, 0.17, 46), count: 260, size: 1.9, on: { grass: 0.25, rock: 0.4, wood: 0.05 }, sways: false, colours: ['#f0c419', '#e8b80e'], bloom: true, wide: true, patchy: true, in: ['heath'] },
+
+  // the dry south
+  { geometry: spikes(7, 22, 0.42, 0.3), count: 420, size: 1.1, on: { grass: 0.4, rock: 0.7, wood: 0.1 }, sways: true, colours: ['#6f62b8', '#7d70c4', '#5f55a8'], bloom: true, patchy: true, in: ['mediterranean'] },
+  { geometry: mound(14, [0.13, 0.165, 0.085], 0, 0.42, 0.17), count: 420, size: 1.1, on: { grass: 0.3, rock: 0.7, wood: 0.4 }, sways: false, colours: ['#ffffff', '#dfe8c4', '#e9e2cf'], patchy: true, in: ['mediterranean'] },
+  { geometry: mound(15, [0.12, 0.165, 0.07], 0.25, 0.55, 0.17, 46), count: 1_700, size: 1.7, on: { grass: 0.25, rock: 0.75, wood: 0.35 }, sways: false, colours: ['#efc92a', '#f4d95a'], bloom: true, wide: true, patchy: true, in: ['mediterranean'] },
+
+  // the desert: sagebrush well apart, yucca and prickly pear among it
+  { geometry: mound(17, [0.19, 0.215, 0.145], 0, 0.52, 0.19), count: 230, size: 1.25, on: { grass: 0.75, rock: 0.8, wood: 0.4 }, sways: false, colours: ['#ffffff', '#f1efdf', '#dfe3d0'], in: ['desert'] },
+  { geometry: mound(18, [0.19, 0.215, 0.145], 0, 0.52, 0.19, 46), count: 1_500, size: 1.5, on: { grass: 0.75, rock: 0.8, wood: 0.4 }, sways: false, colours: ['#ffffff', '#f1efdf', '#dfe3d0', '#e8d9b4'], wide: true, in: ['desert'] },
+  { geometry: yucca(3), count: 70, size: 1.35, on: { grass: 0.4, rock: 0.75, wood: 0.1 }, sways: false, colours: PLAIN, patchy: true, in: ['desert'] },
+  { geometry: yucca(5), count: 200, size: 1.6, on: { grass: 0.3, rock: 0.6, wood: 0.1 }, sways: false, colours: PLAIN, wide: true, patchy: true, in: ['desert'] },
+  { geometry: pricklyPear(3), count: 60, size: 1.5, on: { grass: 0.4, rock: 0.8, wood: 0.05 }, sways: false, colours: PLAIN, patchy: true, in: ['desert'] },
 ]
+
+/** How long the plants of one kind of country take to give way to the next's, s: they shrink into the ground and grow out of it. */
+const CHANGE_S = 6
+/** The length the patches' pattern repeats over, m: places on the ground are given within it, small enough for a shader. */
+const PATTERN_M = 1_216
 
 const uniformsOf = () => ({
   mask: { value: null as THREE.Texture | null },
@@ -204,16 +264,29 @@ const uniformsOf = () => ({
   rider: { value: new THREE.Vector2() },
   eye: { value: new THREE.Vector3() },
   biasM: { value: 0 },
+  /** Where the scene's origin is in the patches' pattern, m. */
+  patternAt: { value: new THREE.Vector2() },
+  /** The country's own shades (country.ts). */
+  lush: { value: new THREE.Vector3(1, 1, 1) },
+  dryShade: { value: new THREE.Vector3(1, 1, 1) },
+  stoneShade: { value: new THREE.Vector3(1, 1, 1) },
+  thick: { value: 1 },
   time: { value: 0 },
 })
 type Uniforms = ReturnType<typeof uniformsOf>
 
-function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMaterial {
+/** A plant's own numbers: how it likes each kind of land, how grown it is here, 0 to 1, and which patches are its own. */
+interface Own {
+  likes: { value: THREE.Vector3 }
+  here: { value: number }
+  patchOf: { value: number }
+}
+
+function plantMaterial(plant: Plant, uniforms: Uniforms, own: Own): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: plant.sways ? THREE.DoubleSide : THREE.FrontSide })
-  const { grass, rock, wood } = plant.on
   const field = fieldOf(plant)
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms)
+    Object.assign(s.uniforms, uniforms, own)
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -229,13 +302,26 @@ function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMater
         uniform vec3 eye;
         uniform float biasM;
         uniform float time;
+        uniform vec2 patternAt;
+        uniform vec3 lush;
+        uniform vec3 dryShade;
+        uniform vec3 stoneShade;
+        uniform float thick;
+        uniform vec3 likes;
+        uniform float here;
+        uniform float patchOf;
+        // soft patches over the ground some 30 m across, -1 to 1, a different set for each 'k'; the same wherever the scene hangs from
+        float patches(vec2 p, float k) {
+          vec2 q = p * ${((Math.PI * 2) / PATTERN_M).toFixed(8)};
+          return sin(q.x * 37.0 + k * 1.7 + 1.6 * sin(q.y * 17.0 + k)) * sin(q.y * 41.0 + k * 2.3 + 1.6 * sin(q.x * 13.0 + k * 0.7));
+        }
         // where in the square, its own size and turn; and its colour
         attribute vec4 spot;
         attribute vec3 tint;
         // the patch's height at a corner of its grid
         float corner(ivec2 c) { return texelFetch(heights, clamp(c, ivec2(0), ivec2(int(patchCells))), 0).r; }`,
       )
-      .replace('#include <color_vertex>', plant.drifts ? '#include <color_vertex>\n// the stem keeps its green\nvColor.rgb = mix(vColor.rgb, vColor.rgb * tint, step(0.9, color.r));' : '#include <color_vertex>\nvColor.rgb *= tint;')
+      .replace('#include <color_vertex>', plant.bloom ? '#include <color_vertex>\n// the stem keeps its green\nvColor.rgb = mix(vColor.rgb, vColor.rgb * tint, step(0.9, color.r));' : '#include <color_vertex>\nvColor.rgb *= tint;')
       .replace(
         '#include <beginnormal_vertex>',
         /* glsl */ `
@@ -255,8 +341,16 @@ function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMater
         // rough ground is painted some of both grass and rock (ground.ts): drier there, and few flowers
         float dry = smoothstep(0.08, 0.2, min(land.r, land.g) - road);
         // the likelihood of this one here, against its own number
-        float chance = max(land.r - road, 0.0) * ${grass.toFixed(2)} + max(land.g - road, 0.0) * ${rock.toFixed(2)} + max(land.b - road, 0.0) * ${wood.toFixed(2)};
-        ${plant.drifts ? 'chance *= 1.0 - 0.75 * dry;' : ''}${plant.colours === GREENS ? 'vColor.rgb *= mix(vec3(1.0), vec3(1.75, 1.02, 1.5), dry);' : ''}
+        float chance = dot(max(land.rgb - road, 0.0), likes);
+        vec2 place = at + patternAt;
+        ${plant.drifts ? 'chance *= 1.0 - 0.6 * dry;' : ''}
+        ${plant.patchy ? 'chance *= smoothstep(-0.05, 0.45, patches(place, patchOf));' : ''}
+        ${plant.shade === 'turf' ? `// drier in some patches than others, thinner and longer in some too
+        float sun = patches(place, 3.0);
+        float thirst = clamp(dry * 0.85 + sun * 0.3, 0.0, 1.0);
+        vColor.rgb *= mix(lush, dryShade, thirst);
+        chance *= mix(1.0, thick, dry) * (1.0 - 0.35 * smoothstep(0.3, 0.9, patches(place, 8.0)));
+        float longer = 1.0 + 0.4 * patches(place, 5.0);` : plant.shade === 'stone' ? 'vColor.rgb *= stoneShade;\n        float longer = 1.0;' : 'float longer = 1.0;'}
         float number = fract(spot.w * 7.31 + spot.z * 3.17);
         float grown = step(number, chance * 0.999) * step(0.5, land.a) * step(road, 0.02);
         vec2 cell = onPatch * patchCells;
@@ -273,7 +367,7 @@ function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMater
         // up out of the ground at the square's edge, so none of it pops in
         grown *= 1.0 - smoothstep(${(field * 0.36).toFixed(1)}, ${(field * 0.49).toFixed(1)}, distance(at, mid));
         ${plant.wide ? `grown *= smoothstep(${WIDE_FROM_M[0].toFixed(1)}, ${WIDE_FROM_M[1].toFixed(1)}, distance(at, rider));` : ''}
-        vec3 p = position * spot.z * grown;
+        vec3 p = position * vec3(1.0, longer, 1.0) * spot.z * grown * here;
         vec3 transformed = vec3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca);
         ${plant.sways ? 'transformed.x += (sin(time * 1.7 + at.x * 0.35 + at.y * 0.21) + 0.5 * sin(time * 4.3 + spot.w * 30.0)) * 0.22 * p.y * p.y * 1.6;' : ''}
         transformed += vec3(at.x, patchAt.y + ground, at.y);`,
@@ -288,7 +382,7 @@ function plantMaterial(plant: Plant, uniforms: Uniforms): THREE.MeshLambertMater
     // lit the same from both sides: a blade is thin
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
   }
-  m.customProgramCacheKey = () => `ch-meadow-${JSON.stringify(plant.on)}-${plant.sways}-${!!plant.drifts}-${!!plant.wide}`
+  m.customProgramCacheKey = () => `ch-meadow-${plant.sways}-${!!plant.drifts}-${!!plant.wide}-${!!plant.bloom}-${!!plant.patchy}-${plant.shade ?? ''}`
   return m
 }
 
@@ -318,7 +412,9 @@ export function sow(plant: Pick<Plant, 'count' | 'size' | 'drifts' | 'colours' |
 export class Meadow {
   readonly group = new THREE.Group()
   private readonly uniforms = uniformsOf()
-  private readonly beds: { mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshLambertMaterial>; count: number }[]
+  private readonly beds: { mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshLambertMaterial>; count: number; own: Own; in: readonly Country[] | undefined }[]
+  private country: Country | null = null
+  private lastS = 0
   private heights: THREE.DataTexture | null = null
   private seen: { geometry: THREE.BufferGeometry | null; version: number } = { geometry: null, version: -1 }
 
@@ -334,20 +430,22 @@ export class Meadow {
       g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4))
       g.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3))
       g.instanceCount = plant.count
-      const mesh = new THREE.Mesh(g, plantMaterial(plant, this.uniforms))
+      const own: Own = { likes: { value: new THREE.Vector3(plant.on.grass, plant.on.rock, plant.on.wood) }, here: { value: 0 }, patchOf: { value: k } }
+      const mesh = new THREE.Mesh(g, plantMaterial(plant, this.uniforms, own))
       mesh.frustumCulled = false
       mesh.receiveShadow = true
       this.group.add(mesh)
-      return { mesh, count: plant.count }
+      return { mesh, count: plant.count, own, in: plant.in }
     })
     this.group.visible = false
   }
 
   /**
    * Once a frame, after the ground patch has moved. `at` is the rider in the scene facing `heading`, `originM` where the
-   * scene's origin is on the ground (east, south, m, any fixed start), `share` how much of it to draw, 0 to 1.
+   * scene's origin is on the ground (east, south, m, any fixed start), `share` how much of it to draw, 0 to 1, and
+   * `country` what kind of country it is.
    */
-  update(at: THREE.Vector3, heading: number, originM: readonly [number, number], eye: THREE.Vector3, seconds: number, share: number): void {
+  update(at: THREE.Vector3, heading: number, originM: readonly [number, number], eye: THREE.Vector3, seconds: number, share: number, country: Country): void {
     const mask = this.ground.mask()
     const { geometry, position } = this.ground.mesh
     this.group.visible = !!mask && share > 0 && this.ground.mesh.visible
@@ -365,7 +463,33 @@ export class Meadow {
     u.rider.value.set(at.x, at.z)
     u.eye.value.copy(eye)
     u.time.value = seconds
-    for (const b of this.beds) b.mesh.geometry.instanceCount = Math.round(b.count * share)
+    u.patternAt.value.set(wrapInto(originM[0], 0, PATTERN_M), wrapInto(originM[1], 0, PATTERN_M))
+    this.changeTo(country)
+    for (const b of this.beds) {
+      b.mesh.visible = b.own.here.value > 0.001
+      b.mesh.geometry.instanceCount = Math.round(b.count * share)
+    }
+  }
+
+  /** The country's plants grown and the last one's shrunk away, a little each frame; all at once the first time. */
+  private changeTo(country: Country): void {
+    const now = performance.now() / 1_000
+    const step = this.country === null ? 1 : Math.min(1, Math.max(0, now - this.lastS) / CHANGE_S)
+    this.lastS = now
+    this.country = country
+    for (const { own, in: lands } of this.beds) {
+      const to = !lands || lands.includes(country) ? 1 : 0
+      own.here.value += Math.max(-step, Math.min(step, to - own.here.value))
+    }
+    const { lush, dry, stone: grey, thick } = TURF[country]
+    const u = this.uniforms
+    for (const [shade, to] of [
+      [u.lush, lush],
+      [u.dryShade, dry],
+      [u.stoneShade, grey],
+    ] as const)
+      shade.value.lerp(SHADE.set(...to), step === 1 ? 1 : Math.min(1, step * 3))
+    u.thick.value += (thick - u.thick.value) * (step === 1 ? 1 : Math.min(1, step * 3))
   }
 
   /** The patch's heights as a picture the plants look themselves up in, painted again when the patch's have changed. */
@@ -387,3 +511,4 @@ export class Meadow {
     this.heights?.dispose()
   }
 }
+const SHADE = new THREE.Vector3()
