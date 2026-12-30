@@ -1,5 +1,5 @@
-// The ride screen's big panel: on a journey the 3D view or the map, and on
-// every ride the 2D view, the 16-bit Pixel Road. One shows at a time, switched
+// The ride screen's big panel: on every ride the 3D view and the 2D view, the
+// 16-bit Pixel Road, and on a real road the map too. One shows at a time, switched
 // by tabs, and the choice is kept in settings. Pure, so it is tested without a DOM.
 import type { AppSettings } from '@shared/settings'
 
@@ -20,10 +20,14 @@ export function realMapAllowed(setting: RealMap, courseId: string, isPublic = fa
   return setting === 'all' || isPublic || !courseId.startsWith('route:')
 }
 
-/** The views this ride can show, in tab order: 3D first (the default), the map, then the Pixel Road. */
-export function panelViews(o: { rideAlong: boolean; journey: boolean; tiles: boolean }): PanelView[] {
+/**
+ * The views this ride can show, in tab order: 3D first (the default), the map, then the Pixel Road. 3D needs only a road
+ * to draw (`road`, which every ride has from its first tick): without the real map its country is made up on the device
+ * and nothing is downloaded (features/journeys/use-ground.ts). The map is for a road that's somewhere (`journey`).
+ */
+export function panelViews(o: { rideAlong: boolean; journey: boolean; road: boolean }): PanelView[] {
   const views: PanelView[] = []
-  if (o.journey && o.tiles) views.push('3d')
+  if (o.road) views.push('3d')
   if (o.journey) views.push('map')
   // the coach rides along on the Pixel Road, so the ride-along switch in Settings offers it
   if (o.rideAlong) views.push('road')
@@ -44,19 +48,41 @@ export function shownView(chosen: PanelView, views: readonly PanelView[]): Panel
 }
 
 /**
- * Whether the view on screen can open to the whole window. For the map and 3D that's the real map, so only where the
- * real map is allowed (with it off, or for a route kept offline, the map is drawn on its own and nothing is
- * downloaded). The Pixel Road needs nothing downloaded, so it opens on any ride, while it's riding and open on the ride
+ * The views a ride offers and the one it starts on, from the rider's choices. Where 3D is the real map (`tiles`) that's
+ * `view`, as it always was. Elsewhere 3D stands on country made up on the device, new on those rides, so they keep to
+ * the Pixel Road until the rider picks 3D on one (`madeView`), and with the Pixel Road hidden (ride-along off) they
+ * offer no 3D panel until then; until 3D is picked they show what they did before it, a journey's flat map unless the
+ * Pixel Road was picked as `view`.
+ */
+export function panelChoice(o: {
+  views: readonly PanelView[]
+  tiles: boolean
+  view: PanelView
+  madeView: AppSettings['journeys']['madeView']
+  rideAlong: boolean
+}): { views: PanelView[]; shown: PanelView | null; made: boolean } {
+  if (o.tiles) return { views: [...o.views], shown: shownView(o.view, o.views), made: false }
+  const views = !o.rideAlong && o.madeView !== '3d' ? o.views.filter((v) => v !== '3d') : [...o.views]
+  // what these rides showed before they had 3D: a journey's flat map unless the Pixel Road was picked, else the Pixel Road
+  const before: PanelView = o.view !== 'road' && views.includes('map') ? 'map' : 'road'
+  const chosen = o.madeView === '3d' ? '3d' : before
+  return { views, shown: shownView(chosen, views), made: true }
+}
+
+/**
+ * Whether the view on screen can open to the whole window. 3D can on any ride. The map can only where the real map is
+ * allowed (`tiles`: with it off, or for a route kept offline, the map is a line drawn on its own). The Pixel Road needs nothing downloaded, so it opens on any ride, while it's riding and open on the ride
  * screen (`roadReady`): folded, there's no picture to blow up.
  */
-export function canExpand(shown: PanelView | null, views: readonly PanelView[], roadReady = false): boolean {
-  if (shown === 'road') return roadReady && views.includes('road')
-  return (shown === 'map' || shown === '3d') && views.includes('3d')
+export function canExpand(shown: PanelView | null, views: readonly PanelView[], o: { roadReady?: boolean; tiles?: boolean } = {}): boolean {
+  if (shown === null || !views.includes(shown)) return false
+  if (shown === 'road') return o.roadReady === true
+  return shown === '3d' || o.tiles === true
 }
 
 /** The views the whole window can switch between: those of this ride's views that can open to it, in tab order. */
-export function expandableViews(views: readonly PanelView[], roadReady = false): PanelView[] {
-  return views.filter((v) => canExpand(v, views, roadReady))
+export function expandableViews(views: readonly PanelView[], o: { roadReady?: boolean; tiles?: boolean } = {}): PanelView[] {
+  return views.filter((v) => canExpand(v, views, o))
 }
 
 export const VIEW_LABELS: Record<PanelView, { label: string; hint: string }> = {
