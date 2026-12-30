@@ -333,6 +333,15 @@ type Tile = [number, number, number]
 /** Whether tile a holds tile b (a coarser tile, b inside it). */
 const holds = (a: Tile, b: Tile) => a[0] < b[0] && b[1] >> (b[0] - a[0]) === a[1] && b[2] >> (b[0] - a[0]) === a[2]
 
+/** The finest tiles the map's data comes in: smaller ones are cut from these. */
+const DATA_ZOOM = 14
+const dataTile = ([z, x, y]: Tile) => (z <= DATA_ZOOM ? `${z}/${x}/${y}` : `${DATA_ZOOM}/${x >> (z - DATA_ZOOM)}/${y >> (z - DATA_ZOOM)}`)
+/** Whether two pieces can be of one outline: an id is only good within one of the map's own tiles, so over its edge the height has to say. */
+const oneFeature = (a: Piece, b: Piece) => {
+  if (a.tile && b.tile && dataTile(a.tile) !== dataTile(b.tile)) return a.height === b.height && a.minHeight === b.minHeight
+  return a.id === b.id
+}
+
 /** Where a cut piece meets its tile's edge: which edge line (x or y, and its value), and from where to where along it. */
 interface Seam {
   axis: 0 | 1
@@ -426,7 +435,7 @@ export function joinPieces(pieces: readonly Piece[]): Footprint[] {
     for (const j of edged.slice(k + 1)) {
       const a = cuts[i]!
       const b = cuts[j]!
-      if (a.piece.id === b.piece.id && a.cut !== b.cut && meet(a.seams, b.seams)) parent[root(i)] = root(j)
+      if (oneFeature(a.piece, b.piece) && a.cut !== b.cut && meet(a.seams, b.seams)) parent[root(i)] = root(j)
     }
   const groups = new Map<number, Cut[]>()
   for (const [i, c] of cuts.entries()) {
@@ -533,6 +542,9 @@ export function clipRing(ring: readonly number[][], [w, s, e, n]: Box): number[]
 
 /** Whether a wall from a to b runs along one edge of the tile a piece was cut to: inside the building, so not built. */
 const alongCut = (a: number[], b: number[], [w, s, e, n]: Box) => (a[0] === w && b[0] === w) || (a[0] === e && b[0] === e) || (a[1] === s && b[1] === s) || (a[1] === n && b[1] === n)
+
+/** How far a tent roof's corners may stand out past the walls', m. */
+const TENT_CORNER_M = 1.3
 
 /** Whether a wall of a piece is inside the building: along its tile's edge, where another piece carries on. */
 const insideBuilding = (part: Part, a: number[], b: number[]) =>
@@ -889,7 +901,9 @@ export function buildTown(
       const roof = new THREE.Color(pick(style.roofs, hash(fp.seed + 5))).multiplyScalar(0.92 + hash(fp.seed + 6) * 0.16)
       const tan = Math.tan(((style.pitch[0] + hash(fp.seed + 3) * style.pitch[1]) * Math.PI) / 180)
       const top = v(tent.c[0], y1 + Math.min(5, tan * tent.reach), tent.c[1])
-      const out = 1 + style.overhangM / tent.reach
+      // the eaves go out from that point, so a sharp far corner goes out the most: over a thin wedge it was metres
+      const far = Math.max(...parts[0]!.local[0]!.map((p) => Math.hypot(p.x - tent.c[0], p.z - tent.c[1])))
+      const out = 1 + Math.min(style.overhangM / tent.reach, TENT_CORNER_M / far)
       const drop = (top.y - y1) * (out - 1)
       const ring = parts[0]!.local[0]!
       const eave = (p: THREE.Vector3) => v(tent.c[0] + (p.x - tent.c[0]) * out, y1 - drop, tent.c[1] + (p.z - tent.c[1]) * out)
@@ -905,10 +919,11 @@ export function buildTown(
       const roof = new THREE.Color(pick(FLAT_ROOFS, hash(fp.seed + 5)))
       const rim = wall.clone().multiplyScalar(0.86)
       const up = v(0, PARAPET_M, 0)
-      for (const { local, rings, cut } of parts) {
+      for (const part of parts) {
+        const { local, rings } = part
         for (const [r, ring] of local.entries())
           for (let i = 0; i < ring.length - 1; i++) {
-            if (cut && alongCut(rings[r]![i]!, rings[r]![i + 1]!, cut)) continue
+            if (insideBuilding(part, rings[r]![i]!, rings[r]![i + 1]!)) continue
             strip(v(ring[i]!.x, y1, ring[i]!.z), v(ring[i + 1]!.x, y1, ring[i + 1]!.z), up, rim)
           }
         const contour = local[0]!.slice(0, -1).map((p) => new THREE.Vector2(p.x, p.z))

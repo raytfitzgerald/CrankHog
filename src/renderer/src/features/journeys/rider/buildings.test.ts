@@ -86,6 +86,17 @@ describe('joinPieces', () => {
     expect(house!.parts.map((part) => part.cut)).toEqual([tileBox(20, 538512, 344635), tileBox(19, 269255, 172317)])
   })
 
+  it('joins a house over the edge of the map\'s own tiles, where its feature has another id each side', () => {
+    // zoom 14 is the finest the map has: the smaller ones are cut from it, and 538496 is the first column of one
+    const edge = tileBox(20, 538496, 344635)[0]
+    const at = (tx: number, id: number, height = 8): Piece => ({ id, tile: [20, tx, 344635], rings: [rect(edge - dx, edge + dx)], height, minHeight: 0 })
+    expect(joinPieces([at(538495, 1), at(538496, 2)])).toHaveLength(1)
+    // not two of different heights: a house and the taller one it's built against
+    expect(joinPieces([at(538495, 1), at(538496, 2, 14)])).toHaveLength(2)
+    // nor two that touch within one of its tiles, where an id says which is which
+    expect(joinPieces([piece([20, 538511, 344635], split - dx, split + dx), { ...piece([20, 538512, 344635], split - dx, split + dx), id: 43 }])).toHaveLength(2)
+  })
+
   it('keeps buildings apart that the map merged into one feature', () => {
     // two houses of the same height share the feature's id: one each side of the tile edge, not touching each other there
     const north = (pc: Piece): Piece => ({ ...pc, rings: pc.rings.map((r) => r.map(([x = 0, y = 0]) => [x, y + 4 * dy])) })
@@ -171,6 +182,24 @@ describe('a building with a piece still to come', () => {
     let over = 0
     for (let i = 0; i < roofs.count; i++) if (roofs.getX(i) > 1.2 && roofs.getZ(i) > 1.2) over++
     expect(over).toBe(0)
+  })
+})
+
+describe('a tent of a roof over a thin wedge of a house', () => {
+  it('stands out past its sharp corners no further than eaves do', () => {
+    const wedge = [
+      [0, 0],
+      [33, 0],
+      [34, 7.5],
+      [0, 0],
+    ].map(([x = 0, y = 0]) => [x / M_PER_DEG, y / M_PER_DEG])
+    for (let seed = 0; seed < 6; seed++) {
+      const roofs = buildTown([{ parts: [{ rings: [wedge] }], height: 5, minHeight: 0, seed }], toLocal, () => 1200).roofs.getAttribute('position')!
+      let [east, west] = [-Infinity, Infinity]
+      for (let i = 0; i < roofs.count; i++) [east, west] = [Math.max(east, roofs.getX(i)), Math.min(west, roofs.getX(i))]
+      expect(east).toBeLessThan(34 + 1.4)
+      expect(west).toBeGreaterThan(-1.4)
+    }
   })
 })
 

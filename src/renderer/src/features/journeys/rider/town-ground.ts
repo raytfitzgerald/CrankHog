@@ -59,8 +59,11 @@ const VERGE_ROWS = [
   [4.2, 9, 0.8],
   [9, 14, 0.62],
   [14, 20, 0.36],
+  [20, 26, 0.16],
 ] as const
 const VERGE_STEP_M = 6
+/** How many steps it takes to come in where it starts from nothing, and to go out again. */
+const VERGE_FADE = 3
 /** Shorter than this it's a scrap between two gates, m. */
 const VERGE_LEAST_M = 12
 
@@ -83,13 +86,23 @@ export function verges(from: number, to: number, town: (m: number, side: 1 | -1)
       const middle = (near + far) / 2
       let run: number[] = []
       let of: string | null = null
-      const close = () => {
-        if (of && (run.length - 1) * VERGE_STEP_M >= VERGE_LEAST_M) {
-          const edge = (at: number) => run.map((m): [number, number] => [...beside(m, side * at)])
-          const inner = edge(near)
-          out.push({ ring: [...inner, ...edge(far).reverse(), inner[0]!], color: of, share })
+      // whether another band carries on from its start
+      let joined = false
+      const close = (carriedOn: boolean) => {
+        const steps = run.length - 1
+        if (of && steps * VERGE_STEP_M >= VERGE_LEAST_M) {
+          const strength = (k: number) => Math.min(1, joined ? 1 : (k + 1) / VERGE_FADE, carriedOn ? 1 : (steps - k) / VERGE_FADE)
+          for (let k = 0; k < steps; ) {
+            let end = k + 1
+            while (end < steps && strength(end) === strength(k)) end++
+            const edge = (at: number) => run.slice(k, end + 1).map((m): [number, number] => [...beside(m, side * at)])
+            const inner = edge(near)
+            out.push({ ring: [...inner, ...edge(far).reverse(), inner[0]!], color: of, share: share * strength(k) })
+            k = end
+          }
         }
         run = []
+        joined = carriedOn
       }
       for (let i = Math.ceil(from / VERGE_STEP_M); i * VERGE_STEP_M <= to; i++) {
         const m = i * VERGE_STEP_M
@@ -99,12 +112,12 @@ export function verges(from: number, to: number, town: (m: number, side: 1 | -1)
         if (here !== of) {
           // the next band starts where this one ends
           if (here && of) run.push(m)
-          close()
+          close(!!here && !!of)
           of = here
         }
         if (here) run.push(m)
       }
-      close()
+      close(false)
     }
   return out
 }

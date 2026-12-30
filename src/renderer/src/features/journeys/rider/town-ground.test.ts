@@ -51,12 +51,14 @@ describe('the verge along a town', () => {
 
   it('runs beside the pavement on both sides, thinner further out, never over the road', () => {
     const v = along()
-    expect(v).toHaveLength(6)
+    expect(new Set(v.map((s) => s.ring[0]![0])).size).toBe(8)
     for (const { ring } of v) {
       expect(ring[0]).toEqual(ring.at(-1))
       for (const [x] of ring) expect(Math.abs(x)).toBeGreaterThan(4)
     }
-    const right = v.filter((s) => s.ring[0]![0] > 0).map((s) => s.share)
+    // halfway along, clear of its ends
+    const right = v.filter((s) => s.ring[0]![0] > 0 && Math.min(...s.ring.map((p) => p[1])) < 60 && Math.max(...s.ring.map((p) => p[1])) > 60).map((s) => s.share)
+    expect(right).toHaveLength(4)
     expect(right).toEqual([...right].sort((a, b) => b - a))
   })
 
@@ -68,9 +70,14 @@ describe('the verge along a town', () => {
     expect(along({ off: () => 3 })).toEqual([])
   })
 
-  it('changes from green to paved with no gap between', () => {
-    const [a, b] = along({ town: (_m, side) => (side > 0 ? 1 : 0), color: (_x, y) => (y < 60 ? 'green' : 'paved') })
-    expect([a!.color, b!.color]).toEqual(['green', 'paved'])
-    expect(Math.max(...a!.ring.map((p) => p[1]))).toBe(Math.min(...b!.ring.map((p) => p[1])))
+  it('fades out at its ends rather than stopping at a line, and changes from green to paved with no gap between', () => {
+    const near = along({ town: (_m, side) => (side > 0 ? 1 : 0), color: (_x, y) => (y < 60 ? 'green' : 'paved') }).filter((v) => v.ring[0]![0] < 5)
+    const strips = near.map((v) => ({ color: v.color, share: v.share, from: Math.min(...v.ring.map((p) => p[1])), to: Math.max(...v.ring.map((p) => p[1])) }))
+    for (const [i, s] of strips.slice(1).entries()) expect(s.from).toBe(strips[i]!.to)
+    const full = Math.max(...strips.map((s) => s.share))
+    expect(strips[0]!.share).toBeLessThan(full / 2)
+    expect(strips.at(-1)!.share).toBeLessThan(full / 2)
+    const change = strips.findIndex((s) => s.color === 'paved')
+    expect([strips[change - 1]!.share, strips[change]!.share]).toEqual([full, full])
   })
 })
