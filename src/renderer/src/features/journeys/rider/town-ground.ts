@@ -54,6 +54,61 @@ export function yards(footprints: readonly Footprint[]): [number, number][][] {
   return grounds(footprints).yards
 }
 
+/** What's drawn over the photo along a town's pavements: bands out from the pavement's edge, m off the road's middle, and how much of the photo each covers. */
+const VERGE_ROWS = [
+  [4.2, 9, 0.8],
+  [9, 14, 0.62],
+  [14, 20, 0.36],
+] as const
+const VERGE_STEP_M = 6
+/** Shorter than this it's a scrap between two gates, m. */
+const VERGE_LEAST_M = 12
+
+export interface Verge {
+  ring: [number, number][]
+  color: string
+  /** How much of the photo under it it covers, 0 to 1. */
+  share: number
+}
+
+/**
+ * The verge along each side of the road through a town, green or paved: up close the aerial photo there is a
+ * blur of whatever roofs, cars and awnings were by the road that day, in red and white patches under the grass.
+ * `color` is what a spot is there, null for nothing (water); `off` how far a spot is from the road, m.
+ */
+export function verges(from: number, to: number, town: (m: number, side: 1 | -1) => number, beside: (m: number, off: number) => readonly [number, number], color: (lon: number, lat: number) => string | null, off: (lon: number, lat: number) => number): Verge[] {
+  const out: Verge[] = []
+  for (const side of [-1, 1] as const)
+    for (const [near, far, share] of VERGE_ROWS) {
+      const middle = (near + far) / 2
+      let run: number[] = []
+      let of: string | null = null
+      const close = () => {
+        if (of && (run.length - 1) * VERGE_STEP_M >= VERGE_LEAST_M) {
+          const edge = (at: number) => run.map((m): [number, number] => [...beside(m, side * at)])
+          const inner = edge(near)
+          out.push({ ring: [...inner, ...edge(far).reverse(), inner[0]!], color: of, share })
+        }
+        run = []
+      }
+      for (let i = Math.ceil(from / VERGE_STEP_M); i * VERGE_STEP_M <= to; i++) {
+        const m = i * VERGE_STEP_M
+        const [lon, lat] = beside(m, side * middle)
+        // inside a tight bend the bands would fold over each other, and over the road
+        const here = town(m, side) >= 0.5 && off(lon, lat) > middle - 1 ? color(lon, lat) : null
+        if (here !== of) {
+          // the next band starts where this one ends
+          if (here && of) run.push(m)
+          close()
+          of = here
+        }
+        if (here) run.push(m)
+      }
+      close()
+    }
+  return out
+}
+
 function grounds(footprints: readonly Footprint[]): { gardens: [number, number][][]; yards: [number, number][][] } {
   const out = { gardens: [] as [number, number][][], yards: [] as [number, number][][] }
   for (const fp of footprints) {

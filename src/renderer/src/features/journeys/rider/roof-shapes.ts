@@ -29,6 +29,10 @@ const MOST_LINES = 14
 const MOST_RECTS = 6
 /** How much of its outline's area the rectangles may be out by. */
 const OUT_BY = 0.12
+/** A roof may stand this far out past a wall that isn't quite square, or stop this far short of one, m, besides its eaves. */
+const PAST_WALL_M = 1.1
+/** The widest gap where a building's pieces meet, m. */
+const SEAM_M = 0.3
 /** The narrowest rectangle worth a roof, m. */
 const NARROW_M = 1.8
 
@@ -98,7 +102,7 @@ export function roofRects(parts: readonly RoofPart[]): RoofRect[] | null {
   let covered = 0
   for (let j = 0; j < nv; j++)
     for (let i = 0; i < nu; i++) {
-      const hit = insideParts(...world((gu[i]! + gu[i + 1]!) / 2, (gv[j]! + gv[j + 1]!) / 2), parts)
+      const hit = underRoof(...world((gu[i]! + gu[i + 1]!) / 2, (gv[j]! + gv[j + 1]!) / 2), parts)
       inside.push(hit)
       if (hit) covered += (gu[i + 1]! - gu[i]!) * (gv[j + 1]! - gv[j]!)
     }
@@ -142,7 +146,31 @@ export function roofRects(parts: readonly RoofPart[]): RoofRect[] | null {
     const c = world((gu[best.i0]! + gu[best.i1]!) / 2, (gv[best.j0]! + gv[best.j1]!) / 2)
     out.push(lu >= lv ? { c, u, v, hl: lu / 2, hw: lv / 2 } : { c, u: v, v: [-u[0], -u[1]], hl: lv / 2, hw: lu / 2 })
   }
-  return out.length > 0 ? out : null
+  return out.length > 0 && overWalls(out, parts) ? out : null
+}
+
+/** Whether a spot is inside the building, or a hair to one side of it: the pieces a tile's edge cuts it into don't quite meet. */
+const underRoof = (x: number, y: number, parts: readonly RoofPart[]) =>
+  insideParts(x, y, parts) || insideParts(x + SEAM_M, y, parts) || insideParts(x - SEAM_M, y, parts) || insideParts(x, y + SEAM_M, parts) || insideParts(x, y - SEAM_M, parts)
+
+/**
+ * Whether these rectangles lie over the walls and nowhere else. The areas can agree while a long wall a few degrees off
+ * square leaves one end of a roof metres out in the air, with nothing under it, and the other short of the wall.
+ */
+function overWalls(rects: readonly RoofRect[], parts: readonly RoofPart[]): boolean {
+  for (const { c, u, v, hl, hw } of rects) {
+    const [l, w] = [hl - Math.min(PAST_WALL_M, hl / 2), hw - Math.min(PAST_WALL_M, hw / 2)]
+    const under = (a: number, b: number) => underRoof(c[0] + u[0] * a + v[0] * b, c[1] + u[1] * a + v[1] * b, parts)
+    const [nl, nw] = [Math.ceil(l * 2), Math.ceil(w * 2)]
+    for (let i = 0; i <= nl; i++) for (const s of [-w, w]) if (!under(-l + (2 * l * i) / nl, s)) return false
+    for (let i = 0; i <= nw; i++) for (const s of [-l, l]) if (!under(s, -w + (2 * w * i) / nw)) return false
+  }
+  const covered = ([x, y]: Pt) =>
+    rects.some(({ c, u, v, hl, hw }) => {
+      const [dx, dy] = [x - c[0], y - c[1]]
+      return Math.abs(dx * u[0] + dy * u[1]) < hl + PAST_WALL_M && Math.abs(dx * v[0] + dy * v[1]) < hw + PAST_WALL_M
+    })
+  return parts.every((p) => p.rings[0]!.every(covered))
 }
 
 /**

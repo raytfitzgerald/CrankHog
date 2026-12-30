@@ -67,6 +67,18 @@ const SCATTER: readonly Scatter[] = [
   },
 ]
 
+/** Nothing wild lies this near the road, m off its middle, where there are houses along it: that's pavement and front gardens. */
+const TIDY_M = 40
+/** What's kept between a stone and the edge of another road, m. */
+const OTHER_ROAD_M = 2
+
+/** Whether something reaching `r` m from its middle comes on or up against another road or path. */
+const onOtherRoad = (site: Site, x: number, z: number, r: number): boolean => {
+  if (site.otherRoad(x, z)) return true
+  for (const d of [r / 2, r]) for (let a = 0; a < 2 * Math.PI; a += Math.PI / 4) if (site.otherRoad(x + Math.cos(a) * d, z + Math.sin(a) * d)) return true
+  return false
+}
+
 export function strew(site: Site, from: number, to: number, out: Planted): void {
   SCATTER.forEach((s, which) => {
     for (const [row, near] of s.rows.entries())
@@ -76,6 +88,7 @@ export function strew(site: Site, from: number, to: number, out: Planted): void 
           const m = (i + hash(k + 1)) * s.every
           if (m > site.lengthM || site.bridged(m)) continue
           const off = near + hash(k + 2) * s.stray
+          if (off < TIDY_M && (site.town?.(m, side) ?? 0) > 0) continue
           const at = site.beside(m, side * off)
           const y = site.ground(at.lon, at.lat)
           if (y === null) continue
@@ -83,7 +96,7 @@ export function strew(site: Site, from: number, to: number, out: Planted): void 
           const country = site.country?.(at.lon, at.lat, highM) ?? 'temperate'
           if (hash(k) >= s.chance(site.land(at.lon, at.lat), country, site, at.lon, at.lat, highM, m, side)) continue
           const size = s.size(hash(k + 3))
-          if (site.offRoad(at.x, at.z) < 4 + size * s.reach || site.otherRoad(at.x, at.z) || site.built(at.lon, at.lat, 'among')) continue
+          if (site.offRoad(at.x, at.z) < 4 + size * s.reach || onOtherRoad(site, at.x, at.z, size * s.reach + OTHER_ROAD_M) || site.built(at.lon, at.lat, 'among')) continue
           // which way it lies, and whether the ground there will hold it
           const by = site.beside(m, side * (off + 2))
           const next = site.ground(by.lon, by.lat)

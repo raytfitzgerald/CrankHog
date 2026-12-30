@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { buildTown, clipRing, FACADES, joinPieces, nearBuildings, type Footprint, type Piece } from './buildings'
+import { buildTown, clipRing, FACADES, joinPieces, nearBuildings, unfinished, type Footprint, type Piece } from './buildings'
 import { tileBox } from './features'
 
 const M_PER_DEG = 111_319.49
@@ -126,6 +126,51 @@ describe('joinPieces', () => {
       for (let i = 0; i < p.count; i += 3) if ([0, 1, 2].every((k) => Math.abs(p.getX(i + k)) < 0.01)) across++
     }
     expect(across).toBe(0)
+  })
+})
+
+describe('a building with a piece still to come', () => {
+  // an L over four tiles' corner, the piece in the south-east tile not in yet
+  const [x, y] = [538511, 344635]
+  const nw = tileBox(20, x, y)
+  const [e, s] = [nw[2], nw[1]]
+  const dx = 6 / (M_PER_DEG * Math.cos((s * Math.PI) / 180))
+  const dy = 6 / M_PER_DEG
+  const ring = [
+    [e - dx, s - dy],
+    [e + dx, s - dy],
+    [e + dx, s + dy],
+    [e - dx, s + dy],
+    [e - dx, s - dy],
+  ]
+  const piece = (tx: number, ty: number): Piece => ({ id: 7, tile: [20, tx, ty], rings: [ring], height: 8, minHeight: 0 })
+  const three = [piece(x, y), piece(x + 1, y), piece(x, y + 1)]
+  const toMetres = (lon: number, lat: number, ele: number) => new THREE.Vector3((lon - e) * M_PER_DEG * Math.cos((s * Math.PI) / 180), ele, -(lat - s) * M_PER_DEG)
+  /** Walls standing on a tile edge: how many triangles on each. */
+  const onEdges = (pieces: Piece[]) => {
+    const built = buildTown(joinPieces(pieces), toMetres, () => 0)
+    let n = 0
+    for (const f of FACADES) {
+      const p = built.walls[f].getAttribute('position')!
+      for (let i = 0; i < p.count; i += 3) for (const at of [(k: number) => p.getX(k), (k: number) => p.getZ(k)]) if ([0, 1, 2].every((k) => Math.abs(at(i + k)) < 0.01)) n++
+    }
+    return n
+  }
+
+  it('is walled where nothing carries on, and only there', () => {
+    expect(joinPieces(three)).toHaveLength(1)
+    expect(onEdges(three)).toBeGreaterThan(0)
+    expect(onEdges([...three, piece(x + 1, y + 1)])).toBe(0)
+    // and the layer knows to build it again when the piece comes in
+    expect(unfinished(joinPieces(three))).toBe(1)
+    expect(unfinished(joinPieces([...three, piece(x + 1, y + 1)]))).toBe(0)
+  })
+
+  it('has no roof reaching over the piece that is missing', () => {
+    const roofs = buildTown(joinPieces(three), toMetres, () => 0).roofs.getAttribute('position')!
+    let over = 0
+    for (let i = 0; i < roofs.count; i++) if (roofs.getX(i) > 1.2 && roofs.getZ(i) > 1.2) over++
+    expect(over).toBe(0)
   })
 })
 

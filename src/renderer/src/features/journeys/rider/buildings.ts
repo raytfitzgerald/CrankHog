@@ -68,6 +68,11 @@ export interface Part {
   rings: number[][][]
   /** The map tile it was cut to, when the building spans more than one: its walls along the tile's edges are inside the building. */
   cut?: Box
+  /**
+   * The lengths of those edges with no piece on the other side: its tile isn't in yet. They're walled like any other
+   * side, or a house stood open to the street under half a roof.
+   */
+  open?: Seam[]
 }
 
 /** A building: its outline, in pieces where map tiles cut it, and how tall. */
@@ -287,6 +292,9 @@ export function buildingMaterials() {
   return { walls, roofs, clock }
 }
 
+/** How many buildings are still short of a piece, its tile not in yet. */
+export const unfinished = (footprints: readonly Footprint[]): number => footprints.filter((fp) => fp.parts.some((p) => p.open)).length
+
 /** The building outlines in a box (west, south, east, north), each building once; null while the map's tiles are still on the way. */
 export function footprintsIn(map: MapLibre, box: Box): Footprint[] | null {
   const found = featuresNear(map, 'building', box)
@@ -343,6 +351,10 @@ const seamsOf = (rings: readonly number[][][], [w, s, e, n]: Box): Seam[] => {
     }
   return out
 }
+/** How much of a seam other pieces must meet for it to be inside the building. */
+const CARRIED_ON = 0.9
+/** The share of a seam that other pieces meet along. */
+const carriedOn = (p: Seam, others: readonly Seam[]) => others.reduce((sum, q) => sum + (p.axis === q.axis && p.at === q.at ? Math.max(0, Math.min(p.to, q.to) - Math.max(p.from, q.from)) : 0), 0) / (p.to - p.from)
 const meet = (a: readonly Seam[], b: readonly Seam[]) => a.some((p) => b.some((q) => p.axis === q.axis && p.at === q.at && Math.min(p.to, q.to) > Math.max(p.from, q.from)))
 
 /**
@@ -433,7 +445,12 @@ export function joinPieces(pieces: readonly Piece[]): Footprint[] {
     const seed = Math.abs(Math.round(b[0] * 1e5) * 7919 + Math.round(b[1] * 1e5) * 104729) % 2_147_483_647
     out.push({
       // a piece's walls along its tile's edge are inside the building only where another piece carries on
-      parts: group.map((c) => (joined && c.cut ? { rings: c.rings, cut: c.cut } : { rings: c.rings })),
+      parts: group.map((c): Part => {
+        if (!joined || !c.cut) return { rings: c.rings }
+        const others = group.filter((o) => o !== c).flatMap((o) => o.seams)
+        const open = c.seams.filter((q) => carriedOn(q, others) < CARRIED_ON)
+        return { rings: c.rings, cut: c.cut, ...(open.length > 0 ? { open } : {}) }
+      }),
       height: Math.max(...group.map((c) => c.piece.height)),
       minHeight: Math.min(...group.map((c) => c.piece.minHeight)),
       seed,
@@ -516,6 +533,12 @@ export function clipRing(ring: readonly number[][], [w, s, e, n]: Box): number[]
 
 /** Whether a wall from a to b runs along one edge of the tile a piece was cut to: inside the building, so not built. */
 const alongCut = (a: number[], b: number[], [w, s, e, n]: Box) => (a[0] === w && b[0] === w) || (a[0] === e && b[0] === e) || (a[1] === s && b[1] === s) || (a[1] === n && b[1] === n)
+
+/** Whether a wall of a piece is inside the building: along its tile's edge, where another piece carries on. */
+const insideBuilding = (part: Part, a: number[], b: number[]) =>
+  !!part.cut &&
+  alongCut(a, b, part.cut) &&
+  !part.open?.some((q) => a[q.axis] === q.at && b[q.axis] === q.at && Math.min(a[1 - q.axis]!, b[1 - q.axis]!) === q.from && Math.max(a[1 - q.axis]!, b[1 - q.axis]!) === q.to)
 
 const GRID_DEG = 0.0005
 const M_PER_DEG_LAT = 111_319.49
@@ -718,7 +741,7 @@ export function buildTown(
     const block = !small && (style.blocksPitched || low >= MOUNTAIN_M) && fp.height <= BLOCK_TALL_M
     const shape: RoofPart[] = parts.map((part) => ({
       rings: part.local.map((ring) => ring.map((p): Pt => [p.x, p.z])),
-      ...(part.cut ? { cut: (r: number, i: number) => alongCut(part.rings[r]![i]!, part.rings[r]![i + 1]!, part.cut!) } : {}),
+      ...(part.cut ? { cut: (r: number, i: number) => insideBuilding(part, part.rings[r]![i]!, part.rings[r]![i + 1]!) } : {}),
     }))
     // its wings, each to have a gable roof; or, for a house with slanting walls, one tent of a roof over it all
     let wings: RoofRect[] | null = small || block ? roofRects(shape) : null
@@ -752,7 +775,7 @@ export function buildTown(
           const a = ring[i]!
           const b = ring[i + 1]!
           const len = Math.hypot(b.x - a.x, b.z - a.z)
-          if (len < 0.05 || (part.cut && alongCut(raw[i]!, raw[i + 1]!, part.cut))) continue
+          if (len < 0.05 || insideBuilding(part, raw[i]!, raw[i + 1]!)) continue
           // whole windows along each wall, spaced evenly (none cut at a corner); a scrap of wall too short for one is plain
           const bays = Math.round(len / bayM)
           band(a, b, y0, Math.min(yFoot, y1), facade, 0, plinth)

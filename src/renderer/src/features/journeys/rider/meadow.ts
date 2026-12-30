@@ -20,6 +20,69 @@ const AHEAD_M = 21
 const WIDE_M = 210
 const WIDE_AHEAD_M = 70
 const WIDE_FROM_M = [24, 46] as const
+/** Toward a square's edge its plants shrink into the ground: from full to nothing this far from its middle, as a share of its side. */
+const GROWN_OUT = [0.36, 0.49] as const
+/** The camera is no further behind the rider than this, m, for how far off a turn of it can carry a spot. */
+const CAMERA_BACK_M = 30
+
+/**
+ * Only what the camera can see is drawn: two thirds of it stands behind the rider, off to the sides or in the corners
+ * the square leaves empty, and cost as much as the rest. Picked again once the camera has gone this far, m, or turned
+ * this far, radians; what's picked reaches that much past the picture's edges, so nothing is missing in between.
+ */
+const PICK_AGAIN_M = 1.5
+const PICK_AGAIN_TURN = 0.035
+/** The most a plant reaches out from its root, m. */
+const PLANT_REACH_M = 1.6
+/** The steepest ground anything here stands on, rise over run. */
+const STEEPEST = 1.1
+
+/** How far a stone reaches from its middle, against its size. */
+const STONE_REACH = 1.5
+
+/** One side of what the camera sees: a spot is inside it where n·p + d is above 0. */
+export type Side = readonly [nx: number, ny: number, nz: number, d: number]
+
+/** The left and right sides of what a camera sees, from its projection (all the way from the scene to the picture). */
+export function sidesOf(m: THREE.Matrix4): [Side, Side] {
+  const e = m.elements
+  const side = (s: 1 | -1): Side => {
+    const [x, y, z, d] = [e[3]! + s * e[0]!, e[7]! + s * e[4]!, e[11]! + s * e[8]!, e[15]! + s * e[12]!]
+    const l = Math.hypot(x, y, z) || 1
+    return [x / l, y / l, z / l, d / l]
+  }
+  return [side(1), side(-1)]
+}
+
+export interface Sight {
+  /** The square's middle in the scene, and where the scene's origin is on the ground, wrapped by the square. */
+  middle: readonly [number, number]
+  origin: readonly [number, number]
+  rider: { x: number; y: number; z: number }
+  sides: readonly Side[]
+}
+
+/** Which of the first `count` spots of a square could show, in their order: into `out`, and how many. */
+export function inSight(spot: Float32Array, count: number, wide: boolean, { middle, origin, rider, sides }: Sight, out: Uint32Array): number {
+  const field = wide ? WIDE_M : FIELD_M
+  const far = (field * GROWN_OUT[1] + PICK_AGAIN_M) ** 2
+  const near = wide ? (WIDE_FROM_M[0] - PICK_AGAIN_M) ** 2 : 0
+  const [fromX, fromZ] = [middle[0] - field / 2, middle[1] - field / 2]
+  let n = 0
+  spots: for (let i = 0; i < count; i++) {
+    const x = wrapInto(spot[i * 4]! + origin[0], fromX, field)
+    const z = wrapInto(spot[i * 4 + 1]! + origin[1], fromZ, field)
+    if ((x - middle[0]) ** 2 + (z - middle[1]) ** 2 > far) continue
+    const d2 = (x - rider.x) ** 2 + (z - rider.z) ** 2
+    if (d2 < near) continue
+    const d = Math.sqrt(d2)
+    const spare = PLANT_REACH_M + PICK_AGAIN_M + (d + CAMERA_BACK_M) * PICK_AGAIN_TURN
+    // it may stand anywhere up or down the steepest slope from the rider
+    for (const [nx, ny, nz, off] of sides) if (nx * x + ny * rider.y + nz * z + off + Math.abs(ny) * d * STEEPEST < -spare) continue spots
+    out[n++] = i
+  }
+  return n
+}
 
 interface Plant {
   geometry: THREE.BufferGeometry
@@ -353,6 +416,13 @@ function plantMaterial(plant: Plant, uniforms: Uniforms, own: Own): THREE.MeshLa
         float longer = 1.0 + 0.4 * patches(place, 5.0);` : plant.shade === 'stone' ? 'vColor.rgb *= stoneShade;\n        float longer = 1.0;' : 'float longer = 1.0;'}
         float number = fract(spot.w * 7.31 + spot.z * 3.17);
         float grown = step(number, chance * 0.999) * step(0.5, land.a) * step(road, 0.02);
+        ${plant.shade === 'stone' ? `// all of a stone off the road and the pavement, not its middle alone
+        vec2 reach = vec2(spot.z * ${STONE_REACH.toFixed(2)} / patchM, 0.0);
+        vec3 r0 = texture2D(mask, onPatch + reach.xy).rgb;
+        vec3 r1 = texture2D(mask, onPatch - reach.xy).rgb;
+        vec3 r2 = texture2D(mask, onPatch + reach.yx).rgb;
+        vec3 r3 = texture2D(mask, onPatch - reach.yx).rgb;
+        grown *= step(max(max(min(r0.r, min(r0.g, r0.b)), min(r1.r, min(r1.g, r1.b))), max(min(r2.r, min(r2.g, r2.b)), min(r3.r, min(r3.g, r3.b)))), 0.02);` : ''}
         vec2 cell = onPatch * patchCells;
         ivec2 c = ivec2(floor(cell));
         vec2 f = fract(cell);
@@ -365,7 +435,7 @@ function plantMaterial(plant: Plant, uniforms: Uniforms, own: Own): THREE.MeshLa
         // none on a cliff, nor where the ground hasn't loaded
         grown *= step(slope, 1.1) * step(-400.0, min(min(h00, h10), min(h01, h11)));
         // up out of the ground at the square's edge, so none of it pops in
-        grown *= 1.0 - smoothstep(${(field * 0.36).toFixed(1)}, ${(field * 0.49).toFixed(1)}, distance(at, mid));
+        grown *= 1.0 - smoothstep(${(field * GROWN_OUT[0]).toFixed(1)}, ${(field * GROWN_OUT[1]).toFixed(1)}, distance(at, mid));
         ${plant.wide ? `grown *= smoothstep(${WIDE_FROM_M[0].toFixed(1)}, ${WIDE_FROM_M[1].toFixed(1)}, distance(at, rider));` : ''}
         vec3 p = position * vec3(1.0, longer, 1.0) * spot.z * grown * here;
         vec3 transformed = vec3(p.x * ca - p.z * sa, p.y, p.x * sa + p.z * ca);
@@ -412,7 +482,10 @@ export function sow(plant: Pick<Plant, 'count' | 'size' | 'drifts' | 'colours' |
 export class Meadow {
   readonly group = new THREE.Group()
   private readonly uniforms = uniformsOf()
-  private readonly beds: { mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshLambertMaterial>; count: number; own: Own; in: readonly Country[] | undefined }[]
+  private readonly beds: { mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshLambertMaterial>; count: number; wide: boolean; spot: Float32Array; tint: Float32Array; own: Own; in: readonly Country[] | undefined }[]
+  private readonly picks = new Uint32Array(Math.max(...PLANTS.map((p) => p.count)))
+  /** Where the camera was on the ground, which way its sides faced and how much was drawn when the plants in sight were last picked. */
+  private picked: { x: number; z: number; sides: readonly Side[]; share: number } | null = null
   private country: Country | null = null
   private lastS = 0
   private heights: THREE.DataTexture | null = null
@@ -427,25 +500,25 @@ export class Meadow {
       g.setIndex(plant.geometry.index)
       for (const [name, a] of Object.entries(plant.geometry.attributes)) g.setAttribute(name, (a as THREE.BufferAttribute).clone())
       const { spot, tint } = sow(plant, k + 21)
-      g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4))
-      g.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3))
+      g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot.slice(), 4).setUsage(THREE.DynamicDrawUsage))
+      g.setAttribute('tint', new THREE.InstancedBufferAttribute(tint.slice(), 3).setUsage(THREE.DynamicDrawUsage))
       g.instanceCount = plant.count
       const own: Own = { likes: { value: new THREE.Vector3(plant.on.grass, plant.on.rock, plant.on.wood) }, here: { value: 0 }, patchOf: { value: k } }
       const mesh = new THREE.Mesh(g, plantMaterial(plant, this.uniforms, own))
       mesh.frustumCulled = false
       mesh.receiveShadow = true
       this.group.add(mesh)
-      return { mesh, count: plant.count, own, in: plant.in }
+      return { mesh, count: plant.count, wide: !!plant.wide, spot, tint, own, in: plant.in }
     })
     this.group.visible = false
   }
 
   /**
    * Once a frame, after the ground patch has moved. `at` is the rider in the scene facing `heading`, `originM` where the
-   * scene's origin is on the ground (east, south, m, any fixed start), `share` how much of it to draw, 0 to 1, and
-   * `country` what kind of country it is.
+   * scene's origin is on the ground (east, south, m, any fixed start), `share` how much of it to draw, 0 to 1,
+   * `country` what kind of country it is, and `projection` the camera's, from the scene to the picture.
    */
-  update(at: THREE.Vector3, heading: number, originM: readonly [number, number], eye: THREE.Vector3, seconds: number, share: number, country: Country): void {
+  update(at: THREE.Vector3, heading: number, originM: readonly [number, number], eye: THREE.Vector3, seconds: number, share: number, country: Country, projection: THREE.Matrix4): void {
     const mask = this.ground.mask()
     const { geometry, position } = this.ground.mesh
     this.group.visible = !!mask && share > 0 && this.ground.mesh.visible
@@ -465,9 +538,37 @@ export class Meadow {
     u.time.value = seconds
     u.patternAt.value.set(wrapInto(originM[0], 0, PATTERN_M), wrapInto(originM[1], 0, PATTERN_M))
     this.changeTo(country)
+    const sides = sidesOf(projection)
+    const [eyeX, eyeZ] = [eye.x + originM[0], eye.z + originM[1]]
+    const was = this.picked
+    const again =
+      !was ||
+      was.share !== share ||
+      Math.hypot(eyeX - was.x, eyeZ - was.z) > PICK_AGAIN_M * 0.9 ||
+      sides.some(([x, y, z], i) => Math.hypot(x - was.sides[i]![0], y - was.sides[i]![1], z - was.sides[i]![2]) > PICK_AGAIN_TURN * 0.9)
+    if (again) this.picked = { x: eyeX, z: eyeZ, sides, share }
     for (const b of this.beds) {
-      b.mesh.visible = b.own.here.value > 0.001
-      b.mesh.geometry.instanceCount = Math.round(b.count * share)
+      const here = b.own.here.value > 0.001
+      // one that has only now begun to grow here hasn't been picked since the last time it did
+      if (here && (again || !b.mesh.visible)) this.pick(b, Math.round(b.count * share), at, sides)
+      b.mesh.visible = here
+    }
+  }
+
+  /** Puts the plants of a bed that the camera could see at the front of its list, and draws only those. */
+  private pick(b: Meadow['beds'][number], count: number, rider: THREE.Vector3, sides: readonly Side[]): void {
+    const u = this.uniforms
+    const [middle, origin] = b.wide ? [u.middleWide.value, u.originWide.value] : [u.middle.value, u.origin.value]
+    const n = inSight(b.spot, count, b.wide, { middle: [middle.x, middle.y], origin: [origin.x, origin.y], rider, sides }, this.picks)
+    const g = b.mesh.geometry
+    g.instanceCount = n
+    for (const [name, from, size] of [['spot', b.spot, 4], ['tint', b.tint, 3]] as const) {
+      const a = g.getAttribute(name) as THREE.InstancedBufferAttribute
+      const to = a.array as Float32Array
+      for (let k = 0; k < n; k++) for (let j = 0; j < size; j++) to[k * size + j] = from[this.picks[k]! * size + j]!
+      a.clearUpdateRanges()
+      a.addUpdateRange(0, n * size)
+      a.needsUpdate = n > 0
     }
   }
 

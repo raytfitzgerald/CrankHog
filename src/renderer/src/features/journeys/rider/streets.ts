@@ -1,3 +1,4 @@
+import type { Verge } from './town-ground'
 import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson'
 
 // The streets round the journey's road, for the 3D view: the base map's own copy of them is hidden up close, because its
@@ -10,8 +11,8 @@ export interface Street {
   paved: boolean
   line: [number, number][]
 }
-/** What's drawn on the ground of a town: streets under the journey's own road, and gardens under them. */
-export type TownGround = FeatureCollection<LineString | Polygon, { kind: 'street' | 'track' | 'garden'; w: number }>
+/** What's drawn on the ground of a town: streets under the journey's own road, and gardens and verges under them. */
+export type TownGround = FeatureCollection<LineString | Polygon, { kind: 'street' | 'track' | 'garden'; w: number; share?: number; color?: string }>
 
 /** How wide each class of road in the base map is, m; anything not here isn't drawn (railways, lifts, ferries, motorways on their own decks). */
 const WIDTHS: Record<string, readonly [number, boolean]> = {
@@ -81,16 +82,21 @@ export function clearOfRoad(line: readonly (readonly [number, number])[], off: (
 }
 
 /** The ground of a town as the map draws it. */
-export function townGround(streets: readonly Street[], gardens: readonly (readonly [number, number][])[]): TownGround {
+export function townGround(streets: readonly Street[], gardens: readonly (readonly [number, number][])[], verges: readonly Verge[] = []): TownGround {
   const garden = (ring: readonly [number, number][]): Feature<Polygon, { kind: 'garden'; w: number }> => ({
     type: 'Feature',
     properties: { kind: 'garden', w: 0 },
     geometry: { type: 'Polygon', coordinates: [ring.map((p) => [...p])] },
+  })
+  const verge = ({ ring, share, color }: Verge): TownGround['features'][number] => ({
+    type: 'Feature',
+    properties: { kind: 'garden', w: 0, share, color },
+    geometry: { type: 'Polygon', coordinates: [ring] },
   })
   const street = (s: Street): Feature<LineString, { kind: 'street' | 'track'; w: number }> => ({
     type: 'Feature',
     properties: { kind: s.paved ? 'street' : 'track', w: s.widthM },
     geometry: { type: 'LineString', coordinates: s.line },
   })
-  return { type: 'FeatureCollection', features: [...gardens.map(garden), ...streets.map(street)] }
+  return { type: 'FeatureCollection', features: [...verges.map(verge), ...gardens.map(garden), ...streets.map(street)] }
 }

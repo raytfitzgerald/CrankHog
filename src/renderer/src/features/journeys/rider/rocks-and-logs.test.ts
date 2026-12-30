@@ -52,7 +52,20 @@ describe('what lies about', () => {
     for (const b of rocky.boulder) expect(Math.abs(b.x)).toBeGreaterThan(4 + (b.size ?? 0))
     expect(plant(site('rock', 'alpine')).roadside.boulder).toEqual(rocky.boulder)
     expect(plant(site('rock', 'alpine', { built: () => true })).roadside.boulder).toHaveLength(0)
+    // a street with houses along one side, and gaps between them
+    const street = plant(site('rock', 'alpine', { town: (_m, side) => (side > 0 ? 0.25 : 0) })).roadside.boulder
+    expect(street.some((b) => b.x < 0)).toBe(true)
+    for (const b of street) if (b.x > 0) expect(b.x).toBeGreaterThan(40)
     expect(plant(site('rock', 'alpine', { ground: (lon) => lon * 1e6 * 2 })).roadside.boulder).toHaveLength(0)
+  })
+})
+
+describe('a boulder by another road', () => {
+  it('keeps its whole width off it', () => {
+    // a path 3 m wide alongside, 24 m off
+    const boulders = [1_000, 2_000, 3_000, 4_000].flatMap((atM) => plant(site('rock', 'alpine', { atM, otherRoad: (x) => Math.abs(x - 24) < 1.5 })).roadside.boulder)
+    expect(boulders.some((b) => (b.size ?? 0) > 1)).toBe(true)
+    for (const b of boulders) expect(Math.abs(b.x - 24)).toBeGreaterThan((b.size ?? 0) * 1.1 + 1.5)
   })
 })
 

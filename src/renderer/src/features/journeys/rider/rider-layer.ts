@@ -6,7 +6,7 @@ import { bridgeAt, type Bridge } from '@core/journeys/course'
 import { headingAt, pointAt } from '@core/journeys/map'
 import type { Look } from '@core/wardrobe'
 import { buildBridge, suspended, towersFrom, type BridgeRoad, type BuiltBridge, type Tower } from './bridges'
-import { buildingMaterials, buildTown, FACADES, footprintsIn, nearBuildings, type Footprint } from './buildings'
+import { buildingMaterials, buildTown, FACADES, footprintsIn, nearBuildings, unfinished, type Footprint } from './buildings'
 import { disposeTree } from './dispose'
 import { RoadClearance } from './clearance'
 import { featuresNear } from './features'
@@ -19,8 +19,8 @@ import { plant, type Land, type Site } from './planting'
 import { RoadsideThings } from './roadside'
 import { RoadSurface, SURFACE_HALF_M } from './road-surface'
 import { clearOfRoad, streetKind, townGround, type Street, type TownGround } from './streets'
-import { builtUp, gardens, yards } from './town-ground'
-import { countryAt } from './country'
+import { builtUp, gardens, verges, yards } from './town-ground'
+import { countryAt, type Country } from './country'
 import { Trees, treesNearM } from './trees'
 import { currentPace } from '../frame-pace'
 import { naturalHeight } from '../terrain'
@@ -187,6 +187,23 @@ interface LandPiece {
   rings: number[][][]
 }
 
+/** What's drawn over the photo along a town's pavements where it isn't green. */
+const VERGE_COLOR: Partial<Record<Country, string>> = { desert: '#a58e66', mediterranean: '#8a8650' }
+/** And in front of a block of flats, a hall or a shop: paved. */
+const FORECOURT_COLOR = '#a19b8d'
+
+/** What grows at a spot: the last piece of land over it wins, as they're painted; null in a building's yard. */
+function landAt(land: readonly LandPiece[], yards: readonly [number, number][][]): (lon: number, lat: number) => Land | null {
+  const over = (lon: number, lat: number, w: { bbox: readonly number[]; rings: number[][][] }) =>
+    lon >= w.bbox[0]! && lon <= w.bbox[2]! && lat >= w.bbox[1]! && lat <= w.bbox[3]! && inside(lon, lat, w.rings)
+  const yard = yards.map((ring) => ({ bbox: bboxOf(ring), rings: [ring] }))
+  return (lon, lat) => {
+    for (let i = land.length - 1; i >= 0; i--) if (over(lon, lat, land[i]!)) return land[i]!.land === 'bare' ? null : (land[i]!.land as Land)
+    // the map says nothing here: open country, unless it's a building's yard
+    return yard.some((w) => over(lon, lat, w)) ? null : 'rough'
+  }
+}
+
 function bboxOf(ring: number[][]): [number, number, number, number] {
   let w = Infinity
   let s = Infinity
@@ -328,6 +345,8 @@ export function riderLayer(
   let treesAgainAt = Infinity
   // how many buildings the town was last built from, and when to see whether newly arrived map tiles hold more
   let townCount = 0
+  /** How many of them went up short of a piece. */
+  let townUnfinished = 0
   let townAt = 0
   // what the town makes of the ground: how built-up each side of the road is, where other streets are, and what of
   // them and of the gardens goes in the ground's own detail
@@ -337,6 +356,8 @@ export function riderLayer(
   let streetsNow: Street[] = []
   let gardensNow: [number, number][][] = []
   let yardsNow: [number, number][][] = []
+  /** The land cover found the last time the trees were planted, for what grows along a town's pavements. */
+  let landNow: LandPiece[] | null = null
   // when each building was first seen, by its corners: it fades in from then
   const seen = new Map<string, number>()
   let landCount = 0
@@ -775,12 +796,12 @@ export function riderLayer(
       return
     }
     landCount = land.length
+    landNow = land
     landAgainAt = performance.now() + LAND_AGAIN_MS
     // the buildings first: trees are kept a crown's width clear of them, and the town is built from the same outlines
     const footprints = footprintsIn(map, townBox(f))
     const by = nearBuildings(footprints ?? [], TREE_CLEAR_M)
     const among = nearBuildings(footprints ?? [], AMONG_M)
-    const yard = yards(footprints ?? []).map((ring) => ({ bbox: bboxOf(ring), rings: [ring] }))
     const m = map
     const sea = nearSeaLevel(f)
     const a = anchor!
@@ -804,15 +825,7 @@ export function riderLayer(
         return e - a.ele
       },
       above: (y) => y + a.ele,
-      land: (lon, lat) => {
-        // the last over it wins, as they're painted
-        for (let i = land.length - 1; i >= 0; i--) {
-          const w = land[i]!
-          if (lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)) return w.land === 'bare' ? null : w.land
-        }
-        // the map says nothing here: open country, unless it's a building's yard
-        return yard.some((w) => lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)) ? null : 'rough'
-      },
+      land: landAt(land, yards(footprints ?? [])),
       country: countryAt,
       farmed: (lon, lat) => farms.some((w) => lon >= w.bbox[0] && lon <= w.bbox[2] && lat >= w.bbox[1] && lat <= w.bbox[3] && inside(lon, lat, w.rings)),
       wooded: land.some((w) => w.land === 'wood'),
@@ -868,7 +881,8 @@ export function riderLayer(
     if (performance.now() < landAgainAt) townCheckAt = landAgainAt
     else if ((landIn(landBox(f))?.length ?? 0) > landCount) return growTrees(f)
     const found = footprintsIn(map, townBox(f))
-    if (found && found.length > townCount * 1.02) {
+    // a piece that comes in for a house already up doesn't add to the count: the house stood half built until the next stretch
+    if (found && (found.length > townCount * 1.02 || unfinished(found) < townUnfinished)) {
       // many more at once, or a few after a wait: a house or two shouldn't stand missing until the next stretch, nor each have
       // the whole town built again
       const wait = found.length > townCount * 1.3 + 5 ? 0 : townAt + TOWN_AGAIN_MS - performance.now()
@@ -1063,7 +1077,17 @@ export function riderLayer(
     townSide = builtUp(footprints, besideRoad)
     otherStreets = otherRoadsIn(box, road)
     otherFrom = { ...anchor! }
-    journey.drawTown?.(townGround(streetsNow, gardensNow))
+    const landHere = landNow && landAt(landNow, yardsNow)
+    const green = VERGE_COLOR[countryAt(f.rider.lon, f.rider.lat, f.rider.ele)] ?? '#6f8a45'
+    const verge = (lon: number, lat: number) => {
+      if (!landHere) return null
+      const l = landHere(lon, lat)
+      return l === null ? FORECOURT_COLOR : l === 'water' ? null : l === 'rock' ? FORECOURT_COLOR : green
+    }
+    const last = points[points.length - 1]?.distM ?? 0
+    const [behind, ahead] = [f.atM - f.dir * 300, f.atM + f.dir * 1000]
+    const strips = verges(Math.max(0, Math.min(behind, ahead)), Math.min(last, Math.max(behind, ahead)), townSide, besideRoad, verge, off)
+    journey.drawTown?.(townGround(streetsNow, gardensNow, strips))
     for (const g of grounds) g.coverChanged()
     surface.again()
   }
@@ -1078,6 +1102,7 @@ export function riderLayer(
       return
     }
     townCount = found.length
+    townUnfinished = unfinished(found)
     townAt = performance.now()
     layStreets(f, road, found)
     const m = map
@@ -1379,7 +1404,7 @@ export function riderLayer(
       trees.update(camAt, wind, treesNearM(shadowPx), sky.color, sunAt)
       herds.update(wind)
       birds.update(at, r.heading, wind, dt)
-      meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3, countryAt(r.lon, r.lat, r.ele))
+      meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3, countryAt(r.lon, r.lat, r.ele), camera.projectionMatrix)
       nature.updateMatrixWorld()
       const depth = depthRangeOf(map, renderer)
       trees.takePictures(renderer, depth)

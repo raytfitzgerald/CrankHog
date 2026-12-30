@@ -137,12 +137,14 @@ void main() {
   // the grade's colour down each edge
   c = mix(c, vStripe, band(side, 2.3, 0.26, px) * (0.72 + 0.28 * worn));
 
-  // the country's edge: the tarmac breaks up onto gravel, the gravel thins out into the grass
-  float broken = 2.5 + (noise(vec2(m * 1.1, x > 0.0 ? 3.0 : 17.0)) - 0.4) * 0.3 + (noise(vec2(m * 5.0, x > 0.0 ? 9.0 : 27.0)) - 0.5) * 0.14 * fine;
+  // the country's edge: the tarmac breaks up onto gravel, always outside the line of the grade's colour (which ends at
+  // 2.43, and came out jagged where the breaks ate into it), and the gravel thins out into the grass
+  float broken = 2.5 + noise(vec2(m * 1.1, x > 0.0 ? 3.0 : 17.0)) * 0.24 + noise(vec2(m * 5.0, x > 0.0 ? 9.0 : 27.0)) * 0.1 * fine;
   float stones = noise(vec2(m, x) * 9.0) - 0.5;
   vec3 gravel = vec3(0.56, 0.525, 0.46) + stones * 0.2 * fine + broad * 0.1;
   float off = smoothstep(broken - px, broken + px, side);
-  float edge = 3.05 + (noise(vec2(m * 0.55, x > 0.0 ? 41.0 : 63.0)) - 0.5) * 1.1 + stones * 0.5 * fine;
+  // never inside the map's own pale verge under it (3.1), whose flat grey showed through the gaps
+  float edge = 3.42 + noise(vec2(m * 0.55, x > 0.0 ? 41.0 : 63.0)) * 0.7 + stones * 0.12 * fine;
   // where the ground stands over the road, the foot of the bank: out over the map's own edge line, which climbs it
   edge = mix(edge, 4.7, smoothstep(0.05, 0.3, vUnder));
   vec3 country = mix(c, gravel * mix(0.78, 1.0, smoothstep(0.0, 0.2, side - broken)), off);

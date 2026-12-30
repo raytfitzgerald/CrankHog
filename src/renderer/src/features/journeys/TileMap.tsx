@@ -322,7 +322,7 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
     const at = (z: number, more: number) => ['*', ['+', ['get', 'w'], more], (2 ** z) / (M_PER_PX_Z0 * Math.cos((lat * Math.PI) / 180))]
     const width = (more: number) => ['interpolate', ['exponential', 2], ['zoom'], 14, at(14, more), 24, at(24, more)] as unknown as number
     map.addSource('ch-town', { type: 'geojson', data: EMPTY })
-    map.addLayer({ id: 'ch-town-garden', type: 'fill', source: 'ch-town', minzoom: 15, filter: ['==', ['get', 'kind'], 'garden'], paint: { 'fill-color': '#6f8a45', 'fill-opacity': upClose(0.5, 0), 'fill-antialias': false } })
+    map.addLayer({ id: 'ch-town-garden', type: 'fill', source: 'ch-town', minzoom: 15, filter: ['==', ['get', 'kind'], 'garden'], paint: { 'fill-color': ['coalesce', ['get', 'color'], '#6f8a45'], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16, 0, 17, ['coalesce', ['get', 'share'], 0.5]], 'fill-antialias': false } })
     map.addLayer({ id: 'ch-town-kerb', type: 'line', source: 'ch-town', minzoom: 15, filter: ['==', ['get', 'kind'], 'street'], layout, paint: { 'line-color': '#a8a398', 'line-opacity': upClose(1, 0), 'line-width': width(2.6) } })
     map.addLayer({
       id: 'ch-town-street',

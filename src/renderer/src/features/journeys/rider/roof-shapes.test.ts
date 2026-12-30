@@ -47,6 +47,25 @@ describe('roofRects', () => {
       ])
   })
 
+  it('leaves a house with a long wall a few degrees off square to another roof, rather than one hanging past its wall', () => {
+    // 7 degrees off over 34 m: a rectangle of the same area reaches 2 m past the wall at one end
+    const tapering: Pt[] = [[0, 0], [34, 0], [34, 12], [0, 8]]
+    for (const deg of [0, 63]) expect(roofRects([{ rings: [ring(tapering, deg)] }])).toBeNull()
+    // half a metre out is how houses are drawn
+    expect(sizes(roofRects([{ rings: [ring([[0, 0], [14, 0], [14, 9.5], [0, 8.5]])] }]))).toEqual([[14, 9]])
+  })
+
+  it('takes no notice of the hair of a gap where two map tiles meet', () => {
+    const west: Pt[] = [[0, 0], [9.97, 0], [9.97, 9], [0, 9]]
+    const east: Pt[] = [[10.03, 0], [20, 0], [20, 9], [10.03, 9]]
+    const seam = (x: number) => (_r: number, i: number) => i === x
+    // turned so the middle of the roof's edges fall in it too
+    for (const deg of [0, 20]) {
+      const r = roofRects([{ rings: [ring(west, deg)], cut: seam(1) }, { rings: [ring(east, deg)], cut: seam(3) }])
+      expect(sizes(r)).toEqual([[20, 9]])
+    }
+  })
+
   it('covers a courtyard with its four sides and leaves the yard open', () => {
     const outer = ring([
       [0, 0],

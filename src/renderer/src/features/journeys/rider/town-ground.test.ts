@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Footprint } from './buildings'
-import { builtUp, gardens, yards } from './town-ground'
+import { builtUp, gardens, yards, verges } from './town-ground'
 
 const M = 111_319.49
 const house = (x: number, y: number, size = 10, height = 7): Footprint => {
@@ -40,5 +40,37 @@ describe('yards', () => {
     const left = rings.map((r) => Math.min(...r.map((p) => p[0] * M)))
     expect(60 - left[0]!).toBeCloseTo(9.8, 1)
     expect(14 - left[1]!).toBeCloseTo(24, 1)
+  })
+})
+
+describe('the verge along a town', () => {
+  // the road north along x = 0, spots in metres
+  const beside = (m: number, off: number): [number, number] => [off, m]
+  const along = (over: { town?: (m: number, side: 1 | -1) => number; color?: (x: number, y: number) => string | null; off?: (x: number) => number } = {}) =>
+    verges(0, 120, over.town ?? (() => 1), beside, over.color ?? (() => 'green'), over.off ?? ((x) => Math.abs(x)))
+
+  it('runs beside the pavement on both sides, thinner further out, never over the road', () => {
+    const v = along()
+    expect(v).toHaveLength(6)
+    for (const { ring } of v) {
+      expect(ring[0]).toEqual(ring.at(-1))
+      for (const [x] of ring) expect(Math.abs(x)).toBeGreaterThan(4)
+    }
+    const right = v.filter((s) => s.ring[0]![0] > 0).map((s) => s.share)
+    expect(right).toEqual([...right].sort((a, b) => b - a))
+  })
+
+  it('is only in a town, never over water, and not folded over inside a tight bend', () => {
+    expect(along({ town: () => 0 })).toEqual([])
+    expect(along({ town: (_m, side) => (side > 0 ? 1 : 0) }).every((v) => v.ring[0]![0] > 0)).toBe(true)
+    expect(along({ color: () => null })).toEqual([])
+    for (const { ring } of along({ color: (_x, y) => (y < 60 ? 'green' : null) })) for (const [, y] of ring) expect(y).toBeLessThan(60)
+    expect(along({ off: () => 3 })).toEqual([])
+  })
+
+  it('changes from green to paved with no gap between', () => {
+    const [a, b] = along({ town: (_m, side) => (side > 0 ? 1 : 0), color: (_x, y) => (y < 60 ? 'green' : 'paved') })
+    expect([a!.color, b!.color]).toEqual(['green', 'paved'])
+    expect(Math.max(...a!.ring.map((p) => p[1]))).toBe(Math.min(...b!.ring.map((p) => p[1])))
   })
 })
