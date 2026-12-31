@@ -52,7 +52,7 @@ FALLS_X, FALLS_Y, FALLS_POOL, FALLS_DROP = 3985.0, 1700.0, 167.0, 96.0
 CASTLE_X, CASTLE_Y, CASTLE_Z = -3748.0, -3560.0, 86.0
 
 MILESTONES = [
-    (3000, "The giant grove", "place"), (11000, "Horseshoe Falls", "place"), (16100, "The ridge", "summit"), (17300, "The stone ring", "place"),
+    (3000, "The giant grove", "place"), (11000, "Horseshoe Falls", "place"), (17000, "The ridge", "summit"), (17300, "The stone ring", "place"),
     (22300, "The ruined sea gate", "place"), (24500, "Sea arch bay", "place"), (26200, "Wrackspire", "place"), (28600, "The longship harbor", "place"),
     (30700, "The old city", "place"), (31900, "Fernhallow castle", "place"), (34300, "The river mouth", "place"),
 ]

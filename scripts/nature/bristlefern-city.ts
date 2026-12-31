@@ -6,14 +6,14 @@
 //   npx esbuild scripts/nature/bristlefern-city.ts --bundle --platform=node --format=esm --outfile=/tmp/city.mjs && node /tmp/city.mjs
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { courseFromData, type CourseData } from '../../src/core/journeys/course'
+import { courseFromData, type JourneyData } from '../../src/core/journeys/course'
 import { countryOf, decodeLand, Land, pathAt, pick, roadPath, smooth } from '../../src/core/nature'
 import { inland } from '../../src/core/nature/bristlefern'
 import { CITY } from '../../src/core/nature/bristlefern-shape'
 import { sampleAt } from '../../src/core/routes/lookup'
 
 const country = countryOf('bristlefern-coast')!
-const course = courseFromData(JSON.parse(readFileSync('src/renderer/src/journeys/data/bristlefern-coast.json', 'utf8')) as CourseData)
+const course = courseFromData(JSON.parse(readFileSync('src/renderer/src/journeys/data/bristlefern-coast.json', 'utf8')) as JourneyData)
 const road = roadPath(country, course.route.points, course.lengthM, (m) => sampleAt(course.route.profile, m).ele)
 const file = gunzipSync(readFileSync('src/renderer/src/features/journeys/nature/bristlefern-coast.land'))
 const land = new Land(country, decodeLand(file, country.cells, country.boxM / country.cells), road)
