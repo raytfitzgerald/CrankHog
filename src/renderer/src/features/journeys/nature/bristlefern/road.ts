@@ -62,7 +62,8 @@ export const coastRoad = (shared: CountryUniforms, { top, mid, horizon }: SkyUni
         reflectedLight.indirectDiffuse+=sky*F*wet*.62*(1.-bare);
         #if NUM_DIR_LIGHTS>0
         vec3 l=(vec4(directionalLights[0].direction,0.)*viewMatrix).xyz;
-        reflectedLight.directDiffuse+=directionalLights[0].color*pow(max(dot(reflect(-v,vec3(0.,1.,0.)),l),0.),mix(18.,420.,rPool))*mix(.035,.9,rPool)*inSun;
+        float glint=max(dot(reflect(-v,vec3(0.,1.,0.)),l),0.);
+        reflectedLight.directDiffuse+=directionalLights[0].color*(pow(glint,18.)*.035*(1.-rPool)+pow(glint,420.)*.4*rPool)*inSun;
         #endif
       }`,
   })

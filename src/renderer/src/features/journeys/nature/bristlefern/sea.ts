@@ -53,11 +53,16 @@ void main(){
   vec3 body=sand*L*exp(-ab*path)+mix(vec3(.012,.105,.105),vec3(.005,.036,.058),smoothstep(2.,26.,D))*L*(1.-exp(-ab.y*path*1.5));
   // light through the backs of the waves
   body+=vec3(.01,.075,.06)*L*smoothstep(.35,1.,swell)*l1;
-  vec3 r=reflect(-v,N);r.y=abs(r.y)+.30*flat2;
-  vec3 c=mix(body,skyIn(normalize(r)),F);
+  vec3 r=reflect(-v,N);r.y=abs(r.y)+.30*flat2;r=normalize(r);
+  vec3 c=mix(body,skyIn(r),F);
   float s=max(dot(r,toSun),0.),sp=pow(s,900.)*20.+pow(s,90.)*.55;
-  sp*=mix(smoothstep(.52,.72,ns(P*vec2(2.1,2.3)+t*vec2(.4,.3)))*1.3,.32*smoothstep(.3,.62,fb(P*vec2(.16,.3)+t*.03)),smoothstep(60.,400.,d));
-  c+=sunLight*min(sp,mix(9.,1.1,smoothstep(120.,500.,d)))*.13;
+  // sparkles near by, a soft lane of light far off; it gives way evenly, or the lane would have edges
+  sp*=mix(smoothstep(.56,.8,ns(P*vec2(2.1,2.3)+t*vec2(.4,.3)))*1.1,.05+.42*smoothstep(.3,.7,fb(P*vec2(.16,.3)+t*.03)),smoothstep(25.,220.,d));
+  float most=mix(5.,.9,smoothstep(40.,320.,d));
+  c+=sunLight*(sp*most/(sp+most))*.115;
+  // the lane a low sun lays across the water
+  float lane=pow(max(dot(normalize(-v.xz),normalize(toSun.xz)),0.),mix(60.,220.,smoothstep(80.,2500.,d)));
+  c+=sunCol*lane*low*(.12+.75*smoothstep(.34,.66,fb(P*vec2(.2,.11)*(.35+.65*l2)+t*.05)))*smoothstep(4.,60.,d);
   // white water: breakers rolling in, lace behind them, and foam round the rocks
   float lace=smoothstep(.36,.62,fb(P*.62+t*vec2(.05,.03))),lines=0.,fo=0.;
   if(D<11.){
