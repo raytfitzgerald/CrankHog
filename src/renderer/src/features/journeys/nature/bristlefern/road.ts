@@ -52,7 +52,7 @@ export const coastRoad = (shared: CountryUniforms, { top, mid, horizon }: SkyUni
     light: /* glsl */ `
       float inSun=texture2D(shade,placeOf(vWorld).xy/boxM+.5).r*sunBack;
       // a low sun never gets down between the houses, further off than the shadows are drawn
-      if(rTown>0.){reflectedLight.indirectDiffuse*=1.+rTown*.6*smoothstep(.42,.1,toSun.y);inSun*=mix(1.,smoothstep(.1,.42,toSun.y),rTown);reflectedLight.directDiffuse+=diffuseColor.rgb*firelight(vWorld)*rTown/max(inSun,.02);}
+      if(rTown>0.){reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(2.7,1.75,1.2),rTown*smoothstep(.42,.1,toSun.y));inSun*=mix(1.,smoothstep(.1,.42,toSun.y),rTown);reflectedLight.directDiffuse+=diffuseColor.rgb*firelight(vWorld)*rTown/max(inSun,.02);}
       reflectedLight.directDiffuse*=inSun;
       {
         // the sky in the wet, stronger the lower it's looked across

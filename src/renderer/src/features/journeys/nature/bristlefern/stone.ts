@@ -142,7 +142,7 @@ export function stoneMaterial(shared: CountryUniforms, fire: { value: number }, 
       head: look.streets ? `${HEAD.replace('uniform float moss,fire;', 'uniform float moss;')}${COUNTRY_PLACE}${FIRELIGHT}` : HEAD,
       colour: colour(!!look.rubble),
       facing: FACING,
-      light: `reflectedLight.directDiffuse+=glow;${look.streets ? 'reflectedLight.indirectDiffuse*=vec3(1.72,1.32,1.18)*(1.+.75*smoothstep(.42,.1,toSun.y));reflectedLight.directDiffuse+=diffuseColor.rgb*firelight(vWorld);' : ''}`,
+      light: `reflectedLight.directDiffuse+=glow;${look.streets ? 'float dusk=smoothstep(.42,.1,toSun.y);reflectedLight.indirectDiffuse*=mix(vec3(1.72,1.32,1.18),vec3(3.5,2.2,1.5),dusk);reflectedLight.directDiffuse+=diffuseColor.rgb*firelight(vWorld);' : ''}`,
     },
     { side: THREE.DoubleSide },
   )

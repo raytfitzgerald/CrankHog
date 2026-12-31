@@ -1,3 +1,4 @@
+import type { Hanging } from './banners'
 import { MADE, type Mason, type V3 } from './masonry'
 
 // Fernhallow, the fair castle: the road goes over a gorge, in at the first
@@ -146,6 +147,24 @@ function well(m: Mason, x: number, z: number): void {
   m.quad([w, 3.2, z + 1.6], [e, 3.2, z + 1.6], [e, 4.6, z], [w, 4.6, z], MADE.slate)
   m.quad([e, 3.2, z - 1.6], [w, 3.2, z - 1.6], [w, 4.6, z], [e, 4.6, z], MADE.slate)
 }
+
+/** Long banners down the insides of the outer ward's walls, and either side of the great gatehouse's way. */
+export const wardBanners = (): Hanging[] => [
+  ...WARD.flatMap((posts, side) =>
+    posts.slice(1, -1).flatMap(([x, z], i) => {
+      const [x1, z1] = posts[i + 2]!
+      const long = Math.hypot(x1 - x, z1 - z)
+      // inwards, towards the road
+      const [nx, nz] = [(side ? 1 : -1) * Math.abs((z1 - z) / long), ((side ? -1 : 1) * (x1 - x)) / long]
+      const n = Math.floor(long / 15)
+      return Array.from({ length: n }, (_, k) => {
+        const t = (k + 0.75) / (n + 0.5)
+        return { x: x + (x1 - x) * t + nx * 2.1, y: 13.4, z: z + (z1 - z) * t + nz * 2.1, turn: Math.atan2(nx, nz), w: 3, h: 8.4 }
+      })
+    }),
+  ),
+  ...[-7, 7].map((x) => ({ x, y: 21.5, z: -119.3, turn: Math.PI, w: 2.6, h: 11 })),
+]
 
 /** The first gate, the outer ward and the bridge over the gorge to it. */
 export function fernhallowWard(m: Mason): Mason {

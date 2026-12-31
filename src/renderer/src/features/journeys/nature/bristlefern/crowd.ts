@@ -1,8 +1,9 @@
 import { pick } from '@core/nature'
-import { courtFolk, FIGURES, streetAt, townsfolk, walkers, type Person } from '@core/nature/bristlefern-city'
+import { FIGURES, streetAt, townsfolk, walkers, type Person } from '@core/nature/bristlefern-city'
 import { CASTLE, CITY } from '@core/nature/bristlefern-shape'
 import * as THREE from 'three'
 import type { ShapeMaker } from './shape-client'
+import { castleFolk } from './yards'
 
 // The people of the city and the castle. All of them would be a lot to draw, so
 // only those near the rider are: a few figures, each drawn many times at once
@@ -10,10 +11,10 @@ import type { ShapeMaker } from './shape-client'
 // and some walk up and down the street.
 
 /** How far off someone's still drawn, and how far the rider goes before that's looked at again. */
-const NEAR_M = 150
+export const NEAR_M = 150
 const AGAIN_M = 8
 /** The most of one figure drawn at once. */
-const MOST = 48
+export const MOST = 64
 
 const M = new THREE.Matrix4()
 const E = new THREE.Euler()
@@ -23,7 +24,7 @@ const S = new THREE.Vector3()
 
 export class Crowd {
   readonly group = new THREE.Group()
-  private readonly standing: Person[] = [...townsfolk(), ...courtFolk(CASTLE)]
+  private readonly standing: Person[] = [...townsfolk(), ...castleFolk()]
   private readonly walking = walkers()
   private readonly meshes: THREE.InstancedMesh[] = []
   /** Which walker each mesh's places are for, after those standing. */

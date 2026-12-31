@@ -1,4 +1,7 @@
 import { pick } from '@core/nature'
+import { courtFolk, type Person } from '@core/nature/bristlefern-city'
+import { CASTLE } from '@core/nature/bristlefern-shape'
+import type { Hanging } from './banners'
 import { frame, left, bar } from './houses'
 import { MADE, type Mason, type V3 } from './masonry'
 import { brazier } from './street'
@@ -10,9 +13,9 @@ import { brazier } from './street'
 /** Cloth by a Mason's hue: a house's colour and the pale it's striped with. */
 const STRIPES = [[5, 0], [4, 8], [6, 0], [7, 8]] as const
 
-function pavilion(m: Mason, x: number, z: number, i: number): void {
+function pavilion(m: Mason, x: number, z: number, size: number, i: number): void {
   const sides = 24
-  const on = (k: number, r: number, y: number): V3 => [x + Math.cos((k / sides) * Math.PI * 2) * r, y, z + Math.sin((k / sides) * Math.PI * 2) * r]
+  const on = (k: number, r: number, y: number): V3 => [x + Math.cos((k / sides) * Math.PI * 2) * r * size, y * size, z + Math.sin((k / sides) * Math.PI * 2) * r * size]
   const rows = [[0, 3.2], [2.7, 2.9]] as const
   // the roof sags from its ring to its peak
   const roof = [[2.72, 3.7], [3.35, 2.35], [4.25, 1.1], [5.55, 0.06]] as const
@@ -25,12 +28,18 @@ function pavilion(m: Mason, x: number, z: number, i: number): void {
     for (let j = 0; j + 1 < roof.length; j++) band(roof[j]!, roof[j + 1]!, 1.05)
     band([2.28, 3.66], roof[0], 0.9)
   }
-  m.box(x, 5.4, z, 0.08, 2, 0.08, 0, MADE.timber)
+  const top = 5.4 * size
+  m.box(x, top, z, 0.08, 2, 0.08, 0, MADE.timber)
   m.hue = STRIPES[i % 4]![0]
-  m.quad([x, 6.55, z], [x + 1.45, 6.85, z + 0.4], [x + 1.45, 6.85, z + 0.4], [x, 7.2, z], MADE.cloth)
+  m.quad([x, top + 1.15, z], [x + 1.45, top + 1.45, z + 0.4], [x + 1.45, top + 1.45, z + 0.4], [x, top + 1.8, z], MADE.cloth)
 }
 
-const PAVILIONS = [[-22, -288], [-27, -268], [-28, -246], [-31, -224], [26, -292], [31, -240]] as const
+/** x, z and how big: along the tilt yard, and a camp of them before the great gatehouse. */
+const PAVILIONS = [
+  [-22, -288, 1], [-27, -268, 1.1], [-28, -246, 1], [-31, -224, 1.1], [26, -292, 1], [31, -240, 1.1], [17, -248, 0.9], [36, -222, 1],
+  [-21, -210, 1.05], [-31, -201, 1.15], [-22, -193, 0.9], [-34, -183, 1], [-23, -175, 1.1], [-20, -155, 1], [-24, -133, 0.9],
+  [29, -208, 0.9], [24, -190, 1.05], [35, -193, 1], [25, -172, 1], [36, -174, 1.1], [23, -153, 0.95], [34, -154, 1], [22, -134, 1],
+] as const
 const TILT = { x: -14.5, from: -290, to: -226 }
 
 function tilt(m: Mason): void {
@@ -93,8 +102,40 @@ function stoneThrower(m: Mason): void {
   bar(m, base, [-1.1, 1.1], [3.2, 5.2], [-3.9, -1.9], MADE.boards, 1, true)
 }
 
-const WARD_FIRES = [[-8, -303], [8, -303], [-8, -126], [8, -126], [-8.5, -210], [9, -180]] as const
-const COURT_FIRES = [[-7.5, -76], [7.5, -76], [-7.5, 76], [7.5, 76], [-38, -8], [-38, 8]] as const
+const WARD_FIRES = [[-8, -303], [8, -303], [-8, -126], [8, -126], [-8.5, -215], [8.5, -215], [-8.5, -171], [8.5, -171], [-17, -183], [18, -181], [-17, -143], [16, -144], [20, -261], [-21, -258]] as const
+const COURT_FIRES = [[-7.5, -76], [7.5, -76], [-7.5, 76], [7.5, 76], [-38, -8], [-38, 8], [-8.5, 11], [8.5, 11], [-8.5, -33], [8.5, -33]] as const
+
+/** Tables under awnings. */
+const WARD_STALLS = [[-13, -199], [-13, -161], [13, -199], [13, -161], [13, -286], [13, -274]] as const
+const COURT_STALLS = [[-15, -62], [-15, -52.5], [-15, -43], [-15, -33.5], [14, 26], [14, 35.5], [14, 45], [14, -52], [14, -42.5], [-15, 30], [-15, 39.5]] as const
+
+/** Banners on poles either side of the road, m along it, and how far out they stand. */
+const POLES = [-292, -270, -248, -226, -204, -182, -160, -138, -55, -33, -11, 11, 33, 55] as const
+const POLE_X = 6.8
+const POLE_M = 7.6
+export const poleBanners = (): Hanging[] => POLES.flatMap((z) => [-1, 1].map((q) => ({ x: q * POLE_X, y: POLE_M - 0.35, z: z - 0.44, turn: Math.PI, w: 1.5, h: 3.7 })))
+
+const PENNANTS = 15
+/** The poles from `z` to `end`, with a line of pennants over the road from every other pair. */
+function poles(m: Mason, from: number, to: number): void {
+  POLES.forEach((z, i) => {
+    if (z < from || z > to) return
+    for (const q of [-1, 1]) {
+      m.box(q * POLE_X, 0, z, 0.15, POLE_M + 0.3, 0.15, 0, MADE.timber)
+      m.box(q * POLE_X, POLE_M - 0.4, z - 0.2, 0.09, 0.09, 0.4, 0, MADE.timber, 1, 1, true)
+      m.box(q * POLE_X, POLE_M - 0.4, z - 0.4, 1.7, 0.09, 0.09, 0, MADE.timber, 1, 1, true)
+    }
+    if (i % 2) return
+    const on = (t: number): V3 => [POLE_X * (2 * t - 1), POLE_M - 0.1 - 4 * t * (1 - t), z + 0.1]
+    for (let k = 0; k < PENNANTS; k++) {
+      const [a, b, tip] = [on(k / PENNANTS), on((k + 0.86) / PENNANTS), on((k + 0.43) / PENNANTS)]
+      m.hue = STRIPES[i % 4]![k % 2]!
+      const end: V3 = [tip[0], tip[1] - 0.95, tip[2]]
+      m.quad(end, end, b, a, MADE.cloth)
+    }
+  })
+  m.hue = 0
+}
 
 /** The torches down the great gatehouse's way, in pairs. */
 export const TORCHES = { x: 4, y: 2.95, from: -116, stepM: 5.4, pairs: 6 } as const
@@ -113,7 +154,9 @@ const torches = (): Flame[] =>
 export const castleFires = (): Flame[] => [...castleBraziers(), ...torches()]
 
 export function wardLife(m: Mason): Mason {
-  PAVILIONS.forEach(([x, z], i) => pavilion(m, x, z, i))
+  PAVILIONS.forEach(([x, z, size], i) => pavilion(m, x, z, size, i))
+  WARD_STALLS.forEach(([x, z], i) => stall(m, x, z, i + 20))
+  poles(m, -300, -120)
   tilt(m)
   targets(m)
   spears(m)
@@ -126,30 +169,46 @@ export function wardLife(m: Mason): Mason {
   return m
 }
 
-export function courtLife(m: Mason): Mason {
-  for (let i = 0; i < 7; i++) {
-    const west = i < 4
-    const [x, z] = west ? [-15, -62 + i * 9.5] : [14, 26 + (i - 4) * 9.5]
-    for (const a of [-2, 2]) for (const b of [-3, 3]) m.box(x + a, 0, z + b, 0.15, 2.9, 0.15, 0, MADE.timber)
-    // cloth over four posts, hanging in the middle
-    const hang = (u: number, v: number): V3 => [x + u * 2.5, 2.8 - 0.4 * Math.cos(u * 1.5) * Math.cos(v * 1.5), z + v * 3.6]
-    const [across, along] = [8, 8]
-    for (let j = 0; j < across; j++) {
-      m.hue = STRIPES[i % 4]![j % 2]!
-      for (let k = 0; k < along; k++) {
-        const [u0, u1, v0, v1] = [(2 * j) / across - 1, (2 * (j + 1)) / across - 1, (2 * k) / along - 1, (2 * (k + 1)) / along - 1]
-        m.quad(hang(u0, v1), hang(u1, v1), hang(u1, v0), hang(u0, v0), MADE.cloth)
-      }
+/** A table of things for sale under striped cloth, and what's been left behind it. */
+function stall(m: Mason, x: number, z: number, i: number): void {
+  for (const a of [-2, 2]) for (const b of [-3, 3]) m.box(x + a, 0, z + b, 0.15, 2.9, 0.15, 0, MADE.timber)
+  // cloth over four posts, hanging in the middle
+  const hang = (u: number, v: number): V3 => [x + u * 2.5, 2.8 - 0.4 * Math.cos(u * 1.5) * Math.cos(v * 1.5), z + v * 3.6]
+  const [across, along] = [8, 8]
+  for (let j = 0; j < across; j++) {
+    m.hue = STRIPES[i % 4]![j % 2]!
+    for (let k = 0; k < along; k++) {
+      const [u0, u1, v0, v1] = [(2 * j) / across - 1, (2 * (j + 1)) / across - 1, (2 * k) / along - 1, (2 * (k + 1)) / along - 1]
+      m.quad(hang(u0, v1), hang(u1, v1), hang(u1, v0), hang(u0, v0), MADE.cloth)
     }
-    m.hue = 0
-    m.box(x, 0, z, 2.6, 0.9, 5, 0, MADE.boards, 1.1)
-    for (let k = 0; k < 12; k++) {
-      m.hue = [7, 4, 14, 10, 12, 15][Math.floor(pick(i, k + 3) * 6)]!
-      m.box(x + (k % 2 ? 0.55 : -0.55), 0.9, z - 2.1 + Math.floor(k / 2) * 0.84, 0.5, 0.14 + 0.16 * pick(k, i), 0.5, pick(k, 9), MADE.skin)
-    }
-    for (let k = 0; k < 6; k++) left(m, [x + (west ? 1.8 : -1.8) + (pick(k, i) - 0.5) * 0.6, 0.05, z - 3 + k * 1.05], pick(k, i + 20), pick(k, i + 40) * 3)
   }
+  m.hue = 0
+  m.box(x, 0, z, 2.6, 0.9, 5, 0, MADE.boards, 1.1)
+  for (let k = 0; k < 12; k++) {
+    m.hue = [7, 4, 14, 10, 12, 15][Math.floor(pick(i, k + 3) * 6)]!
+    m.box(x + (k % 2 ? 0.55 : -0.55), 0.9, z - 2.1 + Math.floor(k / 2) * 0.84, 0.5, 0.14 + 0.16 * pick(k, i), 0.5, pick(k, 9), MADE.skin)
+  }
+  for (let k = 0; k < 6; k++) left(m, [x + (x < 0 ? 1.8 : -1.8) + (pick(k, i) - 0.5) * 0.6, 0.05, z - 3 + k * 1.05], pick(k, i + 20), pick(k, i + 40) * 3)
+}
+
+export function courtLife(m: Mason): Mason {
+  COURT_STALLS.forEach(([x, z], i) => stall(m, x, z, i))
+  poles(m, -70, 70)
   for (const [x, z] of COURT_FIRES) brazier(m, [x, 0.5, z])
   m.hue = 0
   return m
+}
+
+/** What stands in the courts, seen from above: its middle, and how far it goes each way. */
+export const standing = (): { x: number; z: number; wide: number; long: number }[] => [
+  ...PAVILIONS.map(([x, z, size]) => ({ x, z, wide: 3.2 * size, long: 3.2 * size })),
+  ...[...WARD_STALLS, ...COURT_STALLS].map(([x, z]) => ({ x, z, wide: 1.3, long: 2.5 })),
+  ...[...WARD_FIRES, ...COURT_FIRES].map(([x, z]) => ({ x, z, wide: 0.4, long: 0.4 })),
+  ...POLES.flatMap((z) => [-1, 1].map((q) => ({ x: q * POLE_X, z, wide: 0.1, long: 0.1 }))),
+]
+
+/** Everyone in the castle, but those who'd be standing in a tent's wall, a table or a fire. */
+export const castleFolk = (): Person[] => {
+  const there = standing()
+  return courtFolk(CASTLE).filter((p) => !there.some((s) => Math.abs(p.x - CASTLE.x - s.x) < s.wide + 0.25 && Math.abs(CASTLE.y - p.y - s.z) < s.long + 0.25))
 }

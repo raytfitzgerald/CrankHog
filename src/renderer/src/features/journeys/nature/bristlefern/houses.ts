@@ -62,6 +62,16 @@ export function chimneyOf(h: House): V3 | null {
   return at((pick(h.seed, 71) < 0.5 ? -1 : 1) * h.wide * 0.31, eave + rise * 0.8 + 1.4 + pick(h.seed, 73), -h.deep * (0.25 + 0.5 * pick(h.seed, 72)))
 }
 
+const TORCHES = 0.6
+/** Where a torch burns by a house's door, clear of the rooms that stand out over it; some have none. */
+export function torchOf(h: House): V3 | null {
+  if (h.detail < 2 || pick(h.seed, 130) >= TORCHES) return null
+  return measures(h).at(besideDoor(h), TORCH_M, 0.74)
+}
+const TORCH_M = 2.02
+/** The end of the front that has no shop. */
+const besideDoor = (h: House) => ((pick(h.seed, 80) - 0.5) * (h.wide - 2.2) > 0 ? 1 : -1) * (h.wide / 2 - 0.3)
+
 export function house(m: Mason, h: House): void {
   const { ground, floors, eave, along, pitch, rise, at } = measures(h)
   const r = (k: number) => pick(h.seed, k)
@@ -270,7 +280,12 @@ function doorstep(m: Mason, h: House, at: Frame, ground: number): void {
     m.hue = 8
     bar(m, at, [u - 0.05, u + 0.05], [y - 0.62, y - 0.33], [0.72, 1.02], MADE.skin)
   }
-  if (r(87) < 0.45) {
+  if (torchOf(h)) {
+    // an iron arm with a basket on its end
+    const u = besideDoor(h)
+    bar(m, at, [u - 0.04, u + 0.04], [TORCH_M - 0.42, TORCH_M - 0.34], [0, 0.78], MADE.timber, 0.4, true)
+    bar(m, at, [u - 0.13, u + 0.13], [TORCH_M - 0.36, TORCH_M], [0.61, 0.87], MADE.timber, 0.4, true)
+  } else if (r(87) < 0.45) {
     const u = door + (door > 0 ? 0.95 : -0.95)
     bar(m, at, [u - 0.03, u + 0.03], [2.3, 2.36], [0, 0.45], MADE.timber)
     bar(m, at, [u - 0.11, u + 0.11], [1.95, 2.28], [0.33, 0.55], MADE.lit, 1, true)

@@ -12,9 +12,10 @@ import type { ShapeMaker } from './shape-client'
 import type { Shape, ShapeName } from './shapes'
 import { rockMaterial } from './stacks'
 import { stoneMaterial, type StoneLook } from './stone'
-import { carts, CITY_MIDDLE, FIRE_M, housesOf, middleOf } from './street'
+import { carts, CITY_MIDDLE, FIRE_M, housesOf, middleOf, streetTorches } from './street'
 import { chimneyOf } from './houses'
-import { castleFires } from './yards'
+import { castleFires, poleBanners } from './yards'
+import { wardBanners } from './fernhallow'
 
 // Every sight on the coast. Each is put together as the rider comes near
 // enough to see it, a piece a frame so no frame waits for a castle, and stays
@@ -143,7 +144,7 @@ export class Sites {
         ...CASTLE, turn: 0, within: 6_000,
         parts: [
           { shape: ['fernhallowCourt'], put: (s) => [...this.built(FAIR)(s), ...this.hung('fern', BANNERS, s)] },
-          { shape: ['fernhallowWard'], put: (s) => [...this.built(FAIR)(s), ...this.hung('fern', [], s)] },
+          { shape: ['fernhallowWard'], put: (s) => [...this.built(FAIR)(s), ...this.hung('fern', [...wardBanners(), ...poleBanners()], s)] },
           { put: () => this.fires(castleFires()), shown: { to: 900 } },
         ],
       },
@@ -164,6 +165,7 @@ export class Sites {
       const at = streetAt(c.m, c.right)
       return { x: at.x - CITY_MIDDLE.x, y: at.z + FIRE_M, z: CITY_MIDDLE.y - at.y, size: 0.7 }
     })
+    lit.push(...streetTorches().map(([x, y, z]) => ({ x: x - CITY_MIDDLE.x, y: y - 0.06, z: z + CITY_MIDDLE.y, size: 0.42 })))
     return [
       {
         ...CITY_MIDDLE, z: 0, turn: 0, within: 4_500,

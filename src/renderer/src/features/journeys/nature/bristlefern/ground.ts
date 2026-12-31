@@ -3,6 +3,7 @@ import { CITY_IN, CITY_OUT } from '@core/nature/bristlefern'
 import { CASTLE } from '@core/nature/bristlefern-shape'
 import { countryMaterial, COUNTRY_PLACE, type CountryUniforms } from '../country-shaders'
 import { MIRROR_REACH, type GroundUniforms } from '../ground-material'
+import { FIRELIGHT, FIRES } from './firelight'
 import type { CoastOwn } from './light'
 
 // The coast's ground: moss and needles under the trees, wind-combed turf on
@@ -40,7 +41,7 @@ float paved(vec2 P){
 export const coastGround = (shared: CountryUniforms, u: GroundUniforms, own: CoastOwn, mirror: boolean): THREE.MeshLambertMaterial =>
   countryMaterial(shared, {
     name: mirror ? 'coast-mirror' : 'coast',
-    uniforms: { ...u, ...own },
+    uniforms: { ...u, ...own, ...(!mirror && { fires: FIRES }) },
     vertexHead: 'attribute vec4 about;varying vec2 vAbout;varying vec3 vFace;',
     vertex: `
       vAbout=about.xy;vFace=normal;
@@ -48,8 +49,8 @@ export const coastGround = (shared: CountryUniforms, u: GroundUniforms, own: Coa
     head: /* glsl */ `
       varying vec2 vAbout;varying vec3 vFace;
       uniform sampler2D shade,hollows,plain,cover;uniform float boxM,sunBack,bare;
-      float gSun=1.,gOpen=1.,gWet=0.;
-      ${COUNTRY_PLACE}${COBBLES}${PAVED}
+      float gSun=1.,gOpen=1.,gWet=0.,gLaid=0.;
+      ${COUNTRY_PLACE}${COBBLES}${PAVED}${mirror ? '' : FIRELIGHT}
       const bool FINE=${String(!mirror)};
       vec2 dX,dY,pX,pY;
       vec4 face(vec2 p,vec2 by){return textureGrad(plain,p/by/32.,dX/by/32.,dY/by/32.);}
@@ -142,8 +143,7 @@ export const coastGround = (shared: CountryUniforms, u: GroundUniforms, own: Coa
       diffuseColor.rgb=mix(g,vec3(.30,.30,.31)*(.45+.7*n3),bare);
       gSun=A.r;
       gOpen=(1.-clamp(hollow,0.,1.)*.35)*(1.-clamp(gully*1.3,0.,1.)*.4)*(1.+max(-gully,0.)*.15);
-      // what the walls and the torches give back once the sun's low
-      gOpen*=1.+laid*.7*smoothstep(.42,.1,toSun.y);
+      gLaid=laid;
       // thin light under the trees
       gOpen*=mix(1.,.62,wood*smoothstep(260.,60.,dist)*smoothstep(5.,16.,vAbout.x));
       if(FINE){
@@ -164,6 +164,8 @@ export const coastGround = (shared: CountryUniforms, u: GroundUniforms, own: Coa
       }`,
     light: /* glsl */ `
       reflectedLight.directDiffuse*=gSun*sunBack;reflectedLight.indirectDiffuse*=gOpen;
+      // what the walls and the torches give back once the sun's low
+      if(gLaid>0.){reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(2.9,1.75,1.15),gLaid*smoothstep(.42,.1,toSun.y));${mirror ? '' : 'reflectedLight.directDiffuse+=diffuseColor.rgb*firelight(vWorld)*gLaid;'}}
       if(gWet>0.){vec3 v=normalize(vViewPosition),h=normalize(v+directionalLights[0].direction);
         reflectedLight.directDiffuse+=directionalLights[0].color*pow(max(dot(normal,h),0.),34.)*gWet*.12*gSun*sunBack;
         reflectedLight.indirectDiffuse+=hemisphereLights[0].skyColor*gWet*.06*pow(1.-max(dot(normal,v),0.),3.);}`,

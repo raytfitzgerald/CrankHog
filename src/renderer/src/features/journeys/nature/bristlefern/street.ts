@@ -2,7 +2,7 @@ import { pick } from '@core/nature'
 import { HOUSE_COUNT, houseAt, inMarket, LENGTH_M, lengthOf, MARKET, streetAt, type House } from '@core/nature/bristlefern-city'
 import { TEMPLE, WALL_STRETCHES, WALL_TOWERS } from '@core/nature/bristlefern-city-plan'
 import { CITY } from '@core/nature/bristlefern-shape'
-import { bar, frame, house, left, type Frame } from './houses'
+import { bar, frame, house, left, torchOf, type Frame } from './houses'
 import { MADE, type Mason, type V3 } from './masonry'
 
 // The old city's street, built a length at a time round the length's own
@@ -31,6 +31,10 @@ export function fronts(m: Mason, length: number, full: number): Mason {
   for (const h of housesOf(length, (a) => a.detail === 2)) house(m, { ...near(length, h), detail: full ? 2 : 1 })
   return m
 }
+
+/** Every torch on the street, in the country's own metres with y up. */
+export const streetTorches = (): V3[] =>
+  Array.from({ length: HOUSE_COUNT }, (_, i) => torchOf(houseAt(i))).filter((t) => t !== null)
 
 /** The rows behind, climbing the hill and going down to the cliffs. */
 export function rowsBehind(m: Mason, length: number): Mason {

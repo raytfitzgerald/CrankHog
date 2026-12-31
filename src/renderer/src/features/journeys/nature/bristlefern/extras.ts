@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Extras, ExtrasFrame, KitContext } from '../kits'
 import { Animals } from './animals'
 import { Crowd } from './crowd'
+import { nearFires } from './firelight'
 import { coastLight, setCoastLight, type CoastOwn, type CoastUniforms } from './light'
 import { ShapeMaker } from './shape-client'
 import { coastSea } from './sea'
@@ -74,6 +75,7 @@ export class CoastExtras implements Extras {
 
   update({ x, y, seconds }: ExtrasFrame): void {
     this.thicken(x, y)
+    nearFires(x, y)
     this.sites.build(x, y, seconds)
     this.animals.update(x, y, seconds)
     this.crowd.update(x, y, seconds)

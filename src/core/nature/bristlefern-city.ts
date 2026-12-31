@@ -133,13 +133,18 @@ export function walkers(): Walker[] {
 /** The people in the castle, about its court's middle: knots of x, z (south), how wide and how many. */
 const IN_CASTLE: readonly (readonly [number, number, number, number])[] = [
   [-19, -280, 7, 12], [-22, -255, 9, 14], [-24, -232, 7, 8], [24, -280, 6, 9], [27, -244, 6, 9], [17, -210, 4, 5], [-7, -160, 5, 9], [8, -190, 4, 7],
+  [-19, -203, 5, 9], [-16, -168, 5, 9], [-25, -146, 6, 8], [-13, -138, 4, 7], [17, -194, 5, 9], [18, -164, 5, 9], [28, -183, 6, 8], [16, -142, 5, 8], [16, -279, 4, 7], [15, -236, 5, 8],
   [-9, -225, 4, 7], [8, -300, 3, 6], [-8, -300, 3, 4], [-13, -40, 8, 12], [14, -30, 6, 9], [-12, 20, 8, 12], [13, 40, 7, 10], [-8, 70, 4, 7], [7, -75, 4, 6],
+  [15, -47, 5, 9], [-15, 35, 5, 8], [-24, -10, 7, 9],
 ]
+/** Those who've come to the roadside to watch the riders go by, between z and z: how many on each side. */
+const WATCHING: readonly (readonly [number, number, number])[] = [[-296, -132, 38], [-62, 62, 20]]
 /** How near the road anyone in the castle stands. */
 const ROOM_M = 3.4
 
 export function courtFolk(castle: { x: number; y: number; z: number }): Person[] {
   const out: Person[] = []
+  const add = (x: number, z: number, turn: number, i: number) => out.push({ x: castle.x + x, y: castle.y - z, z: castle.z - 0.14 + (noise(x, z) - 0.5) * 0.02, turn, ...dressed(i) })
   let i = 2000
   for (const [cx, cz, r, n] of IN_CASTLE) {
     for (let k = 0; k < n; k++) {
@@ -150,7 +155,18 @@ export function courtFolk(castle: { x: number; y: number; z: number }): Person[]
       if (Math.abs(x) < ROOM_M) continue
       // most of a knot look in at the others
       const turn = pick(i, 63) < 0.65 ? Math.atan2(cx - x, cz - z) + (pick(i, 64) - 0.5) : pick(i, 65) * Math.PI * 2
-      out.push({ x: castle.x + x, y: castle.y - z, z: castle.z - 0.14 + (noise(x, z) - 0.5) * 0.02, turn, ...dressed(i) })
+      add(x, z, turn, i)
+    }
+  }
+  for (const [from, to, n] of WATCHING) {
+    for (let k = 0; k < n * 2; k++) {
+      i++
+      // in threes and fours, not evenly
+      const group = Math.floor(k / 2 / 4) * 4 + 1.5 + (Math.floor(k / 2) % 4 - 1.5) * 0.55
+      const z = from + ((to - from) * (group + 0.5 + 0.5 * pick(i, 71))) / (n + 1)
+      const x = (k % 2 ? 1 : -1) * (5.1 + 1.1 * pick(i, 72))
+      // up the road at whoever's coming
+      add(x, z, Math.atan2(-x, -7 * pick(i, 73)), i)
     }
   }
   return out
