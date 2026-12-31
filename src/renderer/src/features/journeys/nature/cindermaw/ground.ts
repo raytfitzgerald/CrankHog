@@ -1,0 +1,221 @@
+import type * as THREE from 'three'
+import { CONE, EYE, LAVA_LAKE, RIM_M } from '@core/nature/cindermaw-shape'
+import { POOL } from '@core/nature/cindermaw'
+import { countryMaterial, COUNTRY_PLACE, type CountryUniforms } from '../country-shaders'
+import { MIRROR_REACH, type GroundUniforms } from '../ground-material'
+import { CELLS } from './cells'
+
+// The island's ground: black sand, wet where the sea has just been, a jungle's
+// floor and its roof from far off, old lava in ropes and plates, ash and cinder
+// up the cone, and the lava that's still alive. As on any country it's most of
+// a frame's work, so nothing is looked up where it wouldn't show.
+
+const f = (n: number) => n.toFixed(2)
+
+/** Where lava glows, and how much: also asked by what stands near it. `P` metres east and north, `q3` a small wobble 0 to 1. */
+const LIVE = /* glsl */ `
+const vec2 CONE=vec2(${f(CONE.x)},${f(CONE.y)}),LAKE=vec2(${f(LAVA_LAKE.x)},${f(LAVA_LAKE.y)});
+// how far from the lava lake's shore, and from the middle of the river that leaves it (999 where there's none)
+float lakeOff(vec2 P){vec2 d=P-LAKE;return length(d)-${f(LAVA_LAKE.r)};}
+vec2 riverOff(vec2 P){vec2 d=P-CONE;float R=length(d);if(R<215.||R>1420.||d.x<0.)return vec2(999.,R);
+  float t=(93.-3.*smoothstep(650.,900.,R)+1.4*sin(R/60.))/57.2958;return vec2((atan(d.x,d.y)-t)*R,R);}
+`
+
+export interface IslandUniforms {
+  [name: string]: { value: unknown }
+  cover: { value: THREE.Texture | null }
+  cells: { value: THREE.Texture | null }
+  /** How bright live lava is in this light. */
+  glow: { value: number }
+  /** Stops under Reduce Motion. */
+  seconds: { value: number }
+}
+
+export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: IslandUniforms, mirror: boolean): THREE.MeshLambertMaterial =>
+  countryMaterial(shared, {
+    name: mirror ? 'island-mirror' : 'island',
+    uniforms: { ...u, ...own },
+    vertexHead: 'attribute vec4 about;varying vec2 vAbout;varying vec3 vFace;',
+    vertex: `
+      vAbout=about.xy;vFace=normal;
+      {vec4 w0=modelMatrix*vec4(position,1.);transformed.y+=about.z*smoothstep(.75,1.,length(w0.xz-eye.xz)/(about.w*${mirror ? MIRROR_REACH.toFixed(3) : '1.'}));}`,
+    head: /* glsl */ `
+      varying vec2 vAbout;varying vec3 vFace;
+      uniform sampler2D shade,hollows,plain,cover;uniform float boxM,sunBack,bare,glow,seconds;uniform vec3 deep;
+      float gSun=1.,gOpen=1.,gWet=0.;vec3 gHot=vec3(0.);
+      ${COUNTRY_PLACE}${CELLS}${LIVE}
+      const bool FINE=${String(!mirror)};
+      vec2 dX,dY,pX,pY;
+      vec4 face(vec2 p,vec2 by){return textureGrad(plain,p/by/32.,dX/by/32.,dY/by/32.);}
+      vec4 near(vec2 p,float k){return textureGrad(noise,p*k/32.,pX*k/32.,pY*k/32.);}
+      vec4 above(vec2 p,float k){return textureGrad(plain,p*k/32.,pX*k/32.,pY*k/32.);}
+      vec4 cel(vec2 p,float k){return cellAt(p*k,pX*k,pY*k);}`,
+    facing: /* glsl */ `
+      vec3 at=placeOf(vWorld);vec2 P=at.xy;float H=at.z;
+      vec3 aX=dFdx(at),aY=dFdy(at);pX=aX.xy;pY=aY.xy;
+      float dist=length(vWorld-eye);
+      vec4 A=texture2D(shade,P/boxM+.5),M=texture2D(cover,P/boxM+.5);
+      vec2 gn=A.ba*2.-1.;
+      vec3 broad=vec3(gn.x,sqrt(max(.02,1.-dot(gn,gn))),-gn.y);
+      vec3 N=normalize(mix(normalize(vFace),broad,smoothstep(260.,800.,dist)));
+      if(H<-2.2){diffuseColor.rgb=vec3(.02);normal=normalize((viewMatrix*vec4(N,0.)).xyz);}
+      else{
+      float slope=1.-N.y,gully=clamp((A.g*255.-128.)/127.,-1.,1.);
+      float hollow=clamp((texture2D(hollows,P/boxM+.5).r*255.-128.)/127.,-1.,1.);
+      float n1=above(P,1./210.).b,n2=above(P+vec2(259.,31.),1./37.).b;
+      vec4 q3=near(P,1./5.1);float n3=q3.b,n3b=q3.a;
+      float fine=exp(-dist/160.),mid=exp(-dist/900.);
+      float n4=FINE&&dist<500.?near(P,1./.55).r:.5;
+      float cr=length(P-CONE);
+      bool ew=abs(N.x)>abs(N.z);
+      vec2 F=ew?vec2(P.y,H):vec2(P.x,H);dX=ew?aX.yz:aX.xz;dY=ew?aY.yz:aY.xz;
+      float shore=smoothstep(4.2,9.5,H+(n2-.5)*5.+(n3-.5)*2.);
+      float rocky=smoothstep(.26,.42,slope+(n2-.5)*.2);
+      float lv=smoothstep(.35,.65,M.r+(n3-.5)*.3)*smoothstep(1.2,2.5,H);
+      float jung=M.g,ins=smoothstep(${f(RIM_M * 1.02)},${f(RIM_M * 0.88)},cr);
+      float high=smoothstep(430.,640.,H+(n1-.5)*340.+(n2-.5)*90.);
+      float wet=0.;vec3 g=vec3(0.);
+      // bare rock on the walls, in beds of old lava
+      vec3 rock=vec3(.09);float w3=.5;
+      if(rocky>0.||lv>0.||ins>0.){
+        vec2 wa=face(F,vec2(6.,9.)).ba,wb=face(F,vec2(1.3,2.6)).ba;w3=wb.x;
+        float bed=textureGrad(plain,vec2(H/5.5+n2*3.,n1*2.)/32.,vec2(aX.z/5.5,0.)/32.,vec2(aY.z/5.5,0.)/32.).r;
+        rock=mix(vec3(.040,.037,.039),vec3(.165,.145,.13),smoothstep(.25,.75,bed*.55+wa.x*.5));
+        rock=mix(rock,vec3(.24,.10,.055),smoothstep(.6,.75,above(P+vec2(H*2.,90.),1./60.).b)*.5);
+        rock*=.5+.9*wb.x;
+      }
+      if(shore<1.){
+        vec3 sand=mix(vec3(.030,.029,.031),vec3(.080,.076,.076),n3*.7+.3*n2)*(.75+.5*(FINE&&dist<200.?mix(.5,near(P,17.).r,fine):.5));
+        sand=mix(sand,vec3(.15,.135,.115),smoothstep(.60,.76,near(P+7.,1./1.7).b)*.3*fine);
+        wet=smoothstep(2.6,.9,H+(n2-.5)*1.2);sand*=mix(1.,.36,wet);
+        g=mix(sand,rock*.8,rocky);
+      }
+      if(shore>0.){
+        vec3 up=vec3(0.);
+        if(high>0.){
+          // ash and cinder, in the bands the eruptions laid
+          float tl=H*.9+n1*150.+n2*26.;vec2 b2=vec2(tl/19.,n1*3.)/32.;
+          float band=textureGrad(plain,b2,vec2(aX.z*.9/19.,0.)/32.,vec2(aY.z*.9/19.,0.)/32.).r;
+          up=mix(vec3(.095,.088,.088),vec3(.235,.21,.19),band*.6+n3*.4);
+          up=mix(up,vec3(.25,.125,.078),smoothstep(.48,.66,above(P+vec2(13.,900.),1./130.).b+(band-.5)*.3)*.85);
+          up=mix(up,vec3(.36,.29,.15),smoothstep(.60,.74,above(P+vec2(700.,29.),1./60.).b)*.32*smoothstep(1250.,700.,cr));
+          up*=(.55+.6*face(F,vec2(4.,14.)).b+.25*n4*fine)*(1.-.35*max(gully,0.));
+          up=mix(up,rock,rocky*.75);
+        }
+        vec3 low=rock;
+        if(high<1.){
+          float far=smoothstep(60.,420.,dist);
+          float veg=1.-smoothstep(.40,.62,slope+(n3-.5)*.15);
+          vec3 grass=mix(vec3(.036,.074,.015),vec3(.115,.150,.034),smoothstep(.3,.7,n2*.6+n3*.4))*(.5+.8*n3);
+          grass=mix(grass,grass*(.55+.9*n4),fine);
+          // dry on the lee side, where the rain doesn't get to
+          grass=mix(grass,vec3(.17,.145,.055)*(.6+.8*n3),smoothstep(.5,.66,n1)*.55*(1.-jung));
+          vec3 green=grass;
+          if(jung>0.){
+            if(far>0.){
+              vec4 cc=cel(P+(n3-.5)*2.,1./8.5);float roof=smoothstep(.75,.05,cc.r);
+              vec3 can=mix(vec3(.010,.026,.008),vec3(.070,.122,.026),roof*(.5+.5*cc.b))*(.65+.8*above(P,1./70.).b);
+              can=mix(can,can*vec3(1.6,1.25,.6),step(.8,cc.a)*.8);
+              green=mix(green,can,jung*far);
+              // the crowns' own round shapes
+              vec4 cx=cel(P+(n3-.5)*2.+vec2(1.6,0.),1./8.5),cy=cel(P+(n3-.5)*2.+vec2(0.,1.6),1./8.5);
+              N=normalize(N+vec3(cx.r-cc.r,0.,cc.r-cy.r)*3.*jung*far*veg*(1.-high)*(1.-lv)*shore*exp(-dist/5200.));
+            }
+            green=mix(green,mix(vec3(.030,.026,.014),vec3(.030,.045,.014),n2)*(.55+n3),jung*(1.-far)*.75);
+          }
+          low=mix(rock,green,max(veg,step(rocky,0.)));
+        }
+        g=mix(g,mix(low,up,high),shore);
+      }
+      float bs=mix(1.5,2.4,rocky);
+      if(lv>0.||ins>0.){
+        // cooled lava: ropes and plates, silver-black, with moss on the oldest
+        vec2 w=vec2(above(P,1./9.).b,above(P+44.,1./9.).b)*9.;vec2 q=P+w;
+        float a0=(q.x*.8+q.y*.6)*2.6+n3b*9.,rope=sin(a0)*.5+.5;
+        float ropes=exp(-dist/70.);
+        vec4 pl=cel(q,1./3.6);float seam=smoothstep(.12,.0,pl.g)*exp(-dist/260.);
+        vec3 crust=mix(vec3(.016,.0155,.018),vec3(.072,.070,.077),n3*.6+.4*mix(.5,rope,ropes));
+        crust*=.8+.5*pl.b*mid;
+        crust=mix(crust,vec3(.105,.062,.045),smoothstep(.5,.68,above(P+17.,1./26.).b)*.6);
+        crust*=1.-.7*seam;
+        crust=mix(crust,vec3(.075,.095,.025),smoothstep(.55,.70,above(P+2.,1./12.).b+.12*(1.-M.b))*(1.-M.b)*.8);
+        crust=mix(crust,rock,rocky*.6);
+        g=mix(g,crust,lv);
+        bs=max(bs,lv*2.4);wet=max(wet,lv*.4*fine);
+        if(FINE)N=normalize(N-vec3(.8,0.,-.6)*cos(a0)*.33*lv*ropes);
+        if(ins>0.){
+          vec3 wall=mix(rock,vec3(.15,.12,.10)*(.5+w3),.4);
+          wall=mix(wall,vec3(.42,.345,.12),smoothstep(.56,.74,face(F+3.,vec2(26.,40.)).b)*.5);
+          float floorZ=smoothstep(706.,722.,H+(n2-.5)*14.);
+          g=mix(g,mix(crust,wall,floorZ),ins);bs=max(bs,2.4*ins);
+        }
+        float lo=lakeOff(P)+(n2-.5)*30.;
+        if(ins>0.&&lo<190.){
+          // the lake: plates of crust on it, red where they've parted and yellow at the shore
+          vec2 dr=vec2(seconds*.35,seconds*.12);vec2 lp=P+dr+(above(P,1./20.).ba-.5)*24.;
+          vec4 kk=cel(lp,1./17.),k3=cel(lp+31.,1./6.);
+          float ck=max(smoothstep(.13,.0,kk.g),.5*smoothstep(.12,.0,k3.g));
+          float edge=smoothstep(-26.,-3.,lo);
+          float hot=max(max(ck,edge*edge*(.35+.65*n3)),smoothstep(.62,.72,above(P+dr*2.,1./48.).b));
+          float on=smoothstep(3.,-3.,lo);
+          g=mix(g,vec3(.075,.068,.066)*(.5+n3)*(.5+.9*kk.b),on*(1.-hot));
+          gHot+=on*mix(vec3(.030,.004,.001),vec3(3.4,.80,.09),hot*hot);
+          // and its light on the rocks round it
+          float by=ins*exp(-max(0.,lo)/60.)*exp(-max(0.,H-700.)/70.)*(1.-on);
+          gHot+=g*vec3(5.,1.1,.18)*by*.7;
+          gHot+=g*vec3(1.05,.72,.5)*ins*(1.-on)*.22*exp(-max(0.,lo)/260.);
+        }
+      }
+      vec2 ri=riverOff(P);
+      if(ri.x<998.&&abs(ri.x)<70.){
+        float v=abs(ri.x)+(n3-.5)*3.,run=smoothstep(1420.,1180.,ri.y),on=smoothstep(8.5,6.5,v)*run;
+        if(on>0.){
+          vec2 fl=vec2((ri.y-seconds*1.6)/7.,ri.x/3.2)+n3b*1.3;
+          vec4 kk=textureLod(cells,fl/32.,clamp(log2(max(dist,1.)/45.),0.,6.));
+          float ck=smoothstep(.35,.02,kk.g*.797),core=smoothstep(6.,1.5,v+(n2-.5)*4.);
+          float ht=max(ck*.8,core*(.55+.45*n3))*(.55+.45*smoothstep(1400.,700.,ri.y));
+          g=mix(g,vec3(.02),on);gHot+=on*mix(vec3(.12,.012,.002),vec3(3.6,.92,.11),ht*ht);
+        }
+        gHot+=g*vec3(5.,1.1,.18)*exp(-max(0.,v-7.)/13.)*run*(1.-on)*.9;
+      }
+      // the flooded crater's bed, and moss about the falls
+      if(H<160.){
+        float ey=length(P-vec2(${f(EYE.x)},${f(EYE.y)}));
+        if(ey<${f(EYE.r + 40)}&&H<146.5)g=mix(g,vec3(.22,.23,.15)*(.7+.6*n3),.7*smoothstep(146.2,143.4,H));
+        float mos=smoothstep(95.,30.,length(P-vec2(${f(POOL.x)},${f(POOL.y)})));
+        if(mos>0.){g=mix(g,mix(vec3(.020,.022,.020),vec3(.045,.085,.018),smoothstep(.40,.60,face(F,vec2(2.1)).b+.25*N.y))*(.6+.8*w3),mos*.85);wet=max(wet,mos*.35);}
+      }
+      // the road's shoulder: cinder, pressed flat
+      float sho=smoothstep(4.6,2.9,vAbout.x+(n3-.5)*1.6);
+      g=mix(g,mix(vec3(.050,.047,.047),vec3(.125,.115,.105),n4),sho*.8);
+      diffuseColor.rgb=mix(g*1.1,vec3(.30,.30,.31)*(.45+.7*n3),bare);
+      gSun=A.r;gWet=wet;
+      gOpen=(1.-clamp(hollow,0.,1.)*.35)*(1.-clamp(gully*1.3,0.,1.)*.4)*(1.+max(-gully,0.)*.2)*mix(1.,.8,smoothstep(.02,.2,slope));
+      // thin light under the trees
+      gOpen*=mix(1.,.6,jung*shore*smoothstep(200.,40.,dist)*smoothstep(6.,16.,vAbout.x));
+      if(FINE){
+        if(dist<2600.){vec2 g1=vec2(above(P+vec2(1.3,0.),1./3.9).b,above(P+vec2(0.,1.3),1./3.9).b)-above(P,1./3.9).b;N=normalize(N+vec3(-g1.x,0.,g1.y)*bs*(1.-.6*wet*(1.-shore))*exp(-dist/900.)*(1.-smoothstep(2000.,2600.,dist)));}
+        if(rocky>0.&&dist<2400.){
+          vec2 by=vec2(3.4,2.4);float f0=face(F,by).b;
+          vec2 g2=vec2(face(F+vec2(.8,0.),by).b-f0,face(F+vec2(0.,.8),by).b-f0)*exp(-dist/700.)*(1.-smoothstep(1800.,2400.,dist));
+          N=normalize(N+(ew?vec3(0.,-g2.y,g2.x):vec3(-g2.x,-g2.y,0.))*rocky*3.4);
+        }
+        if(dist<80.){
+          // pebbles and crumbs at the rider's feet
+          float k=exp(-dist/22.)*(1.-smoothstep(60.,80.,dist));vec4 pb=cel(P,2.9);float st=smoothstep(.42,.12,pb.r)*step(.45,pb.b);
+          vec2 g3=vec2(near(P+vec2(.05,0.),2.).b,near(P+vec2(0.,.05),2.).b)-near(P,2.).b;
+          vec2 g4=(vec2(cel(P+vec2(.05,0.),2.9).r,cel(P+vec2(0.,.05),2.9).r)-pb.r)*step(.45,pb.b);
+          N=normalize(N+(vec3(-g3.x,0.,g3.y)*3.2+vec3(g4.x,0.,-g4.y)*1.5)*k);
+          diffuseColor.rgb*=1.+k*(.75*(near(P,3.6).b-.5)+.55*st*(pb.a-.25));
+        }
+      }
+      normal=normalize((viewMatrix*vec4(N,0.)).xyz);
+      }`,
+    light: /* glsl */ `
+      reflectedLight.directDiffuse*=gSun*sunBack*mix(deep,vec3(1.),smoothstep(60.,900.,H));reflectedLight.indirectDiffuse*=gOpen;
+      // wet sand and glassy lava shine
+      if(gWet>0.){vec3 v=normalize(vViewPosition),h=normalize(v+directionalLights[0].direction);
+        reflectedLight.directDiffuse+=directionalLights[0].color*pow(max(dot(normal,h),0.),34.)*gWet*.2*gSun*sunBack;
+        reflectedLight.indirectDiffuse+=hemisphereLights[0].skyColor*gWet*.06*pow(1.-max(dot(normal,v),0.),3.);}
+      totalEmissiveRadiance+=gHot*glow*(1.-bare*.4);`,
+  })

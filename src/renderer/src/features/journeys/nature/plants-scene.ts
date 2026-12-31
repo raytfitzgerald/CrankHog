@@ -17,14 +17,14 @@ const KINDS: readonly PlantKind[] = ['tree', 'boulder', 'shrub', 'stone', 'grass
 /** Squares kept past their reach before they're let go, m. */
 const KEEP_M = 60
 
-const PLACED = /* glsl */ `
+export const PLACED = /* glsl */ `
   attribute vec4 pAt,pForm,pTone;uniform float reach,amount,nearTree;varying vec3 vTone;varying float vRank;
   // turned, tilted and sized where it stands
   vec3 turned(vec3 p){
     float t=pTone.w;p=vec3(p.x*cos(t)-p.y*sin(t),p.x*sin(t)+p.y*cos(t),p.z);
     float c=cos(pForm.x),s=sin(pForm.x);return vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);}`
 /** Smaller as it nears the edge of what's drawn, so nothing pops in. */
-const SIZE = /* glsl */ `
+export const SIZE = /* glsl */ `
   vTone=pTone.rgb;
   float away=length((modelMatrix*vec4(pAt.xyz,1.)).xz-eye.xz);
   float shown=smoothstep(0.,.12,amount*(1.-smoothstep(.3,1.,away/reach))-pForm.w+.02);`
