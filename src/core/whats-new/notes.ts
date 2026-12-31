@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.28.0',
+    title: 'The Tuskhorn Loop: the first nature route, a mountain lap that never ends.',
+    points: [
+      'Ride 46.6 km round a made-up peak, with hairpins, a pass and three lakes, under Nature routes. It opens in 3D.',
+      'Each ride carries on from where the last one stopped, lap after lap.',
+      'Rides started early or in the evening get sunrise or sunset light on the peaks.',
+      'Ride 100 km there in all to open the mountaineer’s kit for your rider.',
+    ],
+  },
+  {
     version: '2.27.0',
     title: 'Start the phone remote without leaving the ride.',
     points: [
