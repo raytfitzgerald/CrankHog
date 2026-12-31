@@ -43,6 +43,7 @@ const MOG: Unlock = { kind: 'secret', id: 'mog' }
 const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
 /** 100 km on the Tuskhorn Loop, over as many rides as it takes (Jackson's call, December 2026). */
 const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
+const BRISTLEFERN: Unlock = { kind: 'route', courseId: 'bristlefern-coast', km: 100 }
 const SNOW = '#eef2f5'
 const ICE_GREY = '#8d98a3'
 const BRONZE = '#b8862b'
@@ -301,6 +302,11 @@ const mountainExtras: AnyItem[] = [
   { ...item('back', 'mountaineer', 'Summit pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
 ]
 
+// The orca, earned on Bristlefern Coast.
+const coastExtras: AnyItem[] = [
+  { ...item('pet', 'orca', 'Orca', { kind: 'orca' }, BRISTLEFERN), blurb: 'Followed you off the coast and never went back. It blows when you go over FTP, and leaps when it feels like it.' },
+]
+
 // ---------- the brainrot set ----------
 // Behind the second secret: the word typed anywhere turns the whole app into a brainrot one for a while, and whoever
 // comes back out finds these waiting (and the coach who comes with them). Kit in the deep-fried colours, and an extra
@@ -420,7 +426,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...romanExtras, ...mountainExtras, ...brainrot,
+  ...romanExtras, ...mountainExtras, ...coastExtras, ...brainrot,
   ...shop,
 ]
 

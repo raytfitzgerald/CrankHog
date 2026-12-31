@@ -161,6 +161,12 @@ export const PET_ITEMS: Record<string, Item3> = {
     breath: (k, t) => (!k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3) ? inBreaths(t) : 0),
     more: fireLight('#ff9a3a', 14, 8, 0.9),
   }),
+  // at the rider's right shoulder, clear of a friend riding there; it blows over FTP
+  'pet.orca': along('pet.orca', {
+    size: 1.4,
+    at: (t) => [-1.4 + Math.sin(t * 0.45) * 0.08, 1.9 + Math.sin(t * 0.8) * 0.07, 0.45 + Math.sin(t * 0.33) * 0.1],
+    breath: (k, t) => (overFtp(k) ? inBreaths(t) : 0),
+  }),
   'pet.phoenix': along('pet.phoenix', {
     at: (t) => [2.0, 2.4 + Math.sin(t * 1.2) * 0.15, -0.6],
     // its embers, out where nothing may burn (the bird flies on)

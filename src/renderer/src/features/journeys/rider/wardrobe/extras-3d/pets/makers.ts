@@ -6,6 +6,7 @@ import { dog } from './dog'
 import { adult, drake, elder, hatchling } from './dragon'
 import { drone } from './drone'
 import { ghost } from './ghost'
+import { orca } from './orca'
 import type { Pet } from './pet'
 import { phoenix } from './phoenix'
 import { shark } from './shark'
@@ -28,5 +29,6 @@ export const MAKERS = {
   'pet.dragon': adult,
   'pet.elder': elder,
   'pet.phoenix': phoenix,
+  'pet.orca': orca,
 } satisfies Record<string, () => Pet>
 export type PetId = keyof typeof MAKERS
