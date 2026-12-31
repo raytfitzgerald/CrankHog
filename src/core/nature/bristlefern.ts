@@ -2,7 +2,7 @@
 // over a cold sea. Its light, what covers it and what grows on it; its shape
 // is in bristlefern-shape.ts.
 import { HERDS, standsAt } from './bristlefern-herds'
-import { CASTLE, gorgeAt, riverNear, shape } from './bristlefern-shape'
+import { CASTLE, riverNear, shape, spans } from './bristlefern-shape'
 import type { Country, CountryLook } from './countries'
 import type { Land } from './land'
 import { clamp, noise, pick, smooth } from './noise'
@@ -158,10 +158,16 @@ const ROOM: Readonly<Record<CoastPlant, number>> = { tree: 6.6, snag: 9, log: 9,
 /** The leaves' colours: moss, sea and yellow-greens. */
 const GREENS: readonly (readonly [number, number, number])[] = [[1, 1, 1], [0.82, 0.95, 0.88], [1.12, 1.08, 0.72], [0.9, 1.04, 0.74]]
 
+const COURT_TREE = { x: CASTLE.x - 24, y: CASTLE.y - 24 }
+
 function growAll(kind: CoastPlant, i: number, j: number, land: Land, shade: Parameters<Grower['plant']>[4]): Float32Array<ArrayBuffer> {
   const { chunkM, stepM, seed } = COAST_SCATTER[kind]
   const out: number[] = []
   const boxM = land.country.boxM
+  // the old tree in Fernhallow's inner court, the one thing that grows between its walls
+  if (kind === 'tree' && Math.floor(COURT_TREE.x / chunkM) === i && Math.floor(COURT_TREE.y / chunkM) === j) {
+    out.push(COURT_TREE.x, COURT_TREE.y, CASTLE.z - 0.3, 0.86, 2.2, 1.15, 1, 0.4, 0.95, 1, 0.78, 0)
+  }
   // most squares off the coast are sea: nothing to try there
   let any = false
   for (let q = 0; q <= 4 && !any; q++) for (let r = 0; r <= 4 && !any; r++) any = land.fileHeight((i + q / 4) * chunkM, (j + r / 4) * chunkM) > -2
@@ -249,7 +255,7 @@ export const BRISTLEFERN: Country = {
   lakes: [],
   shape,
   cover,
-  spans: gorgeAt,
+  spans,
   grows: { scatter: COAST_SCATTER, plant: (kind, i, j, land, shade) => growAll(kind as CoastPlant, i, j, land, shade) },
   // the height file has the road's own bed, so its cliffs aren't filled in beside it
   vergeM: 12,

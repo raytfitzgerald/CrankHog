@@ -61,7 +61,6 @@ export const boughLeaf = (): THREE.DataTexture =>
       const long = 88 * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.2)) ** 0.7) * (1 - 0.5 * t)
       for (const s of [-1, 1]) {
         const l = long * (0.7 + 0.45 * pick(i, s + 2))
-        const x1 = 95 + s * l
         const y1 = y - l * (0.34 + 0.2 * pick(i, s + 5))
         // needles along each twig
         const n = Math.max(5, Math.floor(l / 2.6))

@@ -1,10 +1,14 @@
 import * as THREE from 'three'
 import { ANIMALS, type Animal } from './animal-shapes'
+import { fernhallowCourt, fernhallowWard, gate } from './fernhallow'
+import { figure } from './folk'
 import { harbor } from './longships'
-import type { Flag, Mason } from './masonry'
+import { Mason, type Flag } from './masonry'
 import { beaconTower, oldGate } from './ruins'
 import { seaArch, stackAt } from './stacks'
+import { cityWall, fronts, rowsBehind, streetLife } from './street'
 import { wrackspire, wrackspireBridge } from './wrackspire'
+import { courtLife, wardLife } from './yards'
 
 // The coast's big shapes by name, so they can be made on a thread of their own
 // (shapes-worker.ts): a castle or a herd of elk takes longer than a frame.
@@ -14,7 +18,7 @@ export interface Shape {
   flags: Flag[]
 }
 
-const built = (m: Mason): Shape => ({ pieces: m.pieces(), flags: m.flags })
+const built = (m: Mason, cellM?: number): Shape => ({ pieces: m.pieces(cellM), flags: m.flags })
 const plain = (g: THREE.BufferGeometry): Shape => ({ pieces: [g], flags: [] })
 const animals = Object.fromEntries((Object.keys(ANIMALS) as Animal[]).map((k) => [k, (i: number) => plain(ANIMALS[k](i))])) as Record<Animal, (i: number) => Shape>
 
@@ -27,6 +31,19 @@ export const SHAPES = {
   oldGate: () => built(oldGate()),
   beacon: () => built(beaconTower()),
   harbor: () => built(harbor()),
+  fernhallowWard: () => built(wardLife(fernhallowWard(new Mason()))),
+  fernhallowCourt: () => built(courtLife(fernhallowCourt(new Mason()))),
+  cityWall: () => built(cityWall(new Mason()), 220),
+  cityGate: (h: number, foot: number, seed: number) => {
+    const m = new Mason()
+    gate(m, 0, seed, { h, foot, lit: 0.7 })
+    return built(m)
+  },
+  /** A length of the old city's street: its houses in full or from a way off, what's over it, and the rows behind. */
+  fronts: (length: number, full: number) => built(fronts(new Mason(), length, full), 120),
+  streetLife: (length: number) => built(streetLife(new Mason(), length), 200),
+  rowsBehind: (length: number) => built(rowsBehind(new Mason(), length), 150),
+  figure: (which: number) => built(figure(which)),
 } satisfies Record<string, (...n: number[]) => Shape>
 export type ShapeName = keyof typeof SHAPES
 

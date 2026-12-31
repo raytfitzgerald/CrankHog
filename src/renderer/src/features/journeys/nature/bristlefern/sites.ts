@@ -1,5 +1,6 @@
+import { LENGTHS, streetAt } from '@core/nature/bristlefern-city'
 import { BEACON, HARBOR, OLD_GATE, RING, SEA_ARCH, type Place } from '@core/nature/bristlefern-places'
-import { STACKS, WRACKSPIRE } from '@core/nature/bristlefern-shape'
+import { CASTLE, CITY, STACKS, WRACKSPIRE } from '@core/nature/bristlefern-shape'
 import * as THREE from 'three'
 import type { KitContext } from '../kits'
 import { clothMaterial, cloths, type Hanging, type House } from './banners'
@@ -11,6 +12,9 @@ import type { ShapeMaker } from './shape-client'
 import type { Shape, ShapeName } from './shapes'
 import { rockMaterial } from './stacks'
 import { stoneMaterial, type StoneLook } from './stone'
+import { carts, CITY_MIDDLE, FIRE_M, housesOf, middleOf } from './street'
+import { chimneyOf } from './houses'
+import { castleFires } from './yards'
 
 // Every sight on the coast. Each is put together as the rider comes near
 // enough to see it, a piece a frame so no frame waits for a castle, and stays
@@ -20,6 +24,8 @@ interface Part {
   /** What to have made for it, off the page. */
   shape?: readonly [ShapeName, ...number[]]
   put: (s: Shape) => THREE.Object3D[]
+  /** Drawn only from this far off, or this near, m from its place. */
+  shown?: { from?: number; to?: number }
 }
 
 interface Site {
@@ -40,6 +46,23 @@ const AT_ONCE = 2
 const DARK: StoneLook = { name: 'dark', dark: '#24272b', light: '#4b4c4a', slate: '#14181d', moss: 0.35 }
 const OLD: StoneLook = { name: 'old', dark: '#4b4a42', light: '#7f7a6a', slate: '#333333', moss: 1.1 }
 
+const FAIR: StoneLook = { name: 'fair', dark: '#8c8371', light: '#c3b8a0', slate: '#39454f', moss: 0.3, streets: true }
+const CITY_STONE: StoneLook = { name: 'city', dark: '#6f685c', light: '#a89d88', slate: '#39454f', moss: 0.55, rubble: true, streets: true }
+
+/** A length of street is drawn in full from this near, and as it looks from a way off past it. */
+const FULL_M = 190
+/** What's over and along the street goes with distance. */
+const LIFE_M = 460
+/** A little either side, so a length never flickers between the two. */
+const GIVE_M = 6
+
+/** Fernhallow's banners: on both faces of its gates, down the court's long hall and on the wall before the keep. */
+const BANNERS: readonly Hanging[] = [
+  ...[-316, 92, 206].flatMap((z) => [-11.8, 11.8].flatMap((x) => [-6.75, 6.75].map((q) => ({ x, y: 21, z: z + q, turn: q < 0 ? Math.PI : 0, w: 3.4, h: 10 })))),
+  ...Array.from({ length: 5 }, (_, i) => ({ x: 46.9, y: 17, z: -12 + i * 10, turn: -Math.PI / 2, w: 3, h: 9 })),
+  ...[-30, -20, 20, 30].map((z) => ({ x: -52.2, y: 21, z, turn: Math.PI / 2, w: 3.4, h: 11 })),
+]
+
 /** Facing along the road: z comes back towards the rider, x is to their right. */
 const alongRoad = (p: Place) => ({ x: p.x, y: p.y, z: p.z, turn: -p.heading })
 
@@ -50,6 +73,8 @@ export class Sites {
   private readonly cloth = new Map<House, THREE.Material>()
 
   private readonly ready: { o: THREE.Object3D; group: THREE.Group }[] = []
+  /** What comes and goes with how near the rider is. */
+  private readonly near: { o: THREE.Object3D; site: Site; from: number; to: number }[] = []
   private making = 0
 
   constructor(private readonly u: CoastUniforms, private readonly c: KitContext, private readonly shapes: ShapeMaker) {
@@ -105,12 +130,52 @@ export class Sites {
         x: BEACON.x, y: BEACON.y, z: BEACON.z, turn: 0, within: 4_000,
         parts: [{ shape: ['beacon'], put: this.built(OLD) }, { put: () => this.fires([{ x: 0, y: BEACON_FIRE_M, z: 0, size: 3.4 }]) }],
       },
+      {
+        ...CASTLE, turn: 0, within: 6_000,
+        parts: [
+          { shape: ['fernhallowCourt'], put: (s) => [...this.built(FAIR)(s), ...this.hung('fern', BANNERS, s)] },
+          { shape: ['fernhallowWard'], put: (s) => [...this.built(FAIR)(s), ...this.hung('fern', [], s)] },
+          { put: () => this.fires(castleFires()), shown: { to: 900 } },
+        ],
+      },
+      ...this.city(),
       { ...alongRoad(HARBOR), z: 0, within: 3_500, parts: [{ shape: ['harbor'], put: this.built(DARK) }] },
+    ]
+  }
+
+  /** The old city: its walls and gates, and its street a length at a time. */
+  private city(): Site[] {
+    const stone = this.built(CITY_STONE)
+    const [from, to] = [streetAt(CITY.from), streetAt(CITY.to)]
+    const smoke = Array.from({ length: LENGTHS }, (_, i) => housesOf(i, () => true)).flat().flatMap((h) => {
+      const at = chimneyOf(h)
+      return at ? [{ x: at[0] - CITY_MIDDLE.x, y: at[1], z: at[2] + CITY_MIDDLE.y, size: 2.2 }] : []
+    })
+    const lit = carts().filter((c) => c.kind === 'fire').map((c) => {
+      const at = streetAt(c.m, c.right)
+      return { x: at.x - CITY_MIDDLE.x, y: at.z + FIRE_M, z: CITY_MIDDLE.y - at.y, size: 0.7 }
+    })
+    return [
+      {
+        ...CITY_MIDDLE, z: 0, turn: 0, within: 4_500,
+        parts: [{ shape: ['cityWall'], put: stone }, { put: () => [puffs(this.u, 'smoke', smoke), ...this.fires(lit)], shown: { to: 1_500 } }],
+      },
+      { ...alongRoad(from), within: 4_000, parts: [{ shape: ['cityGate', 21, -8, 35], put: (s) => [...stone(s), ...this.hung('fern', [], s)] }] },
+      { ...alongRoad(to), within: 4_000, parts: [{ shape: ['cityGate', 15, -46, 72], put: (s) => [...stone(s), ...this.hung('fern', [], s)] }] },
+      ...Array.from({ length: LENGTHS }, (_, i) => ({ i, ...middleOf(i), turn: 0 })).flatMap(({ i, ...at }): Site[] => [
+        { ...at, within: 4_000, parts: [{ shape: ['rowsBehind', i], put: stone }, { shape: ['fronts', i, 0], put: stone, shown: { from: FULL_M } }] },
+        { ...at, within: LIFE_M + 60, parts: [{ shape: ['fronts', i, 1], put: stone, shown: { to: FULL_M } }, { shape: ['streetLife', i], put: stone, shown: { to: LIFE_M } }] },
+      ]),
     ]
   }
 
   /** One thing a frame: puts up a piece that's ready, else has the nearest place's next part made. */
   build(x: number, y: number): void {
+    for (const n of this.near) {
+      const d = Math.hypot(n.site.x - x, n.site.y - y)
+      const give = n.o.visible ? GIVE_M : -GIVE_M
+      n.o.visible = d > n.from - give && d < n.to + give
+    }
     const up = this.ready.shift()
     if (up) {
       up.o.updateMatrix()
@@ -128,9 +193,14 @@ export class Sites {
     }
     if (!next) return
     const { site, group } = next
-    const { shape, put } = site.parts.shift()!
+    const { shape, put, shown } = site.parts.shift()!
     if (!site.parts.length) this.waiting.splice(this.waiting.indexOf(next), 1)
-    const got = (s: Shape) => void this.ready.push(...put(s).map((o) => ({ o, group })))
+    const got = (s: Shape) => {
+      for (const o of put(s)) {
+        this.ready.push({ o, group })
+        if (shown) this.near.push({ o, site, from: shown.from ?? -Infinity, to: shown.to ?? Infinity })
+      }
+    }
     if (!shape) return got(NOTHING)
     const [name, ...args] = shape
     this.making++

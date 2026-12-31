@@ -6,7 +6,10 @@ import { courseFromData, type JourneyData } from '../journeys/course'
 import { sampleAt } from '../routes/lookup'
 import { bakeShade, buildTile, countryOf, decodeLand, FINEST, Land, PLANT_STRIDE, pathAt, roadPath, soonest, tilesFrom, type RoadPath, type Shade } from '.'
 import { builtOn, type CoastPlant } from './bristlefern'
-import { CASTLE, gorgeAt, riverNear } from './bristlefern-shape'
+import { houseAt, HOUSE_COUNT, MARKET, streetAt, townsfolk, walkers } from './bristlefern-city'
+import { FLIGHTS, HERDS, PODS, standsAt } from './bristlefern-herds'
+import { BEACON, HARBOR, OLD_GATE, RING, SEA_ARCH, SPIRE_BRIDGE } from './bristlefern-places'
+import { CASTLE, CITY, gorgeAt, riverNear } from './bristlefern-shape'
 
 const RENDERER = join(__dirname, '../../renderer/src')
 const country = countryOf('bristlefern-coast')!
@@ -83,5 +86,53 @@ describe('Bristlefern Coast', () => {
     const from = performance.now()
     buildTile(land, near!)
     expect(performance.now() - from).toBeLessThan(400)
+  })
+
+  it('has its sights beside the road, on their ground', () => {
+    for (const [place, near, far] of [[RING, 18, 30], [BEACON, 12, 45], [OLD_GATE, 0, 1.5], [HARBOR, 0, 1.5]] as const) {
+      const { d } = land.roadNear(place.x, place.y)
+      expect(d).toBeGreaterThanOrEqual(near)
+      expect(d).toBeLessThan(far)
+      expect(Math.abs(land.height(place.x, place.y, 2) - place.z)).toBeLessThan(1.6)
+    }
+    expect(land.fileHeight(SEA_ARCH.x, SEA_ARCH.y)).toBeLessThan(0)
+    expect(Math.abs(land.height(SPIRE_BRIDGE.from[0], SPIRE_BRIDGE.from[1], 2) - SPIRE_BRIDGE.from[2])).toBeLessThan(4)
+  })
+
+  it('keeps its animals off the road, each where its kind lives', () => {
+    const swims = new Set(['otter', 'orca'])
+    for (const herd of HERDS) {
+      expect(land.roadNear(herd.at.x, herd.at.y).d, herd.kind).toBeLessThan(1.5)
+      for (const one of herd.stand) {
+        const at = standsAt(herd, one)
+        expect(land.roadNear(at.x, at.y).d, `${herd.kind} at ${herd.m}`).toBeGreaterThan(3.5)
+        if (swims.has(herd.kind)) expect(land.fileHeight(at.x, at.y), herd.kind).toBeLessThan(0)
+        else if (herd.kind !== 'sealion') expect(land.height(at.x, at.y, 2), herd.kind).toBeGreaterThan(0.5)
+      }
+    }
+    for (const f of FLIGHTS) expect(f.z - f.deep).toBeGreaterThan(land.height(f.x, f.y, 1))
+    for (const pod of PODS) expect(land.fileHeight(pod.x, pod.y)).toBeLessThan(-2)
+  })
+
+  it('has its street on the road, and nobody or nothing standing in it', () => {
+    for (let m = CITY.from; m <= CITY.to; m += 10) {
+      const [road, street] = [pathAt(path, m), streetAt(m)]
+      expect(Math.hypot(road.x - street.x, road.y - street.y, road.z - street.z), `street at ${m}`).toBeLessThan(0.5)
+    }
+    expect(HOUSE_COUNT).toBeGreaterThan(1000)
+    for (let i = 0; i < HOUSE_COUNT; i++) {
+      const h = houseAt(i)
+      const [s, c] = [Math.sin(h.turn), Math.cos(h.turn)]
+      for (const along of [-0.5, 0, 0.5]) {
+        for (const back of [0, 0.5, 1]) {
+          // its front faces south turned to the left, so the house goes back from there
+          const [x, y] = [h.x + c * h.wide * along - s * h.deep * back, h.y + s * h.wide * along + c * h.deep * back]
+          expect(land.roadNear(x, y).d, `house ${i}`).toBeGreaterThan(3)
+        }
+      }
+    }
+    for (const p of townsfolk()) expect(land.roadNear(p.x, p.y).d).toBeGreaterThan(2.6)
+    for (const w of walkers()) expect(Math.abs(w.right)).toBeGreaterThan(2)
+    expect(MARKET.from).toBeGreaterThan(CITY.from)
   })
 })

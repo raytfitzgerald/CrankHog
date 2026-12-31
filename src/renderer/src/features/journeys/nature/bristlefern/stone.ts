@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { countryMaterial, type CountryUniforms } from '../country-shaders'
+import { COUNTRY_PLACE, countryMaterial, type CountryUniforms } from '../country-shaders'
+import { FIRELIGHT, FIRES } from './firelight'
 
 // What everything built on the coast is made of, all in one material: laid
 // stone with moss and rain down it, slate, lit windows, timber, daub, thatch
@@ -15,6 +16,10 @@ export interface StoneLook {
   moss: number
   /** Rubble, as poor men build, rather than cut blocks. */
   rubble?: boolean
+  /** Torches and braziers near it light it up, and pale walls all round fill its shade with their own warm light. */
+  streets?: boolean
+  /** People rather than stone: each their own robe, on their own two feet. */
+  folk?: { seconds: { value: number } }
 }
 
 /** Cloth, daub, boards and skin by number: a Mason's `hue`. */
@@ -98,24 +103,46 @@ if(up!=0.){
   normal=normalize(normal-(viewMatrix*vec4(g,0.)).xyz/max(abs(det),1e-6)*.8);
 }`
 
+/** Someone shifting from foot to foot and looking about, or walking: life is their beat, their robe and how fast they go. */
+const FOLK = {
+  head: /* glsl */ `attribute vec3 made,life;uniform float seconds;varying vec3 vMade,vSpot,vOut;
+    vec3 swayed(inout vec3 n){
+      vec3 p=position;float t=seconds,f=life.x,walk=step(.01,life.z),up=p.y;
+      float look=(sin(t*.31+f)+sin(t*.53+f*2.3))*.35*smoothstep(1.4,1.55,up)*(1.-.6*walk);
+      float turn=look+sin(t*.17+f*3.)*.12*(1.-walk);
+      mat2 r=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));p.xz=r*p.xz;n.xz=r*n.xz;
+      float step1=t*life.z*4.6+f;
+      p.x+=up*(sin(t*.7+f*5.)*.022*(1.-walk)+sin(step1)*.03*walk);
+      p.y+=abs(sin(step1))*.035*walk;
+      p.z+=sin(step1)*.07*sign(p.x)*smoothstep(.9,0.,up)*walk+(smoothstep(.7,.95,up)*smoothstep(1.35,1.1,up)*smoothstep(.12,.3,p.z))*.05*sin(t*1.9+f*4.);
+      return p;
+    }`,
+  normal: 'vec3 at1=swayed(objectNormal);',
+  vertex: 'transformed=at1;vMade=vec3(made.x/127.,made.y,made.z<.5?life.y:made.z);vSpot=position+vec3(life.x*3.,0.,0.);',
+  end: 'vWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;vOut=mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal;',
+}
+
 export function stoneMaterial(shared: CountryUniforms, fire: { value: number }, look: StoneLook): THREE.MeshLambertMaterial {
   return countryMaterial(
     shared,
     {
-      name: `coast-stone-${look.rubble ? 'rubble' : 'cut'}`,
+      name: look.folk ? 'coast-folk' : `coast-stone-${look.rubble ? 'rubble' : 'cut'}${look.streets ? '-streets' : ''}`,
       uniforms: {
         fire,
         stoneDark: { value: new THREE.Color(look.dark) },
         stoneLight: { value: new THREE.Color(look.light) },
         slateCol: { value: new THREE.Color(look.slate) },
         moss: { value: look.moss },
+        ...(look.streets && { fires: FIRES }),
+        ...look.folk,
       },
-      vertexHead: 'attribute vec3 made;varying vec3 vMade,vSpot,vOut;',
-      vertex: 'vMade=vec3(made.x/127.,made.yz);vSpot=position;vOut=normal;',
-      head: HEAD,
+      ...(look.folk
+        ? { vertexHead: FOLK.head, vertexNormal: FOLK.normal, vertex: FOLK.vertex, vertexEnd: FOLK.end }
+        : { vertexHead: 'attribute vec3 made;varying vec3 vMade,vSpot,vOut;', vertex: 'vMade=vec3(made.x/127.,made.yz);vSpot=position;vOut=normal;' }),
+      head: look.streets ? `${HEAD.replace('uniform float moss,fire;', 'uniform float moss;')}${COUNTRY_PLACE}${FIRELIGHT}` : HEAD,
       colour: colour(!!look.rubble),
       facing: FACING,
-      light: 'reflectedLight.directDiffuse+=glow;',
+      light: `reflectedLight.directDiffuse+=glow;${look.streets ? 'reflectedLight.indirectDiffuse*=vec3(1.72,1.32,1.18)*(1.+.75*smoothstep(.42,.1,toSun.y));reflectedLight.directDiffuse+=diffuseColor.rgb*firelight(vWorld);' : ''}`,
     },
     { side: THREE.DoubleSide },
   )

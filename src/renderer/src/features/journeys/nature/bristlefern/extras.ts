@@ -2,10 +2,12 @@ import type { CountryLook } from '@core/nature'
 import * as THREE from 'three'
 import type { Extras, ExtrasFrame, KitContext } from '../kits'
 import { Animals } from './animals'
+import { Crowd } from './crowd'
 import { coastLight, setCoastLight, type CoastOwn, type CoastUniforms } from './light'
 import { ShapeMaker } from './shape-client'
 import { coastSea } from './sea'
 import { Sites } from './sites'
+import { stoneMaterial } from './stone'
 
 const ROUND = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const
 const GREENED = new THREE.Color(0.92, 1, 0.78)
@@ -19,6 +21,7 @@ export class CoastExtras implements Extras {
   private readonly shapes = new ShapeMaker()
   private readonly sites: Sites
   private readonly animals: Animals
+  private readonly crowd: Crowd
 
   constructor(
     c: KitContext,
@@ -29,7 +32,9 @@ export class CoastExtras implements Extras {
     this.u = { ...c.u, ...c.sky, ...own, ...coastLight() }
     this.sites = new Sites(this.u, c, this.shapes)
     this.animals = new Animals(this.u, c, this.shapes)
-    this.group.add(coastSea(this.u), this.sites.group, this.animals.group)
+    const robes = stoneMaterial(this.u, this.u.fire, { name: 'folk', dark: '#555', light: '#777', slate: '#333', moss: 0, streets: true, folk: { seconds: this.u.seconds } })
+    this.crowd = new Crowd(this.shapes, robes)
+    this.group.add(coastSea(this.u), this.sites.group, this.animals.group, this.crowd.group)
     for (const m of this.group.children) {
       m.updateMatrix()
       m.matrixAutoUpdate = false
@@ -71,6 +76,7 @@ export class CoastExtras implements Extras {
     this.thicken(x, y)
     this.sites.build(x, y)
     this.animals.update(x, y, seconds)
+    this.crowd.update(x, y, seconds)
     this.own.seconds.value = seconds
   }
 

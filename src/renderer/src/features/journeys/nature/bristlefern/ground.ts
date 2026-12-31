@@ -27,7 +27,7 @@ float box(vec2 p,vec2 h){vec2 d=abs(p)-h;return max(d.x,d.y);}
 float paved(vec2 P){
   vec2 c=P-vec2(${f(CASTLE.x)},${f(CASTLE.y)});
   if(abs(c.x)<700.&&c.y>-300.&&c.y<1320.){
-    float court=smoothstep(3.,-3.,min(box(c-vec2(13.,0.),vec2(68.,94.)),min(box(c-vec2(10.,210.),vec2(58.,108.)),box(c-vec2(0.,350.),vec2(9.,60.)))));
+    float court=smoothstep(3.,-3.,min(min(box(c-vec2(13.,0.),vec2(68.,94.)),min(box(c-vec2(10.,210.),vec2(58.,108.)),box(c-vec2(0.,250.),vec2(9.,160.)))),box(c-vec2(0.,-90.),vec2(9.,133.))));
     vec2 a=P-vec2(${f(CITY_IN.x)},${f(CITY_IN.y)});
     float along=dot(a,vec2(${f(Math.sin(CITY_IN.heading))},${f(Math.cos(CITY_IN.heading))}));
     float mid=${f(CITY_IN.x)}+${f(CITY_OUT.x - CITY_IN.x)}*clamp(-a.y/${f(CITY_IN.y - CITY_OUT.y)},0.,1.);
@@ -142,6 +142,8 @@ export const coastGround = (shared: CountryUniforms, u: GroundUniforms, own: Coa
       diffuseColor.rgb=mix(g,vec3(.30,.30,.31)*(.45+.7*n3),bare);
       gSun=A.r;
       gOpen=(1.-clamp(hollow,0.,1.)*.35)*(1.-clamp(gully*1.3,0.,1.)*.4)*(1.+max(-gully,0.)*.15);
+      // what the walls and the torches give back once the sun's low
+      gOpen*=1.+laid*.7*smoothstep(.42,.1,toSun.y);
       // thin light under the trees
       gOpen*=mix(1.,.62,wood*smoothstep(260.,60.,dist)*smoothstep(5.,16.,vAbout.x));
       if(FINE){

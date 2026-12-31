@@ -14,6 +14,9 @@ export const WRACKSPIRE = { x: -4345, y: 640, z: 62, r: 78 }
 /** The old city's street, metres into the lap. */
 export const CITY = { from: 30_735, to: 31_772 }
 
+/** The city's market square, level on the right of the street: a spot on the street, the way it goes and how it climbs. */
+const SQUARE = { x: -3509.6, y: -2772.2, z: 65.99, heading: -2.782, climb: 0.0245 }
+
 /** The sea stacks: where, how wide, how high. */
 export const STACKS: readonly (readonly [number, number, number, number])[] = [
   [-4345, 640, 78, 62], [-3420, 3560, 24, 58], [-3560, 3330, 15, 41], [-3300, 2700, 30, 70], [-3640, 2550, 19, 48], [-3480, 2180, 13, 30],
@@ -81,12 +84,30 @@ function courts(x: number, y: number, z: number): number {
   const land = smooth(30, 62, z)
   const main = (1 - smooth(0, 45, Math.max(Math.abs(X + 78) - 165, Math.abs(Y) - 112))) * land
   if (main > 0) {
-    const level = CASTLE.z - 0.14 + 13 * smooth(-58, -80, X) + (noise(x / 6, y / 6) - 0.5) * 0.1 + (noise(x / 21, y / 21) - 0.5) * 0.25 * smooth(3, 14, Math.abs(X))
+    const level = CASTLE.z - 0.14 + 13 * smooth(-58, -80, X) + (noise(x / 6, y / 6) - 0.5) * 0.04 + (noise(x / 21, y / 21) - 0.5) * 0.1 * smooth(3, 14, Math.abs(X))
     z += (level - z) * main
   }
   const outer = (1 - smooth(0, 30, Math.max(Math.abs(X - 5) - 85, Math.abs(Y - 45) - 287))) * land
-  if (outer > 0) z += (Math.max(main > 0.99 ? z : 0, CASTLE.z - 0.14 + (noise(x / 6, y / 6) - 0.5) * 0.1) - z) * outer
+  if (outer > 0) z += (Math.max(main > 0.99 ? z : 0, CASTLE.z - 0.14 + (noise(x / 6, y / 6) - 0.5) * 0.04) - z) * outer
   return z
+}
+
+/** Where the ground keeps the shape given here right up to the road, with no verge or ditch: the gorge and the castle's courts. */
+export function spans(x: number, y: number): number {
+  const X = Math.abs(x - CASTLE.x - 5)
+  // from the gorge down to the south gate, where the road starts to drop
+  const Y = Math.abs(y - CASTLE.y - 117)
+  return Math.max(gorgeAt(x, y), X < 90 && Y < 218 ? smooth(90, 80, X) * smooth(218, 205, Y) : 0)
+}
+
+/** The square's own ground, laid nearly level where the hill falls away. */
+function square(x: number, y: number, z: number): number {
+  const [X, Y] = [x - SQUARE.x, y - SQUARE.y]
+  if (X * X + Y * Y > 2500) return z
+  const [s, c] = [Math.sin(SQUARE.heading), Math.cos(SQUARE.heading)]
+  const [on, right] = [X * s + Y * c, X * c - Y * s]
+  const here = 1 - smooth(0, 5, Math.max(Math.abs(on) - 26, right - 29, 2 - right))
+  return here > 0 ? z + (SQUARE.z + on * SQUARE.climb - 0.16 - z) * here : z
 }
 
 /** The cliffs' ribs and ledges. */
@@ -118,7 +139,7 @@ export function shape(x: number, y: number, z: number, near: boolean, land: Land
     if (near) up += (noise(x / 2.4, y / 2.4) - 0.5) * 0.3
     z += up * floor
   } else if (near && z > -2) z += (noise(x / 5, y / 5) - 0.5) * 0.35
-  z = courts(x, y, z)
+  z = square(x, y, courts(x, y, z))
   if (river) {
     const { d } = river
     if (d < 40) z = Math.min(z, river.z - 1.3 + smooth(5.5, 9, d) * 1.6 + smooth(9, 40, d) * 14)

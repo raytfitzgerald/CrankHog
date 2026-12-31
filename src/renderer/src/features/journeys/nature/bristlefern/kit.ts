@@ -14,7 +14,7 @@ export function bristlefernKit(): CountryKit {
   const scene: { wooded: (x: number, y: number) => number } = { wooded: () => 0 }
   return {
     ground: (u, ground, mirror) => coastGround(u, ground, own, mirror),
-    road: coastRoad,
+    road: (u, sky) => coastRoad(u, sky, own.fire),
     plants: (c, ask) => new CoastFlora(c.u, ask, c.mirrored),
     extras: (c) => new CoastExtras(c, own, (x, y) => scene.wooded(x, y)),
     covered: ({ px, n }: Cover) => {

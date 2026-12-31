@@ -328,7 +328,7 @@ export class Mason {
     for (let t = 0; t < this.at.length; t += 9) {
       const x = (this.at[t]! + this.at[t + 3]! + this.at[t + 6]!) / 3
       const z = (this.at[t + 2]! + this.at[t + 5]! + this.at[t + 8]!) / 3
-      const id = `${Math.floor(x / cellM)}/${Math.floor(z / cellM)}`
+      const id = `${Math.round(x / cellM)}/${Math.round(z / cellM)}`
       const has = cells.get(id)
       if (has) has.push(t)
       else cells.set(id, [t])

@@ -2,6 +2,7 @@ import { CITY } from '@core/nature/bristlefern-shape'
 import type * as THREE from 'three'
 import { COUNTRY_PLACE, countryMaterial, type CountryUniforms } from '../country-shaders'
 import type { SkyUniforms } from '../sky-and-water'
+import { FIRELIGHT, FIRES } from './firelight'
 import { COBBLES } from './ground'
 
 // The road round the coast: dark asphalt still wet from the last shower, the
@@ -11,17 +12,17 @@ import { COBBLES } from './ground'
 /** Where the cobbles stop: past the castle's sea gate, m along the lap. */
 export const COBBLES_TO_M = 32_443
 
-export const coastRoad = (shared: CountryUniforms, { top, mid, horizon }: SkyUniforms): THREE.MeshLambertMaterial =>
+export const coastRoad = (shared: CountryUniforms, { top, mid, horizon }: SkyUniforms, fire: { value: number }): THREE.MeshLambertMaterial =>
   countryMaterial(shared, {
     name: 'coast-road',
-    uniforms: { top, mid, horizon },
+    uniforms: { top, mid, horizon, fire, fires: FIRES },
     vertexHead: 'varying vec2 vRoad;',
     vertex: 'vRoad=uv;',
     vertexEnd: 'gl_Position.z-=.024*max(0.,1.-12./max(gl_Position.w,.01));',
     head: /* glsl */ `
       varying vec2 vRoad;uniform sampler2D shade;uniform float boxM,sunBack,bare;uniform vec3 top,mid,horizon;
-      float rPool=0.;
-      ${COUNTRY_PLACE}${COBBLES}`,
+      float rPool=0.,rTown=0.;
+      ${COUNTRY_PLACE}${COBBLES}${FIRELIGHT}`,
     colour: /* glsl */ `
       float e=abs(vRoad.x)+(ns(vRoad*vec2(1.,.3))-.5)*.12,far=length(vWorld-eye);
       float town=smoothstep(${(CITY.from - 8).toFixed(1)},${(CITY.from + 1).toFixed(1)},vRoad.y+ns(vRoad*3.)*3.)*(1.-smoothstep(${COBBLES_TO_M.toFixed(1)},${(COBBLES_TO_M + 6).toFixed(1)},vRoad.y+ns(vRoad*3.)*3.));
@@ -43,13 +44,15 @@ export const coastRoad = (shared: CountryUniforms, { top, mid, horizon }: SkyUni
         float mud=smoothstep(.46,.62,fb(vRoad*vec2(.5,.16)+7.)+rut*.09);
         b=mix(b,vec3(.075,.056,.036)*(.6+.8*fb(vRoad*vec2(3.,1.2))),mud*.78);
         // straw
-        b=mix(b,vec3(.34,.27,.13),smoothstep(.72,.8,ns2(vRoad*vec2(31.,6.)))*smoothstep(.5,.66,fb(vRoad*.33+11.))*fine*.8);
-        c=mix(c,b,town);
+        b=mix(b,vec3(.34,.27,.13),smoothstep(.74,.82,ns2(vRoad*vec2(31.,6.)))*smoothstep(.54,.68,fb(vRoad*.33+11.))*fine*.35);
+        c=mix(c,b,town);rTown=town;
         rPool=mix(rPool,smoothstep(.60,.63,dip+rut*.05)*mud,town);
       }
       diffuseColor.rgb=mix(mix(c,c*.35,rPool),vec3(.16),bare*.5);rPool*=1.-bare;`,
     light: /* glsl */ `
       float inSun=texture2D(shade,placeOf(vWorld).xy/boxM+.5).r*sunBack;
+      // a low sun never gets down between the houses, further off than the shadows are drawn
+      if(rTown>0.){reflectedLight.indirectDiffuse*=1.+rTown*.6*smoothstep(.42,.1,toSun.y);inSun*=mix(1.,smoothstep(.1,.42,toSun.y),rTown);reflectedLight.directDiffuse+=diffuseColor.rgb*firelight(vWorld)*rTown/max(inSun,.02);}
       reflectedLight.directDiffuse*=inSun;
       {
         // the sky in the wet, stronger the lower it's looked across
