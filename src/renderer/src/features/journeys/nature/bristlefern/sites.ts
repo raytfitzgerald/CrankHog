@@ -42,6 +42,13 @@ interface Site {
 const NOTHING: Shape = { pieces: [], flags: [] }
 /** Shapes asked for at once: the nearest first, so a far castle never holds up a near one. */
 const AT_ONCE = 2
+/** And while the view is still being made ready, when nobody can see a frame held up. */
+const AT_FIRST = 8
+/** What's nearer than this belongs in the first picture. */
+const FIRST_M = 1_500
+/** On a slow device frames are few, so each puts up as much as they would have at this rate, up to a share of its own. */
+const FRAME_S = 1 / 60
+const MOST = 8
 
 const DARK: StoneLook = { name: 'dark', dark: '#24272b', light: '#4b4c4a', slate: '#14181d', moss: 0.35 }
 const OLD: StoneLook = { name: 'old', dark: '#4b4a42', light: '#7f7a6a', slate: '#333333', moss: 1.1 }
@@ -76,6 +83,8 @@ export class Sites {
   /** What comes and goes with how near the rider is. */
   private readonly near: { o: THREE.Object3D; site: Site; from: number; to: number }[] = []
   private making = 0
+  private opening = true
+  private last = -1
 
   constructor(private readonly u: CoastUniforms, private readonly c: KitContext, private readonly shapes: ShapeMaker) {
     this.waiting = this.all().map((site) => {
@@ -169,29 +178,37 @@ export class Sites {
     ]
   }
 
-  /** One thing a frame: puts up a piece that's ready, else has the nearest place's next part made. */
-  build(x: number, y: number): void {
+  /** A piece that's ready goes up a frame, and the nearest place's next part is made when none is left. All that's near goes up at once at first. */
+  build(x: number, y: number, seconds: number): void {
     for (const n of this.near) {
       const d = Math.hypot(n.site.x - x, n.site.y - y)
       const give = n.o.visible ? GIVE_M : -GIVE_M
       n.o.visible = d > n.from - give && d < n.to + give
     }
-    const up = this.ready.shift()
-    if (up) {
-      up.o.updateMatrix()
-      up.o.matrixAutoUpdate = false
-      up.group.add(up.o)
-      up.o.updateMatrixWorld(true)
-      return
+    const turns = this.last < 0 ? 1 : Math.min(MOST, Math.max(1, Math.round((seconds - this.last) / FRAME_S)))
+    this.last = seconds
+    const up = this.ready.splice(0, this.opening ? this.ready.length : turns)
+    for (const { o, group } of up) {
+      o.updateMatrix()
+      o.matrixAutoUpdate = false
+      group.add(o)
+      o.updateMatrixWorld(true)
     }
-    if (this.making >= AT_ONCE) return
+    if (this.opening) {
+      while (this.making < AT_FIRST && this.askNext(x, y, FIRST_M)) continue
+      this.opening = this.making > 0 || this.ready.length > 0
+    } else if (!this.ready.length && this.making < AT_ONCE) this.askNext(x, y)
+  }
+
+  /** Has the nearest place's next part made, if there's one near enough to be wanted. */
+  private askNext(x: number, y: number, most = Infinity): boolean {
     let next: (typeof this.waiting)[number] | null = null
     let best = Infinity
     for (const w of this.waiting) {
       const d = Math.hypot(w.site.x - x, w.site.y - y)
-      if (d < w.site.within && d < best) [next, best] = [w, d]
+      if (d < w.site.within && d < most && d < best) [next, best] = [w, d]
     }
-    if (!next) return
+    if (!next) return false
     const { site, group } = next
     const { shape, put, shown } = site.parts.shift()!
     if (!site.parts.length) this.waiting.splice(this.waiting.indexOf(next), 1)
@@ -201,13 +218,17 @@ export class Sites {
         if (shown) this.near.push({ o, site, from: shown.from ?? -Infinity, to: shown.to ?? Infinity })
       }
     }
-    if (!shape) return got(NOTHING)
+    if (!shape) {
+      got(NOTHING)
+      return true
+    }
     const [name, ...args] = shape
     this.making++
     this.shapes.ask((s) => {
       this.making--
       got(s)
     }, name, args)
+    return true
   }
 }
 

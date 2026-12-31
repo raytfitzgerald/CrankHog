@@ -8,7 +8,7 @@ const outside: string[] = []
 const ROUTES = [
   { id: 'tuskhorn-loop', name: 'Tuskhorn Loop', lapM: 46_633, atM: 20_500, lap: '46.6 km a lap', progress: 'You’ve ridden 1.4 laps. Your next ride carries on 20.5 km into the lap.' },
   // in the old city, below Fernhallow castle
-  { id: 'bristlefern-coast', name: 'Bristlefern Coast', lapM: 36_709, atM: 31_000, lap: '36.7 km a lap', progress: 'You’ve ridden 1.8 laps. Your next ride carries on 31.0 km into the lap.' },
+  { id: 'bristlefern-coast', name: 'Bristlefern Coast', lapM: 36_709, atM: 31_200, lap: '36.7 km a lap', progress: 'You’ve ridden 1.8 laps. Your next ride carries on 31.2 km into the lap.' },
 ] as const
 type Route = (typeof ROUTES)[number]
 

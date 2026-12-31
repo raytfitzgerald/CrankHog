@@ -74,7 +74,7 @@ export class CoastExtras implements Extras {
 
   update({ x, y, seconds }: ExtrasFrame): void {
     this.thicken(x, y)
-    this.sites.build(x, y)
+    this.sites.build(x, y, seconds)
     this.animals.update(x, y, seconds)
     this.crowd.update(x, y, seconds)
     this.own.seconds.value = seconds
