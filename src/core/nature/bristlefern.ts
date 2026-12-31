@@ -97,6 +97,12 @@ export function cityAt(x: number, y: number): number {
   const across = x - (CITY_IN.x + (CITY_OUT.x - CITY_IN.x) * clamp((CITY_IN.y - y) / (CITY_IN.y - CITY_OUT.y)))
   return smooth(-4, 2, along) * smooth(-3172, -3164, y) * smooth(262, 235, across)
 }
+/** Between the houses on the city's street, 0 to 1, from a little before its first gate to a little past its last. */
+export function narrow(x: number, y: number): number {
+  if (y > -2250 || y < -3230 || x < -4000 || x > -2850) return 0
+  const along = (x - CITY_IN.x) * Math.sin(CITY_IN.heading) + (y - CITY_IN.y) * Math.cos(CITY_IN.heading)
+  return smooth(-36, -8, along) * smooth(CITY_OUT.y - 34, CITY_OUT.y - 6, y)
+}
 /** Where buildings stand, so nothing grows. */
 export function builtOn(x: number, y: number): boolean {
   const X = x - CASTLE.x
@@ -256,6 +262,7 @@ export const BRISTLEFERN: Country = {
   shape,
   cover,
   spans,
+  narrow,
   grows: { scatter: COAST_SCATTER, plant: (kind, i, j, land, shade) => growAll(kind as CoastPlant, i, j, land, shade) },
   // the height file has the road's own bed, so its cliffs aren't filled in beside it
   vergeM: 12,

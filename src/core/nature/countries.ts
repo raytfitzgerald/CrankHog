@@ -101,6 +101,8 @@ export interface Country {
   lipM?: number
   /** 1 where the road is on a bridge, so the ground goes on down under it. */
   spans?: (x: number, y: number) => number
+  /** 1 where houses crowd the road, easing in and out of it, so a pet flying beside the rider comes in over their shoulder. */
+  narrow?: (x: number, y: number) => number
   /** Its haze lies up to here before it thins, m (1400). */
   hazeBaseM?: number
 }

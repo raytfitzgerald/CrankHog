@@ -305,6 +305,11 @@ export class CountryScene {
     return toCountry(this.country, lat, lon)
   }
 
+  /** How much the houses crowd the road at a place, 0 to 1. */
+  narrowAt(x: number, y: number): number {
+    return this.country.narrow?.(x, y) ?? 0
+  }
+
   /** How much of the sun gets to a place past the mountains, never quite none. */
   sunOn(x: number, y: number): number {
     return this.shade ? Math.max(IN_SHADE, sunAt(this.shade, this.country.boxM, x, y)) : 1

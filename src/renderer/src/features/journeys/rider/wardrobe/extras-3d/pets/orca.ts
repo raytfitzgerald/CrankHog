@@ -228,11 +228,13 @@ export function orca(): Pet {
   return {
     obj: rig.root,
     head,
-    update(t, breath = 0) {
+    update(t, breath = 0, narrow = 0) {
       const w = t * 1.15 * TAU
       const u = leapAt(t)
       // up and over: it bends the way it's going, and comes down where it left
       const arc = u === null ? 0 : Math.sin(Math.PI * u)
+      // (a small hop between houses, under what's hung over the street)
+      const high = LEAP_UP * (1 - 0.7 * narrow)
       const tilt = u === null ? 0 : -0.62 * Math.cos(Math.PI * u) * Math.sqrt(arc)
       const swim = [0, 0, 0, 0.07, 0.11, 0.15, 0.2]
       for (let i = 3; i < 7; i++) rig.b(`s${i}`).rotation.x = swim[i]! * Math.sin(w - (i - 3) * 0.75) - arc * 0.15
@@ -244,10 +246,10 @@ export function orca(): Pet {
       }
       rig.b('jaw').rotation.x = 0.05 + 0.05 * Math.sin(t * 1.9) + 0.2 * arc
       const b = rig.b('body')
-      b.position.y = 0.012 * Math.sin(w + 2.4) + LEAP_UP * arc
+      b.position.y = 0.012 * Math.sin(w + 2.4) + high * arc
       b.rotation.set(0.035 * Math.sin(w + 2.9) + tilt, 0.05 * Math.sin(t * 0.7), 0.1 * Math.sin(t * 0.9))
       blow.update(t, breath)
-      wet.update(u)
+      wet.update(u, high)
     },
   }
 }
@@ -286,14 +288,14 @@ function spray(): { obj: THREE.Points; update: (t: number, on: number) => void }
 }
 
 /** The water a leap flings up, behind it as it goes and falling back. */
-function drips(): { obj: THREE.Points; update: (leap: number | null) => void } {
+function drips(): { obj: THREE.Points; update: (leap: number | null, high: number) => void } {
   const n = 46
   const p = new Particles(n, false)
   const R = rng(8)
   const bits = Array.from({ length: n }, () => [R(), R() - 0.5, R() - 0.5, R()] as const)
   return {
     obj: p.obj,
-    update(leap) {
+    update(leap, high) {
       p.obj.visible = leap !== null
       if (leap === null) return
       const k = sizeOf(p.obj)
@@ -302,7 +304,7 @@ function drips(): { obj: THREE.Points; update: (leap: number | null) => void } {
         // each leaves the tail somewhere on the way up, then falls
         const born = a * 0.55
         const s = (leap - born) * LEAP_S
-        const from = LEAP_UP * Math.sin(Math.PI * born)
+        const from = high * Math.sin(Math.PI * born)
         p.set(i, x * (0.3 + 0.3 * s), from + (0.5 + 0.6 * r) * s - 1.9 * s * s, -0.45 + z * 0.12 - s * (0.5 + 0.4 * r), '#e2f2fa', s < 0 ? 0 : 0.85 * ss(1.1, 0.5, s), (0.012 + 0.02 * r * r) * k)
       }
       p.done()
