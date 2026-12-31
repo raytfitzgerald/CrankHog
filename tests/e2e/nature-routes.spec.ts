@@ -56,7 +56,7 @@ for (const route of ROUTES) test(`${route.name} is ridden from the Routes page, 
   const card = page.getByTestId('nature-route-card').filter({ hasText: route.name })
   await expect(card).toContainText(route.lap)
   await expect(card).toContainText('Last ridden')
-  await expect(page.getByTestId('nature-route-soon')).toHaveCount(2)
+  await expect(page.getByTestId('nature-route-soon')).toHaveCount(1)
   await card.click()
   await expect(page.getByTestId('nature-route-progress')).toHaveText(route.progress)
   outside.length = 0
