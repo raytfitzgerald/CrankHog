@@ -161,6 +161,32 @@ const COAST_SCATTER: Readonly<Record<CoastPlant, Scatter>> = {
 /** Room kept between a plant and the middle of the road, m. */
 const ROOM: Readonly<Record<CoastPlant, number>> = { tree: 6.6, snag: 9, log: 9, bigfern: 4.5, fern: 3.5, heath: 4.2, boulder: 3.8, stone: 3.3, grass: 2.85 }
 
+/** Half a fallen trunk's length and how thick it is, fern tips and all, at size 1. */
+const TRUNK = { halfM: 7.6, roundM: 1.15 }
+/** Ways a trunk is tried before there's no room for one, each a golden angle on from the last. */
+const TRUNK_TURNS = 5
+/** How far a bush and a fern's fronds reach out at size 1. */
+const BUSH_M = 0.8
+const FROND_M = 1.2
+/** The road's edge and a little more: nothing leans in past it, m from its middle. */
+export const ROADSIDE_M = 2.8
+
+/** A turn that keeps a fallen trunk clear of the road, the river and the walls all along it, or null where there's none. */
+function lies(land: Land, x: number, y: number, turn: number, size: number): number | null {
+  for (let k = 0; k < TRUNK_TURNS; k++) {
+    const a = turn + k * 2.4
+    let clear = true
+    // it lies as the shader turns it: along (cos, sin), east and north
+    for (let t = -1; t <= 1 && clear; t += 0.125) {
+      const px = x + Math.cos(a) * TRUNK.halfM * size * t
+      const py = y + Math.sin(a) * TRUNK.halfM * size * t
+      clear = land.roadNear(px, py).d > ROADSIDE_M + TRUNK.roundM * size && !builtOn(px, py) && (riverNear(px, py)?.d ?? Infinity) > 9 && fromHerd(px, py) > 2.4
+    }
+    if (clear) return a
+  }
+  return null
+}
+
 /** The leaves' colours: moss, sea and yellow-greens. */
 const GREENS: readonly (readonly [number, number, number])[] = [[1, 1, 1], [0.82, 0.95, 0.88], [1.12, 1.08, 0.72], [0.9, 1.04, 0.74]]
 
@@ -195,9 +221,9 @@ function growAll(kind: CoastPlant, i: number, j: number, land: Land, shade: Para
       const herd = fromHerd(x, y)
       if (herd < (kind === 'grass' ? 0 : kind === 'tree' || kind === 'log' || kind === 'boulder' ? 4 : 2.4)) continue
       const steep = steepness(land, x, y)
-      const put = (z: number, size: number, wide: number, high: number, c: readonly [number, number, number], bright: number, tilt = 0) => {
+      const put = (z: number, size: number, wide: number, high: number, c: readonly [number, number, number], bright: number, tilt = 0, turn = r(7) * 6.3) => {
         const light = bright * (0.4 + 0.6 * sunAt(shade, boxM, x, y))
-        out.push(x, y, z, size, r(7) * 6.3, wide, high, r(12), c[0] * light, c[1] * light, c[2] * light, tilt)
+        out.push(x, y, z, size, turn, wide, high, r(12), c[0] * light, c[1] * light, c[2] * light, tilt)
       }
       if (rock) {
         const size = 0.16 + (kind === 'boulder' ? 2.6 : 0.8) * r(2) ** 4
@@ -221,8 +247,11 @@ function growAll(kind: CoastPlant, i: number, j: number, land: Land, shade: Para
         const tall = kind === 'log' ? 0.7 + 0.8 * old : (15 + 13 * old) * (1 - deep) + (27 + 38 * old * old) * deep
         if (kind === 'tree' && road < 6.2 + tall * 0.034) continue
         const z = land.height(x, y, 1)
-        if (kind === 'log') put(land.height(x, y, 2), tall, 0.8 + 0.6 * r(8), 1, [1, 1, 1], 0.8 + 0.4 * r(9))
-        else put(z - 0.3, tall / 40, (0.9 + 0.35 * r(8)) * (1 + 0.35 * (1 - deep)), 1, green, 0.72 + 0.5 * r(9))
+        if (kind === 'log') {
+          const wide = 0.8 + 0.6 * r(8)
+          const turn = lies(land, x, y, r(7) * 6.3, tall * wide)
+          if (turn !== null) put(land.height(x, y, 2), tall, wide, 1, [1, 1, 1], 0.8 + 0.4 * r(9), 0, turn)
+        } else put(z - 0.3, tall / 40, (0.9 + 0.35 * r(8)) * (1 + 0.35 * (1 - deep)), 1, green, 0.72 + 0.5 * r(9))
         continue
       }
       if (kind === 'grass') {
@@ -239,14 +268,19 @@ function growAll(kind: CoastPlant, i: number, j: number, land: Land, shade: Para
         // none along the cliffs, where it would hide the sea
         if (gorse && sea < 60 && r(10) > smooth(25, 60, sea) * 0.5) continue
         if (!gorse && r(10) > 0.4) continue
-        put(land.height(x, y, 2) - 0.06, gorse ? 1.2 + 1.3 * r(4) : 0.6 + 0.5 * r(4), 1.1 + 0.3 * r(8), 1, gorse ? [1, 0.92, 0.42] : [0.27, 0.28, 2.6], 0.75 + 0.5 * r(9))
+        const size = gorse ? 1.2 + 1.3 * r(4) : 0.6 + 0.5 * r(4)
+        const wide = 1.1 + 0.3 * r(8)
+        if (road < ROADSIDE_M + BUSH_M * size * wide) continue
+        put(land.height(x, y, 2) - 0.06, size, wide, 1, gorse ? [1, 0.92, 0.42] : [0.27, 0.28, 2.6], 0.75 + 0.5 * r(9))
         continue
       }
       // ferns: thick under the trees, a few in the open
       if (steep > 1.5) continue
       const share = (0.1 + 0.9 * wood) * (kind === 'bigfern' ? 0.6 : 0.85) * smooth(3, 9, zf)
       if (r(3) > share * smooth(0.22, 0.55, noise(x / 9 + seed, y / 9))) continue
-      put(land.height(x, y, 2) - 0.05, (kind === 'bigfern' ? 1.3 : 0.6) * (0.7 + 0.7 * r(4)), 1, 1, green, 0.72 + 0.6 * r(9))
+      const size = (kind === 'bigfern' ? 1.3 : 0.6) * (0.7 + 0.7 * r(4))
+      if (road < ROADSIDE_M + FROND_M * size) continue
+      put(land.height(x, y, 2) - 0.05, size, 1, 1, green, 0.72 + 0.6 * r(9))
     }
   }
   return new Float32Array(out)
