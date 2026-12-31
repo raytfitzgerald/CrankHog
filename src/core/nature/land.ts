@@ -149,6 +149,7 @@ export class Land {
   }
 
   private findCrags(): void {
+    if (this.country.shape) return
     const { n, cellM: c, grid: h } = this
     for (let y = 0; y < n; y++) {
       const up = Math.min(n - 1, y + 1) * n
@@ -225,6 +226,11 @@ export class Land {
     return (grid[k]! * (1 - u) + grid[k + 1]! * u) * (1 - v) + (grid[k + n]! * (1 - u) + grid[k + n + 1]! * u) * v
   }
 
+  /** What the height file alone has there, with none of the small shapes, the road's cuttings or the lakes' banks. */
+  fileHeight(x: number, y: number): number {
+    return this.coarse(x, y)
+  }
+
   /** Round between the grid's cells. */
   private round(x: number, y: number): number {
     const { n, grid } = this
@@ -298,18 +304,20 @@ export class Land {
   }
 
   /** The nearest lake's edge and its water. */
-  lakeNear(x: number, y: number): Near {
+  lakeNear(x: number, y: number): Near & { bank?: number } {
     let d = FAR_M
     let z = 0
+    let bank: number | undefined
     for (const l of this.country.lakes) {
       if (Math.abs(x - l.x) > LAKE_REACH_M || Math.abs(y - l.y) > LAKE_REACH_M) continue
       const e = lakeEdge(l, x, y)
       if (e < d) {
         d = e
         z = l.z
+        bank = l.bank
       }
     }
-    return { d, z }
+    return { d, z, bank }
   }
 
   /** The ground's height. `out` is told how far the road and the nearest lake are. */
@@ -322,14 +330,19 @@ export class Land {
       out.lake = lake.d
     }
     let z = wild
-    if (lake.d < 260) {
+    if (lake.bank !== undefined) {
+      if (lake.d < lake.bank) {
+        const shore = lake.z + (lake.d > 0 ? 0.25 + lake.d * 0.3 : Math.max(-14, lake.d * 0.3))
+        z = lake.d < 0 ? Math.min(shore, z) : shore + (Math.max(z, lake.z + 0.4) - shore) * smooth(2, lake.bank, lake.d)
+      }
+    } else if (lake.d < 260) {
       const shore = lake.z + (lake.d > 0 ? 0.25 + lake.d * 0.045 + (lake.d / 70) ** 2 * 3 : Math.max(-14, lake.d * 0.16))
       // no hollow by the bank lies under the water; that lets go before the bank's reach ends, or it would end in a step
       const dry = Math.max(z, lake.z + 1.5 - 80 * smooth(110, 250, lake.d))
       z = lake.d < 0 ? shore : shore + (dry - shore) * smooth(20, 260, lake.d)
     }
     // nothing stands between the road and the water
-    if (lake.d > 0 && lake.d < 700 && road.d < 700 && road.d + lake.d < 900) {
+    if (lake.bank === undefined && lake.d > 0 && lake.d < 700 && road.d < 700 && road.d + lake.d < 900) {
       const t = road.d / (road.d + lake.d)
       const cap = road.z + (lake.z + 0.5 - road.z) * t * t * (3 - 2 * t) + 1.2 * noise(x / 30, y / 30)
       if (z > cap) z = cap + (z - cap) * Math.max(smooth(620, 900, road.d + lake.d), smooth(110, 195, road.d))
@@ -337,14 +350,22 @@ export class Land {
     if (road.d < 140) {
       // a verge level with the road, a shallow ditch, then up or down to the hillside
       const side = road.z - 0.1 - (road.d > 3.4 && road.d < 6 ? 0.18 : 0)
-      z = side + (z - side) * smooth(4.2, 14 + 90 * smooth(0, 60, Math.abs(z - road.z)), road.d)
+      const verged = side + (z - side) * smooth(4.2, 14 + (this.country.vergeM ?? 90) * smooth(0, 60, Math.abs(z - road.z)), road.d)
+      z = verged + (z - verged) * (this.country.spans?.(x, y) ?? 0)
+      // a crag on the lip of a cliff would hide what's below it
+      if (this.country.lipM && road.d < this.country.lipM) {
+        const open = road.z - 0.2 - 0.02 * road.d + 4 * Math.max(0, this.fileHeight(x, y) - road.z + 0.3)
+        if (z > open) z = open + (z - open) * smooth(this.country.lipM * 0.6, this.country.lipM, road.d)
+      }
     }
     return z
   }
 
   private wild(x: number, y: number, detail: Detail): number {
-    const rough = this.rough(x, y)
+    const { shape } = this.country
     let z = this.round(x, y)
+    if (shape) return shape(x, y, z, detail > 1, this)
+    const rough = this.rough(x, y)
     if (rough > 0.004) z += rough * crags(x, y, CRAG_FROM, detail > 1 ? 8 : 6)
     z += (noise(x / 38, y / 38) - 0.5) * 5 * (1 - rough) + (noise(x / 11, y / 11) - 0.5) * 1.1
     if (detail > 1) z += (noise(x / 2.7, y / 2.7) - 0.5) * 0.22

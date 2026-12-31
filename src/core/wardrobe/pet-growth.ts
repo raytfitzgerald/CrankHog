@@ -34,7 +34,7 @@ export const petFull = (fed: number): boolean => fedOf(fed) >= PET_FULL
 export const toCrown = (fed: number): number => PET_FULL - fedOf(fed)
 
 /** The pets (every PetKind but none), as the database checks them (`hogbucks_pet_ok`; a test keeps them the same). */
-export const PET_KINDS: readonly Exclude<PetKind, 'none'>[] = ['pigeon', 'dog', 'crab', 'goose', 'ducks', 'drone', 'ghost', 'hatchling', 'ufo', 'drake', 'geese', 'dragon', 'elder', 'phoenix', 'shark', 'croc']
+export const PET_KINDS: readonly Exclude<PetKind, 'none'>[] = ['pigeon', 'dog', 'crab', 'goose', 'ducks', 'drone', 'ghost', 'hatchling', 'ufo', 'drake', 'geese', 'dragon', 'elder', 'phoenix', 'shark', 'croc', 'orca']
 
 /** A pet's kind as kept by the database (`dog`), from anything; null for none or one this version doesn't know. */
 export const petKindOf = (v: unknown): Exclude<PetKind, 'none'> | null => (typeof v === 'string' && (PET_KINDS as readonly string[]).includes(v) ? (v as Exclude<PetKind, 'none'>) : null)

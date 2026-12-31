@@ -15,6 +15,8 @@ export interface CountryUniforms {
   hazeSun: { value: THREE.Color }
   toSun: { value: THREE.Vector3 }
   hazeM: { value: number }
+  /** The haze lies up to this height, m, and thins from there. */
+  hazeBase: { value: number }
   /** What the sun's light is low down next to up on the tops, a share of each colour. */
   deep: { value: THREE.Color }
   noise: { value: THREE.Texture | null }
@@ -29,7 +31,7 @@ export interface CountryUniforms {
   bare: { value: number }
 }
 
-export function countryUniforms(boxM: number): CountryUniforms {
+export function countryUniforms(boxM: number, hazeBaseM = 1_400): CountryUniforms {
   return {
     eye: { value: new THREE.Vector3() },
     frame: { value: new THREE.Vector4(0, 0, 0, 1) },
@@ -38,6 +40,7 @@ export function countryUniforms(boxM: number): CountryUniforms {
     hazeSun: { value: new THREE.Color() },
     toSun: { value: new THREE.Vector3(0, 1, 0) },
     hazeM: { value: 15_000 },
+    hazeBase: { value: hazeBaseM },
     deep: { value: new THREE.Color(1, 1, 1) },
     noise: { value: null },
     plain: { value: null },
@@ -67,11 +70,11 @@ float fb2(vec2 p){return texture2D(noise,p/32.).a;}
 
 export const HAZE = /* glsl */ `
 #define HAZE_M 950.
-uniform vec3 eye,hazeCol,hazeSun,toSun;uniform float hazeM,upright;uniform vec4 frame;
+uniform vec3 eye,hazeCol,hazeSun,toSun;uniform float hazeM,hazeBase,upright;uniform vec4 frame;
 vec3 hazed(vec3 c,vec3 w){
   vec3 v=w-eye;float d=length(v);vec3 r=v/max(d,.001);
   // it lies in the valleys and thins with height, so the tops stand out of it: all there is of it along the way
-  float a=max(0.,(eye.y-frame.y)*upright-1400.)/HAZE_M,b=max(0.,(w.y-frame.y)*upright-1400.)/HAZE_M,k=b-a;
+  float a=max(0.,(eye.y-frame.y)*upright-hazeBase)/HAZE_M,b=max(0.,(w.y-frame.y)*upright-hazeBase)/HAZE_M,k=b-a;
   float t=d/hazeM*(abs(k)<.01?exp(-a):(exp(-a)-exp(-b))/k);
   float s=pow(max(dot(r,toSun),0.),6.);
   vec3 col=mix(hazeCol,hazeSun,s*.75);
