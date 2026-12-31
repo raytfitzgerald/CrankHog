@@ -1013,8 +1013,11 @@ export class CommunityApi {
     return blob ? new Uint8Array(await blob.arrayBuffer()) : null
   }
 
-  /** The newest rides (before `before`, for more), with their kudos and comments. Rides synced from intervals.icu only count, so they aren't in it. */
-  async feed(limit = 30, before?: number): Promise<Feed> {
+  /**
+   * The newest rides (before `before`, for more), with their kudos and comments. Rides synced from intervals.icu only count, so they aren't in it.
+   * `everySport` off leaves out everyone's runs, swims and the rest: the reader's own Every sport in Community.
+   */
+  async feed(limit = 30, before?: number, everySport = true): Promise<Feed> {
     const ask = pageAsk(limit)
     let r = this.client.from('activities').select(ACTIVITY_COLUMNS).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`)
     // only riders who put every sport in Community (off until they turn it on); the rest stay on their profiles
@@ -1026,7 +1029,7 @@ export class CommunityApi {
     const [rides, sports] = await Promise.all([
       this.check(r.order('started_at', { ascending: false }).limit(ask)) as Promise<ActivityRow[]>,
       // a database from before sport_shares has none
-      sportSharesOr(this.check, s.order('started_at', { ascending: false }).limit(ask), []) as Promise<SportRow[]>,
+      (everySport ? sportSharesOr(this.check, s.order('started_at', { ascending: false }).limit(ask), []) : Promise.resolve([])) as Promise<SportRow[]>,
     ])
     // one page of both, newest first, stopping where both are sure to be whole
     const page = pageOf(

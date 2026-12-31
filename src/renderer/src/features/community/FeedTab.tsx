@@ -130,13 +130,14 @@ function ActivityCard({
 }
 
 /**
- * Friends' training and your own, every sport, newest first: rides, and the runs, swims and the rest
- * from Garmin Connect or logged by the rider, each with kudos and comments; `focus` (one from the Inbox) first, marked.
+ * Friends' training and your own, newest first: rides, and, for a rider with Every sport in Community on, the runs,
+ * swims and the rest of everyone who has it on too, each with kudos and comments; `focus` (one from the Inbox) first, marked.
  */
 export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; focus?: string | undefined }) {
   const state = useCommunity((s) => s)
   const names = namesOf(state)
   const me = state.profile?.userId ?? null
+  const everySport = useSettings((s) => s.community.everySport)
   const friendCount = state.friends.filter((f) => f.direction === 'friend').length
   const anyFriendCard = (feed: Feed) => [...feed.activities, ...feed.sports].some((a) => a.userId !== me)
   const [feed, setFeed] = useState<Feed | null>(null)
@@ -144,7 +145,7 @@ export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; f
 
   // the ride from the Inbox may be older than the first page: it's read on its own (one gone since leaves the feed as it is)
   const fetchFeed = async () => {
-    const [f, one] = await Promise.all([community.feed(30), focus ? community.feedRide(focus).catch(() => null) : Promise.resolve(null)])
+    const [f, one] = await Promise.all([community.feed(everySport, 30), focus ? community.feedRide(focus).catch(() => null) : Promise.resolve(null)])
     return withRide(f, one)
   }
   const load = async () => {
@@ -163,12 +164,12 @@ export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; f
     return () => {
       live = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchFeed reads only `focus`
-  }, [focus])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchFeed reads only these
+  }, [focus, everySport])
 
   const loadMore = async () => {
     if (!feed || feed.before === null) return
-    const next = await community.feed(30, feed.before)
+    const next = await community.feed(everySport, 30, feed.before)
     // that ride comes round again in its place: it's already here, with its kudos and comments
     const had = new Set([...feed.activities, ...feed.sports].map((a) => a.id))
     const fresh = <T extends { activityId: string }>(xs: T[]) => xs.filter((x) => !had.has(x.activityId))
@@ -240,14 +241,14 @@ export function FeedTab({ onFindFriends, focus }: { onFindFriends: () => void; f
     <div className="space-y-4">
       {state.loaded && friendCount === 0 && !anyFriendCard(feed) && (
         <Empty title="Train with friends">
-          Add friends to see their rides, runs and swims here, give kudos and leave comments.{' '}
+          Add friends to see their {everySport ? 'rides, runs and swims' : 'rides'} here, give kudos and leave comments.{' '}
           <button type="button" className="text-accent underline underline-offset-2" onClick={onFindFriends}>
             Add a friend
           </button>
         </Empty>
       )}
       <GameFeedCard me={me} nameOf={(id) => names.get(id)?.name ?? 'A friend'} />
-      {cards.length === 0 && friendCount > 0 && <Empty title="Nothing here yet">Rides, runs, swims and other sessions show up here: yours and your friends’.</Empty>}
+      {cards.length === 0 && friendCount > 0 && <Empty title="Nothing here yet">{everySport ? 'Rides, runs, swims and other sessions' : 'Rides'} show up here: yours and your friends’.</Empty>}
       {cards.map(({ ride: a, sport }) =>
         sport ? (
           <SportCard key={sport.id} pinned={sport.id === focus} s={sport} names={names} me={me} social={socialOf(feed, sport.id, 'sport')} />

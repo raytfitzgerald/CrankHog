@@ -19,14 +19,19 @@ import { GoldName } from '../hogbucks/Flair'
 
 const BOARD_NOTE = { run: 'The runs', swim: 'The swims', other: 'Strength, squash, yoga and everything else' } as const
 
-/** This week's or month's totals, of every sport or one, or FTP per kilo, for you and your friends. */
+/**
+ * This week's or month's totals, or FTP per kilo, for you and your friends: rides alone, or every sport or one of them
+ * for a rider with Every sport in Community on.
+ */
 export function BoardsTab() {
   const state = useCommunity((s) => s)
   const riders = ridersOf(state)
   const me = state.profile?.userId
   const units = useSettings((s) => s.units)
   const [period, setPeriod] = useState<BoardPeriod>('week')
-  const [sport, setSport] = useState<BoardSport>('all')
+  const everySport = useSettings((s) => s.community.everySport)
+  const [pickedSport, setSport] = useState<BoardSport>('all')
+  const sport = everySport ? pickedSport : 'ride'
   const [picked, setMetric] = useState<BoardMetric>('time')
   const [data, setData] = useState<{ key: string; acts: BoardEntry[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -34,18 +39,18 @@ export function BoardsTab() {
   const metrics = metricsFor(sport)
   // what was picked for one sport may not fit the next (distance over every sport): time then, and back to it after
   const metric = metrics.some((m) => m.id === picked) ? picked : 'time'
-  const key = `${from}-${to}`
+  const key = `${from}-${to}-${everySport}`
   const acts = data?.key === key ? data.acts : null
 
   useEffect(() => {
     let live = true
-    Promise.all([community.activities(from, to), community.sportShares(from, to, undefined, true)])
-      .then(([rides, sports]) => live && setData({ key: `${from}-${to}`, acts: boardEntries(rides, sports) }))
+    Promise.all([community.activities(from, to), everySport ? community.sportShares(from, to, undefined, true) : []])
+      .then(([rides, sports]) => live && setData({ key: `${from}-${to}-${everySport}`, acts: boardEntries(rides, sports) }))
       .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)))
     return () => {
       live = false
     }
-  }, [from, to])
+  }, [from, to, everySport])
 
   const show = (v: number | null): string => {
     if (v === null) return '—'
@@ -62,7 +67,7 @@ export function BoardsTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Segmented ariaLabel="Sport" value={sport} onChange={setSport} options={BOARD_SPORTS} />
+        {everySport && <Segmented ariaLabel="Sport" value={sport} onChange={setSport} options={BOARD_SPORTS} />}
         {metric !== 'wkg' && (
           <Segmented
             ariaLabel="Period"

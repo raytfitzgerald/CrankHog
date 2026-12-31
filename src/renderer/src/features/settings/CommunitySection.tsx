@@ -45,7 +45,7 @@ const GARMIN_ROUTES_HINT =
 const GARMIN_ENDS_HINT = `Leaves the first and last ${HIDE_ENDS_M} m off every route before it leaves this device, so a ride from your door doesn’t show where you live. A route under ${(HIDE_ENDS_M * 2) / 1000} km doesn’t go at all.`
 
 const EVERY_SPORT_HINT =
-  'Your runs, swims, gym sessions and the rest go in your friends’ feed, with kudos and comments, and on their leaderboards, beside your rides. Off, they stay on your profile alone, as before, and sessions you log yourself don’t go up at all.'
+  'Your runs, swims, gym sessions and the rest go in your friends’ feed, with kudos and comments, and on their leaderboards, beside your rides, and you see theirs: both of you need it on. Off, your feed and leaderboards are rides only, yours stay on your profile alone, and sessions you log yourself don’t go up at all.'
 
 const SESSIONS_HINT =
   'Gym sessions you log on the Gym page, activities you type in, and runs, swims and others from FIT files: the sport, when, how long and how far, in the feed, on your profile and on friends’ leaderboards, under a plain name like “Strength training” or “Squash”. Never your title, notes, sets, effort or heart rate. The last five weeks go up; one your watch recorded too goes as Garmin’s instead. Off takes them down.'
