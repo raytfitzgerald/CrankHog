@@ -8,6 +8,7 @@ import { isSpartan, spartanBody, type Spartan } from './spartan'
 import { furrow } from './spartan/body'
 import { tailor, type Piece } from './tailor'
 import { COACH_COSTUME_GLSL, COSTUME_LEGS, LONG_SLEEVES, SHOP_COSTUME_GLSL } from './costume-paints'
+import { trueEye } from './extras-3d/pets/surface'
 
 // Paints the rider's body in a look. The model has no texture coordinates, so
 // each vertex gets its kit region from the bone that moves it most and its
@@ -800,6 +801,7 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
   }
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, heat ? { lavaHeat: heat } : {})
+    if (crusted) trueEye(shader)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 rest;\nattribute float kitJersey;\nattribute vec2 kitCloth;\nvarying vec3 vRest;\nvarying float vKitJersey;\nvarying vec2 vKitCloth;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = rest;\nvKitJersey = kitJersey;\nvKitCloth = kitCloth;')

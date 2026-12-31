@@ -5,6 +5,7 @@ import { add, fused, strap, tube, vec, type P3 } from '../mountaineer/stuff'
 import type { Surface } from '../mountaineer/surface'
 import type { Worn } from '../mountaineer'
 import { block, CRUST_GLSL, glowing, HOT, plain, rock } from './crust'
+import { trueEye } from '../extras-3d/pets/surface'
 
 const METAL = plain('#3b3c41', 0.4, 0.6)
 const DARK = plain('#17181b', 0.5, 0.5)
@@ -19,6 +20,7 @@ function moltenMaterial(): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ color: '#000', roughness: 0.5 })
   const heat = glowing(m)
   m.onBeforeCompile = (s) => {
+    trueEye(s)
     s.uniforms.lavaHeat = heat
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMolten;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMolten = position;')
     s.fragmentShader = s.fragmentShader

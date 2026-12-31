@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { add, fused, loft, oval, steps, tube, vec, type P3 } from '../mountaineer/stuff'
 import { block, CRUST_GLSL, crust, glowing, HOT, plain, rock } from './crust'
+import { trueEye } from '../extras-3d/pets/surface'
 
 /** The hood's shell, from the crown to the shoulders: height, half as wide, half as deep, how far forward, m. */
 const SHELL: readonly (readonly [number, number, number, number])[] = [
@@ -30,6 +31,7 @@ function visorGlass(): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ color: '#000', roughness: 0.14, side: THREE.DoubleSide })
   const heat = glowing(m)
   m.onBeforeCompile = (s) => {
+    trueEye(s)
     s.uniforms.lavaHeat = heat
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${CRUST_GLSL}`).replace(
       '#include <opaque_fragment>',

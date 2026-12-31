@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import type * as Loader from 'three/addons/loaders/GLTFLoader.js'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { lavaHeat, resolveLook, type Look, type Outfit } from '@core/wardrobe'

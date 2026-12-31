@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Stuff } from '../mountaineer/stuff'
+import { trueEye } from '../extras-3d/pets/surface'
 
 // What the Lavawalker is made of: cooled lava in plates, molten in the cracks between them. Everything that isn't glass
 // has one material, which reads on every corner what's there (`KIND`), so each bone's pieces are a single draw. The
@@ -121,6 +122,8 @@ function crustMaterial(): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })
   const heat = glowing(m)
   m.onBeforeCompile = (s) => {
+    // the highlight is worked out from the camera, which the map gives as one bare matrix
+    trueEye(s)
     s.uniforms.lavaHeat = heat
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 finish;\nattribute vec3 place;\nvarying vec3 vFinish;\nvarying vec3 vPlace;')
@@ -131,6 +134,7 @@ function crustMaterial(): THREE.Material {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vFinish.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vFinish.y;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = lavaLeaned(normal, -vViewPosition, partH * (1.0 - smoothstep(0.004, 0.012, length(fwidth(vPlace)))));')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= mix(0.35, 1.0, metalnessFactor);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += partGlow * lavaHeat;')
   }
   m.customProgramCacheKey = () => 'crankhog-lavawalker'
