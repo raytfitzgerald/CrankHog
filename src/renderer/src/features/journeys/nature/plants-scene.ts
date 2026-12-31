@@ -1,6 +1,7 @@
 import { chunksNear, PLANT_STRIDE, SCATTER, type CountryHour, type PlantKind } from '@core/nature'
 import * as THREE from 'three'
 import { countryMaterial, type CountryUniforms } from './country-shaders'
+import type { Flora } from './kits'
 import { boulder, shrub, spruce, tuft } from './plant-shapes'
 
 // Everything growing and lying on a country's ground, a square at a time: each
@@ -39,7 +40,7 @@ interface Chunk {
   hour: CountryHour | null
 }
 
-export class CountryPlants {
+export class CountryPlants implements Flora {
   readonly group = new THREE.Group()
   private readonly shapes: Record<PlantKind, THREE.BufferGeometry[]>
   private readonly materials: Record<PlantKind, THREE.Material>
@@ -158,7 +159,8 @@ export class CountryPlants {
   }
 
   /** A square's plants, as they came. `hour` is the light they were made for. */
-  got(kind: PlantKind, i: number, j: number, plants: Float32Array, hour: CountryHour): void {
+  got(of: string, i: number, j: number, plants: Float32Array, hour: CountryHour): void {
+    const kind = of as PlantKind
     const c = this.chunks[kind].get(`${i},${j}`)
     if (!c) return
     this.drop(c)

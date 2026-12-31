@@ -8,7 +8,7 @@ import { sunAt, type Shade } from './shade'
 
 export type PlantKind = 'tree' | 'boulder' | 'stone' | 'shrub' | 'grass'
 
-interface Scatter {
+export interface Scatter {
   /** The squares they're planted by, metres across. */
   chunkM: number
   /** One try to each step of this many metres. */
@@ -24,6 +24,13 @@ export const SCATTER: Readonly<Record<PlantKind, Scatter>> = {
   stone: { chunkM: 32, stepM: 1.7, reachM: 62, seed: 41 },
   shrub: { chunkM: 64, stepM: 1.5, reachM: 170, seed: 51 },
   grass: { chunkM: 16, stepM: 0.3, reachM: 40, seed: 61 },
+}
+
+/** What grows in a country with plants of its own (countries.ts `grows`). */
+export interface Grower {
+  scatter: Readonly<Record<string, Scatter>>
+  /** Everything of a kind in one square, PLANT_STRIDE numbers to each. */
+  plant: (kind: string, i: number, j: number, land: Land, shade: Shade, look: CountryLook) => Float32Array<ArrayBuffer>
 }
 
 /** To a plant: x, y, z, size; turn, width, height, rank; red, green, blue, tilt. */
@@ -125,8 +132,9 @@ export function plant(kind: PlantKind, i: number, j: number, land: Land, shade: 
 }
 
 /** The squares of a kind that come within reach of a place, nearest first. */
-export function chunksNear(kind: PlantKind, x: number, y: number, reachM: number): { i: number; j: number; d: number }[] {
-  const { chunkM } = SCATTER[kind]
+export const chunksNear = (kind: PlantKind, x: number, y: number, reachM: number) => squaresNear(SCATTER[kind].chunkM, x, y, reachM)
+
+export function squaresNear(chunkM: number, x: number, y: number, reachM: number): { i: number; j: number; d: number }[] {
   const out: { i: number; j: number; d: number }[] = []
   for (let i = Math.floor((x - reachM) / chunkM); i * chunkM <= x + reachM; i++) {
     for (let j = Math.floor((y - reachM) / chunkM); j * chunkM <= y + reachM; j++) {

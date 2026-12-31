@@ -1,0 +1,78 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { courseFromData, type JourneyData } from '../journeys/course'
+import { sampleAt } from '../routes/lookup'
+import { bakeShade, buildTile, countryOf, decodeLand, FINEST, Land, pathAt, PLANT_STRIDE, roadPath, tileSize, type RoadPath, type Shade } from '.'
+import { POOL } from './cindermaw'
+import { LAVA_LAKE, lavaRiver, RIVER_M } from './cindermaw-shape'
+
+const RENDERER = join(__dirname, '../../renderer/src')
+const country = countryOf('cindermaw-island')!
+let land: Land
+let path: RoadPath
+let shade: Shade
+
+beforeAll(() => {
+  const course = courseFromData(JSON.parse(readFileSync(join(RENDERER, 'journeys/data/cindermaw-island.json'), 'utf8')) as JourneyData)
+  path = roadPath(country, course.route.points, course.lengthM, (m) => sampleAt(course.route.profile, m).ele)
+  const file = gunzipSync(readFileSync(join(RENDERER, 'features/journeys/nature/cindermaw-island.land')))
+  land = new Land(country, decodeLand(file, country.cells, country.boxM / country.cells), path)
+  shade = bakeShade(land.grid, land.n, land.cellM, country.look.sunAz, country.look.sunEl)
+}, 60_000)
+
+describe('Cindermaw Island', () => {
+  it('has the road on dry ground all the way round, over the rim and past the lava lake', () => {
+    let top = 0
+    let lava = Infinity
+    let river = Infinity
+    for (let m = 0; m < path.lapM; m += 10) {
+      const p = pathAt(path, m)
+      expect(p.z).toBeGreaterThan(2.5)
+      // the ground is cut to it
+      expect(Math.abs(land.height(p.x, p.y, 2) - p.z)).toBeLessThan(0.6)
+      expect(land.lakeNear(p.x, p.y).d).toBeGreaterThan(8)
+      top = Math.max(top, p.z)
+      lava = Math.min(lava, Math.hypot(p.x - LAVA_LAKE.x, p.y - LAVA_LAKE.y) - LAVA_LAKE.r)
+      river = Math.min(river, lavaRiver(p.x, p.y) - RIVER_M)
+    }
+    expect(top).toBeGreaterThan(800)
+    expect(lava).toBeGreaterThan(12)
+    expect(lava).toBeLessThan(40)
+    expect(river).toBeGreaterThan(4)
+  })
+
+  it('has open sea to its edges', () => {
+    const edge = country.boxM / 2 - 20
+    for (let a = -edge; a <= edge; a += 200) for (const [x, y] of [[a, edge], [a, -edge], [edge, a], [-edge, a]] as const) expect(land.height(x, y, 0)).toBeLessThan(-60)
+  })
+
+  it('grows nothing on the road, in the lava or in the water', () => {
+    const kinds = Object.keys(country.grows!.scatter)
+    for (const m of [300, 9_000, 14_000, 20_100, 26_000]) {
+      const at = pathAt(path, m)
+      for (const kind of kinds) {
+        const { chunkM } = country.grows!.scatter[kind]!
+        const got = country.grows!.plant(kind, Math.floor(at.x / chunkM), Math.floor(at.y / chunkM), land, shade, country.look)
+        expect(got.length % PLANT_STRIDE).toBe(0)
+        for (let o = 0; o < got.length; o += PLANT_STRIDE) {
+          const [x, y] = [got[o]!, got[o + 1]!]
+          expect(land.roadNear(x, y).d).toBeGreaterThan(2.7)
+          expect(Math.hypot(x - LAVA_LAKE.x, y - LAVA_LAKE.y)).toBeGreaterThan(LAVA_LAKE.r)
+          if (kind !== 'boulder' && kind !== 'stone') expect(Math.hypot(x - POOL.x, y - POOL.y)).toBeGreaterThan(POOL.r)
+        }
+      }
+    }
+  })
+
+  it('works its ground out quickly enough to keep up with a rider', () => {
+    const at = pathAt(path, 26_000)
+    const size = tileSize(country.boxM, FINEST)
+    const key = { level: FINEST, i: Math.floor((at.x + country.boxM / 2) / size), j: Math.floor((at.y + country.boxM / 2) / size) }
+    buildTile(land, key)
+    const from = performance.now()
+    for (let k = 1; k <= 10; k++) buildTile(land, { ...key, i: key.i + k })
+    expect((performance.now() - from) / 10).toBeLessThan(150)
+  })
+})

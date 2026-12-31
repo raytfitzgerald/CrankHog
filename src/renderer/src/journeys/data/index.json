@@ -259,5 +259,16 @@
   "lengthM": 46626,
   "gainM": 927,
   "loop": true
+ },
+ {
+  "id": "cindermaw-island",
+  "name": "Cindermaw Island",
+  "kind": "nature",
+  "blurb": "A lap of a volcano that isn’t on any map: black sand, jungle and falls, then over the rim and down beside a lava lake, and home across the old flows. No buildings, no end.",
+  "start": "The black sand bay",
+  "end": "The black sand bay",
+  "lengthM": 36688,
+  "gainM": 821,
+  "loop": true
  }
 ]
