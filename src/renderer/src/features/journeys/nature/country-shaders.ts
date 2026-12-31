@@ -17,6 +17,7 @@ export interface CountryUniforms {
   hazeM: { value: number }
   noise: { value: THREE.Texture | null }
   shade: { value: THREE.Texture | null }
+  hollows: { value: THREE.Texture | null }
   boxM: { value: number }
   /** Undoes the scene's sun being dimmed for a rider in a mountain's shadow: the ground has its own. */
   sunBack: { value: number }
@@ -35,6 +36,7 @@ export function countryUniforms(boxM: number): CountryUniforms {
     hazeM: { value: 15_000 },
     noise: { value: null },
     shade: { value: null },
+    hollows: { value: null },
     boxM: { value: boxM },
     sunBack: { value: 1 },
     bare: { value: 0 },
@@ -58,12 +60,13 @@ float fb2(vec2 p){return texture2D(noise,p/32.).a;}
 `
 
 export const HAZE = /* glsl */ `
+#define HAZE_M 950.
 uniform vec3 eye,hazeCol,hazeSun,toSun;uniform float hazeM,upright;uniform vec4 frame;
 vec3 hazed(vec3 c,vec3 w){
   vec3 v=w-eye;float d=length(v);vec3 r=v/max(d,.001);
-  // thinner the higher you are
-  float ym=max(0.,(mix(eye.y,w.y,.5)-frame.y)*upright-1400.);
-  float t=d/hazeM*exp(-ym/1500.);
+  // it lies in the valleys and thins with height, so the tops stand out of it: all there is of it along the way
+  float a=max(0.,(eye.y-frame.y)*upright-1400.)/HAZE_M,b=max(0.,(w.y-frame.y)*upright-1400.)/HAZE_M,k=b-a;
+  float t=d/hazeM*(abs(k)<.01?exp(-a):(exp(-a)-exp(-b))/k);
   float s=pow(max(dot(r,toSun),0.),6.);
   vec3 col=mix(hazeCol,hazeSun,s*.75);
   // blue goes first, as it does through air

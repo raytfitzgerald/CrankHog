@@ -22,7 +22,7 @@ const IN_FLIGHT = 28
 /** Shown by now, coarse in places, on a device too slow to have it all, ms. */
 const SETTLE_BY_MS = 12_000
 /** Squares kept for the way back, and for the next lap. */
-const KEEP_TILES = 620
+const KEEP_TILES = 900
 const ROAD_CHUNKS = 40
 const ROAD_STEP_M = 3
 const ACROSS = [-2.75, -1.4, 0, 1.4, 2.75] as const
@@ -172,7 +172,14 @@ export class CountryScene {
     t.magFilter = THREE.LinearFilter
     t.minFilter = THREE.LinearMipmapLinearFilter
     t.generateMipmaps = true
-    if (repeat) t.anisotropy = 4
+    t.anisotropy = repeat ? 4 : 8
+    t.needsUpdate = true
+    return t
+  }
+
+  private hollows({ hollow, m }: Shade): THREE.DataTexture {
+    const t = new THREE.DataTexture(hollow as Uint8Array<ArrayBuffer>, m, m, THREE.RedFormat)
+    t.magFilter = t.minFilter = THREE.LinearFilter
     t.needsUpdate = true
     return t
   }
@@ -186,6 +193,8 @@ export class CountryScene {
       this.goldenHere = r.golden
       this.u.shade.value?.dispose()
       this.u.shade.value = this.picture(r.shade.px as Uint8Array<ArrayBuffer>, r.shade.n, false)
+      this.u.hollows.value?.dispose()
+      this.u.hollows.value = this.hollows(r.shade)
       this.setLight(this.light)
       this.stale = true
     } else if (r.type === 'plant') {
@@ -465,6 +474,7 @@ export class CountryScene {
     this.mirror?.dispose()
     this.u.noise.value?.dispose()
     this.u.shade.value?.dispose()
+    this.u.hollows.value?.dispose()
     this.group.removeFromParent()
     this.sky.removeFromParent()
   }

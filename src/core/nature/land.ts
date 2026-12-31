@@ -6,12 +6,15 @@ import type { Country, Lake } from './countries'
 import { clamp, noise, smooth } from './noise'
 import type { RoadPath } from './road-path'
 
-/** The file is a grid half as fine to a quarter of a metre, then what the full one adds to it in whole metres. */
-const HALF_STEP_M = 0.25
+/** The file is a grid half as fine to half a metre, then what the full one adds to it: in metres, or in twos where it's steep. */
+const HALF_STEP_M = 0.5
+const GENTLE_STEP_M = 1
+const STEEP_STEP_M = 2
+const STEEP = 0.75
 const unzigzag = (v: number): number => (v >>> 1) ^ -(v & 1)
 
 /** A country file's heights in metres, row by row from the south-west (the file is gzipped; this takes it unzipped). */
-export function decodeLand(bytes: Uint8Array, cells: number): Float32Array {
+export function decodeLand(bytes: Uint8Array, cells: number, cellM: number): Float32Array {
   const n = cells / 2
   if (bytes.length !== n * n * 2 + cells * cells * 2) throw new Error(`Land file: ${bytes.length} bytes for ${cells} cells`)
   const half = new Int32Array(n * n)
@@ -22,6 +25,16 @@ export function decodeLand(bytes: Uint8Array, cells: number): Float32Array {
       const up = y > 0 ? half[k - n]! : 0
       const guess = x > 0 && y > 0 ? left + up - half[k - n - 1]! : left + up
       half[k] = guess + unzigzag(bytes[k]! | (bytes[n * n + k]! << 8))
+    }
+  }
+  const steep = new Uint8Array(n * n)
+  const rise = ((STEEP * 4 * cellM) / HALF_STEP_M) ** 2
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const k = y * n + x
+      const e = half[x < n - 1 ? k + 1 : k]! - half[x > 0 ? k - 1 : k]!
+      const f = half[y < n - 1 ? k + n : k]! - half[y > 0 ? k - n : k]!
+      if (e * e + f * f > rise) steep[k] = 1
     }
   }
   const out = new Float32Array(cells * cells)
@@ -39,7 +52,8 @@ export function decodeLand(bytes: Uint8Array, cells: number): Float32Array {
       const a = y0 * n + x0
       const up = (half[a]! * (1 - u) + half[a + 1]! * u) * (1 - v) + (half[a + n]! * (1 - u) + half[a + n + 1]! * u) * v
       const k = y * cells + x
-      out[k] = up * HALF_STEP_M + unzigzag(bytes[low + k]! | (bytes[high + k]! << 8))
+      const step = steep[(y >> 1) * n + (x >> 1)] ? STEEP_STEP_M : GENTLE_STEP_M
+      out[k] = up * HALF_STEP_M + step * unzigzag(bytes[low + k]! | (bytes[high + k]! << 8))
     }
   }
   return out
@@ -69,8 +83,8 @@ export function lakeEdge(l: Lake, x: number, y: number): number {
   return (Math.hypot(a, b) / (1 + 0.12 * Math.sin(3 * an + l.seed) + 0.07 * Math.sin(5 * an)) - 1) * Math.min(l.a, l.b)
 }
 
-/** The crags' first few sizes go into the grid; the rest are worked out where they're near enough to see. */
-const CRAG_GRID = 3
+/** The country's file has every shape down to some 40 m; the crags' sizes under that are worked out where they're near enough to see. */
+const CRAG_FROM = 3
 const CRAG_SIZE = 230
 const CRAG_GROW = 2.13
 const CRAG_FADE = 0.47
@@ -102,7 +116,7 @@ const FAR_CELLS = 512
 export class Land {
   readonly n: number
   readonly cellM: number
-  /** The grid with its larger crags, and how craggy it is there, 0 to 255. */
+  /** The heights, and how craggy it is there, 0 to 255. */
   readonly grid: Float32Array
   private readonly craggy: Uint8Array
   private readonly near = new Map<number, number[]>()
@@ -117,7 +131,8 @@ export class Land {
     this.n = country.cells
     this.cellM = country.boxM / country.cells
     this.craggy = new Uint8Array(heights.length)
-    this.grid = this.withCrags(heights)
+    this.grid = heights
+    this.findCrags()
     for (let i = 0; i < road.count; i++) {
       const a = Math.floor(road.at[i * 3]! / NEAR_CELL_M)
       const b = Math.floor(road.at[i * 3 + 1]! / NEAR_CELL_M)
@@ -133,10 +148,8 @@ export class Land {
     this.farRoad = this.nearestRoad()
   }
 
-  private withCrags(h: Float32Array): Float32Array {
-    const { n, cellM: c } = this
-    const half = this.country.boxM / 2
-    const out = new Float32Array(h.length)
+  private findCrags(): void {
+    const { n, cellM: c, grid: h } = this
     for (let y = 0; y < n; y++) {
       const up = Math.min(n - 1, y + 1) * n
       const down = Math.max(0, y - 1) * n
@@ -148,10 +161,8 @@ export class Land {
         const slope = Math.sqrt(gx * gx + gy * gy) / (2 * c)
         const rough = smooth(0.45, 1, slope) * smooth(1500, 1900, z + 300 * slope)
         this.craggy[k] = Math.round(rough * 255)
-        out[k] = rough > 0.002 ? z + rough * crags((x + 0.5) * c - half, (y + 0.5) * c - half, 0, CRAG_GRID) : z
       }
     }
-    return out
   }
 
   /** Spread out from the road, cell to cell, there and back. */
@@ -334,7 +345,7 @@ export class Land {
   private wild(x: number, y: number, detail: Detail): number {
     const rough = this.rough(x, y)
     let z = this.round(x, y)
-    if (rough > 0.004) z += rough * crags(x, y, CRAG_GRID, detail > 1 ? 8 : 6)
+    if (rough > 0.004) z += rough * crags(x, y, CRAG_FROM, detail > 1 ? 8 : 6)
     z += (noise(x / 38, y / 38) - 0.5) * 5 * (1 - rough) + (noise(x / 11, y / 11) - 0.5) * 1.1
     if (detail > 1) z += (noise(x / 2.7, y / 2.7) - 0.5) * 0.22
     return z

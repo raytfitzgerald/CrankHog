@@ -8,8 +8,12 @@ import type { Detail, Land } from './land'
 export const TILE_CELLS = 48
 /** The finest squares: 29 m wide in a 30 km country. */
 export const FINEST = 10
-/** A square is split while the camera is nearer it than this many times its size. */
-export const SPLIT_AT = 1.45
+/**
+ * A square is split while the camera is nearer it than this many times its size: the big ones sooner, as they're what
+ * stands on the skyline.
+ */
+export const splitAt = (level: number): number => (level <= SKYLINE ? 2.7 : 1.45)
+const SKYLINE = 5
 
 const M = TILE_CELLS + 1
 /** How far a square's edge hangs down behind its neighbour's, in cells. */
@@ -32,7 +36,7 @@ export interface Tile {
   /** East, up, south of the corner, the way three.js has them. */
   position: Float32Array
   normal: Int8Array
-  /** How far off the road and the nearest lake are, what to add to the height to be the coarser square's, and the size. */
+  /** How far off the road and the nearest lake are, what to add to the height to be the coarser square's, and how far off it has to be that by. */
   about: Float32Array
 }
 
@@ -45,6 +49,7 @@ export function buildTile(land: Land, { level, i, j }: TileKey): Tile {
   const cell = size / TILE_CELLS
   const x0 = i * size - land.country.boxM / 2
   const y0 = j * size - land.country.boxM / 2
+  const goneBy = level > 0 ? 2 * size * splitAt(level - 1) : 1e9
   const detail = detailOf(cell)
   const coarser = level > 0 ? detailOf(cell * 2) : detail
   // one more point all round, for which way the edges face
@@ -97,7 +102,7 @@ export function buildTile(land: Land, { level, i, j }: TileKey): Tile {
     about[v * 4] = Math.min(5000, road[k]!)
     about[v * 4 + 1] = Math.min(5000, lake[k]!)
     about[v * 4 + 2] = level > 0 ? slideTo(a, b) - z[k]! : 0
-    about[v * 4 + 3] = size
+    about[v * 4 + 3] = goneBy
   }
   for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) set(b * M + a, a, b, 0)
   const down = cell * SKIRT_CELLS
@@ -158,7 +163,7 @@ export function tilesFrom(boxM: number, x: number, y: number, split: (k: TileKey
   const out: TileKey[] = []
   const visit = (k: TileKey) => {
     const size = tileSize(boxM, k.level)
-    if (k.level < FINEST && tileFrom(boxM, k, x, y) < SPLIT_AT * size && split(k)) {
+    if (k.level < FINEST && tileFrom(boxM, k, x, y) < splitAt(k.level) * size && split(k)) {
       for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) visit({ level: k.level + 1, i: k.i * 2 + a, j: k.j * 2 + b })
     } else out.push(k)
   }

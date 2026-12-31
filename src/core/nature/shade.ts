@@ -1,22 +1,29 @@
 // What the light does over a whole country, worked out once: where the
-// mountains' shadows fall, how deep in a hollow every place is, and which way
-// the ground faces. One picture, four numbers to a cell.
+// mountains' shadows fall, how deep in a gully every place is, and which way
+// the ground faces: one picture, four numbers to a cell. And a small one of
+// how deep it is in the land's larger hollows.
 import { clamp } from './noise'
 
 export interface Shade {
-  /** To a cell: sunlight, hollow (128 is level with the land about it, over is lower), and the way it faces east and north. */
+  /** To a cell: sunlight, gully (128 is level with the ground about it, over is lower), and the way it faces east and north. */
   px: Uint8Array
   n: number
+  /** The hollows, 128 level again, `m` cells across. */
+  hollow: Uint8Array
+  m: number
 }
 
-/** The land about a place is this far round it. */
-const ABOUT_M = 264
+/** The land about a place is this far round it, and the ground about it this far. */
+const HOLLOW_M = 264
+const GULLY_M = 36
+/** The hollows' picture has a cell for this many of the land's, each way. */
+const HOLLOW_CELLS = 4
 /** A mountain's shadow goes from full to none over this much height at its edge. */
 const SOFT_M = 14
 
 export function bakeShade(grid: Float32Array, n: number, cellM: number, sunAz: number, sunEl: number): Shade {
   const px = new Uint8Array(n * n * 4)
-  const about = blur(grid, n, Math.round(ABOUT_M / cellM))
+  const about = blur(grid, n, Math.max(1, Math.round(GULLY_M / cellM)))
   const lit = shadows(grid, n, cellM, sunAz, sunEl)
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
@@ -26,12 +33,25 @@ export function bakeShade(grid: Float32Array, n: number, cellM: number, sunAz: n
       const gy = (grid[Math.min(n - 1, y + 1) * n + x]! - grid[Math.max(0, y - 1) * n + x]!) / (2 * cellM)
       const l = Math.sqrt(gx * gx + gy * gy + 1)
       px[k * 4] = lit[k]!
-      px[k * 4 + 1] = clamp(128 + (about[k]! - z) * 0.9, 0, 255)
+      px[k * 4 + 1] = clamp(128 + (about[k]! - z) * 5, 0, 255)
       px[k * 4 + 2] = 127.5 - (gx / l) * 127.5
       px[k * 4 + 3] = 127.5 - (gy / l) * 127.5
     }
   }
-  return { px, n }
+  return { px, n, ...hollows(grid, n, cellM) }
+}
+
+function hollows(grid: Float32Array, n: number, cellM: number): Pick<Shade, 'hollow' | 'm'> {
+  const m = n / HOLLOW_CELLS
+  const small = new Float32Array(m * m)
+  for (let y = 0; y < m * HOLLOW_CELLS; y++) {
+    const row = Math.floor(y / HOLLOW_CELLS) * m
+    for (let x = 0; x < m * HOLLOW_CELLS; x++) small[row + Math.floor(x / HOLLOW_CELLS)]! += grid[y * n + x]! / HOLLOW_CELLS ** 2
+  }
+  const about = blur(small, m, Math.round(HOLLOW_M / (cellM * HOLLOW_CELLS)))
+  const hollow = new Uint8Array(m * m)
+  for (let k = 0; k < hollow.length; k++) hollow[k] = clamp(128 + (about[k]! - small[k]!) * 0.9, 0, 255)
+  return { hollow, m }
 }
 
 /** The shadow's height is handed from cell to cell away from the sun, dropping as the light does, so once over the land does it. */

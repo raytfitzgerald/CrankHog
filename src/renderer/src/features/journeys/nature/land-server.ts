@@ -37,7 +37,7 @@ export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => voi
     colours = plantColours(look)
     shade = bakeShade(land.grid, land.n, land.cellM, look.sunAz, look.sunEl)
     // a copy: the plants are shaded from this one
-    reply({ type: 'light', golden, shade: { n: shade.n, px: shade.px.slice() } }, [])
+    reply({ type: 'light', golden, shade: { ...shade, px: shade.px.slice() } }, [])
   }
 
   return (ask) => {
@@ -45,7 +45,7 @@ export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => voi
       if (ask.type === 'load') {
         country = countryOf(ask.courseId)
         if (!country) throw new Error(`No country for ${ask.courseId}`)
-        land = new Land(country, decodeLand(ask.file, country.cells), ask.road)
+        land = new Land(country, decodeLand(ask.file, country.cells, country.boxM / country.cells), ask.road)
         light(ask.golden)
         const px = noisePicture(NOISE_PX)
         reply({ type: 'noise', px, size: NOISE_PX }, [px.buffer])

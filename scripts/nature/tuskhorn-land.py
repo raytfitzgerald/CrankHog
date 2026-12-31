@@ -1,13 +1,13 @@
 """The Tuskhorn Loop's land: real relief, scaled, turned and mixed into a place that isn't on any map.
 
 Denali's shape (half size, turned about) stands inside the loop and Karakoram ridges outside it, both let down to the
-road's own valley, with the three lakes levelled. Writes src/renderer/src/features/journeys/nature/tuskhorn-loop.land,
-which src/core/nature/land.ts reads back.
+road's own valley, with the three lakes levelled, then its faces are cut into ridges and gullies (carve.py). Writes
+src/renderer/src/features/journeys/nature/tuskhorn-loop.land, which src/core/nature/land.ts reads back.
 
   node scripts/nature/tuskhorn-road.mjs <work folder>
   python3 scripts/nature/tuskhorn-land.py <work folder>
 
-Needs numpy, scipy, matplotlib and Pillow. The elevation comes from the public Terrain Tiles on AWS (credits in
+Needs numpy, scipy, numba, matplotlib and Pillow; about two minutes and 6 GB. The elevation comes from the public Terrain Tiles on AWS (credits in
 src/renderer/src/journeys/data/LICENSE.md). The lakes and the box are those of src/core/nature/countries.ts.
 """
 import concurrent.futures as cf
@@ -24,15 +24,19 @@ from PIL import Image
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 
+from carve import carved, smooth
+
 WORK = sys.argv[1]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/renderer/src/features/journeys/nature/tuskhorn-loop.land")
 ZOOM = 12
 BOX_M = 30_000
-N = 2048
+N = 4096
 CELL_M = BOX_M / N
-# height steps of the file, m: the half-size grid, and what's added to it for the full one
-STEP_HALF = 0.25
-STEP_FULL = 1.0
+# height steps of the file, m: the half-size grid, and what's added to it for the full one, on gentle ground and on steep
+STEP_HALF = 0.5
+STEP_GENTLE = 1.0
+STEP_STEEP = 2.0
+STEEP = 0.75
 # centre m, half axes m, turn, level m (countries.ts)
 LAKES = [(-6092.8, -2560, 560, 1050, 0.15, 1398, -4.76), (2880, 7104, 520, 300, -0.3, 2208, 2.25), (4288, -3916.8, 900, 470, 0.1, 1508, 3.35)]
 # where the big mountain's top stands, m from the middle
@@ -45,7 +49,7 @@ def relief(name, north, west, south, east):
     mid = math.radians((north + south) / 2)
     res = 40075016.7 / 2**ZOOM / 256 * math.cos(mid)
     if os.path.exists(kept):
-        return np.load(kept), res
+        return mended(np.load(kept)), res
 
     def tile(lat, lon):
         k = 2**ZOOM
@@ -64,7 +68,14 @@ def relief(name, north, west, south, east):
         for (x, y), a in ex.map(fetch, [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]):
             grid[(y - y0) * 256 : (y - y0 + 1) * 256, (x - x0) * 256 : (x - x0 + 1) * 256] = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
     np.save(kept, grid)
-    return grid, res
+    return mended(grid), res
+
+
+def mended(grid):
+    """`grid` without the broken lines some of its source tiles have across flat ground."""
+    middle = nd.median_filter(grid, 5)
+    dy, dx = np.gradient(nd.uniform_filter(middle, 5))
+    return np.where((np.abs(grid - middle) > 3) & (np.hypot(dx, dy) < 10), middle, grid)
 
 
 def sampled(grid, res, px, py, scale, degrees, dx, dy):
@@ -72,12 +83,7 @@ def sampled(grid, res, px, py, scale, degrees, dx, dy):
     a = np.radians(degrees)
     u = (dx * np.cos(a) - dy * np.sin(a)) / scale / res
     v = (dx * np.sin(a) + dy * np.cos(a)) / scale / res
-    return nd.map_coordinates(grid, [py - v, px + u], order=1, mode="nearest")
-
-
-def smooth(a, b, v):
-    t = np.clip((v - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
+    return nd.map_coordinates(grid, [py - v, px + u], order=3, mode="nearest")
 
 
 def land(P):
@@ -85,7 +91,11 @@ def land(P):
     X, Y = np.meshgrid(g, g)
     flat = np.c_[X.ravel(), Y.ravel()]
     D = cKDTree(P[:, :2]).query(flat, workers=-1)[0].reshape(N, N)
-    inside = Path(P[:, :2]).contains_points(flat).reshape(N, N)
+    # which side of the road, worked out on a grid an eighth as fine
+    k = 8
+    side = np.where(Path(P[:, :2]).contains_points(np.c_[X[k // 2 :: k, k // 2 :: k].ravel(), Y[k // 2 :: k, k // 2 :: k].ravel()]), 1.0, -1.0)
+    side = side.reshape(N // k, N // k) * D[k // 2 :: k, k // 2 :: k]
+    inside = nd.zoom(side, k, order=1, grid_mode=True, mode="nearest") > 0
     # the road's height and its valley's width, carried out over the land
     m = 256
     q = (np.arange(m) + 0.5) * BOX_M / m - BOX_M / 2
@@ -123,6 +133,8 @@ def land(P):
     high = high * (1 - mix) + high * mix * np.clip(0.35 + D / 3200, 0, 1)
     h = E + rel * s1 + np.where(high > 0, high * s2, high * np.minimum(s2, s1 * 1.25))
     h = np.maximum(h, E - 55 * smooth(60, 500, D))
+    shore = np.ones_like(h)
+    bank = np.ones_like(h)
     for lx, ly, la, lb, turn, level, seed in LAKES:
         dx, dy = X - lx, Y - ly
         co, si = np.cos(turn), np.sin(turn)
@@ -130,9 +142,15 @@ def land(P):
         b = (-dx * si + dy * co) / lb
         an = np.arctan2(b, a)
         d = (np.hypot(a, b) / (1 + 0.12 * np.sin(3 * an + seed) + 0.07 * np.sin(5 * an)) - 1) * min(la, lb)
+        shore = shore * smooth(120, 500, d)
         h = (level + 4) + (h - level - 4) * smooth(0, 900, d)
-    floor = D < np.maximum(CELL_M, W * 0.35)
-    return np.where(floor, E + np.minimum(30, np.maximum(0, D - 15) * 0.05), h)
+        bank = np.minimum(bank, smooth(0, 60, d))
+    # the valley's floor, let into what's beside it over 150 m, or down to a lake before it gets there
+    edge = np.maximum(CELL_M, W * 0.35)
+    floor = 1 - smooth(0, 1, (D - np.maximum(15, edge - 90 * (1 - bank))) / (np.minimum(edge - 15, 90) * (1 - bank) + 150 * bank))
+    h += (E + np.minimum(30, np.maximum(0, D - 15) * 0.05) - h) * floor
+    # the valley's floor and the lakes stay as they are
+    return carved(h, CELL_M, (smooth(160, 900, D) * shore).astype(np.float32))
 
 
 def bytes_of(v):
@@ -151,9 +169,14 @@ def packed(h):
     g = np.clip((np.arange(N) + 0.5) / 2 - 0.5, 0, n - 1)
     y, x = np.meshgrid(g, g, indexing="ij")
     up = nd.map_coordinates(half * STEP_HALF, [y, x], order=1, mode="nearest")
-    rest = np.round((h - up) / STEP_FULL).astype(np.int32)
+    # how steep the half-size grid is about each of its cells, as the app works it out too
+    e = np.pad(half, 1, mode="edge").astype(np.int64)
+    rise = (e[1:-1, 2:] - e[1:-1, :-2]) ** 2 + (e[2:, 1:-1] - e[:-2, 1:-1]) ** 2
+    steep = rise * STEP_HALF**2 > (STEEP * 4 * CELL_M) ** 2
+    step = np.where(np.kron(steep, np.ones((2, 2), bool)), STEP_STEEP, STEP_GENTLE)
+    rest = np.round((h - up) / step).astype(np.int32)
     z = zlib.compressobj(9, zlib.DEFLATED, 31)
-    return z.compress(bytes_of(d) + bytes_of(rest)) + z.flush(), up + rest * STEP_FULL
+    return z.compress(bytes_of(d) + bytes_of(rest)) + z.flush(), up + rest * step
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { courseFromData, type JourneyData } from '../journeys/course'
 import { sampleAt } from '../routes/lookup'
 import {
-  bakeShade, buildTile, chunksNear, countryOf, decodeLand, fromCountry, lakeEdge, Land, pathAt, plant, plantColours, PLANT_STRIDE, roadPath, soonest, SPLIT_AT, sunAt,
+  bakeShade, buildTile, chunksNear, FINEST, countryOf, decodeLand, fromCountry, lakeEdge, Land, pathAt, plant, plantColours, PLANT_STRIDE, roadPath, soonest, splitAt, sunAt,
   TILE_CELLS, tileIndex, tileSize, tilesFrom, toCountry, type RoadPath, type Shade,
 } from '.'
 
@@ -19,7 +19,7 @@ beforeAll(() => {
   const course = courseFromData(JSON.parse(readFileSync(join(RENDERER, 'journeys/data/tuskhorn-loop.json'), 'utf8')) as JourneyData)
   path = roadPath(country, course.route.points, course.lengthM, (m) => sampleAt(course.route.profile, m).ele)
   const file = gunzipSync(readFileSync(join(RENDERER, 'features/journeys/nature/tuskhorn-loop.land')))
-  land = new Land(country, decodeLand(file, country.cells), path)
+  land = new Land(country, decodeLand(file, country.cells, country.boxM / country.cells), path)
   shade = bakeShade(land.grid, land.n, land.cellM, country.look.sunAz, country.look.sunEl)
 }, 60_000)
 
@@ -133,7 +133,7 @@ describe('the squares of ground', () => {
     const keys = tilesFrom(country.boxM, p.x, p.y)
     const area = keys.reduce((s, k) => s + tileSize(country.boxM, k.level) ** 2, 0)
     expect(area).toBeCloseTo(country.boxM ** 2, -2)
-    expect(keys.length).toBeLessThan(400)
+    expect(keys.length).toBeLessThan(600)
   })
 
   it('slide to exactly what the coarser square has', () => {
@@ -157,7 +157,7 @@ describe('the squares of ground', () => {
     const idx = tileIndex()
     expect(Math.max(...idx)).toBeLessThan((TILE_CELLS + 1) ** 2 + 4 * (TILE_CELLS + 1))
     expect(idx.length / 3).toBe(TILE_CELLS * TILE_CELLS * 2 + 4 * TILE_CELLS * 2)
-    expect(SPLIT_AT).toBeGreaterThan(1)
+    for (let l = 0; l < FINEST; l++) expect(splitAt(l)).toBeGreaterThan(1)
   })
 })
 
