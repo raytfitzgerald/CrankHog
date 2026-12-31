@@ -64,3 +64,12 @@ export function jetty(m: Mason, x: number, z: number, y: number, long: number, w
   m.box(x + long / 2, y - 0.16, z, long, 0.16, wide, 0, MADE.boards, 1, 1, true)
   for (let u = 0; u <= long; u += 5) for (const q of [-1, 1]) m.box(x + u, y - 9, z + (q * wide) / 2, 0.32, 9.8, 0.32, 0, MADE.timber)
 }
+
+/** Along the road from HARBOR, z back and x to the right, the water at 0. */
+export function harbor(): Mason {
+  const m = new Mason()
+  const ships = [[78, 92, 0.5, 1.2, 'green', true], [165, 118, 0.25, 1.25, 'grey', true], [62, 170, 0.9, 1.1, 'grey', false], [250, 205, -0.2, 1.3, 'green', true], [140, 250, 0.4, 1.2, 'green', true]] as const
+  for (const [on, right, turn, size, stripe, sailing] of ships) longship(m, right, -on, turn, size, stripe, sailing)
+  jetty(m, 52, -108, 2.2, 74)
+  return m
+}

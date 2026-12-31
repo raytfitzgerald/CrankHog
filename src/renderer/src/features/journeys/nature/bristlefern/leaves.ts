@@ -26,7 +26,8 @@ function leaf(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void)
       const o = ((h - 1 - y) * w + x) * 4
       const a = d[i + 3]! / 255
       for (let k = 0; k < 3; k++) px[o + k] = (a > 0.03 ? d[i + k]! * a : 0) + (mean[k]! / Math.max(1, n)) * (a > 0.03 ? 1 - a : 1)
-      px[o + 3] = d[i + 3]!
+      // nothing at the very sides, or a leaf that gets there shows as a line of dots
+      px[o + 3] = x < 3 || x > w - 4 ? 0 : d[i + 3]!
     }
   }
   const t = new THREE.DataTexture(px, w, h)
@@ -102,7 +103,7 @@ export const fernLeaf = (): THREE.DataTexture =>
     for (let i = 0; i < 40; i++) {
       const t = i / 40
       const y = 500 - t * 485
-      const long = 60 * (1 - t) ** 0.75 * Math.min(1, 0.35 + t * 6) + 2
+      const long = 50 * (1 - t) ** 0.75 * Math.min(1, 0.35 + t * 6) + 2
       for (const s of [-1, 1]) {
         const n = Math.max(4, Math.floor(long / 3.2))
         for (let k = 0; k < n; k++) {

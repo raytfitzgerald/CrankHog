@@ -1,6 +1,7 @@
 // Bristlefern Coast: a rainforest of giant mossy trees that ends at cliffs
 // over a cold sea. Its light, what covers it and what grows on it; its shape
 // is in bristlefern-shape.ts.
+import { HERDS, standsAt } from './bristlefern-herds'
 import { CASTLE, gorgeAt, riverNear, shape } from './bristlefern-shape'
 import type { Country, CountryLook } from './countries'
 import type { Land } from './land'
@@ -115,6 +116,18 @@ function forest(land: Land, x: number, y: number, z: number): number {
   return smooth(0.7 - 0.58 * deep, 0.86 - 0.58 * deep, clump) * ridge * open
 }
 
+const STANDING = HERDS.map((h) => ({ x: h.at.x, y: h.at.y, all: h.stand.map((s) => standsAt(h, s)) }))
+
+/** How far off the nearest animal stands, m: the grass is cropped round them, and nothing grows through one. */
+function fromHerd(x: number, y: number): number {
+  let d = Infinity
+  for (const h of STANDING) {
+    if (Math.abs(h.x - x) > 130 || Math.abs(h.y - y) > 130) continue
+    for (const s of h.all) d = Math.min(d, Math.hypot(s.x - x, s.y - y))
+  }
+  return d
+}
+
 function steepness(land: Land, x: number, y: number): number {
   return Math.hypot(land.fileHeight(x + 8, y) - land.fileHeight(x - 8, y), land.fileHeight(x, y + 8) - land.fileHeight(x, y - 8)) / 16
 }
@@ -167,6 +180,8 @@ function growAll(kind: CoastPlant, i: number, j: number, land: Land, shade: Para
       if (road < ROOM[kind] || builtOn(x, y)) continue
       const river = riverNear(x, y)
       if (river && river.d < (rock ? 5 : kind === 'tree' || kind === 'snag' || kind === 'log' ? 12 : 9)) continue
+      const herd = fromHerd(x, y)
+      if (herd < (kind === 'grass' ? 0 : kind === 'tree' || kind === 'log' || kind === 'boulder' ? 4 : 2.4)) continue
       const steep = steepness(land, x, y)
       const put = (z: number, size: number, wide: number, high: number, c: readonly [number, number, number], bright: number, tilt = 0) => {
         const light = bright * (0.4 + 0.6 * sunAt(shade, boxM, x, y))
@@ -201,7 +216,7 @@ function growAll(kind: CoastPlant, i: number, j: number, land: Land, shade: Para
       if (kind === 'grass') {
         if (steep > 0.75 || r(6) > smooth(3, 6, zf) * (1 - 0.86 * wood) * smooth(0.12, 0.42, noise(x / 5, y / 5) + 0.15)) continue
         const t = noise(x / 7, y / 7)
-        const size = (0.2 + 0.34 * r(5)) * (road < 4.4 ? 0.55 : 1) * (0.55 + 1 * noise(x / 4, y / 4)) * (1 - 0.4 * wood)
+        const size = (0.2 + 0.34 * r(5)) * (road < 4.4 ? 0.55 : 1) * (0.3 + 0.7 * smooth(1.5, 5, herd)) * (0.55 + 1 * noise(x / 4, y / 4)) * (1 - 0.4 * wood)
         put(land.height(x, y, 2) - 0.02, size, 1.2, 1, [0.15 + 0.32 * t, 0.125 + 0.16 * t, 0.045 + 0.075 * t], 0.8 + 0.8 * r(8))
         continue
       }
@@ -209,8 +224,10 @@ function growAll(kind: CoastPlant, i: number, j: number, land: Land, shade: Para
         if (steep > 0.8 || r(3) > (1 - wood) * 0.9 * smooth(3, 9, zf) * smooth(0.45, 0.6, noise(x / 17 + 40, y / 17)) * (1 - smooth(500, 900, sea) * 0.7)) continue
         // gorse in yellow, heather here and there in a dusty violet
         const gorse = noise(x / 41, y / 41 + 9) > 0.5
+        // none along the cliffs, where it would hide the sea
+        if (gorse && sea < 60 && r(10) > smooth(25, 60, sea) * 0.5) continue
         if (!gorse && r(10) > 0.4) continue
-        put(land.height(x, y, 2) - 0.06, gorse ? 1.2 + 1.3 * r(4) : 0.6 + 0.5 * r(4), 1.1 + 0.3 * r(8), 1, gorse ? [1, 0.92, 0.42] : [0.42, 0.42, 2.4], 0.75 + 0.5 * r(9))
+        put(land.height(x, y, 2) - 0.06, gorse ? 1.2 + 1.3 * r(4) : 0.6 + 0.5 * r(4), 1.1 + 0.3 * r(8), 1, gorse ? [1, 0.92, 0.42] : [0.27, 0.28, 2.6], 0.75 + 0.5 * r(9))
         continue
       }
       // ferns: thick under the trees, a few in the open
@@ -236,6 +253,7 @@ export const BRISTLEFERN: Country = {
   grows: { scatter: COAST_SCATTER, plant: (kind, i, j, land, shade) => growAll(kind as CoastPlant, i, j, land, shade) },
   // the height file has the road's own bed, so its cliffs aren't filled in beside it
   vergeM: 12,
+  lipM: 60,
   hazeBaseM: 60,
   look: DAY,
   golden: {

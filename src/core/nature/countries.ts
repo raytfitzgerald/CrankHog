@@ -97,6 +97,8 @@ export interface Country {
   grows?: Grower
   /** How far a cutting or a bank goes up or down beside the road at the most, m (90). */
   vergeM?: number
+  /** Within this of the road, no crag stands over it where the height file falls away, so a cliff's edge never hides what's below. */
+  lipM?: number
   /** 1 where the road is on a bridge, so the ground goes on down under it. */
   spans?: (x: number, y: number) => number
   /** Its haze lies up to here before it thins, m (1400). */

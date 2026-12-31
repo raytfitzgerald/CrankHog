@@ -75,7 +75,8 @@ const ON_LEAF = 'vLeaf=uv;vFar=away;'
 /** What a leaf's picture is brought to in the sun: a deep, cool green. */
 const LEAF = 'vec3(.98,.86,.8)'
 /** The leaf's picture cuts the card out; smaller pictures have thinner needles, so more of them is let through. */
-const CUT = 'vec4 leaf=texture2D(leafPicture,vLeaf);if(vLeaf.x>=0.&&leaf.a*(1.+vFar/45.)<.42)discard;'
+// wood's uv is at -1 or less; a leaf's can come out a hair under 0 along its edge
+const CUT = 'vec4 leaf=texture2D(leafPicture,vLeaf);if(vLeaf.x>-.5&&leaf.a*(1.+vFar/45.)<.42)discard;'
 /** Light through a leaf from behind it, warmer than what falls on it. */
 const THROUGH = /* glsl */ `
   #if NUM_DIR_LIGHTS>0
@@ -84,20 +85,20 @@ const THROUGH = /* glsl */ `
   #endif
   reflectedLight.directSpecular*=.3;`
 /** Bark in long furrows, mossy on the shaded side and toward the foot. */
-const BARK = /* glsl */ `if(vLeaf.x<0.){
+const BARK = /* glsl */ `if(vLeaf.x<-.5){
   vec2 b=vec2(atan(vNormal.x,vNormal.z)*1.6,vWorld.y);
   float fu=ns(vec2(b.x*5.5,b.y*.55)),fl=fb(b*vec2(1.5,.5)+vWorld.xz*.05);
   diffuseColor.rgb*=.45+1.1*fu;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.12,.02)*(.5+fl),smoothstep(.42,.62,fl+.12*sin(b.x)-vLeaf.y*.12));}`
 /** A fallen giant's coat: deep moss in cushions, the red wood showing through where it's worn off. */
-const LOGGED = /* glsl */ `if(vLeaf.x<0.){
+const LOGGED = /* glsl */ `if(vLeaf.x<-.5){
   float a=fb(vWorld.xz*1.3+vWorld.y),b=ns2(vWorld.xz*7.+vWorld.y*5.);
   diffuseColor.rgb=mix(vec3(.10,.062,.04)*(.5+b),vec3(.058,.082,.016)*(.5+1.1*b),smoothstep(.34,.46,a+vNormal.y*.12));}`
 /** Moss on the stones. */
 const STONY = /* glsl */ `normal=normalize(vNormal);
   {float m=smoothstep(.45,.62,fb(vWorld.xz*.9)*.6+normalize(vNormal).y*.3);diffuseColor.rgb=mix(min(diffuseColor.rgb,vec3(.2))*(.45+fb(vWorld.xz*2.+vWorld.y)),vec3(.07,.10,.022)*vTone,m*.75);}`
 const LUMPY = /* glsl */ `{vec3 q=vWorld;float a=fb(q.xz*2.1+q.y);
-  normal=normalize(vNormal+(vLeaf.x<0.?vec3(a-fb((q.xz+vec2(.12,0.))*2.1+q.y),.0,a-fb((q.xz+vec2(0.,.12))*2.1+q.y))*5.:vec3(0.)));}`
+  normal=normalize(vNormal+(vLeaf.x<-.5?vec3(a-fb((q.xz+vec2(.12,0.))*2.1+q.y),.0,a-fb((q.xz+vec2(0.,.12))*2.1+q.y))*5.:vec3(0.)));}`
 export class CoastFlora implements Flora {
   readonly group = new THREE.Group()
   private readonly built = {} as Record<CoastPlant, Built>
@@ -163,7 +164,7 @@ export class CoastFlora implements Flora {
         vertexNormal: 'objectNormal=turned(normal);',
         vertex: this.place(near, leafy),
         head: `uniform float sunBack;varying vec3 vTone;${leafy ? `uniform sampler2D leafPicture;${LEAFY_VERTEX}` : ''}`,
-        colour: leafy ? `${CUT}if(vLeaf.x>=0.)diffuseColor.rgb*=leaf.rgb*${LEAF};${name === 'heath' ? 'diffuseColor.rgb*=vTone;' : `if(vLeaf.x>=0.)diffuseColor.rgb*=vTone;${name === 'log' ? LOGGED : BARK}`}` : green,
+        colour: leafy ? `${CUT}if(vLeaf.x>-.5)diffuseColor.rgb*=leaf.rgb*${LEAF};${name === 'heath' ? 'diffuseColor.rgb*=vTone;' : `if(vLeaf.x>-.5)diffuseColor.rgb*=vTone;${name === 'log' ? LOGGED : BARK}`}` : green,
         facing: stony ? STONY : name === 'log' ? LUMPY : 'normal=normalize(vNormal);',
         light: `reflectedLight.directDiffuse*=sunBack;${leafy ? THROUGH : ''}`,
       },
@@ -404,7 +405,7 @@ export class CoastFlora implements Flora {
         s.vertexShader = `varying vec2 vLeaf;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf=uv;')
         s.fragmentShader = `varying vec2 vLeaf;uniform sampler2D leafPicture;\n${s.fragmentShader}`.replace(
           '#include <map_fragment>',
-          `vec4 leaf=texture2D(leafPicture,vLeaf);if(vLeaf.x>=0.){if(leaf.a<.4)discard;diffuseColor.rgb*=leaf.rgb*${LEAF};}else diffuseColor.rgb*=.62;`,
+          `vec4 leaf=texture2D(leafPicture,vLeaf);if(vLeaf.x>-.5){if(leaf.a<.4)discard;diffuseColor.rgb*=leaf.rgb*${LEAF};}else diffuseColor.rgb*=.62;`,
         )
       }
       const scene = new THREE.Scene()

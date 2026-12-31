@@ -1,7 +1,9 @@
 import type { CountryLook } from '@core/nature'
 import * as THREE from 'three'
 import type { Extras, ExtrasFrame, KitContext } from '../kits'
+import { Animals } from './animals'
 import { coastLight, setCoastLight, type CoastOwn, type CoastUniforms } from './light'
+import { ShapeMaker } from './shape-client'
 import { coastSea } from './sea'
 import { Sites } from './sites'
 
@@ -14,7 +16,9 @@ const FOREST_M = 420
 export class CoastExtras implements Extras {
   readonly group = new THREE.Group()
   private readonly u: CoastUniforms
+  private readonly shapes = new ShapeMaker()
   private readonly sites: Sites
+  private readonly animals: Animals
 
   constructor(
     c: KitContext,
@@ -23,8 +27,9 @@ export class CoastExtras implements Extras {
     private readonly wooded: (x: number, y: number) => number,
   ) {
     this.u = { ...c.u, ...c.sky, ...own, ...coastLight() }
-    this.sites = new Sites(this.u, c)
-    this.group.add(coastSea(this.u), this.sites.group)
+    this.sites = new Sites(this.u, c, this.shapes)
+    this.animals = new Animals(this.u, c, this.shapes)
+    this.group.add(coastSea(this.u), this.sites.group, this.animals.group)
     for (const m of this.group.children) {
       m.updateMatrix()
       m.matrixAutoUpdate = false
@@ -65,10 +70,12 @@ export class CoastExtras implements Extras {
   update({ x, y, seconds }: ExtrasFrame): void {
     this.thicken(x, y)
     this.sites.build(x, y)
+    this.animals.update(x, y, seconds)
     this.own.seconds.value = seconds
   }
 
   dispose(): void {
+    this.shapes.close()
     this.group.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
       const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>
