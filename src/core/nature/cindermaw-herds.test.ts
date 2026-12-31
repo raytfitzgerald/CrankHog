@@ -22,13 +22,19 @@ describe('the animals of Cindermaw Island', () => {
       const all = FLOCK[kind] ?? homes.length
       for (let i = 0; i < all; i++) {
         const home = homes[FLOCK[kind] ? 0 : i]!
-        let was = { ...poseOf(kind, home, i, 0, pose()) }
+        let was = poseOf(kind, home, i, 0, pose())
+        // the furthest of every frame, looked at once: an expect a frame is slow enough to time out on a busy machine
+        let far = 0
+        let jump = 0
         for (let t = 1 / 30; t < 40; t += 1 / 30) {
-          const now = { ...poseOf(kind, home, i, t, pose()) }
-          expect(Math.hypot(now.x - home[0], now.y - home[1])).toBeLessThan(reach[kind])
-          expect(Math.hypot(now.x - was.x, now.y - was.y, now.up - was.up)).toBeLessThan(0.75)
+          const now = poseOf(kind, home, i, t, pose())
+          // a NaN has to fail too, and Math.max passes one on
+          far = Math.max(far, Math.hypot(now.x - home[0], now.y - home[1]))
+          jump = Math.max(jump, Math.hypot(now.x - was.x, now.y - was.y, now.up - was.up))
           was = now
         }
+        expect(far, `${kind} ${i} from home`).toBeLessThan(reach[kind])
+        expect(jump, `${kind} ${i} in a frame`).toBeLessThan(0.75)
       }
     }
   })
