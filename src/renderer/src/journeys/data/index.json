@@ -259,5 +259,16 @@
   "lengthM": 46626,
   "gainM": 927,
   "loop": true
+ },
+ {
+  "id": "bristlefern-coast",
+  "name": "Bristlefern Coast",
+  "kind": "nature",
+  "blurb": "Giant mossy trees and a horseshoe of falls, then sea cliffs with a dark castle on its own rock, an old city, and a road that goes in one gate of Fernhallow castle and out the other. Lap after lap.",
+  "start": "The river road",
+  "end": "The river road",
+  "lengthM": 36709,
+  "gainM": 505,
+  "loop": true
  }
 ]
