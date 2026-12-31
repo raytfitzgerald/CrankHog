@@ -3,7 +3,9 @@
 // a file of its own (land.ts reads it); a new route adds a line here, its road
 // in renderer/src/journeys/data and its land in features/journeys/nature.
 
+import { BRISTLEFERN } from './bristlefern'
 import { CINDERMAW } from './cindermaw'
+import type { Land } from './land'
 import type { Grower } from './plants'
 
 export interface Lake {
@@ -89,15 +91,21 @@ export interface Country {
    * The shapes too small for its height file, for a country that isn't crags and meadows: the ground's height given what the
    * file has there. `near` is by the roadside, where the smallest are worked out too.
    */
-  shape?: (x: number, y: number, z: number, near: boolean) => number
+  shape?: (x: number, y: number, z: number, near: boolean, land: Land) => number
   /** Broken rock on top of all that, metres, right up to the road's verge. */
   rock?: (x: number, y: number, z: number) => number
   /** What covers the ground, a picture its own shaders read: four numbers to a place, 0 to 255, given its height. */
-  cover?: (x: number, y: number, z: number) => readonly [number, number, number, number]
+  cover?: (x: number, y: number, z: number, land: Land) => readonly [number, number, number, number]
   /** What grows there and where, in place of plants.ts's own spruces and shrubs. */
   grows?: Grower
   /** How far a cutting or a bank goes up or down beside the road at the most, m (90). */
   vergeM?: number
+  /** Within this of the road, no crag stands over it where the height file falls away, so a cliff's edge never hides what's below. */
+  lipM?: number
+  /** 1 where the road is on a bridge, so the ground goes on down under it. */
+  spans?: (x: number, y: number) => number
+  /** 1 where houses crowd the road, easing in and out of it, so a pet flying beside the rider comes in over their shoulder. */
+  narrow?: (x: number, y: number) => number
   /** Its haze lies up to here before it thins, m (1400). */
   hazeBaseM?: number
 }
@@ -198,7 +206,7 @@ const TUSKHORN: Country = {
   },
 }
 
-export const COUNTRIES: readonly Country[] = [TUSKHORN, CINDERMAW]
+export const COUNTRIES: readonly Country[] = [TUSKHORN, BRISTLEFERN, CINDERMAW]
 
 export const countryOf = (courseId: string): Country | null => COUNTRIES.find((c) => c.courseId === courseId) ?? null
 

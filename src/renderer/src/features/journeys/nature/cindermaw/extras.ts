@@ -59,7 +59,7 @@ export class IslandExtras implements Extras {
     this.embers.update(f)
   }
 
-  under(): { much: number; colour: THREE.Color } {
+  uplight(): { much: number; colour: THREE.Color } {
     UNDER.much = 0.75 * lavaNow.over
     return UNDER
   }

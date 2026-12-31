@@ -34,6 +34,8 @@ describe('the nature routes on the Routes page', () => {
     const cards = screen.getAllByTestId('nature-route-card')
     expect(cards).toHaveLength(NATURE.length)
     const card = cards.find((c) => within(c).queryByText('Tuskhorn Loop'))!
+    const coast = cards.find((c) => within(c).queryByText('Bristlefern Coast'))!
+    for (const words of ['36.7 km a lap', '505 m of climbing', 'Rainforest and sea cliffs']) expect(within(coast).getByText(words)).toBeTruthy()
     for (const words of ['Tuskhorn Loop', '46.6 km a lap', '927 m of climbing', 'Snowy mountains']) expect(within(card).getByText(words)).toBeTruthy()
     const island = cards.find((c) => within(c).queryByText('Cindermaw Island'))!
     for (const words of ['36.7 km a lap', '821 m of climbing', 'Tropical volcano']) expect(within(island).getByText(words)).toBeTruthy()

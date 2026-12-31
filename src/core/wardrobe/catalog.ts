@@ -48,6 +48,7 @@ const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
 const CINDERMAW: Unlock = { kind: 'route', courseId: 'cindermaw-island', km: 100 }
 /** Found by riding over the lava on Cindermaw Island (core/nature/lava-walk.ts). */
 const LAVAWALK: Unlock = { kind: 'find', id: 'lavawalk' }
+const BRISTLEFERN: Unlock = { kind: 'route', courseId: 'bristlefern-coast', km: 100 }
 const SNOW = '#eef2f5'
 const ICE_GREY = '#8d98a3'
 const BRONZE = '#b8862b'
@@ -319,6 +320,11 @@ const rocketExtras: AnyItem[] = [
   { ...item('bits', 'lava-rocket', 'Lava rocket', { kind: 'lava-rocket' }, CINDERMAW), blurb: 'Cooled lava outside, live lava behind the glass. It idles while you cruise and lights up over FTP. Adds no speed at all.' },
 ]
 
+// The orca, earned on Bristlefern Coast.
+const coastExtras: AnyItem[] = [
+  { ...item('pet', 'orca', 'Orca', { kind: 'orca' }, BRISTLEFERN), blurb: 'Followed you off the coast and never went back. It blows when you go over FTP, and leaps when it feels like it.' },
+]
+
 // ---------- the brainrot set ----------
 // Behind the second secret: the word typed anywhere turns the whole app into a brainrot one for a while, and whoever
 // comes back out finds these waiting (and the coach who comes with them). Kit in the deep-fried colours, and an extra
@@ -438,7 +444,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...romanExtras, ...mountainExtras, ...lavaExtras, ...rocketExtras, ...brainrot,
+  ...romanExtras, ...mountainExtras, ...coastExtras, ...lavaExtras, ...rocketExtras, ...brainrot,
   ...shop,
 ]
 

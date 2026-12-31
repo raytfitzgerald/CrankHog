@@ -2,6 +2,7 @@
 // (Jackson, December 2026: "each ride should be represented by only the still"). A route that can be ridden has a wide
 // picture too, for the large spot. One that's still to come has a drawing that stands in until it's built.
 import './posters.css'
+import bristlefernWide from './stills/bristlefern-coast-wide.jpg'
 import bristlefern from './stills/bristlefern-coast.jpg'
 import cindermawWide from './stills/cindermaw-island-wide.jpg'
 import cindermaw from './stills/cindermaw-island.jpg'
@@ -42,6 +43,13 @@ export const POSTERS: Readonly<Record<string, RoutePoster>> = {
     wide: tuskhornWide,
     lettering: { family: '"Nature Tuskhorn"', fill: 'linear-gradient(#ffffff 35%, #bcd9f2)', size: '20.5cqw', largeSize: '11cqw', lineHeight: 0.95 },
   },
+  'bristlefern-coast': {
+    words: 'Mossy giants, sea cliffs and two old castles',
+    country: 'Rainforest and sea cliffs',
+    still: bristlefern,
+    wide: bristlefernWide,
+    lettering: { family: '"Nature Bristlefern"', fill: 'linear-gradient(#f4ffd9 30%, #b5dc7a)', size: '19cqw', largeSize: '10cqw', lineHeight: 1 },
+  },
   'cindermaw-island': {
     words: 'Black sand, jungle and a smoking crater',
     country: 'Tropical volcano',
@@ -60,13 +68,5 @@ export const COMING: readonly (Poster & { id: string; name: string })[] = [
     country: 'Red rock desert',
     still: rustback,
     lettering: { family: '"Nature Rustback"', fill: 'linear-gradient(#fff3d6 30%, #f6bd72)', size: '17.2cqw', largeSize: '8cqw', lineHeight: 1.05 },
-  },
-  {
-    id: 'bristlefern-coast',
-    name: 'Bristlefern Coast',
-    words: 'Mossy giants, ferns and sea stacks in the surf',
-    country: 'Rainforest and sea cliffs',
-    still: bristlefern,
-    lettering: { family: '"Nature Bristlefern"', fill: 'linear-gradient(#f4ffd9 30%, #b5dc7a)', size: '19cqw', largeSize: '10cqw', lineHeight: 1 },
   },
 ]

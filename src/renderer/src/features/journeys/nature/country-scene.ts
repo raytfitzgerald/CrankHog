@@ -94,7 +94,7 @@ export class CountryScene {
   private closed = false
   private readonly place = new THREE.Vector3()
   private readonly tint = new THREE.Color()
-  /** The light from below, warmed where what's underfoot glows (Extras.under), and its own colour. */
+  /** The light from below, warmed where what's underfoot glows (Extras.uplight), and its own colour. */
   private hemi: THREE.HemisphereLight | null = null
   private readonly below = new THREE.Color()
   private warmed = false
@@ -114,7 +114,7 @@ export class CountryScene {
     const ground = this.kit.ground ?? groundMaterial
     this.ground = ground(this.u, this.groundU, false)
     this.groundMirror = ground(this.u, this.groundU, true)
-    this.road = roadMaterial(this.u)
+    this.road = this.kit.road?.(this.u, this.skyU) ?? roadMaterial(this.u)
     this.group.matrixAutoUpdate = false
     const context: KitContext = { u: this.u, sky: this.skyU, groundAt: (x, y) => this.groundAt(x, y), mirrored: MIRRORED }
     const grow = (kind: string, i: number, j: number) => this.client?.ask({ type: 'plant', id: `${kind}/${i}/${j}`, kind, i, j })
@@ -310,6 +310,11 @@ export class CountryScene {
     return toCountry(this.country, lat, lon)
   }
 
+  /** How much the houses crowd the road at a place, 0 to 1. */
+  narrowAt(x: number, y: number): number {
+    return this.country.narrow?.(x, y) ?? 0
+  }
+
   /** How much of the sun gets to a place past the mountains, never quite none. */
   sunOn(x: number, y: number): number {
     return this.shade ? Math.max(IN_SHADE, sunAt(this.shade, this.country.boxM, x, y)) : 1
@@ -427,7 +432,7 @@ export class CountryScene {
     const x = eye.x / s + a.x
     const y = a.y - eye.z
     this.extras?.update({ x, y, z: eye.y + anchor.ele, seconds: o.seconds, amount: o.amount })
-    const under = this.extras?.under?.()
+    const under = this.extras?.uplight?.()
     if (this.hemi && under && (under.much > 0.01 || this.warmed)) {
       // the country's own first time round, to go back to
       if (!this.warmed) this.below.copy(this.hemi.groundColor)

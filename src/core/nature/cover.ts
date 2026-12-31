@@ -17,7 +17,7 @@ export function coverPicture(land: Land, n: number): Cover | null {
     for (let a = 0; a < n; a++) {
       const x = (a + 0.5) * cell - boxM / 2
       const y = (b + 0.5) * cell - boxM / 2
-      px.set(cover(x, y, land.fileHeight(x, y)), (b * n + a) * 4)
+      px.set(cover(x, y, land.fileHeight(x, y), land), (b * n + a) * 4)
     }
   }
   return { px, n }

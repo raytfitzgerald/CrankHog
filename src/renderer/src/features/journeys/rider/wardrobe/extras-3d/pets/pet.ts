@@ -7,8 +7,8 @@ export interface Pet {
   obj: THREE.Object3D
   /** The others that come with it (the ducklings, the other two geese), about the same origin: they walk on behind when it rides on a bike's seat. */
   rest?: THREE.Object3D
-  /** `t` in seconds. `breath` is how hard it breathes fire or smoke, 0 to 1, for those that do. */
-  update: (t: number, breath?: number) => void
+  /** `t` in seconds. `breath` is how hard it breathes fire or smoke, 0 to 1, for those that do; `narrow` how close houses are on the road, 0 to 1. */
+  update: (t: number, breath?: number, narrow?: number) => void
   /** For one with a beam: how far down the road is, m. */
   drop?: (h: number) => void
   /** Where a hat sits, in the frame of the part it rides on. */

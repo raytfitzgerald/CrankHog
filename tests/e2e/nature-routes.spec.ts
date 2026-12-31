@@ -7,6 +7,8 @@ let ctx: Launched
 const outside: string[] = []
 const ROUTES = [
   { id: 'tuskhorn-loop', name: 'Tuskhorn Loop', lapM: 46_633, atM: 20_500, lap: '46.6 km a lap', progress: 'You’ve ridden 1.4 laps. Your next ride carries on 20.5 km into the lap.' },
+  // in the old city, below Fernhallow castle
+  { id: 'bristlefern-coast', name: 'Bristlefern Coast', lapM: 36_709, atM: 31_200, lap: '36.7 km a lap', progress: 'You’ve ridden 1.8 laps. Your next ride carries on 31.2 km into the lap.' },
   // inside the crater, beside the lava lake
   { id: 'cindermaw-island', name: 'Cindermaw Island', lapM: 36_688, atM: 20_100, lap: '36.7 km a lap', progress: 'You’ve ridden 1.5 laps. Your next ride carries on 20.1 km into the lap.' },
 ] as const

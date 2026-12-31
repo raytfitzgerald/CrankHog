@@ -1,5 +1,6 @@
 import type { Cover, CountryHour, CountryLook } from '@core/nature'
 import type * as THREE from 'three'
+import { bristlefernKit } from './bristlefern/kit'
 import { cindermawKit } from './cindermaw/kit'
 import type { CountryUniforms } from './country-shaders'
 import type { GroundUniforms } from './ground-material'
@@ -36,7 +37,7 @@ export interface Extras {
   readonly group: THREE.Group
   update: (f: ExtrasFrame) => void
   /** How much the ground lights the riders from below, on top of the country's own light: 0 to 1, and in what colour. */
-  under?: () => { much: number; colour: THREE.Color }
+  uplight?: () => { much: number; colour: THREE.Color }
   /** The light changed. `plain` is false under the shop's weather and its moon, when the sky's `look` isn't what's up. */
   lit: (look: CountryLook, plain: boolean) => void
   dispose: () => void
@@ -54,6 +55,8 @@ export interface KitContext {
 export interface CountryKit {
   /** `mirror` is the ground as it is in a lake's picture. */
   ground?: (u: CountryUniforms, ground: GroundUniforms, mirror: boolean) => THREE.Material
+  /** The road's own look. */
+  road?: (u: CountryUniforms, sky: SkyUniforms) => THREE.Material
   plants?: (c: KitContext, ask: (kind: string, i: number, j: number) => void) => Flora
   extras?: (c: KitContext) => Extras
   /** The picture of what covers the ground, once it's worked out (core/nature cover.ts). */
@@ -62,5 +65,6 @@ export interface CountryKit {
 
 /** Made afresh for each scene, so nothing's shared between two. */
 export const KITS: Readonly<Record<string, () => CountryKit>> = {
+  'bristlefern-coast': bristlefernKit,
   'cindermaw-island': cindermawKit,
 }
