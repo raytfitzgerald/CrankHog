@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -6,6 +6,8 @@ import { courseFromData, type JourneyData } from '../journeys/course'
 import { sampleAt } from '../routes/lookup'
 import { bakeShade, buildTile, countryOf, decodeLand, FINEST, Land, pathAt, PLANT_STRIDE, roadPath, tileSize, type RoadPath, type Shade } from '.'
 import { POOL } from './cindermaw'
+import { findPlaces } from './cindermaw-find'
+import { PLACES } from './cindermaw-places'
 import { LAVA_LAKE, lavaRiver, RIVER_M } from './cindermaw-shape'
 
 const RENDERER = join(__dirname, '../../renderer/src')
@@ -41,6 +43,20 @@ describe('Cindermaw Island', () => {
     expect(lava).toBeGreaterThan(12)
     expect(lava).toBeLessThan(40)
     expect(river).toBeGreaterThan(4)
+  })
+
+  it('has everything standing where the land is now', () => {
+    const found = findPlaces(land, path)
+    if (process.env.CINDERMAW_PLACES === 'write') {
+      const text = JSON.stringify(found, null, 1).replace(/\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]/g, (_, n: string) => `[${n.replace(/\s+/g, ' ')}]`)
+      writeFileSync(join(import.meta.dirname, 'cindermaw-places.ts'), `import type { Places } from './cindermaw-find'\n\n// Written by cindermaw.test.ts (CINDERMAW_PLACES=write); never by hand.\n\nexport const PLACES: Places = ${text.replace(/"(\w+)":/g, '$1:').replace(/"/g, "'")}\n`)
+      return
+    }
+    // to within a step of the numbers: another computer's sines may round the other way
+    const numbers = (v: unknown) => JSON.stringify(v).match(/-?[\d.]+/g)!.map(Number)
+    const [was, is] = [numbers(PLACES), numbers(found)]
+    expect(was.length).toBe(is.length)
+    expect(Math.max(...was.map((v, i) => Math.abs(v - is[i]!)))).toBeLessThan(0.7)
   })
 
   it('has open sea to its edges', () => {

@@ -63,9 +63,21 @@ const ROOM: Readonly<Record<IslandPlant, number>> = { tree: 6.8, palm: 5.2, tree
 
 /** Where the rider looks out over the sea, the falls or the lava, nothing tall stands in the way: middle, reach, metres. */
 const CLEARINGS: readonly (readonly [number, number, number])[] = [
-  [POOL.x + FALLS_AT.ox * 34, POOL.y + FALLS_AT.oy * 34, 62],
+  // from the road's climb toward the falls to their pool: metres out from the wall, along it, and how wide
+  ...[[26, 0, 62], [100, -6, 60], [165, -16, 60], [230, -32, 56], [300, -52, 46]].map(([u, v, reach]) => {
+    const { x, y, ox, oy } = FALLS_AT
+    return [x + ox * u! + oy * v!, y + oy * u! - ox * v!, reach!] as const
+  }),
   [LAVA_LAKE.x, LAVA_LAKE.y, 700],
 ]
+
+/** Between the road and the sea, on the way up to the arch and past it. */
+function hidesArch(land: Land, x: number, y: number, road: number): boolean {
+  const [rc, deg] = polar(x, y)
+  const d = (deg + 360) % 360
+  if (d < 170 || d > 189 || coast(d) - rc > 150) return false
+  return land.roadNear(x * (1 + 6 / rc), y * (1 + 6 / rc)).d > road
+}
 
 function growAll(kind: IslandPlant, i: number, j: number, land: Land, shade: Parameters<Grower['plant']>[4]): Float32Array<ArrayBuffer> {
   const { chunkM, stepM, seed } = ISLAND_SCATTER[kind]
@@ -92,6 +104,7 @@ function growAll(kind: IslandPlant, i: number, j: number, land: Land, shade: Par
       if (tall && CLEARINGS.some(([cx, cy, cr]) => Math.hypot(x - cx, y - cy) < cr)) continue
       const road = land.roadNear(x, y).d
       if (road < ROOM[kind]) continue
+      if (tall && road < 130 && hidesArch(land, x, y, road) && (kind !== 'palm' || r(10) > 0.12)) continue
       const eye = Math.hypot(x - EYE.x, y - EYE.y)
       if (eye < EYE.r + 45 && land.lakeNear(x, y).d < 2) continue
       const pool = Math.hypot(x - POOL.x, y - POOL.y)

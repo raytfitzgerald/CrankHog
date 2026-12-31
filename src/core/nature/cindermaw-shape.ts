@@ -62,7 +62,7 @@ export const LAVA_LAKE = { x: CONE.x, y: CONE.y, z: 694, r: 232 }
 /** The green lake in a side crater. */
 export const EYE = { x: -2050, y: 1900, r: 250 }
 /** The falls: which way from the cone, degrees, and how far; their pool's height, and the lip's over it. */
-export const FALLS = { deg: 262, r: 3150, z: 109.7, dropM: 78 }
+export const FALLS = { deg: 260, r: 2940, z: 120, dropM: 76 }
 /** The breach the lava river leaves by. */
 const BREACH_DEG = 103
 
@@ -185,6 +185,12 @@ export function cliff(x: number, y: number, z: number, pool: number): number {
   const { x: fx, y: fy, ox, oy } = FALLS_AT
   const u = (x - fx) * ox + (y - fy) * oy
   const v = (x - fx) * oy - (y - fy) * ox
+  // below the pool the ground opens toward the road, or its bank would hide the falls
+  if (u > 30 && u < 380) {
+    const to = Math.abs(v + u * 0.17)
+    const low = pool + 0.8 - u * 0.047 + (wave(x / 9, y / 9) - 0.5) * 1.6
+    if (to < 120 && z > low) z += (low - z) * smooth(120, 62, to) * smooth(30, 70, u) * smooth(380, 300, u)
+  }
   if (Math.abs(v) > 190 || u < -250 || u > 125) return z
   const open = 1 - smooth(70, 190, Math.abs(v))
   const edge = -38 + Math.abs(v) ** 1.7 * 0.016 + (wave(x / 16, y / 16) - 0.5) * 13 + (wave(x / 5, y / 5) - 0.5) * 4
