@@ -357,7 +357,6 @@ export class CountryScene {
     u.eye.value.copy(eye)
     u.sunBack.value = o.sunBack
     this.water.seconds.value = o.seconds
-    this.plants.blow(o.seconds)
     if (o.fog > 0) {
       const clear = WEATHER[this.light]?.hazeM ?? (this.golden ? this.country.golden : this.country.look).hazeM
       u.hazeM.value = clear * (1 - o.fog) ** 2 + 60 * o.fog

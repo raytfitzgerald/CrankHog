@@ -51,6 +51,12 @@ export const plantColours = (look: CountryLook): PlantColours => ({
 const woods = (x: number, y: number, z: number): number =>
   smooth(0.4, 0.6, noise(x / 170 + 3, y / 170) * 0.6 + noise(x / 55, y / 55) * 0.4) * smooth(2130, 1930, z + (noise(x / 300, y / 300) - 0.5) * 200)
 
+/** Whether a tree could stand below the snow, 0 to 1: it lies lower away from the road and the lakes, as the ground has it (ground-material.ts). */
+const belowSnow = (z: number, snowM: number, road: number, lake: number, slope: number): number => {
+  const line = snowM - 430 * smooth(220, 1300, road) * smooth(60, 600, lake) * (0.3 + 0.7 * smooth(0.3, 0.6, slope))
+  return smooth(line - 20, line - 260, z)
+}
+
 /** Everything of a kind in one square, i and j counted from the country's middle. */
 export function plant(kind: PlantKind, i: number, j: number, land: Land, shade: Shade, look: CountryLook, colours: PlantColours): Float32Array<ArrayBuffer> {
   const { chunkM, stepM, seed } = SCATTER[kind]
@@ -80,7 +86,8 @@ export function plant(kind: PlantKind, i: number, j: number, land: Land, shade: 
         // thinner by the road, and where they'd hide the water
         const room = road < 340 && lake < 420 ? 0.12 : road < 34 ? 0.35 : 1
         if (r(3) > woods(x, y, z) * room) continue
-        if (land.slope(x, y) > 1) continue
+        const slope = land.slope(x, y)
+        if (slope > 0.85 || r(13) > belowSnow(z, look.snowM, road, lake, slope)) continue
         const size = (9 + 15 * r(4) * r(5) + 4 * r(6)) * smooth(2250, 1750, z) + 2.5
         const larch = r(10) < look.golden * 2.2 * smooth(0.45, 0.75, noise(x / 90 + 7, y / 90))
         put(x, y, z - 0.3, size, r(7) * 6.3, 0.8 + 0.45 * r(8), 1, r(12), larch ? [4.1 + 1.3 * r(11), 1.95 + 0.5 * r(2), 0.35] : [1, 1, 1], 0.75 + 0.5 * r(9), 0, 0.4)

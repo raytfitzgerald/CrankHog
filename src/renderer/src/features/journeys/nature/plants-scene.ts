@@ -17,7 +17,7 @@ const KINDS: readonly PlantKind[] = ['tree', 'boulder', 'shrub', 'stone', 'grass
 const KEEP_M = 60
 
 const PLACED = /* glsl */ `
-  attribute vec4 pAt,pForm,pTone;uniform float reach,amount,nearTree,wind;varying vec3 vTone;varying float vRank;
+  attribute vec4 pAt,pForm,pTone;uniform float reach,amount,nearTree;varying vec3 vTone;varying float vRank;
   // turned, tilted and sized where it stands
   vec3 turned(vec3 p){
     float t=pTone.w;p=vec3(p.x*cos(t)-p.y*sin(t),p.x*sin(t)+p.y*cos(t),p.z);
@@ -46,7 +46,6 @@ export class CountryPlants {
   private readonly chunks: Record<PlantKind, Map<string, Chunk>> = { tree: new Map(), boulder: new Map(), stone: new Map(), shrub: new Map(), grass: new Map() }
   private readonly near: THREE.Mesh<THREE.InstancedBufferGeometry>
   private readonly nearBuffer: THREE.InstancedInterleavedBuffer
-  private readonly wind = { value: 0 }
   private readonly amounts = new Map<PlantKind, { value: number }>()
   private readonly shot = new THREE.WebGLRenderTarget(256, 512, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, type: THREE.HalfFloatType })
   private taken = false
@@ -68,15 +67,14 @@ export class CountryPlants {
     const uniforms = (kind: PlantKind) => {
       const amount = { value: 1 }
       this.amounts.set(kind, amount)
-      return { reach: { value: SCATTER[kind].reachM }, amount, nearTree: { value: TREE_NEAR_M }, wind: this.wind }
+      return { reach: { value: SCATTER[kind].reachM }, amount, nearTree: { value: TREE_NEAR_M } }
     }
     const sunBack = 'uniform float sunBack;varying vec3 vTone;'
     const light = 'reflectedLight.directDiffuse*=sunBack;'
-    const solid = (sway: string) => ({
+    const solid = {
       vertexNormal: 'objectNormal=turned(normal);',
-      vertex: `${SIZE}\ntransformed=turned(position*vec3(pForm.y,pForm.z,pForm.y))*pAt.w*shown;${sway}transformed+=pAt.xyz;`,
-    })
-    const leaves = solid(`{float b=position.y*position.y*pAt.w;transformed.xz+=vec2(sin(wind*1.7+pAt.x*.21+pAt.z*.17),cos(wind*1.3+pAt.z*.23))*b*.09;}`)
+      vertex: `${SIZE}\ntransformed=turned(position*vec3(pForm.y,pForm.z,pForm.y))*pAt.w*shown+pAt.xyz;`,
+    }
     const paint = (name: string, u: Record<string, { value: unknown }>, v: { vertexNormal: string; vertex: string }, colour: string, facing: string, head = '') =>
       countryMaterial(shared, { name, uniforms: u, vertexHead: PLACED, ...v, head: sunBack + head, colour, facing, light }, { vertexColors: true, side: THREE.DoubleSide })
     /** Lit from its own side whichever way its triangles face: a leaf has no back. */
@@ -114,10 +112,10 @@ export class CountryPlants {
     )
     this.materials = {
       tree: picture,
-      boulder: paint('boulder', boulderU, solid(''), tone, stony),
-      stone: paint('stone', stoneU, solid(''), tone, stony),
-      shrub: paint('shrub', shrubU, leaves, tone, oneSided),
-      grass: paint('grass', grassU, leaves, tone, oneSided),
+      boulder: paint('boulder', boulderU, solid, tone, stony),
+      stone: paint('stone', stoneU, solid, tone, stony),
+      shrub: paint('shrub', shrubU, solid, tone, oneSided),
+      grass: paint('grass', grassU, solid, tone, oneSided),
     }
     const thrower = (name: string, u: Record<string, { value: unknown }>, v: string) => {
       const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide })
@@ -128,10 +126,10 @@ export class CountryPlants {
       }
       return m
     }
-    this.throwers = { boulder: thrower('boulder', boulderU, solid('').vertex), shrub: thrower('shrub', shrubU, leaves.vertex) }
+    this.throwers = { boulder: thrower('boulder', boulderU, solid.vertex), shrub: thrower('shrub', shrubU, solid.vertex) }
 
     // the trees close by, all in one draw
-    const nearMaterial = paint('tree', treeU, leaves, tone, oneSided)
+    const nearMaterial = paint('tree', treeU, solid, tone, oneSided)
     const geometry = this.instanced(this.tree, new Float32Array(400 * PLANT_STRIDE))
     this.nearBuffer = (geometry.getAttribute('pAt') as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer
     this.nearBuffer.setUsage(THREE.DynamicDrawUsage)
@@ -139,7 +137,7 @@ export class CountryPlants {
     this.near = new THREE.Mesh(geometry, nearMaterial)
     this.near.frustumCulled = false
     this.near.castShadow = this.near.receiveShadow = true
-    this.near.customDepthMaterial = thrower('tree', treeU, leaves.vertex)
+    this.near.customDepthMaterial = thrower('tree', treeU, solid.vertex)
     this.group.add(this.near)
     this.mirroredLayer = mirrored
     this.disposables.push(this.shot, nearMaterial, this.near.customDepthMaterial, this.tree, geometry, ...Object.values(this.materials), ...Object.values(this.throwers), ...Object.values(this.shapes).flat())
@@ -276,10 +274,6 @@ export class CountryPlants {
     }
     this.nearBuffer.needsUpdate = true
     this.near.geometry.instanceCount = n
-  }
-
-  blow(seconds: number): void {
-    this.wind.value = seconds
   }
 
   /** The tree's picture, taken once. */

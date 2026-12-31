@@ -1342,8 +1342,10 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         view.look.lat = gaze[1]
         view.look.ele = (dc ? lookAlt : ele + mix(CAM_FOCUS_UP_M, COUNTRY_LOOK_UP_M + rise * 0.7, up)) - shake
         view.lens = lens
-        map.triggerRepaint()
         placedOnce = true
+        // drawn now, not asked for: the map would draw it on the next display frame, after this loop had already come
+        // round and found one waiting, so only every other frame was drawn (30 a second)
+        map.redraw()
         return
       }
       const p = intro ? Math.min(1, (now - intro.start) / ZOOM_IN_MS) : 1

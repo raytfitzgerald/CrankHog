@@ -193,4 +193,23 @@ describe('what grows there', () => {
       expect(plant(kind, i, j, land, shade, country.look, colours)).toEqual(plant(kind, i, j, land, shade, country.look, colours))
     }
   })
+
+  it('stands no trees on the snow, which lies lower far from the road', () => {
+    const colours = plantColours(country.look)
+    let trees = 0
+    let onSnow = 0
+    for (const at of [14_200, 25_000]) {
+      const p = pathAt(path, at)
+      for (const c of chunksNear('tree', p.x, p.y, 1_750)) {
+        const got = plant('tree', c.i, c.j, land, shade, country.look, colours)
+        for (let k = 0; k < got.length; k += PLANT_STRIDE) {
+          const [x, y, z] = [got[k]!, got[k + 1]!, got[k + 2]!]
+          trees++
+          if (land.roadNear(x, y).d > 1_300 && land.lakeNear(x, y).d > 600 && land.slope(x, y) > 0.6 && z > country.look.snowM - 430) onSnow++
+        }
+      }
+    }
+    expect(trees).toBeGreaterThan(10_000)
+    expect(onSnow).toBe(0)
+  })
 })

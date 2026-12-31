@@ -1488,7 +1488,7 @@ export function riderLayer(
       for (const l of lifts) l.update(!snow, camAt, at)
       const o = anchor!
       groundK ??= Math.cos((o.lat * Math.PI) / 180)
-      trees.update(camAt, wind, treesNearM(shadowPx), sky.color, sunAt)
+      trees.update(camAt, treesNearM(shadowPx), sky.color, sunAt)
       herds.update(wind)
       birds.update(at, r.heading, wind, dt)
       meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3, countryAt(r.lon, r.lat, r.ele), camera.projectionMatrix)
