@@ -173,7 +173,7 @@ export class RideRunner {
     this.session = session
     this.journey = journey
     this.mission = opts.mission ?? null
-    clearFinds()
+    clearFinds(this.deps.simulated)
     this.remoteShifted = false
     this.flatCourse = !journey && !(plan instanceof RoutePlan) && roadPrefs.gps ? (flatCourseForBuild(roadPrefs.flatCourse, isNative())?.id ?? null) : null
     gameRideStarted()
