@@ -44,6 +44,7 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
       uniform sampler2D shade,hollows,plain,cover;uniform float boxM,sunBack,bare,glow,seconds;uniform vec3 deep;
       float gSun=1.,gOpen=1.,gWet=0.;vec3 gHot=vec3(0.);
       ${COUNTRY_PLACE}${CELLS}${LIVE}
+      const float WALL=${f(RIM_M * 1.05)},ROUND=${f(RIM_M * 0.85)};
       const bool FINE=${String(!mirror)};
       vec2 dX,dY,pX,pY;
       vec4 face(vec2 p,vec2 by){return textureGrad(plain,p/by/32.,dX/by/32.,dY/by/32.);}
@@ -70,16 +71,26 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
       float fine=exp(-dist/160.),mid=exp(-dist/900.);
       float n4=FINE&&dist<500.?near(P,1./.55).r:.5;
       float cr=length(P-CONE);
-      vec2 F;float steep=smoothstep(.16,.42,slope);bool ew;
+      vec2 F;float steep=smoothstep(.16,.42,slope);bool ew;vec3 across;
       if(cr<1900.&&H>480.){
         // the volcano's rock faces every way within a step, so its patterns lie on the whole slope, aslant, which no face of it stretches
         // which way the hillside faces over some forty metres, not here
-        vec2 e=textureLod(shade,P/boxM+.5,3.3).ba*2.-1.;ew=abs(e.x)+(n2-.5)*.15>abs(e.y);
-        float s=-sign(ew?e.x:e.y);
-        F=aslant(at,ew,s);dX=aslant(aX,ew,s);dY=aslant(aY,ew,s);steep=1.;
+        vec2 e=textureLod(shade,P/boxM+.5,3.3).ba*2.-1.;ew=abs(e.x)+(n2+n3*.5-.75)*.2>abs(e.y);steep=1.;
+        if(cr<WALL&&dot(e,e)>.42+(n2+n3*.5-.75)*.2){
+          // the crater's wall is nearly upright, and any step in it would drag a pattern laid aslant out into streaks and stairs:
+          // here it goes straight up and round the crater, or in and out of it on the sides of the buttresses
+          vec2 d=(P-CONE)/cr,t=vec2(d.y,-d.x);
+          bool side=abs(dot(e,t))+(n2+n3*.5-.75)*.2>abs(dot(e,d));
+          vec2 u=side?d:t*ROUND/cr;
+          F=vec2(side?cr:atan(d.x,d.y)*ROUND,H*.9);dX=vec2(dot(u,aX.xy),aX.z*.9);dY=vec2(dot(u,aY.xy),aY.z*.9);
+          across=side?vec3(d.x,0.,-d.y):vec3(t.x,0.,-t.y);
+        }else{
+          float s=-sign(ew?e.x:e.y);
+          F=aslant(at,ew,s);dX=aslant(aX,ew,s);dY=aslant(aY,ew,s);across=ew?vec3(0.,0.,-1.):vec3(1.,0.,0.);
+        }
       }else{
         ew=abs(N.x)>abs(N.z);
-        F=ew?vec2(P.y,H):vec2(P.x,H);dX=ew?aX.yz:aX.xz;dY=ew?aY.yz:aY.xz;
+        F=ew?vec2(P.y,H):vec2(P.x,H);dX=ew?aX.yz:aX.xz;dY=ew?aY.yz:aY.xz;across=ew?vec3(0.,0.,-1.):vec3(1.,0.,0.);
       }
       float shore=smoothstep(4.2,9.5,H+(n2-.5)*5.+(n3-.5)*2.);
       float rocky=smoothstep(.26,.42,slope+(n2-.5)*.2);
@@ -158,7 +169,7 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
         if(FINE)N=normalize(N-vec3(.8,0.,-.6)*cos(a0)*.33*lv*ropes);
         if(ins>0.){
           vec3 wall=mix(rock,vec3(.15,.12,.10)*(.5+w3),.4);
-          wall=mix(wall,vec3(.42,.345,.12),smoothstep(.56,.74,grain(F+3.,vec2(26.,40.),P+3.,steep).x)*.5);
+          wall=mix(wall,vec3(.42,.345,.12),smoothstep(.56,.74,above(P+vec2(H*.8,H*.5+31.),1./44.).b)*.5);
           float floorZ=smoothstep(706.,722.,H+(n2-.5)*14.);
           g=mix(g,mix(crust,wall,floorZ),ins);bs=max(bs,2.4*ins);
         }
@@ -200,7 +211,6 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
       if(cg>.01&&dist<3200.){
         vec4 wf=face(F,vec2(4.6));vec2 fw=F+(wf.ba-.5)*2.4+(vec2(n3,n3b)-.5)*.5+vec2(n2,n1)*9.,sq=vec2(1.,1.45);
         float open=smoothstep(.42,.66,wf.r*.6+n2*.4);
-        vec3 across=ew?vec3(0.,0.,-1.):vec3(1.,0.,0.);
         // a wander of its own hides the picture's squares close up
         if(FINE&&dist<90.){vec4 wg=face(F,vec2(1.3));fw+=(wg.ba-.5)*1.7*smoothstep(90.,45.,dist);}
         vec4 k1=cellAt(fw*sq/8.3,dX*sq/8.3,dY*sq/8.3);
@@ -233,7 +243,7 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
         if(rocky>0.&&dist<2400.){
           vec2 by=vec2(3.4,2.4);float f0=face(F,by).b;
           vec2 g2=vec2(face(F+vec2(.8,0.),by).b-f0,face(F+vec2(0.,.8),by).b-f0)*exp(-dist/700.)*(1.-smoothstep(1800.,2400.,dist));
-          N=normalize(N+(ew?vec3(0.,-g2.y,g2.x):vec3(-g2.x,-g2.y,0.))*rocky*3.4);
+          N=normalize(N-(across*g2.x+vec3(0.,g2.y,0.))*rocky*3.4);
         }
         if(dist<80.){
           // pebbles and crumbs at the rider's feet

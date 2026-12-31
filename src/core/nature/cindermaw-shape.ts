@@ -261,11 +261,13 @@ export function broken(x: number, y: number, z: number): number {
   const inside = smooth(RIM_M + 40, RIM_M - 60, Math.hypot(x - CONE.x, y - CONE.y))
   const k = craggy(x, y, z) * (0.45 + 0.55 * smooth(0.36, 0.54, wave(x / 47 + 3, y / 47)))
   if (k <= 0) return 0
-  let h = (shards(x / 11, y / 11) - 0.45) * 9 + (shards(x / 4.6 + 3, y / 4.6) - 0.45) * 3.4
+  // on the crater's steepest wall a sharp ledge is finer than the ground's squares, and would come out as a saw's teeth
+  const sheer = smooth(190, 110, Math.hypot(x + 375, y - 150))
+  let h = (shards(x / 11, y / 11) - 0.45) * 9 + (shards(x / 4.6 + 3, y / 4.6) - 0.45) * 3.4 * (1 - 0.7 * sheer)
   const bed = 6 + 7 * wave(x / 90, y / 90 + 4)
   const f = (z + (wave(x / 21, y / 21) - 0.5) * 11) / bed
   const u = f - Math.floor(f)
-  h += bed * (smooth(0.42, 0.8, u) - u) * 0.4
+  h += bed * (smooth(0.42 - 0.3 * sheer, 0.8 + 0.15 * sheer, u) - u) * 0.4
   return h * k * (1 + 0.3 * inside)
 }
 
