@@ -1,5 +1,5 @@
 import {
-  bakeShade, buildTile, countryOf, decodeLand, Land, lookAt, noisePicture, plant, plantColours, type Country, type CountryHour, type PlantColours, type PlantKind, type RoadPath,
+  bakeShade, buildTile, countryOf, coverPicture, decodeLand, Land, lookAt, noisePicture, plant, plantColours, type Country, type CountryHour, type Cover, type PlantColours, type PlantKind, type RoadPath,
   type Shade, type Tile, type TileKey,
 } from '@core/nature'
 
@@ -12,16 +12,18 @@ export type LandAsk =
   /** The light of another hour: everything planted is for the light it was asked in. */
   | { type: 'light'; hour: CountryHour }
   | { type: 'tile'; id: number; key: TileKey }
-  | { type: 'plant'; id: string; kind: PlantKind; i: number; j: number }
+  | { type: 'plant'; id: string; kind: PlantKind | (string & {}); i: number; j: number }
 
 export type LandReply =
   | { type: 'noise'; px: Uint8Array<ArrayBuffer>; size: number }
   | { type: 'light'; hour: CountryHour; shade: Shade }
+  | { type: 'cover'; cover: Cover }
   | { type: 'tile'; id: number; tile: Tile }
   | { type: 'plant'; id: string; hour: CountryHour; plants: Float32Array<ArrayBuffer> }
   | { type: 'failed'; why: string }
 
 const NOISE_PX = 1024
+const COVER_PX = 1024
 
 export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => void): (ask: LandAsk) => void {
   let country: Country | null = null
@@ -49,13 +51,18 @@ export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => voi
         light(ask.hour)
         const px = noisePicture(NOISE_PX)
         reply({ type: 'noise', px, size: NOISE_PX }, [px.buffer])
+        const cover = coverPicture(land, COVER_PX)
+        if (cover) reply({ type: 'cover', cover }, [cover.px.buffer])
       } else if (ask.type === 'light') light(ask.hour)
       else if (!land || !country || !shade || !colours) return
       else if (ask.type === 'tile') {
         const tile = buildTile(land, ask.key)
         reply({ type: 'tile', id: ask.id, tile }, [tile.position.buffer, tile.normal.buffer, tile.about.buffer] as ArrayBuffer[])
       } else {
-        const plants = plant(ask.kind, ask.i, ask.j, land, shade, lookAt(country, hour), colours)
+        const look = lookAt(country, hour)
+        const plants = country.grows
+          ? country.grows.plant(ask.kind, ask.i, ask.j, land, shade, look)
+          : plant(ask.kind as PlantKind, ask.i, ask.j, land, shade, look, colours)
         reply({ type: 'plant', id: ask.id, hour, plants }, [plants.buffer])
       }
     } catch (e) {

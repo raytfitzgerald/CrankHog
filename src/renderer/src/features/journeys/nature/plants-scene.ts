@@ -1,6 +1,7 @@
 import { chunksNear, PLANT_STRIDE, SCATTER, type CountryHour, type PlantKind } from '@core/nature'
 import * as THREE from 'three'
 import { countryMaterial, type CountryUniforms } from './country-shaders'
+import type { Flora } from './kits'
 import { boulder, shrub, spruce, tuft } from './plant-shapes'
 
 // Everything growing and lying on a country's ground, a square at a time: each
@@ -16,14 +17,14 @@ const KINDS: readonly PlantKind[] = ['tree', 'boulder', 'shrub', 'stone', 'grass
 /** Squares kept past their reach before they're let go, m. */
 const KEEP_M = 60
 
-const PLACED = /* glsl */ `
+export const PLACED = /* glsl */ `
   attribute vec4 pAt,pForm,pTone;uniform float reach,amount,nearTree;varying vec3 vTone;varying float vRank;
   // turned, tilted and sized where it stands
   vec3 turned(vec3 p){
     float t=pTone.w;p=vec3(p.x*cos(t)-p.y*sin(t),p.x*sin(t)+p.y*cos(t),p.z);
     float c=cos(pForm.x),s=sin(pForm.x);return vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);}`
 /** Smaller as it nears the edge of what's drawn, so nothing pops in. */
-const SIZE = /* glsl */ `
+export const SIZE = /* glsl */ `
   vTone=pTone.rgb;
   float away=length((modelMatrix*vec4(pAt.xyz,1.)).xz-eye.xz);
   float shown=smoothstep(0.,.12,amount*(1.-smoothstep(.3,1.,away/reach))-pForm.w+.02);`
@@ -39,7 +40,7 @@ interface Chunk {
   hour: CountryHour | null
 }
 
-export class CountryPlants {
+export class CountryPlants implements Flora {
   readonly group = new THREE.Group()
   private readonly shapes: Record<PlantKind, THREE.BufferGeometry[]>
   private readonly materials: Record<PlantKind, THREE.Material>
@@ -158,7 +159,8 @@ export class CountryPlants {
   }
 
   /** A square's plants, as they came. `hour` is the light they were made for. */
-  got(kind: PlantKind, i: number, j: number, plants: Float32Array, hour: CountryHour): void {
+  got(of: string, i: number, j: number, plants: Float32Array, hour: CountryHour): void {
+    const kind = of as PlantKind
     const c = this.chunks[kind].get(`${i},${j}`)
     if (!c) return
     this.drop(c)

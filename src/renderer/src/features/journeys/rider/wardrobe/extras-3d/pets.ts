@@ -3,6 +3,7 @@
 // does about the ride: the dragons' fire, the drone's flash, a goose's honk. `objs[0]` is the pet itself, at its place in
 // the rider's frame (pet-acts-3d.ts wraps it for tricks and treats, a shop bike's seat holds it).
 import * as THREE from 'three'
+import { petSize } from '@core/wardrobe'
 import type { Item3, Kx } from './frame'
 import { soft, textSprite, world } from './kit'
 import type { PetId } from './pets/makers'
@@ -13,7 +14,7 @@ type At = readonly [number, number, number]
 interface Along {
   /** Its size next to the rider, times how it was modelled. */
   size?: number
-  at: (t: number) => At
+  at: (t: number, k: Kx) => At
   /** How hard it breathes, 0 to 1. */
   breath?: (k: Kx, t: number) => number
   /** Anything more, made once and moved each frame; what it adds to the rider's frame comes back as `objs`. */
@@ -40,10 +41,10 @@ function along(id: PetId, o: Along): Item3 {
         head: pet.head,
         objs: world(k, holder, ...(pet.rest ? [behind] : []), ...(more?.objs ?? [])),
         update(t) {
-          holder.position.set(...o.at(t))
+          holder.position.set(...o.at(t, k))
           behind.position.copy(holder.position)
           const breath = o.breath?.(k, t) ?? 0
-          pet.update(t, breath)
+          pet.update(t, breath, k.ride.narrow)
           more?.update(t, breath)
         },
       }
@@ -160,6 +161,17 @@ export const PET_ITEMS: Record<string, Item3> = {
     at: (t) => [1.0, 4.0 + Math.sin(t * 0.7) * 0.2, 0.5],
     breath: (k, t) => (!k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3) ? inBreaths(t) : 0),
     more: fireLight('#ff9a3a', 14, 8, 0.9),
+  }),
+  // at the rider's right shoulder, clear of a friend riding there; between houses it swims in over the shoulder, above
+  // the shops' awnings and the people under them, and higher the bigger its treats have made it. It blows over FTP
+  'pet.orca': along('pet.orca', {
+    size: 1.4,
+    at(t, k) {
+      const inside = k.ride.narrow ?? 0
+      const up = 0.6 + 0.35 * (petSize(k.look?.pet.fed ?? 0) - 1)
+      return [-1.4 + 0.65 * inside + Math.sin(t * 0.45) * 0.08, 1.9 + up * inside + Math.sin(t * 0.8) * 0.07, 0.45 - 0.2 * inside + Math.sin(t * 0.33) * 0.1]
+    },
+    breath: (k, t) => (overFtp(k) ? inBreaths(t) : 0),
   }),
   'pet.phoenix': along('pet.phoenix', {
     at: (t) => [2.0, 2.4 + Math.sin(t * 1.2) * 0.15, -0.6],

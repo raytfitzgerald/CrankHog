@@ -1,11 +1,12 @@
 import type { CountryHour, RoadPath } from '@core/nature'
 import { landServer, type LandAsk, type LandReply } from './land-server'
+import bristlefernUrl from './bristlefern-coast.land?url'
 import tuskhornUrl from './tuskhorn-loop.land?url'
 
 // Where the page asks for a country's ground: the worker that works it out, and
 // the file it's worked out from.
 
-const FILES: Readonly<Record<string, string>> = { 'tuskhorn-loop': tuskhornUrl }
+const FILES: Readonly<Record<string, string>> = { 'tuskhorn-loop': tuskhornUrl, 'bristlefern-coast': bristlefernUrl }
 
 async function unzipped(url: string): Promise<Uint8Array<ArrayBuffer>> {
   const got = await fetch(url)

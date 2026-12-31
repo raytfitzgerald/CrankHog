@@ -3,6 +3,10 @@
 // a file of its own (land.ts reads it); a new route adds a line here, its road
 // in renderer/src/journeys/data and its land in features/journeys/nature.
 
+import { BRISTLEFERN } from './bristlefern'
+import type { Land } from './land'
+import type { Grower } from './plants'
+
 export interface Lake {
   name: string
   /** Its middle, in country metres. */
@@ -17,6 +21,8 @@ export interface Lake {
   z: number
   /** Which ragged edge it has. */
   seed: number
+  /** How far its banks are laid by it, m (260); a lake with cliffs of its own has less. */
+  bank?: number
 }
 
 export interface CountryLook {
@@ -80,6 +86,25 @@ export interface Country {
   /** Before the day and after it: the sun down on the horizon, the valleys in shade and the tops alight (hours.ts). */
   sunrise: CountryLook
   sunset: CountryLook
+  /**
+   * The shapes too small for its height file, for a country that isn't crags and meadows: the ground's height given what the
+   * file has there. `near` is by the roadside, where the smallest are worked out too.
+   */
+  shape?: (x: number, y: number, z: number, near: boolean, land: Land) => number
+  /** What covers the ground, a picture its own shaders read: four numbers to a place, 0 to 255, given its height. */
+  cover?: (x: number, y: number, z: number, land: Land) => readonly [number, number, number, number]
+  /** What grows there and where, in place of plants.ts's own spruces and shrubs. */
+  grows?: Grower
+  /** How far a cutting or a bank goes up or down beside the road at the most, m (90). */
+  vergeM?: number
+  /** Within this of the road, no crag stands over it where the height file falls away, so a cliff's edge never hides what's below. */
+  lipM?: number
+  /** 1 where the road is on a bridge, so the ground goes on down under it. */
+  spans?: (x: number, y: number) => number
+  /** 1 where houses crowd the road, easing in and out of it, so a pet flying beside the rider comes in over their shoulder. */
+  narrow?: (x: number, y: number) => number
+  /** Its haze lies up to here before it thins, m (1400). */
+  hazeBaseM?: number
 }
 
 /** The lights a country can be seen in. */
@@ -178,7 +203,7 @@ const TUSKHORN: Country = {
   },
 }
 
-export const COUNTRIES: readonly Country[] = [TUSKHORN]
+export const COUNTRIES: readonly Country[] = [TUSKHORN, BRISTLEFERN]
 
 export const countryOf = (courseId: string): Country | null => COUNTRIES.find((c) => c.courseId === courseId) ?? null
 
