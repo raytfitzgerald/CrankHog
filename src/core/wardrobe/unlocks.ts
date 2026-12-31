@@ -20,6 +20,8 @@ export interface UnlockRide {
   utcOffsetMin: number
   /** A hidden mission this ride rode to its end (core/missions), like 'hoarfrost'. */
   mission?: string
+  /** Hidden things done on this ride (core/ride/finds.ts). */
+  finds?: readonly string[]
   /** The journey course this ride was on and how far along it it went, m. */
   course?: { id: string; m: number }
 }
@@ -158,6 +160,8 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
         return { open: input.secrets.includes(u.id), progress: null }
       case 'mission':
         return { open: rides.some((r) => r.mission === u.id), progress: null }
+      case 'find':
+        return { open: rides.some((r) => r.finds?.includes(u.id)), progress: null }
       case 'route':
         return at(rides.reduce((s, r) => s + (r.course?.id === u.courseId ? Math.max(0, r.course.m) : 0), 0) / 1000, u.km)
       case 'bought':

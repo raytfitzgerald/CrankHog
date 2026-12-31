@@ -2,6 +2,8 @@
 // rider's rides later (simulated rides never count), except the secret, which
 // the rider finds.
 
+import type { FindId } from '../ride/finds'
+
 export type Unlock =
   | { kind: 'free' }
   /** Real rides finished, ever. */
@@ -32,6 +34,8 @@ export type Unlock =
    * unlisted until then, like a secret, and opens from the saved ride on every device.
    */
   | { kind: 'mission'; id: 'hoarfrost' }
+  /** A hidden thing done on a real ride (core/ride/finds.ts), unlisted until then as a mission's kit is, and open from the saved ride on every device. */
+  | { kind: 'find'; id: FindId }
   /** Ridden on one course, ever, over as many rides as it takes: the mountaineer's outfit on the Tuskhorn Loop, the Lavawalker's on Cindermaw Island. */
   | { kind: 'route'; courseId: 'tuskhorn-loop' | 'cindermaw-island'; km: number }
   /** Bought with Hogbucks in the shop (core/hogbucks/shop.ts): open once the database says the rider owns it. `price` is for its card. */
@@ -41,7 +45,7 @@ export type Unlock =
  * Which minutes the minutes ladder counts: rides only (moving time, as `hours` does), or the other sports CrankHog
  * keeps too (runs, swims and the rest, from FIT files and intervals.icu). Ray's call; rides only until he makes it.
  */
-/** Items that stay out of the lists until they're open: found secrets and the missions' kit. */
-export const hiddenUntilOpen = (u: Unlock): boolean => u.kind === 'secret' || u.kind === 'mission'
+/** Items that stay out of the lists until they're open: found secrets, the missions' kit and what's found on a ride. */
+export const hiddenUntilOpen = (u: Unlock): boolean => u.kind === 'secret' || u.kind === 'mission' || u.kind === 'find'
 
 export const MINUTES_FROM: 'rides' | 'all' = 'rides'

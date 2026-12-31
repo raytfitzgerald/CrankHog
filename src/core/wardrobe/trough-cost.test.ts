@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CATALOG } from './catalog'
+import { hiddenUntilOpen } from './unlock'
 import { ACHIEVEMENT_MIN, minutesShown, troughCost } from './trough-cost'
 import { achievementDescription } from '../metrics/achievements'
 
@@ -39,7 +40,7 @@ describe('what an item costs in the Trough', () => {
   it('has a cost for every item a rider can see, and never one for a secret or for a mission’s kit', () => {
     for (const i of CATALOG) {
       const c = troughCost(i.unlock)
-      if (i.unlock.kind === 'secret' || i.unlock.kind === 'mission') expect(c, i.id).toBe(Infinity)
+      if (hiddenUntilOpen(i.unlock)) expect(c, i.id).toBe(Infinity)
       else expect(Number.isFinite(c) && c >= 0, i.id).toBe(true)
     }
   })

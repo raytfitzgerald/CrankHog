@@ -34,6 +34,7 @@ import { endRoadDrop, wantsRoad } from '../journeys/road'
 import { dropMoments } from '../moments/store'
 import { saveMoments } from '../moments/save'
 import { bridge } from '../platform/bridge'
+import { clearFinds, findsStore } from '../finds/finds'
 import { dismissFuelAlarm, pushToast, rideStore, showFuelAlarm } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { track } from '../usage/track'
@@ -172,6 +173,7 @@ export class RideRunner {
     this.session = session
     this.journey = journey
     this.mission = opts.mission ?? null
+    clearFinds()
     this.remoteShifted = false
     this.flatCourse = !journey && !(plan instanceof RoutePlan) && roadPrefs.gps ? (flatCourseForBuild(roadPrefs.flatCourse, isNative())?.id ?? null) : null
     gameRideStarted()
@@ -347,6 +349,7 @@ export class RideRunner {
         workoutName: plan?.kind === 'workout' || plan?.kind === 'ftp-test' ? plan.name : undefined,
         workoutJson: plan?.workoutJson,
         ...(extras ? { extras } : {}),
+        ...(findsStore.getState().ride.length > 0 ? { finds: findsStore.getState().ride } : {}),
         ...(this.mission ? { lapLabels: [...this.mission.lapLabels], mission: { id: this.mission.id, complete: this.mission.complete() } } : {}),
       })
       await recordTestOnRide(session.rideId)
@@ -381,6 +384,7 @@ export class RideRunner {
       this.session = null
       this.journey = null
       this.mission = null
+      clearFinds()
       releaseFriendGhost(session.rideId, { keep: tooShort })
       void bridge().invoke('power.keepAwake', { on: false })
     }
@@ -399,6 +403,7 @@ export class RideRunner {
     this.session = null
     this.journey = null
     this.mission = null
+    clearFinds()
     releaseFriendGhost(session.rideId)
     rideStore.setState({ active: false, rideId: null, snapshot: null, metrics: null, ...ENDED })
     void bridge().invoke('power.keepAwake', { on: false })

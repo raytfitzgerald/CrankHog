@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { AvatarClock, EMOTE_MS, type ArmPose, type AvatarFocus, type Emote, type Pose } from '@core/avatar/animate'
 import type { CoachFace } from '@core/avatar/coaches'
 import { isShopFrame, petSize, type Look } from '@core/wardrobe'
+import { HELD_STILL_S, type HeldPose, type PoseAt } from './held-pose'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, prepareExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
@@ -379,6 +380,41 @@ export class Figure {
   }
 
   /**
+   * Holds a pose (held-pose.ts) just as it's given: nothing here eases, as the pose already moves by its own time. The
+   * rig at the origin, as for `stand`.
+   */
+  hold(p: HeldPose): void {
+    const rig = this.rig
+    rig.toRest()
+    rig.model.position.set(p.sway * 0.032, -0.012 - p.crouch * 0.17, 0)
+    rig.root.updateMatrixWorld(true)
+    rig.turnBone('pelvis', Z, p.sway * 3.2)
+    rig.turnBone('pelvis', X, p.crouch * 6)
+    for (const b of ['spine_01', 'spine_02', 'spine_03']) rig.turnBone(b, X, p.bend / 3)
+    for (const b of ['spine_02', 'spine_03']) rig.turnBone(b, Y, p.twist / 2)
+    rig.turnBone('spine_02', Z, -p.sway * 3)
+    rig.turnBone('neck_01', X, p.pitch * 0.4)
+    rig.turnBone('Head', X, p.pitch * 0.6)
+    rig.turnBone('neck_01', Y, p.yaw * 0.4)
+    rig.turnBone('Head', Y, p.yaw * 0.6)
+    rig.turnBone('Head', Z, p.tilt)
+    for (const f of this.feet) {
+      const [x, y, z] = p.feet[f.side]
+      const by = new THREE.Vector3(f.sx * x, y, z)
+      // the knee goes out over a foot set wide
+      rig.reach('leg', f.side, f.ankle.clone().add(by), new THREE.Vector3(f.sx * (0.12 + x), 0, 1), f.ball.clone().add(by))
+    }
+    const chest = this.chest(new THREE.Quaternion())
+    for (const a of this.arms) {
+      const t = p[a.side]
+      const mirror = new THREE.Vector3(a.sx, 1, 1)
+      const way = (v: [number, number, number]) => new THREE.Vector3(...v).multiply(mirror).applyQuaternion(chest)
+      const target = way(t.hand).multiplyScalar(this.armScale).add(rig.bone(`upperarm_${a.side}`).getWorldPosition(new THREE.Vector3()))
+      rig.reach('arm', a.side, target, way(t.elbow), target.clone().addScaledVector(way(t.fingers).normalize(), 0.1))
+    }
+  }
+
+  /**
    * Stands the rider (the rig at the origin, see RiderRig.posed): hips shifted and lowered, the back bent and turned, the
    * head turned, feet planted where they stand, each arm reaching for its target. `rest` is where a hand on the saddle
    * goes (rig space), when it can get there.
@@ -569,20 +605,35 @@ export class StandMotion {
   }
 }
 
+/** A rider on their own holding a pose, no bike beside them: the pose, how they're lit and how much of a picture they get. */
+export interface HeldStage {
+  pose: PoseAt
+  /** Colours of the light from above, off the ground, from the front and from behind; `fill` is how strong the first two are. */
+  light?: { sky: string; ground: string; key: string; rim: string; fill?: number }
+  /** The box the picture takes in round them, m. */
+  frame?: { height: number; width: number }
+}
+
 export const kitOf = (look: Look): Kit => ({ jersey: look.jersey.base, shorts: look.pants.base, skin: look.body.skin, helmet: look.helmet.shell, frame: look.bike.colour })
 
 /** Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2), transparent background. */
-export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts: { reduceMotion?: boolean; face?: CoachFace; petAct?: (now: number) => PetAct | null } = {}): Promise<AvatarScene> {
+export async function createAvatar3D(
+  canvas: HTMLCanvasElement,
+  look: Look,
+  opts: { reduceMotion?: boolean; face?: CoachFace; petAct?: (now: number) => PetAct | null; held?: HeldStage } = {},
+): Promise<AvatarScene> {
+  const held = opts.held
   const still = opts.reduceMotion === true
   /** A coach standing, bare-headed in their own hat and face (coach-3d.ts), rather than a rider in a helmet. */
   const coach = opts.face
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' })
   renderer.setClearColor(0x000000, 0)
   const scene = new THREE.Scene()
-  scene.add(new THREE.HemisphereLight('#eef4ff', '#58683f', 2.0))
-  const key = new THREE.DirectionalLight('#fff3df', 2.5)
+  const lit = held?.light
+  scene.add(new THREE.HemisphereLight(lit?.sky ?? '#eef4ff', lit?.ground ?? '#58683f', lit?.fill ?? 2.0))
+  const key = new THREE.DirectionalLight(lit?.key ?? '#fff3df', 2.5)
   key.position.set(1.2, 2.6, 2.4)
-  const rim = new THREE.DirectionalLight('#d6e8ff', 1.1)
+  const rim = new THREE.DirectionalLight(lit?.rim ?? '#d6e8ff', lit ? 2.4 : 1.1)
   rim.position.set(-1.5, 1.8, -2.2)
   scene.add(key, rim)
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 60)
@@ -622,6 +673,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   let snap = true
   /** The camera between standing and riding: 0 standing, 1 riding, eased. */
   let ride = 0
+  /** When a held pose came on: the first frame its rider was drawn. */
+  let heldSince: number | null = null
   const motion = new StandMotion(last)
 
   /** The riding picture's frame: RIDE_FRAME, or one round a shop bike's rider. */
@@ -766,15 +819,17 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     aimSize = ease(aimSize, size, 4, dt)
   }
 
+  /** Where the camera goes to look from `az` at a box standing on the ground at (cx, cz), and what it looks at. */
+  const view = (az: number, f: typeof STAND_FRAME, cx: number, cz: number) => {
+    const d = fitDistance(FOV, camera.aspect, f.height / (1 - f.ground - f.top), f.width)
+    // look at the height that puts the ground and the helmet where the frame wants them
+    const y = (f.height * (0.5 - f.ground)) / (1 - f.ground - f.top)
+    return { pos: new THREE.Vector3(cx + Math.sin(az) * d, y + 0.25, cz + Math.cos(az) * d), at: new THREE.Vector3(cx, y, cz) }
+  }
+
   /** The camera for standing (0) or riding (1), and between, closed in on the aim by `zoom` (standing only). */
   const place = (t: number) => {
     const k = smooth(Math.min(1, Math.max(0, t)))
-    const view = (az: number, f: typeof STAND_FRAME, cx: number, cz: number) => {
-      const d = fitDistance(FOV, camera.aspect, f.height / (1 - f.ground - f.top), f.width)
-      // look at the height that puts the ground and the helmet where the frame wants them
-      const y = (f.height * (0.5 - f.ground)) / (1 - f.ground - f.top)
-      return { pos: new THREE.Vector3(cx + Math.sin(az) * d, y + 0.25, cz + Math.cos(az) * d), at: new THREE.Vector3(cx, y, cz) }
-    }
     // the whole fit, or round the rider and the bike behind them when that's the part
     const bt = smooth(bikeT)
     const stand = bt > 0 ? { ...STAND_FRAME, width: STAND_FRAME.width + (bikeFit.width - STAND_FRAME.width) * bt } : STAND_FRAME
@@ -813,8 +868,22 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
         homing = false
       }
     }
-    place(ride)
-    if (f) {
+    if (held) {
+      const v = view(STAND_AZIMUTH + swivel, { ...STAND_FRAME, ground: 0.07, top: 0.05, height: 2.05, width: 1.5, ...held.frame }, 0, 0)
+      camera.position.copy(v.pos)
+      camera.lookAt(v.at)
+    } else place(ride)
+    if (f && held) {
+      heldSince ??= now
+      const p = held.pose(still ? HELD_STILL_S : (now - heldSince) / 1000)
+      f.face.set(p.eyes, p.mouth, r)
+      f.rig.posed(() => f.hold(p))
+      f.rig.root.position.set(0, p.lift, 0)
+      f.rig.root.rotation.y = deg(p.turn)
+      f.rig.root.updateMatrixWorld(true)
+      f.rig.animateExtras(still ? 0 : dt, 0, 0)
+      riderShadow.scale.set(0.8 - p.lift * 0.6, 0.55 - p.lift * 0.4, 1)
+    } else if (f) {
       const rig = f.rig
       const p = clock.pose(now, still)
       const m = emote && now - emote.at < EMOTE_MS[emote.kind] ? emote : null
@@ -839,7 +908,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       }
     }
     riderShadow.visible = !riding
-    bikeShadow.visible = !riding
+    bikeShadow.visible = !riding && !held
     if (extras) placePet3d(extras.group, petId, riding, petGrowth)
     // the rider's own pet: a treat just given, or its trick loop (Hogbucks, hogbucks/pets.ts)
     extras?.setPetAct(opts.petAct?.(now) ?? null)
@@ -916,6 +985,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     scene.add(rig.root)
     if (riding) mountBike(rig)
     else parkBike(rig)
+    if (held) rig.bikeGroup.visible = false
     snap = true
     kick()
   }

@@ -32,7 +32,7 @@ import { SHELVES, shopItem } from '@core/hogbucks/shop'
 import { WATCH_SENDS } from '@core/hogbucks/watch-sends'
 import { DARES } from '@core/hogbucks/dares'
 import { BOARS } from '@core/hogbucks/boars'
-import { itemById, SLOTS } from '@core/wardrobe'
+import { hiddenUntilOpen, itemById, SLOTS } from '@core/wardrobe'
 import type { CommunityOp } from '@shared/ipc/contract'
 import { useCloud } from '../../cloud/runtime'
 import { coachPackOrNull } from '../../coach/custom'
@@ -63,7 +63,7 @@ const fmt = (v: number) => v.toLocaleString()
 const isSecret = (id: string): boolean => {
   const shop = shopItem(id)
   const worn = itemById(id) ?? (shop?.wardrobe ? itemById(shop.wardrobe) : undefined)
-  return !!shop?.secret || !!(worn && ('secret' in worn ? worn.secret : false)) || worn?.unlock.kind === 'secret' || worn?.unlock.kind === 'mission'
+  return !!shop?.secret || !!(worn && ('secret' in worn ? worn.secret : false)) || (!!worn && hiddenUntilOpen(worn.unlock))
 }
 /** An item's name: the shop's, a watcher's send's, a dare's or a boar's, a wardrobe item's, else its id. */
 const itemName = (id: string) =>
@@ -91,6 +91,7 @@ const choiceValue = (name: string, key: string, value: string): string => {
   if (key === 'slot') return slotName(value)
   // the hidden missions are never named here, where a screenshot could carry one
   if (key === 'mission') return 'A hidden mission'
+  if (key === 'find') return 'A hidden find'
   return valueLabel(name, key, value)
 }
 const slotName = (slot: string) => {

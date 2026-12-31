@@ -94,6 +94,7 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
       return SOLO[rule.id](units)
     case 'secret':
     case 'mission':
+    case 'find':
       return 'Hidden'
     case 'route':
       return `Ride ${km(rule.km, units)} in total on ${ROUTE_NAME[rule.courseId]}`
