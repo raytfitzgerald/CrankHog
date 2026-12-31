@@ -3,6 +3,7 @@
 // picture too, for the large spot. One that's still to come has a drawing that stands in until it's built.
 import './posters.css'
 import bristlefern from './stills/bristlefern-coast.jpg'
+import cindermawWide from './stills/cindermaw-island-wide.jpg'
 import cindermaw from './stills/cindermaw-island.jpg'
 import rustback from './stills/rustback-canyon.jpg'
 import tuskhornWide from './stills/tuskhorn-loop-wide.jpg'
@@ -41,6 +42,13 @@ export const POSTERS: Readonly<Record<string, RoutePoster>> = {
     wide: tuskhornWide,
     lettering: { family: '"Nature Tuskhorn"', fill: 'linear-gradient(#ffffff 35%, #bcd9f2)', size: '20.5cqw', largeSize: '11cqw', lineHeight: 0.95 },
   },
+  'cindermaw-island': {
+    words: 'Black sand, jungle and a smoking crater',
+    country: 'Tropical volcano',
+    still: cindermaw,
+    wide: cindermawWide,
+    lettering: { family: '"Nature Cindermaw"', fill: 'linear-gradient(#ffe08a 15%, #ff8a2b 60%, #e8401c)', size: '14.4cqw', largeSize: '7.5cqw', lineHeight: 1.12 },
+  },
 }
 
 /** The routes to come, whose names and countries Jackson picked. */
@@ -60,13 +68,5 @@ export const COMING: readonly (Poster & { id: string; name: string })[] = [
     country: 'Rainforest and sea cliffs',
     still: bristlefern,
     lettering: { family: '"Nature Bristlefern"', fill: 'linear-gradient(#f4ffd9 30%, #b5dc7a)', size: '19cqw', largeSize: '10cqw', lineHeight: 1 },
-  },
-  {
-    id: 'cindermaw-island',
-    name: 'Cindermaw Island',
-    words: 'Black sand, jungle and a smoking crater',
-    country: 'Tropical volcano',
-    still: cindermaw,
-    lettering: { family: '"Nature Cindermaw"', fill: 'linear-gradient(#ffe08a 15%, #ff8a2b 60%, #e8401c)', size: '14.4cqw', largeSize: '7.5cqw', lineHeight: 1.12 },
   },
 ]

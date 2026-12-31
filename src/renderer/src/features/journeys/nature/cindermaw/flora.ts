@@ -172,7 +172,7 @@ export class IslandFlora implements Flora {
           transformed=pAt.xyz+vec3(to.y*position.x*pForm.y,position.y*pForm.z,-to.x*position.x*pForm.y)*big;
           vNormal=normalize(vec3(to.y*normal.x+to.x*normal.z,normal.y,-to.x*normal.x+to.y*normal.z));`,
         head: 'uniform float sunBack;varying vec3 vTone;uniform sampler2D shot;varying vec2 vShot;varying float vFar;',
-        colour: 'vec4 t=texture2D(shot,vShot);if(t.a*(1.+vFar/420.)<.42)discard;diffuseColor.rgb=t.rgb/max(t.a,.05)*vTone*mix(.7,1.,smoothstep(.1,.6,vShot.y));',
+        colour: 'vec4 t=texture2D(shot,vShot);if(t.a*(1.+vFar/420.)<.42)discard;diffuseColor.rgb=t.rgb/max(t.a,.05)*vTone*vec3(.80,.78,.72)*mix(.7,1.,smoothstep(.1,.6,vShot.y));',
         facing: 'normal=normalize(vNormal);',
         light: `reflectedLight.directDiffuse*=sunBack;${THROUGH}`,
       },

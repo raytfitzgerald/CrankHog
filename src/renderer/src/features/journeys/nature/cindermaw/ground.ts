@@ -48,6 +48,8 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
       vec2 dX,dY,pX,pY;
       vec4 face(vec2 p,vec2 by){return textureGrad(plain,p/by/32.,dX/by/32.,dY/by/32.);}
       vec4 near(vec2 p,float k){return textureGrad(noise,p*k/32.,pX*k/32.,pY*k/32.);}
+      // on a slope that isn't a wall, a wall's pattern would run into streaks
+      vec2 grain(vec2 F,vec2 by,vec2 P,float k){vec2 a=vec2(0.),b=a;if(k<1.)a=textureGrad(plain,P/by.x/32.,pX/by.x/32.,pY/by.x/32.).ba;if(k>0.)b=face(F,by).ba;return mix(a,b,k);}
       vec4 above(vec2 p,float k){return textureGrad(plain,p*k/32.,pX*k/32.,pY*k/32.);}
       vec4 cel(vec2 p,float k){return cellAt(p*k,pX*k,pY*k);}`,
     facing: /* glsl */ `
@@ -69,6 +71,7 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
       float cr=length(P-CONE);
       bool ew=abs(N.x)>abs(N.z);
       vec2 F=ew?vec2(P.y,H):vec2(P.x,H);dX=ew?aX.yz:aX.xz;dY=ew?aY.yz:aY.xz;
+      float steep=smoothstep(.16,.42,slope);
       float shore=smoothstep(4.2,9.5,H+(n2-.5)*5.+(n3-.5)*2.);
       float rocky=smoothstep(.26,.42,slope+(n2-.5)*.2);
       float lv=smoothstep(.35,.65,M.r+(n3-.5)*.3)*smoothstep(1.2,2.5,H);
@@ -78,7 +81,7 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
       // bare rock on the walls, in beds of old lava
       vec3 rock=vec3(.09);float w3=.5;
       if(rocky>0.||lv>0.||ins>0.){
-        vec2 wa=face(F,vec2(6.,9.)).ba,wb=face(F,vec2(1.3,2.6)).ba;w3=wb.x;
+        vec2 wa=grain(F,vec2(6.,9.),P,steep),wb=grain(F,vec2(1.6,2.6),P,steep);w3=wb.x;
         float bed=textureGrad(plain,vec2(H/5.5+n2*3.,n1*2.)/32.,vec2(aX.z/5.5,0.)/32.,vec2(aY.z/5.5,0.)/32.).r;
         rock=mix(vec3(.040,.037,.039),vec3(.165,.145,.13),smoothstep(.25,.75,bed*.55+wa.x*.5));
         rock=mix(rock,vec3(.24,.10,.055),smoothstep(.6,.75,above(P+vec2(H*2.,90.),1./60.).b)*.5);
@@ -97,9 +100,9 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
           float tl=H*.9+n1*150.+n2*26.;vec2 b2=vec2(tl/19.,n1*3.)/32.;
           float band=textureGrad(plain,b2,vec2(aX.z*.9/19.,0.)/32.,vec2(aY.z*.9/19.,0.)/32.).r;
           up=mix(vec3(.095,.088,.088),vec3(.235,.21,.19),band*.6+n3*.4);
-          up=mix(up,vec3(.25,.125,.078),smoothstep(.48,.66,above(P+vec2(13.,900.),1./130.).b+(band-.5)*.3)*.85);
+          up=mix(up,mix(vec3(.150,.098,.062),vec3(.185,.088,.042),mid),smoothstep(.48,.66,above(P+vec2(13.,900.),1./130.).b+(band-.5)*.3)*.85);
           up=mix(up,vec3(.36,.29,.15),smoothstep(.60,.74,above(P+vec2(700.,29.),1./60.).b)*.32*smoothstep(1250.,700.,cr));
-          up*=(.55+.6*face(F,vec2(4.,14.)).b+.25*n4*fine)*(1.-.35*max(gully,0.));
+          up*=(.55+.6*grain(F,vec2(4.,9.),P,steep).x+.25*n4*fine)*(1.-.35*max(gully,0.));
           up=mix(up,rock,rocky*.75);
         }
         vec3 low=rock;
@@ -145,7 +148,7 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
         if(FINE)N=normalize(N-vec3(.8,0.,-.6)*cos(a0)*.33*lv*ropes);
         if(ins>0.){
           vec3 wall=mix(rock,vec3(.15,.12,.10)*(.5+w3),.4);
-          wall=mix(wall,vec3(.42,.345,.12),smoothstep(.56,.74,face(F+3.,vec2(26.,40.)).b)*.5);
+          wall=mix(wall,vec3(.42,.345,.12),smoothstep(.56,.74,grain(F+3.,vec2(26.,40.),P+3.,steep).x)*.5);
           float floorZ=smoothstep(706.,722.,H+(n2-.5)*14.);
           g=mix(g,mix(crust,wall,floorZ),ins);bs=max(bs,2.4*ins);
         }

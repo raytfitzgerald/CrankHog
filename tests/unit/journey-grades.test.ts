@@ -38,6 +38,21 @@ describe('shipped journey grades', () => {
     expect(Math.abs(top.distM - summit)).toBeLessThan(600)
   })
 
+  it('keeps Cindermaw Island rideable, its top at the crater’s rim', () => {
+    const course = load('cindermaw-island')
+    const p = course.route.profile
+    expect(isLoop(course)).toBe(true)
+    expect(course.lengthM / 1000).toBeCloseTo(36.7, 1)
+    // steeper only on the way down into the crater
+    expect(Math.max(...p.map((q) => q.gradePct))).toBeLessThan(11)
+    expect(Math.min(...p.map((q) => q.gradePct))).toBeGreaterThan(-13.5)
+    expect(Math.abs(p[0]!.ele - p.at(-1)!.ele)).toBeLessThan(0.2)
+    expect(haversineM(p[0]!.lat, p[0]!.lon, p.at(-1)!.lat, p.at(-1)!.lon)).toBeLessThan(1)
+    const rim = course.milestones.find((m) => m.kind === 'summit')!.atM
+    const top = p.reduce((a, b) => (b.ele > a.ele ? b : a))
+    expect(Math.abs(top.distM - rim)).toBeLessThan(600)
+  })
+
   it('changes no faster than a real road does', () => {
     const profile = load('stelvio').route.profile
     for (let i = 10; i < profile.length; i += 10) expect(Math.abs(profile[i]!.gradePct - profile[i - 10]!.gradePct)).toBeLessThanOrEqual(4.01)

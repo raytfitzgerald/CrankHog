@@ -9,4 +9,4 @@ One face per route, used for its name on its card on the Routes page and nowhere
 | Bristlefern Coast | Mystery Quest | 2012 Font Diner | [mystery-quest-OFL.txt](mystery-quest-OFL.txt) |
 | Cindermaw Island | Rubik Wet Paint | 2020 The Rubik Filtered Project Authors | [rubik-wet-paint-OFL.txt](rubik-wet-paint-OFL.txt) |
 
-The pictures in `../stills` are CrankHog's own, made in code: the Tuskhorn Loop's are views of the route at sunrise, and the coming routes' are drawings that stand in until those routes are built.
+The pictures in `../stills` are CrankHog's own, made in code: the Tuskhorn Loop's are views of the route at sunrise, Cindermaw Island's of its bay by day, and the coming routes' are drawings that stand in until those routes are built.

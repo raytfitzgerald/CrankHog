@@ -49,7 +49,7 @@ test('the Tuskhorn Loop is ridden from the Routes page, on from where it stopped
   const card = page.getByTestId('nature-route-card').filter({ hasText: 'Tuskhorn Loop' })
   await expect(card).toContainText('46.6 km a lap')
   await expect(card).toContainText('Last ridden')
-  await expect(page.getByTestId('nature-route-soon')).toHaveCount(3)
+  await expect(page.getByTestId('nature-route-soon')).toHaveCount(2)
   await card.click()
   await expect(page.getByTestId('nature-route-progress')).toHaveText('You’ve ridden 1.4 laps. Your next ride carries on 20.5 km into the lap.')
   outside.length = 0
