@@ -292,7 +292,7 @@ function wearBannerBits(rig: RiderRig, colour: string): BannerBits {
   rig.posed(() => {
     rig.toRest()
     // on top of the helmet (or the head, with none), a touch into it so it sits
-    const top = rig.helmetObject ? new THREE.Box3().setFromObject(rig.helmetObject).max.y : rig.headTop
+    const top = rig.helmetObject ? rig.crownY : rig.headTop
     crown.position.set(rig.headCentre.x, top - 0.008, rig.headCentre.z)
     // the chest, from the body's own shape: how wide and deep it is round the upper spine
     const spine = rig.bone('spine_03')

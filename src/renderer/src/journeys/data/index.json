@@ -259,5 +259,16 @@
   "lengthM": 46626,
   "gainM": 927,
   "loop": true
+ },
+ {
+  "id": "rustback-canyon",
+  "name": "Rustback Canyon",
+  "kind": "nature",
+  "blurb": "A red rock desert that isn’t on any map: a river between striped walls, an arch over the road, a slot just wide enough, then a rim with buttes to the horizon. No buildings, no end: lap after lap.",
+  "start": "Cottonwood Bottom",
+  "end": "Cottonwood Bottom",
+  "lengthM": 39949,
+  "gainM": 367,
+  "loop": true
  }
 ]

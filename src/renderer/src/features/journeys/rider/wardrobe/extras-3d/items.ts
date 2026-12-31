@@ -6,6 +6,8 @@
 import * as THREE from 'three'
 import type { Item3 } from './frame'
 import { PET_ITEMS } from './pets'
+import { CHEST_AT } from '../desert'
+import { CLOAK_PINS, cloak } from '../desert/cloak'
 import { Surface, wearPack } from '../mountaineer'
 import { SHIELD_REACH, spartanShield } from '../spartan/shield'
 import { back, helmetUp, box, C, canvasTex, crPoint, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
@@ -261,6 +263,32 @@ export const ITEMS: Record<string, Item3> = {
       ;(bone === 'pelvis' ? k.pelvis : k.back).add(made)
     }
     return { objs: worn.map((w) => w.made) }
+  } },
+  'back.desert': { build(k) {
+    // the sand cloak: cloth hanging from pins on the shoulders (desert/cloak.ts)
+    if (!k.rest) return { objs: [] }
+    const up = k.rest.chest.y - CHEST_AT
+    // the other body's shoulders are narrower
+    const wide = k.rig.sex === 'female' ? 0.88 : 1
+    const pins = CLOAK_PINS.map(([x, y, z]) => {
+      const pin = new THREE.Object3D()
+      pin.position.set(x * wide, y + up, z * wide).sub(k.rest!.chest)
+      k.back.add(pin)
+      return pin
+    })
+    const cape = cloak(k.rig.root, pins, (name) => k.rig.bone(name))
+    return {
+      objs: [cape.mesh],
+      update: (_, dt) => {
+        cape.light = k.rig.lightCloth
+        cape.step(dt, k.ride.speedMps, k.ride.still)
+      },
+      // held still it hangs steady, but keeps to the shoulders
+      pose: () => {
+        if (k.ride.still) cape.step(1 / 60, k.ride.speedMps, true)
+      },
+      dispose: () => pins.forEach((p) => p.removeFromParent()),
+    }
   } },
   'back.shield': { build(k) {
     // the Spartan's round shield, its rim just off his back and its face to the road behind, over the breastplate's cape

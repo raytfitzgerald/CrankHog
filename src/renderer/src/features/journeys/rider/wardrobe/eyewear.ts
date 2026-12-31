@@ -76,6 +76,9 @@ export function buildEyewear(e: EyewearLook): THREE.Group {
     }
     case 'alpine':
       return buildGoggles()
+    // the desert visor is cut to the head it's on (desert/)
+    case 'desert':
+      return g
     case 'shield': {
       // one tall lens from temple to temple, a thin bar along its top
       const [r, ahead, half, h] = [0.102, 0.024, 1.1, 0.05]

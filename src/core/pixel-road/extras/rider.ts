@@ -2,7 +2,7 @@
 // face and the back, bits on the bike and the wheels. Drawn on the seated
 // skeleton the mockups were approved on (compose.ts moves them for a rider
 // standing on the pedals), each reacting to the ride where its card says so.
-import { MOUNTAINEER as M } from '../../wardrobe'
+import { DESERT, MOUNTAINEER as M } from '../../wardrobe'
 import type { BackKind, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
 import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
 import { ART, BACK_N, BACK_U, BEANIE, BEANIE_ROWS, C, CUP, DUCK, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
@@ -484,6 +484,30 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     )
     g.use('fx')
     g.disc(4, -31, 0.8, C.gold)
+  },
+  desert(g, m) {
+    // the desert cloak: longer than the cape and slower, a dark band woven in near the torn hem
+    const w = (k: number) => Math.sin(m.t * 0.6 - k * 0.8) * 1.5
+    g.use('back')
+    g.poly(
+      [
+        [4, -32],
+        [-6, -31 + w(1)],
+        [-17, -29 + w(2)],
+        [-28, -27 + w(3)],
+        [-32, -26 + w(4)],
+        [-29, -23 + w(4)],
+        [-33, -21 + w(4)],
+        [-28, -18 + w(3)],
+        [-29, -15 + w(3)],
+        [-15, -17 + w(2)],
+        [-4, -21 + w(1)],
+        [-1, -24],
+      ],
+      (x, y) => (x < -23 && x > -26 ? DESERT.pouch : y > -24 + w(Math.round(-x / 9)) ? DESERT.sandDark : DESERT.sand),
+    )
+    g.use('fx')
+    g.disc(4, -31, 0.8, DESERT.brass)
   },
   jetpack(g, m) {
     const c = backAt(0.42, 4.4)

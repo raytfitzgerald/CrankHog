@@ -7,7 +7,7 @@
 //
 // Coordinates: art px, y down. The feet stand on row `g`; heights up the
 // body are counted from there (`o`, up).
-import { CLAV_HAIR, GLOVES, HIDE_DARK, HOOF, LONG_SLEEVES, MOUNTAINEER, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
+import { CLAV_HAIR, DESERT, GLOVES, HIDE_DARK, HOOF, LONG_SLEEVES, MOUNTAINEER, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
@@ -138,6 +138,16 @@ export function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin
       // the chest pockets' zips, slanting out
       return o > 35 && o < 42 && Math.abs(Math.abs(x) - (4 + (42 - o) * 0.3)) < 0.5 ? t[0]! : base
     }
+    case 'desert': {
+      // the water suit: linen round the forearms with hide cords, quilting seams, ribs at the elbow
+      if (arm) return o < 34 ? (o === 24 || o === 31 ? hex(DESERT.hide) : o % 3 === 0 ? hex(DESERT.linenDark) : t[0]!) : o < 37 && o % 2 === 0 ? hex(DESERT.seam) : base
+      // under a sand cowl, over a hide belt
+      if (o > 42) return (o + Math.abs(x)) % 4 === 0 ? hex(DESERT.sandDark) : t[1]!
+      if (o < 25 && o >= 22) return !back && Math.abs(x) < 2 ? hex(DESERT.brass) : hex(DESERT.hide)
+      // the plate on the chest, a hose either side of it
+      if (!back && o > 33 && o < 40 && Math.abs(x) < 4) return o === 34 || Math.abs(x) === 3 ? hex(DESERT.brass) : hex(DESERT.pouch)
+      return Math.abs(Math.abs(x) - 6) < 0.6 || (o + (Math.abs(x) >> 1)) % 5 === 0 ? hex(DESERT.seam) : base
+    }
     case 'stripes':
       return X % 3 === 0 ? t[0]! : base
     case 'chevron':
@@ -172,6 +182,10 @@ export function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
     case 'alpine':
       // climbing trousers with their knee panels, down into tall mountain boots
       return o >= 12 ? (o >= 14 && o < 19 ? hex(p.trim) : base) : o === 11 ? hex(p.trim) : o === 4 ? hex(MOUNTAINEER.rand) : socks
+    case 'desert':
+      // the suit to below the knee, ribbed over it, linen to the ankle with its cords, soft boots
+      if (o >= 14) return o < 19 && o % 2 === 0 ? hex(DESERT.seam) : base
+      return o >= 6 ? (o === 8 || o === 12 ? hex(p.trim) : o % 3 === 1 ? hex(DESERT.linenDark) : socks) : p.shoes ? hex(p.shoes) : SHOE
     case 'warmers':
       return o >= 11 ? base : o >= 8 ? skin : socks
     case 'knickers':
@@ -265,7 +279,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
     )
   }
   const { hx, hy } = headAt(pose, g)
-  if (female && !back && !bobble && !rider && (!coach || coachHasHair(coach))) {
+  if (female && look.helmet.shape !== 'desert' && !back && !bobble && !rider && (!coach || coachHasHair(coach))) {
     // the ponytail out the back of the helmet, swinging behind the head
     const s = pose.swing
     body.line(hx + 8, hy - 6, hx + 13 + s, hy + 1, hair, 4)
@@ -470,7 +484,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
       arms.line(el[0] + (hand[0] - el[0]) * 0.3, el[1] + (hand[1] - el[1]) * 0.3, el[0] + (hand[0] - el[0]) * 0.75, el[1] + (hand[1] - el[1]) * 0.75, hex(j.base), 3)
     } else {
       // the short sleeve, in the jersey's pattern (a shop costume's long sleeve, to the wrist)
-      const long = j.pattern === 'alpine' || (shop !== null && LONG_SLEEVES.has(shop))
+      const long = j.pattern === 'alpine' || j.pattern === 'desert' || (shop !== null && LONG_SLEEVES.has(shop))
       const sx = long ? hand[0] : sh[0] + (el[0] - sh[0]) * 0.5
       const sy = long ? hand[1] : sh[1] + (el[1] - sh[1]) * 0.5
       if (long) arms.line(el[0], el[1], sx, sy, WHITE, 3)
@@ -729,6 +743,38 @@ function helmetShape(body: Art, h: HelmetLook, hx: number, hy: number, hair: Pix
             shell,
           )
       break
+    case 'desert':
+      // the hood: a soft point on the crown, down past the jaw either side, all of the head from behind
+      body.poly(
+        [
+          [hx - 9, hy - 14],
+          [hx - 1, hy - 21],
+          [hx + 4, hy - 20],
+          [hx + 10, hy - 13],
+        ],
+        shell,
+      )
+      body.ellipse(hx, hy - 4, 13.5, 13, shell, back ? undefined : (x, y) => Math.hypot((x - hx) / 9.5, (y - hy - 1) / 11) > 1 || y < hy - 8)
+      body.poly(
+        [
+          [hx - 13, hy],
+          [hx - 9, hy],
+          [hx - 7, hy + 12],
+          [hx - 14, hy + 12],
+        ],
+        shell,
+      )
+      body.poly(
+        [
+          [hx + 13, hy],
+          [hx + 9, hy],
+          [hx + 7, hy + 12],
+          [hx + 14, hy + 12],
+        ],
+        shell,
+      )
+      if (back) body.rect(hx - 11, hy + 6, 23, 7, shell)
+      break
     case 'cap':
       // a cotton cap sits lower than a helmet, hair at the temples; the short peak flipped up at the front
       body.ellipse(hx, hy - 6, 11.5, 8, shell, under(hy - 5))
@@ -819,6 +865,38 @@ function helmetDetails(body: Art, h: HelmetLook, hx: number, hy: number, back: b
       }
       shine()
       return
+    case 'desert': {
+      const fold = shade(shell, 0.28)
+      if (back) {
+        for (const dx of [-6, 0, 6]) body.line(hx + dx * 0.4, hy - 16, hx + dx, hy + 9, fold)
+        return
+      }
+      // the opening's rolled edge, with the shade inside it, and a fold down from the point
+      for (let i = 0; i <= 24; i++) {
+        const a = Math.PI * (0.98 + (i / 24) * 1.04)
+        body.rect(hx + Math.round(Math.cos(a) * 9.6), hy - 1 + Math.round(Math.sin(a) * 9), 1, 1, light(shell, 0.25))
+        body.rect(hx + Math.round(Math.cos(a) * 8.6), hy - 1 + Math.round(Math.sin(a) * 8), 1, 1, shade(shell, 0.6))
+      }
+      body.line(hx + 1, hy - 19, hx - 2, hy - 12, fold)
+      body.line(hx + 7, hy - 14, hx + 9, hy - 8, fold)
+      // the wrap over the nose and mouth, wound tight, and the tube from the nose
+      body.poly(
+        [
+          [hx - 9, hy + 3],
+          [hx + 9, hy + 3],
+          [hx + 8, hy + 10],
+          [hx + 3, hy + 13],
+          [hx - 3, hy + 13],
+          [hx - 8, hy + 10],
+        ],
+        trim,
+      )
+      body.line(hx - 8, hy + 6, hx + 8, hy + 5, shade(trim, 0.25))
+      body.line(hx - 8, hy + 9, hx + 7, hy + 8, shade(trim, 0.25))
+      body.rect(hx - 1, hy + 2, 3, 3, hex(DESERT.hose))
+      body.line(hx + 1, hy + 4, hx + 8, hy + 9, hex(DESERT.hose))
+      return
+    }
     case 'alpine':
       // the climbing helmet's two stripes over the top, its vents, and the headlamp on its band
       for (const dx of [-4, 3]) for (let y = hy - 18; y < hy - 8; y++) if (body.get(hx + dx, y) === hex(h.shell) >>> 0) body.rect(hx + dx, y, 2, 1, trim)
@@ -869,6 +947,15 @@ function eyewear(body: Art, e: EyewearLook, hx: number, hy: number): void {
         body.rect(s < 0 ? hx - 9 : hx + 2, ey, 2, 1, light(lens, 0.5))
       }
       body.dot(hx, ey, frame)
+      return
+    case 'desert':
+      // one slim visor, a brass rim under a dark brow, the sky across the top of its glass
+      body.rect(hx - 9, ey - 2, 19, 1, frame)
+      body.rect(hx - 9, ey - 1, 19, 3, lens)
+      body.rect(hx - 9, ey + 1, 19, 1, shade(lens, 0.45))
+      body.rect(hx - 8, ey + 2, 17, 1, hex(DESERT.brass))
+      body.line(hx - 6, ey + 1, hx - 4, ey - 1, light(lens, 0.75))
+      body.line(hx + 4, ey + 1, hx + 6, ey - 1, light(lens, 0.45))
       return
     case 'alpine': {
       // glacier goggles: a mirrored lens from the brow to the cheeks, amber over red, the strap out to the helmet

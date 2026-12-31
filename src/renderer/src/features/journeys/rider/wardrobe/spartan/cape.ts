@@ -43,6 +43,12 @@ const SETTLE = 150
 const JUMP = 0.12
 const GRAVITY = 9.8
 
+/** What another cloak on the same cloth has of its own: the body's thickness under it (one for each of BODY), and what it's made of. */
+export interface CapeMake {
+  thick: readonly number[]
+  stuff: THREE.Material
+}
+
 export class Cape {
   readonly mesh: THREE.Mesh
   /** Laid flat over it (the shield on his back): the cape goes under, never through. */
@@ -60,6 +66,7 @@ export class Cape {
   private owed = 0
   private clock = 0
   private readonly joints: THREE.Object3D[]
+  private readonly thick: readonly number[]
 
   /** `pins` move with the shoulders; `root` is the rider's own frame, which the cape is drawn in. */
   constructor(
@@ -67,7 +74,9 @@ export class Cape {
     private readonly pins: readonly THREE.Object3D[],
     bone: (name: string) => THREE.Object3D,
     colour: string,
+    make?: CapeMake,
   ) {
+    this.thick = make?.thick ?? BODY.map(([, , r]) => r)
     this.joints = BODY.flatMap(([a, b]) => [bone(a), bone(b)])
     this.held = new Float32Array(pins.length * 3)
     const at = (i: number, j: number) => j * (ACROSS + 1) + i
@@ -87,7 +96,7 @@ export class Cape {
     const g = new THREE.PlaneGeometry(1, 1, ACROSS, DOWN)
     const uv = g.getAttribute('uv')
     for (let k = 0; k < this.n; k++) uv.setXY(k, (k % (ACROSS + 1)) / ACROSS, Math.floor(k / (ACROSS + 1)) / DOWN)
-    this.mesh = new THREE.Mesh(g, wool(colour, 1))
+    this.mesh = new THREE.Mesh(g, make?.stuff ?? wool(colour, 1))
     this.mesh.frustumCulled = false
     root.add(this.mesh)
   }
@@ -216,7 +225,7 @@ export class Cape {
             const u = clamp((px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz || 1))
             const [nx, ny, nz] = [px - bx * u, py - by * u, pz - bz * u]
             const l = Math.hypot(nx, ny, nz)
-            const r = BODY[c]![2]
+            const r = this.thick[c]!
             if (l >= r) continue
             const f = (r - l) / Math.max(l, 1e-5)
             p[q] = p[q]! + nx * f

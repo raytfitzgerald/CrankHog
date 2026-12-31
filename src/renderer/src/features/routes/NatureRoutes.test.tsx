@@ -31,9 +31,11 @@ describe('the nature routes on the Routes page', () => {
 
   it('shows a route with its numbers, and opens it', () => {
     render(<NatureRoutes onNotice={() => {}} />)
-    const card = screen.getByTestId('nature-route-card')
-    for (const words of ['Tuskhorn Loop', '46.6 km a lap', '927 m of climbing', 'Snowy mountains']) expect(within(card).getByText(words)).toBeTruthy()
-    fireEvent.click(card)
+    const cards = screen.getAllByTestId('nature-route-card')
+    const shown = [['Tuskhorn Loop', '46.6 km a lap', '927 m of climbing', 'Snowy mountains'], ['Rustback Canyon', '39.9 km a lap', '367 m of climbing', 'Red rock desert']]
+    expect(cards).toHaveLength(NATURE.length)
+    shown.forEach((words, i) => words.forEach((w) => expect(within(cards[i]!).getByText(w)).toBeTruthy()))
+    fireEvent.click(cards[1]!)
     expect(screen.getByTestId('nature-route-detail')).toBeTruthy()
   })
 

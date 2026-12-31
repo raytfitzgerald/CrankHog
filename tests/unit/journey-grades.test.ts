@@ -38,6 +38,20 @@ describe('shipped journey grades', () => {
     expect(Math.abs(top.distM - summit)).toBeLessThan(600)
   })
 
+  it('keeps Rustback Canyon rideable: along the river, up to the rim and down again, one road where its lap joins', () => {
+    const course = load('rustback-canyon')
+    const p = course.route.profile
+    expect(isLoop(course)).toBe(true)
+    expect(course.lengthM / 1000).toBeCloseTo(39.9, 0)
+    expect(Math.max(...p.map((q) => Math.abs(q.gradePct)))).toBeLessThan(10)
+    expect(Math.abs(p[0]!.ele - p.at(-1)!.ele)).toBeLessThan(0.2)
+    expect(Math.abs(p[0]!.gradePct - p.at(-1)!.gradePct)).toBeLessThan(0.3)
+    expect(haversineM(p[0]!.lat, p[0]!.lon, p.at(-1)!.lat, p.at(-1)!.lon)).toBeLessThan(1)
+    // the rim is well above the river
+    const rim = course.milestones.find((m) => m.name === 'Butte Country')!.atM
+    expect(p.find((q) => q.distM >= rim)!.ele - p[0]!.ele).toBeGreaterThan(200)
+  })
+
   it('changes no faster than a real road does', () => {
     const profile = load('stelvio').route.profile
     for (let i = 10; i < profile.length; i += 10) expect(Math.abs(profile[i]!.gradePct - profile[i - 10]!.gradePct)).toBeLessThanOrEqual(4.01)

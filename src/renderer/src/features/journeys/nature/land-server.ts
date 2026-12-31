@@ -1,6 +1,6 @@
 import {
-  bakeShade, buildTile, countryOf, decodeLand, Land, lookAt, noisePicture, plant, plantColours, type Country, type CountryHour, type PlantColours, type PlantKind, type RoadPath,
-  type Shade, type Tile, type TileKey,
+  bakeShade, buildTile, countryOf, coverPicture, decodeLand, Land, lookAt, noisePicture, plant, plantColours, type Builder, type Country, type CountryHour, type Cover, type PlantColours, type PlantKind, type RoadPath,
+  type Part, type Shade, type Tile, type TileKey,
 } from '@core/nature'
 
 // Works out a country's ground, light and plants when asked, away from the page
@@ -8,20 +8,25 @@ import {
 // won't start.
 
 export type LandAsk =
-  | { type: 'load'; courseId: string; file: Uint8Array<ArrayBuffer>; road: RoadPath; hour: CountryHour }
+  | { type: 'load'; courseId: string; file: Uint8Array<ArrayBuffer>; rock?: Uint8Array<ArrayBuffer>; road: RoadPath; hour: CountryHour }
   /** The light of another hour: everything planted is for the light it was asked in. */
   | { type: 'light'; hour: CountryHour }
   | { type: 'tile'; id: number; key: TileKey }
-  | { type: 'plant'; id: string; kind: PlantKind; i: number; j: number }
+  | { type: 'plant'; id: string; kind: PlantKind | (string & {}); i: number; j: number }
+  /** A piece of the country's own scenery (countries.ts `builds`). */
+  | { type: 'part'; id: string }
 
 export type LandReply =
   | { type: 'noise'; px: Uint8Array<ArrayBuffer>; size: number }
   | { type: 'light'; hour: CountryHour; shade: Shade }
+  | { type: 'cover'; cover: Cover }
   | { type: 'tile'; id: number; tile: Tile }
   | { type: 'plant'; id: string; hour: CountryHour; plants: Float32Array<ArrayBuffer> }
+  | { type: 'part'; id: string; hour: CountryHour; part: Part | null }
   | { type: 'failed'; why: string }
 
 const NOISE_PX = 1024
+const COVER_PX = 1024
 
 export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => void): (ask: LandAsk) => void {
   let country: Country | null = null
@@ -29,6 +34,7 @@ export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => voi
   let shade: Shade | null = null
   let hour: CountryHour = 'day'
   let colours: PlantColours | null = null
+  let build: Builder | null = null
 
   const light = (at: CountryHour) => {
     if (!country || !land) return
@@ -46,16 +52,25 @@ export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => voi
         country = countryOf(ask.courseId)
         if (!country) throw new Error(`No country for ${ask.courseId}`)
         land = new Land(country, decodeLand(ask.file, country.cells, country.boxM / country.cells), ask.road)
+        build = ask.rock && country.builds ? country.builds(ask.rock, land) : null
         light(ask.hour)
         const px = noisePicture(NOISE_PX)
         reply({ type: 'noise', px, size: NOISE_PX }, [px.buffer])
+        const cover = coverPicture(land, COVER_PX)
+        if (cover) reply({ type: 'cover', cover }, [cover.px.buffer])
       } else if (ask.type === 'light') light(ask.hour)
       else if (!land || !country || !shade || !colours) return
       else if (ask.type === 'tile') {
         const tile = buildTile(land, ask.key)
         reply({ type: 'tile', id: ask.id, tile }, [tile.position.buffer, tile.normal.buffer, tile.about.buffer] as ArrayBuffer[])
+      } else if (ask.type === 'part') {
+        const part = build?.(ask.id, lookAt(country, hour)) ?? null
+        reply({ type: 'part', id: ask.id, hour, part }, part ? [part.pos.buffer, part.nor.buffer, part.along.buffer, part.about.buffer, part.index.buffer] : [])
       } else {
-        const plants = plant(ask.kind, ask.i, ask.j, land, shade, lookAt(country, hour), colours)
+        const look = lookAt(country, hour)
+        const plants = country.grows
+          ? country.grows.plant(ask.kind, ask.i, ask.j, land, shade, look)
+          : plant(ask.kind as PlantKind, ask.i, ask.j, land, shade, look, colours)
         reply({ type: 'plant', id: ask.id, hour, plants }, [plants.buffer])
       }
     } catch (e) {

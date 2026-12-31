@@ -5,6 +5,7 @@ import {
 import * as THREE from 'three'
 import { countryUniforms, sunDirection } from './country-shaders'
 import { groundLook, groundMaterial, MIRROR_REACH, roadMaterial } from './ground-material'
+import { KITS, type CountryKit, type Extras, type Flora, type KitContext } from './kits'
 import { openLand, type LandClient } from './land-client'
 import type { LandReply } from './land-server'
 import { CountryPlants } from './plants-scene'
@@ -70,7 +71,9 @@ export class CountryScene {
   private readonly groundMirror: THREE.Material
   private mirrored: THREE.Mesh[] = []
   private readonly road: THREE.Material
-  private readonly plants: CountryPlants
+  private readonly plants: Flora
+  private readonly kit: CountryKit
+  private readonly extras: Extras | null
   private readonly lakes: LakeWater[] = []
   private readonly squares = new Map<number, Square>()
   private readonly byAsk = new Map<number, Square>()
@@ -102,12 +105,17 @@ export class CountryScene {
     private readonly hour: CountryHour = 'day',
   ) {
     this.asked = this.hourHere = hour
-    this.u = countryUniforms(country.boxM)
-    this.ground = groundMaterial(this.u, this.groundU)
-    this.groundMirror = groundMaterial(this.u, this.groundU, true)
-    this.road = roadMaterial(this.u)
+    this.u = countryUniforms(country.boxM, country.hazeBaseM)
+    this.kit = KITS[country.courseId]?.() ?? {}
+    const ground = this.kit.ground ?? groundMaterial
+    this.ground = ground(this.u, this.groundU, false)
+    this.groundMirror = ground(this.u, this.groundU, true)
+    this.road = (this.kit.road ?? roadMaterial)(this.u)
     this.group.matrixAutoUpdate = false
-    this.plants = new CountryPlants(this.u, (kind, i, j) => this.client?.ask({ type: 'plant', id: `${kind}/${i}/${j}`, kind, i, j }), MIRRORED)
+    const context: KitContext = { u: this.u, sky: this.skyU, groundAt: (x, y) => this.groundAt(x, y), mirrored: MIRRORED, ask: (id) => this.client?.ask({ type: 'part', id }) }
+    const grow = (kind: string, i: number, j: number) => this.client?.ask({ type: 'plant', id: `${kind}/${i}/${j}`, kind, i, j })
+    this.plants = this.kit.plants?.(context, grow) ?? new CountryPlants(this.u, grow, MIRRORED)
+    this.extras = this.kit.extras?.(context) ?? null
     this.sky = skyDome(this.u, this.skyU)
     this.sky.layers.enable(MIRRORED)
     for (const l of country.lakes) {
@@ -117,8 +125,9 @@ export class CountryScene {
     }
     this.layRoad()
     this.group.add(this.roadGroup, this.plants.group)
+    if (this.extras) this.group.add(this.extras.group)
     this.setLight('day')
-    openLand(country.courseId, path, this.asked, (r) => this.heard(r))
+    openLand(country.courseId, path, this.asked, (r) => this.heard(r), (file) => this.closed || this.extras?.file?.(file))
       .then((c) => {
         if (this.closed) return c.close()
         this.client = c
@@ -205,8 +214,12 @@ export class CountryScene {
       this.u.hollows.value = this.hollows(r.shade)
       this.setLight(this.light)
       this.stale = true
-    } else if (r.type === 'plant') {
-      const [kind, i, j] = r.id.split('/') as ['tree', string, string]
+    } else if (r.type === 'part') {
+      if (r.part) this.extras?.got?.(r.id, r.part, r.hour)
+      this.stale = true
+    } else if (r.type === 'cover') this.kit.covered?.(r.cover)
+    else if (r.type === 'plant') {
+      const [kind, i, j] = r.id.split('/') as [string, string, string]
       this.plants.got(kind, Number(i), Number(j), r.plants, r.hour)
     } else {
       const s = this.byAsk.get(r.id)
@@ -278,6 +291,7 @@ export class CountryScene {
       u.deep.value.setRGB(d.r / u.deep.value.r, d.g / u.deep.value.g, d.b / u.deep.value.b)
     } else u.deep.value.set('#ffffff')
     this.plants.group.visible = !moon
+    this.extras?.lit(look, !w && !moon)
     const at = u.toSun.value
     return {
       sky: moon ? '#8a90a0' : (w?.sky ?? look.sky),
@@ -410,12 +424,13 @@ export class CountryScene {
     if (!this.client || !this.shade) return
     const x = eye.x / s + a.x
     const y = a.y - eye.z
+    const coming = this.extras?.update({ x, y, z: eye.y + anchor.ele, seconds: o.seconds, amount: o.amount, hour: this.hourHere }) || 0
     if (this.stale || Math.hypot(x - this.at.x, y - this.at.y) > 3) {
       this.stale = false
       this.at = { x, y }
       const missing = this.choose(x, y)
       const growing = this.plants.update(x, y, o.amount, this.hourHere)
-      const more = missing > 0 || growing > 0
+      const more = missing > 0 || growing > 0 || coming > 0
       if (more) this.stale = true
       const enough = !more || (performance.now() - this.begun > SETTLE_BY_MS && !!this.squares.get(tileId({ level: 0, i: 0, j: 0 }))?.mesh)
       if (enough && !this.settled && u.noise.value) {
@@ -512,6 +527,7 @@ export class CountryScene {
     for (const s of this.squares.values()) this.letGo(s)
     this.squares.clear()
     this.plants.dispose()
+    this.extras?.dispose()
     for (const m of [...this.lakes.map((l) => l.mesh), this.sky, ...this.roadGroup.children] as THREE.Mesh[]) m.geometry.dispose()
     for (const m of [...this.lakes.map((l) => l.mesh), this.sky]) (m as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose()
     this.ground.dispose()

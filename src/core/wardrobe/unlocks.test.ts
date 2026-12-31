@@ -33,7 +33,7 @@ describe('computeUnlocks', () => {
   })
 
   it('opens the mountaineer’s outfit at 100 km on the Tuskhorn Loop, over as many real rides as it takes', () => {
-    const outfit = CATALOG.filter((i) => i.unlock.kind === 'route').map((i) => i.id)
+    const outfit = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'tuskhorn-loop').map((i) => i.id)
     expect(outfit.sort()).toEqual(['back.mountaineer', 'eyewear.mountaineer', 'helmet.mountaineer', 'jersey.mountaineer', 'pants.mountaineer'])
     const loop = (m: number, over: Partial<UnlockRide> = {}) => ride({ course: { id: 'tuskhorn-loop', m }, ...over })
     const open = (rides: UnlockRide[]) => outfit.filter((id) => computeUnlocks(input({ rides })).unlocked.has(id))
@@ -43,6 +43,16 @@ describe('computeUnlocks', () => {
     expect(computeUnlocks(input({ rides: short })).progress['jersey.mountaineer']).toEqual({ value: 99.6, target: 100 })
     expect(open([...short, loop(400)])).toEqual(outfit)
     expect(open([loop(100_000)])).toEqual(outfit)
+  })
+
+  it('opens the desert outfit at 100 km in Rustback Canyon, and neither route opens the other’s', () => {
+    const outfit = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'rustback-canyon').map((i) => i.id)
+    expect(outfit.sort()).toEqual(['back.desert', 'eyewear.desert', 'helmet.desert', 'jersey.desert', 'pants.desert'])
+    const on = (id: string, m: number) => computeUnlocks(input({ rides: [ride({ course: { id, m } })] })).unlocked
+    expect(outfit.filter((id) => on('rustback-canyon', 99_000).has(id))).toEqual([])
+    expect(outfit.filter((id) => on('rustback-canyon', 100_000).has(id))).toEqual(outfit)
+    expect(outfit.filter((id) => on('tuskhorn-loop', 100_000).has(id))).toEqual([])
+    expect(on('rustback-canyon', 100_000).has('back.mountaineer')).toBe(false)
   })
 
   it('opens only the free items for a new rider', () => {

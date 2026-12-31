@@ -524,7 +524,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
     const hr = 3.6
     body.disc(X, Y, hr, K.skin)
     // the shop's riders have no hair of their own
-    if (look && !rider) Wd.hair(body, look.body, X, Y)
+    if (look && !rider && look.helmet.shape !== 'desert') Wd.hair(body, look.body, X, Y)
     if (rider === 'hog-rider') Wd.hogHead(body, X, Y)
     if (!look || !Wd.dome(body, look.helmet, X, Y)) {
       for (let dy = -Math.ceil(hr + 1); dy <= 0; dy++) {

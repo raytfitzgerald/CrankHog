@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { BELLY, BONE, COACH_INK, darken, HIDE, HIDE_DARK, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
+import { BELLY, BONE, COACH_INK, darken, DESERT, HIDE, HIDE_DARK, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import { SHIELD } from '../pixel-road/extras/rider'
@@ -195,6 +195,29 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
         ],
         back ? P('#c8102e') : P('#8f0b20'),
       )
+      return
+    }
+    case 'desert': {
+      // to the ankle, torn at the hem, a dark band woven in above it
+      const w = Math.sin(t * 0.6) * 1.2
+      const [near, far] = back ? [DESERT.sand, DESERT.sandDark] : [DESERT.sandDark, darken(DESERT.sandDark, 0.78)]
+      a.poly(
+        [
+          [cx - 11, U(47)],
+          [cx + 11, U(47)],
+          [cx + 16 + w, U(5)],
+          [cx + 12 + w, U(8)],
+          [cx + 8, U(3)],
+          [cx + 3, U(7)],
+          [cx - 2 + w, U(3)],
+          [cx - 7, U(7)],
+          [cx - 11, U(4)],
+          [cx - 16, U(6)],
+        ],
+        P(near),
+      )
+      a.line(cx - 15, U(13), cx + 15 + w, U(13), P(DESERT.pouch), 2)
+      if (back) for (const x of [-8, -2, 5]) a.line(cx + x * 0.7, U(45), cx + x * 1.4, U(16), P(far), 1)
       return
     }
     case 'jetpack':

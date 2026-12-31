@@ -211,6 +211,9 @@ export function buildHelmet(h: HelmetLook): THREE.Group {
     }
     case 'alpine':
       return buildClimbingHelmet(h)
+    // the desert hood is cut to the head it's on (desert/)
+    case 'desert':
+      return g
     case 'crested':
       g.add(spartanHelm())
       break

@@ -249,7 +249,7 @@ export class Extras3D {
       }
       const e = EYES[rig.sex]
       eyes = new THREE.Vector3(e.x, e.y, e.z).sub(rig.headCentre).setX(e.x)
-      if (rig.helmetObject) helmTop = new THREE.Box3().setFromObject(rig.helmetObject).max.y - rig.headCentre.y
+      if (rig.helmetObject) helmTop = rig.crownY - rig.headCentre.y
       rig.root.add(headF, backF, pelF, handF, handLF)
       rig.bone('Head').attach(headF)
       spine.attach(backF)

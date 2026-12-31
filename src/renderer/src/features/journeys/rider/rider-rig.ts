@@ -14,6 +14,7 @@ import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
 import type { Cape } from './wardrobe/spartan/cape'
 import { wearSpartan } from './wardrobe/spartan'
+import { wearDesert } from './wardrobe/desert'
 import { wearMountaineer } from './wardrobe/mountaineer'
 import { PROPELLER, buildHelmet } from './wardrobe/helmets'
 import { goldMaterial, type Posture, type ShopBuilt, type ShopFit, type ShopRig, type ShopState } from './wardrobe/shop-bikes'
@@ -532,7 +533,7 @@ export class RiderRig {
     if (!bare) {
       const helmet = buildHelmet(wear.helmet)
       helmet.position.copy(rig.headCentre)
-      if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'alpine') {
+      if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'alpine' && wear.helmet.shape !== 'desert') {
         helmet.position.y += HELMET_UP.up
         helmet.rotation.x = -deg(HELMET_UP.back)
         rig.helmetLifted = true
@@ -556,7 +557,7 @@ export class RiderRig {
     }
     // her ponytail, out from under the back of the helmet (none on a bald or hairless head)
     // (nor out of a closed helm)
-    if (sex === 'female' && bare !== 'bald' && !hairless && (bare || wear.helmet.shape !== 'crested')) {
+    if (sex === 'female' && bare !== 'bald' && !hairless && (bare || (wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'desert'))) {
       const tie = new THREE.Vector3(0, eyes.y - TIE_BELOW_EYES, 0)
       tie.z = backOfHead(skinned, tie.y) - 0.006
       const tail = buildPonytail(wear.body.hair)
@@ -577,7 +578,7 @@ export class RiderRig {
       bone(piece.bone).attach(piece.mesh)
     }
 
-    for (const { bone: on, made } of wearMountaineer(wear, skinned, bone)) {
+    for (const { bone: on, made } of [...wearMountaineer(wear, skinned, bone), ...wearDesert(wear, skinned, bone, !!bare)]) {
       rig.root.add(made)
       bone(on).attach(made)
     }
@@ -963,6 +964,8 @@ export class RiderRig {
   /** The Spartan's cape, a cloth of its own; `calm` (Reduce Motion) lets it hang with nothing fluttering. */
   cape: Cape | null = null
   private calm = false
+  /** On a device that can't keep up: any cloth on the back takes one step a frame at most (Cape.light). */
+  lightCloth = false
 
   /** Whether the helmet is worn up off the brow already (HELMET_UP: shades, or up close). */
   helmetLifted = false
@@ -970,6 +973,12 @@ export class RiderRig {
   /** The helmet worn (null for none, or a worn head), for the wardrobe's extras to sit over. */
   get helmetObject(): THREE.Object3D | null {
     return this.helmet
+  }
+
+  /** The top of what's on the head, for a hat to sit on: the helmet, or the desert's hood, which is cut to the head (wardrobe/desert). */
+  get crownY(): number {
+    const top = this.helmet ? new THREE.Box3().setFromObject(this.helmet).max.y : -Infinity
+    return Number.isFinite(top) ? top : this.headTop + 0.02
   }
 
   /** The wheels, rear then front, in the bike's frame. */

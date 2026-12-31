@@ -5,7 +5,12 @@ import { launchApp, type Launched } from './launch'
 // stopped, and drawn in 3D from the app's own files with nothing downloaded, Real map off or not.
 let ctx: Launched
 const outside: string[] = []
-const LAP_M = 46_633
+const ROUTES = [
+  { id: 'tuskhorn-loop', name: 'Tuskhorn Loop', lapM: 46_633, atM: 20_500, lap: '46.6 km a lap', progress: 'You’ve ridden 1.4 laps. Your next ride carries on 20.5 km into the lap.' },
+  // just before the arch
+  { id: 'rustback-canyon', name: 'Rustback Canyon', lapM: 39_949, atM: 6_500, lap: '39.9 km a lap', progress: 'You’ve ridden 1.2 laps. Your next ride carries on 6.5 km into the lap.' },
+] as const
+type Route = (typeof ROUTES)[number]
 
 test.beforeAll(async () => {
   ctx = await launchApp({ sim: true, webgl: true })
@@ -21,9 +26,9 @@ test.afterAll(async () => {
   await ctx?.close()
 })
 
-/** A loop ridden before, as far as 20.5 km into its second lap: simulated rides never move one, so it's put there. */
-async function ridden(page: Page) {
-  await page.evaluate(async (lap) => {
+/** A loop ridden before, as far as `atM` into its second lap: simulated rides never move one, so it's put there. */
+async function ridden(page: Page, route: Route) {
+  await page.evaluate(async ({ id, name, lapM, atM }) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open('freegaz')
       req.onsuccess = () => resolve(req.result)
@@ -32,26 +37,26 @@ async function ridden(page: Page) {
     const at = Date.now() - 86_400_000
     const tx = db.transaction('journeys', 'readwrite')
     tx.objectStore('journeys').put({
-      id: 'j-tuskhorn-loop-test', courseId: 'tuskhorn-loop', name: 'Tuskhorn Loop', kind: 'nature', lengthM: lap, progressM: 20_500, createdAt: at, updatedAt: at, finishedAt: null, loop: true,
-      rides: [{ rideId: 'before', at, fromM: 0, toM: lap + 20_500 }],
+      id: `j-${id}-test`, courseId: id, name, kind: 'nature', lengthM: lapM, progressM: atM, createdAt: at, updatedAt: at, finishedAt: null, loop: true,
+      rides: [{ rideId: 'before', at, fromM: 0, toM: lapM + atM }],
     })
     await new Promise((resolve) => (tx.oncomplete = resolve))
     db.close()
-  }, LAP_M)
+  }, route)
   // the app doesn't hear of a row put in behind its back
   await page.reload()
 }
 
-test('the Tuskhorn Loop is ridden from the Routes page, on from where it stopped, in 3D, and downloads nothing', async () => {
+for (const route of ROUTES) test(`${route.name} is ridden from the Routes page, on from where it stopped, in 3D, and downloads nothing`, async () => {
   const { page } = ctx
-  await ridden(page)
+  await ridden(page, route)
   await page.getByRole('link', { name: 'Routes', exact: true }).click()
-  const card = page.getByTestId('nature-route-card').filter({ hasText: 'Tuskhorn Loop' })
-  await expect(card).toContainText('46.6 km a lap')
+  const card = page.getByTestId('nature-route-card').filter({ hasText: route.name })
+  await expect(card).toContainText(route.lap)
   await expect(card).toContainText('Last ridden')
-  await expect(page.getByTestId('nature-route-soon')).toHaveCount(3)
+  await expect(page.getByTestId('nature-route-soon')).toHaveCount(2)
   await card.click()
-  await expect(page.getByTestId('nature-route-progress')).toHaveText('You’ve ridden 1.4 laps. Your next ride carries on 20.5 km into the lap.')
+  await expect(page.getByTestId('nature-route-progress')).toHaveText(route.progress)
   outside.length = 0
   await page.getByTestId('nature-route-free').click()
   await expect(page.getByRole('heading', { name: 'Just ride' })).toBeVisible()

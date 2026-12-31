@@ -25,6 +25,7 @@ describe('unlockLabel', () => {
   it('names the road an outfit is earned on, and how far along it the rider is', () => {
     expect(unlockLabel({ kind: 'route', courseId: 'tuskhorn-loop', km: 100 }, 'metric')).toBe('Ride 100 km in total on the Tuskhorn Loop')
     expect(unlockLabel({ kind: 'route', courseId: 'tuskhorn-loop', km: 100 }, 'imperial')).toBe('Ride 63 mi in total on the Tuskhorn Loop')
+    expect(unlockLabel({ kind: 'route', courseId: 'rustback-canyon', km: 100 }, 'metric')).toBe('Ride 100 km in total in Rustback Canyon')
     expect(progressLabel({ kind: 'route', courseId: 'tuskhorn-loop', km: 100 }, { value: 46.7, target: 100 }, 'metric')).toBe('46 of 100 km')
   })
 
