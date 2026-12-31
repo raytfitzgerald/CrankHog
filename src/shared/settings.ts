@@ -391,8 +391,8 @@ export const CommunityPrefsSchema = z.object({
   shareSessions: z.boolean().default(false),
   /**
    * The rider's runs, swims and other sessions go in friends' feed and on their leaderboards, with kudos and comments
-   * (profiles.every_sport). Off until they turn it on (Ray, 30 Dec 2026): off, Community shows them as before, on the
-   * profile alone, and sessions they logged themselves don't go up at all.
+   * (profiles.every_sport), and theirs in this rider's. Off until they turn it on (Ray, 30 Dec 2026): off, their feed and
+   * leaderboards are rides alone, whatever friends have on, their own other sports stay on the profile, and sessions they logged themselves don't go up at all.
    */
   everySport: z.boolean().default(false),
   /**

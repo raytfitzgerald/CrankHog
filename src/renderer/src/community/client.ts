@@ -135,7 +135,7 @@ export const community = {
   sportShares: (from: number, to: number, userId?: string, feed = false) => call<SportShare[]>({ op: 'sportShares', from, to, ...(userId ? { userId } : {}), ...(feed ? { feed } : {}) }),
   garminShare: (id: string, from: 'ride' | 'sport') => call<{ ride: FeedActivity | null; sport: SportShare | null; bytes: Uint8Array | null } | null>({ op: 'garminShare', id, from }),
   activities: (from: number, to: number) => call<FeedActivity[]>({ op: 'activities', from, to }),
-  feed: (limit = 30, before?: number) => call<Feed>({ op: 'feed', limit, ...(before !== undefined ? { before } : {}) }),
+  feed: (everySport: boolean, limit = 30, before?: number) => call<Feed>({ op: 'feed', limit, everySport, ...(before !== undefined ? { before } : {}) }),
   riderActivities: (userId: string, filter: ActivityFilter, limit = ACTIVITIES_PAGE, before?: number | null, hide: readonly TotalsKind[] = []) =>
     call<ActivitiesPage>({ op: 'riderActivities', userId, filter, limit, ...(before != null ? { before } : {}), ...(hide.length > 0 ? { hide: [...hide] } : {}) }),
   ride: (activityId: string) => call<SharedActivity | null>({ op: 'ride', activityId }),

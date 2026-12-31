@@ -70,7 +70,7 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'activities':
       return api.activities(op.from, op.to)
     case 'feed':
-      return api.feed(op.limit, op.before)
+      return api.feed(op.limit, op.before, op.everySport)
     case 'riderActivities':
       return api.riderActivities(op.userId, op.filter, op.limit, op.before, op.hide ?? [])
     case 'ride':

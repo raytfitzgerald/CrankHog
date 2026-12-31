@@ -606,7 +606,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('sportShares'), from: z.number(), to: z.number(), userId: Uuid.optional(), feed: z.boolean().optional() }),
   z.object({ op: z.literal('garminShare'), id: Uuid, from: z.enum(['ride', 'sport']) }),
   z.object({ op: z.literal('activities'), from: z.number(), to: z.number() }),
-  z.object({ op: z.literal('feed'), limit: z.number().int().min(1).max(100), before: z.number().optional() }),
+  z.object({ op: z.literal('feed'), limit: z.number().int().min(1).max(100), before: z.number().optional(), everySport: z.boolean() }),
   // a rider's profile's Activities tab (core/community/rider-activities.ts)
   z.object({ op: z.literal('riderActivities'), userId: Uuid, filter: z.enum(ACTIVITY_FILTERS), limit: z.number().int().min(1).max(50), before: z.number().optional(), hide: z.array(z.enum(TOTALS_KINDS)).max(2).optional() }),
   z.object({ op: z.literal('ride'), activityId: Uuid }),
