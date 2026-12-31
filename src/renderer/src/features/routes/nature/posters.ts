@@ -2,6 +2,7 @@
 // (Jackson, December 2026: "each ride should be represented by only the still"). A route that can be ridden has a wide
 // picture too, for the large spot. One that's still to come has a drawing that stands in until it's built.
 import './posters.css'
+import bristlefernWide from './stills/bristlefern-coast-wide.jpg'
 import bristlefern from './stills/bristlefern-coast.jpg'
 import cindermaw from './stills/cindermaw-island.jpg'
 import rustbackWide from './stills/rustback-canyon-wide.jpg'
@@ -42,6 +43,13 @@ export const POSTERS: Readonly<Record<string, RoutePoster>> = {
     wide: tuskhornWide,
     lettering: { family: '"Nature Tuskhorn"', fill: 'linear-gradient(#ffffff 35%, #bcd9f2)', size: '20.5cqw', largeSize: '11cqw', lineHeight: 0.95 },
   },
+  'bristlefern-coast': {
+    words: 'Mossy giants, sea cliffs and two old castles',
+    country: 'Rainforest and sea cliffs',
+    still: bristlefern,
+    wide: bristlefernWide,
+    lettering: { family: '"Nature Bristlefern"', fill: 'linear-gradient(#f4ffd9 30%, #b5dc7a)', size: '19cqw', largeSize: '10cqw', lineHeight: 1 },
+  },
   'rustback-canyon': {
     words: 'Striped walls, stone arches and a rim of buttes',
     country: 'Red rock desert',
@@ -51,16 +59,8 @@ export const POSTERS: Readonly<Record<string, RoutePoster>> = {
   },
 }
 
-/** The routes to come, whose names and countries Jackson picked. */
+/** The route to come, whose name and country Jackson picked. */
 export const COMING: readonly (Poster & { id: string; name: string })[] = [
-  {
-    id: 'bristlefern-coast',
-    name: 'Bristlefern Coast',
-    words: 'Mossy giants, ferns and sea stacks in the surf',
-    country: 'Rainforest and sea cliffs',
-    still: bristlefern,
-    lettering: { family: '"Nature Bristlefern"', fill: 'linear-gradient(#f4ffd9 30%, #b5dc7a)', size: '19cqw', largeSize: '10cqw', lineHeight: 1 },
-  },
   {
     id: 'cindermaw-island',
     name: 'Cindermaw Island',

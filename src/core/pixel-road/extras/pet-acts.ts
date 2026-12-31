@@ -56,7 +56,7 @@ export const tossFed = (fed: number, s: number): number => (s < TOSS.burp ? Math
 export const TRICKS: readonly PetActKind[] = ['flip', 'fetch', 'howl']
 
 /** The pets that fly: a flip is a loop, and a fetch is caught in the air. */
-const FLYERS: ReadonlySet<PetKind> = new Set<PetKind>(['drone', 'ghost', 'ufo', 'drake', 'dragon', 'elder', 'phoenix', 'croc'])
+const FLYERS: ReadonlySet<PetKind> = new Set<PetKind>(['drone', 'ghost', 'ufo', 'drake', 'dragon', 'elder', 'phoenix', 'croc', 'orca'])
 export const petFlies = (kind: PetKind): boolean => FLYERS.has(kind)
 
 // ---- hats ----
@@ -95,6 +95,8 @@ const HEADS = new Map<readonly string[], Vec>([
   [ART.shark[1]!, [14.5, 3]],
   [ART.croc[0]!, [22, 1]],
   [ART.croc[1]!, [22, 1]],
+  [ART.orca[0]!, [19.5, 4]],
+  [ART.orca[1]!, [19.5, 4]],
   [ART.sandworm[0]!, [21, 2]],
   [ART.sandworm[1]!, [21, 2]],
 ])

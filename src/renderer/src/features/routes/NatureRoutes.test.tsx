@@ -32,10 +32,14 @@ describe('the nature routes on the Routes page', () => {
   it('shows a route with its numbers, and opens it', () => {
     render(<NatureRoutes onNotice={() => {}} />)
     const cards = screen.getAllByTestId('nature-route-card')
-    const shown = [['Tuskhorn Loop', '46.6 km a lap', '927 m of climbing', 'Snowy mountains'], ['Rustback Canyon', '39.9 km a lap', '367 m of climbing', 'Red rock desert']]
     expect(cards).toHaveLength(NATURE.length)
-    shown.forEach((words, i) => words.forEach((w) => expect(within(cards[i]!).getByText(w)).toBeTruthy()))
-    fireEvent.click(cards[1]!)
+    const card = cards.find((c) => within(c).queryByText('Tuskhorn Loop'))!
+    const coast = cards.find((c) => within(c).queryByText('Bristlefern Coast'))!
+    const canyon = cards.find((c) => within(c).queryByText('Rustback Canyon'))!
+    for (const words of ['39.9 km a lap', '367 m of climbing', 'Red rock desert']) expect(within(canyon).getByText(words)).toBeTruthy()
+    for (const words of ['36.7 km a lap', '505 m of climbing', 'Rainforest and sea cliffs']) expect(within(coast).getByText(words)).toBeTruthy()
+    for (const words of ['Tuskhorn Loop', '46.6 km a lap', '927 m of climbing', 'Snowy mountains']) expect(within(card).getByText(words)).toBeTruthy()
+    fireEvent.click(card)
     expect(screen.getByTestId('nature-route-detail')).toBeTruthy()
   })
 

@@ -762,6 +762,13 @@ export function riderLayer(
     return onRider
   }
 
+  /** How much a made-up country's houses crowd the road where someone is, 0 to 1. */
+  const narrowAt = (p: Placed): number => {
+    if (!land) return 0
+    const at = land.scene.spot(p.lon, p.lat)
+    return land.scene.narrowAt(at.x, at.y)
+  }
+
   /** The ground as the map draws it `d` m ahead of someone, or null where it hasn't loaded (MapLibre answers 0 there). */
   const groundAhead = (p: Placed, d: number): number | null => {
     const h = (p.heading * Math.PI) / 180
@@ -1330,7 +1337,7 @@ export function riderLayer(
       // the pet's trick or treat (Hogbucks), on the rider's own screen only
       const sillyIn = sillyNow()
       riderExtras?.setPetAct(sillyIn?.petAct ?? null)
-      riderExtras?.update(dt, { speedMps: r.speedMps, effort: r.effort, gradePct: r.gradePct, moving: r.speedMps > 0.2, still: reducedMotion(), overFtp: overFtp.update(r.effort, now / 1000) })
+      riderExtras?.update(dt, { speedMps: r.speedMps, effort: r.effort, gradePct: r.gradePct, moving: r.speedMps > 0.2, still: reducedMotion(), overFtp: overFtp.update(r.effort, now / 1000), narrow: narrowAt(r) })
       if (coach) {
         coach.root.visible = !!frame.coach
         if (frame.coach) place(coach, frame.coach, dt)
@@ -1343,7 +1350,7 @@ export function riderLayer(
         if (!e?.rig) continue
         e.rig.root.visible = true
         place(e.rig, f.placed, dt)
-        e.extras?.update(dt, { speedMps: f.placed.speedMps, effort: f.placed.effort, gradePct: f.placed.gradePct, moving: f.placed.speedMps > 0.2, still })
+        e.extras?.update(dt, { speedMps: f.placed.speedMps, effort: f.placed.effort, gradePct: f.placed.gradePct, moving: f.placed.speedMps > 0.2, still, narrow: narrowAt(f.placed) })
       }
       const at = rider?.root.position ?? local(r.lon, r.lat, r.ele)
       if (!land) for (const g of grounds) g.update(pointAt(points, frame.atM + frame.dir * g.level.aheadM), r.ele, local, at)

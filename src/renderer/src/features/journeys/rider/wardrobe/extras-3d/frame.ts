@@ -36,6 +36,8 @@ export interface Ride3D {
   noFire?: boolean
   /** Over FTP, with some give (core/pixel-road/extras/latch.ts); left out, from `effort` alone. */
   overFtp?: boolean
+  /** Between houses close on the road, 0 to 1: a pet at the rider's side comes in over their shoulder. */
+  narrow?: number
 }
 
 /** What an item gets to build with. */
@@ -397,6 +399,7 @@ export class Extras3D {
     // nothing burns on the rickshaw, which carries Sir Loin (never cooked): a dragon's breath, embers, exhaust go out
     r.noFire = ride.noFire || fireFree(this.k.bikeFrame)
     r.overFtp = ride.overFtp
+    r.narrow = ride.narrow
     // (the avatar places the group itself: its pet stands beside it)
     if (follow) {
       const root = this.k.rig.root
@@ -412,7 +415,7 @@ export class Extras3D {
     // held still (Reduce Motion), everything is drawn once as it is and then left alone, but drawn once more when
     // what the ride sets off changes: going over FTP or back under (lasers, fire, smoke), or a climb starting or
     // ending (the elder's fire)
-    const cue = ((ride.overFtp ?? ride.effort >= 1) ? 1 : 0) + (ride.gradePct >= 3 ? 2 : 0)
+    const cue = ((ride.overFtp ?? ride.effort >= 1) ? 1 : 0) + (ride.gradePct >= 3 ? 2 : 0) + ((ride.narrow ?? 0) > 0.5 ? 4 : 0)
     const frozen = ride.still && this.posed && cue === this.cue
     this.posed = true
     this.cue = cue

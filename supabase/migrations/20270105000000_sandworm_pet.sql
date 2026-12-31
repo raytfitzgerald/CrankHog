@@ -1,5 +1,5 @@
 -- The sandworm, the pet earned in Rustback Canyon (core/wardrobe/look.ts), can have treats and go on a diet like the rest.
--- The list also has the orca, whose own migration may run before or after this one.
+-- The list also has the orca (20270104000000_orca_pet.sql).
 
 /** Whether `p` is one of the wardrobe's pets (core/wardrobe/look.ts PetKind, less `none`; a test keeps them the same). */
 create or replace function public.hogbucks_pet_ok(p text) returns boolean

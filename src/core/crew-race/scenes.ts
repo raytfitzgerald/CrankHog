@@ -132,7 +132,7 @@ export const PET_FEET = BANNER_G - 3
 /** Where a pet may reach: under the beam (a full one's crown too), down to the ground. */
 export const PET_ROOM = { sky: BEAM_BOX.y + BEAM_BOX.h + 3, ground: BANNER_G } as const
 /** Each flyer's height on the banner, art px down: its middle (the ghost and the UFO by their feet, as they're drawn). */
-const FLY_Y: Partial<Record<PetKind, number>> = { drone: 40, ghost: 58, ufo: 38, drake: 46, dragon: 46, elder: 50, phoenix: 44, croc: 42 }
+const FLY_Y: Partial<Record<PetKind, number>> = { drone: 40, ghost: 58, ufo: 38, drake: 46, dragon: 46, elder: 50, phoenix: 44, croc: 42, orca: 44 }
 /** A flyer's height on the banner, art px down. */
 export const petFlyY = (kind: PetKind): number => FLY_Y[kind] ?? 44
 

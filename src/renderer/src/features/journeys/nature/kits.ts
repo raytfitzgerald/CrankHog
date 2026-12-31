@@ -1,5 +1,6 @@
 import type { Cover, CountryHour, CountryLook, Part, RoadPath } from '@core/nature'
 import type * as THREE from 'three'
+import { bristlefernKit } from './bristlefern/kit'
 import type { CountryUniforms } from './country-shaders'
 import type { GroundUniforms } from './ground-material'
 import { rustbackKit } from './rustback'
@@ -64,7 +65,8 @@ export interface KitContext {
 export interface CountryKit {
   /** `mirror` is the ground as it is in a lake's picture. */
   ground?: (u: CountryUniforms, ground: GroundUniforms, mirror: boolean) => THREE.Material
-  road?: (u: CountryUniforms) => THREE.Material
+  /** The road's own look. */
+  road?: (u: CountryUniforms, sky: SkyUniforms) => THREE.Material
   plants?: (c: KitContext, ask: (kind: string, i: number, j: number) => void) => Flora
   extras?: (c: KitContext) => Extras
   /** The picture of what covers the ground, once it's worked out (core/nature cover.ts). */
@@ -73,5 +75,6 @@ export interface CountryKit {
 
 /** Made afresh for each scene, so nothing's shared between two. */
 export const KITS: Readonly<Record<string, () => CountryKit>> = {
+  'bristlefern-coast': bristlefernKit,
   'rustback-canyon': rustbackKit,
 }

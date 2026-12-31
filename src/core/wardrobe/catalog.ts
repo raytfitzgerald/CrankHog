@@ -45,6 +45,7 @@ const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
 /** 100 km on the Tuskhorn Loop, over as many rides as it takes (Jackson's call, December 2026). */
 const RUSTBACK: Unlock = { kind: 'route', courseId: 'rustback-canyon', km: 100 }
 const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
+const BRISTLEFERN: Unlock = { kind: 'route', courseId: 'bristlefern-coast', km: 100 }
 /** The dunes of Rustback Canyon crossed on uneven legs (Jackson's call, December 2026): hidden until it's done. */
 const SANDWALK: Unlock = { kind: 'find', id: 'sandwalk' }
 const SNOW = '#eef2f5'
@@ -315,6 +316,11 @@ const canyonExtras: AnyItem[] = [
   { ...item('pet', 'sandworm', 'Sandworm', { kind: 'sandworm' }, RUSTBACK), blurb: 'A small one, plated like the canyon it came out of. It brings its own sand and leaves some everywhere.' },
 ]
 
+// The orca, earned on Bristlefern Coast.
+const coastExtras: AnyItem[] = [
+  { ...item('pet', 'orca', 'Orca', { kind: 'orca' }, BRISTLEFERN), blurb: 'Followed you off the coast and never went back. It blows when you go over FTP, and leaps when it feels like it.' },
+]
+
 // ---------- the brainrot set ----------
 // Behind the second secret: the word typed anywhere turns the whole app into a brainrot one for a while, and whoever
 // comes back out finds these waiting (and the coach who comes with them). Kit in the deep-fried colours, and an extra
@@ -434,7 +440,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...romanExtras, ...mountainExtras, ...canyonExtras, ...brainrot,
+  ...romanExtras, ...mountainExtras, ...coastExtras, ...canyonExtras, ...brainrot,
   ...shop,
 ]
 

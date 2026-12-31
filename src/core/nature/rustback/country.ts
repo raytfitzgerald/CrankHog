@@ -36,7 +36,7 @@ export function dunes(x: number, y: number): number {
   return 24 * big + 4.5 * small
 }
 
-function shape(x: number, y: number, z: number, near: boolean, roadM: number): number {
+function shape(x: number, y: number, z: number, near: boolean, _land: Land, roadM: number): number {
   const sand = sandAt(x, y, z)
   // low swells and washes
   let h = z + ((noise(x / 58, y / 58) - 0.5) * 3 + (noise(x / 17, y / 17) - 0.5) * 0.9) * (1 - sand)

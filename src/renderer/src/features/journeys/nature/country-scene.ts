@@ -110,7 +110,7 @@ export class CountryScene {
     const ground = this.kit.ground ?? groundMaterial
     this.ground = ground(this.u, this.groundU, false)
     this.groundMirror = ground(this.u, this.groundU, true)
-    this.road = (this.kit.road ?? roadMaterial)(this.u)
+    this.road = this.kit.road?.(this.u, this.skyU) ?? roadMaterial(this.u)
     this.group.matrixAutoUpdate = false
     const context: KitContext = { path, u: this.u, sky: this.skyU, groundAt: (x, y) => this.groundAt(x, y), mirrored: MIRRORED, ask: (id) => this.client?.ask({ type: 'part', id }) }
     const grow = (kind: string, i: number, j: number) => this.client?.ask({ type: 'plant', id: `${kind}/${i}/${j}`, kind, i, j })
@@ -306,6 +306,11 @@ export class CountryScene {
   /** Where a place on the globe is here: x east and z south of the middle. */
   spot(lon: number, lat: number): { x: number; y: number } {
     return toCountry(this.country, lat, lon)
+  }
+
+  /** How much the houses crowd the road at a place, 0 to 1. */
+  narrowAt(x: number, y: number): number {
+    return this.country.narrow?.(x, y) ?? 0
   }
 
   /** How much of the sun gets to a place past the mountains, never quite none. */

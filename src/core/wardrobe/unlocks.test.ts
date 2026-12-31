@@ -45,6 +45,15 @@ describe('computeUnlocks', () => {
     expect(open([loop(100_000)])).toEqual(outfit)
   })
 
+  it('opens the orca at 100 km on Bristlefern Coast, never by riding the other nature route', () => {
+    const earned = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'bristlefern-coast').map((i) => i.id)
+    expect(earned).toEqual(['pet.orca'])
+    const on = (id: string, m: number) => ride({ course: { id, m } })
+    const open = (rides: UnlockRide[]) => computeUnlocks(input({ rides })).unlocked.has('pet.orca')
+    expect(open([on('bristlefern-coast', 73_000), on('tuskhorn-loop', 100_000)])).toBe(false)
+    expect(open([on('bristlefern-coast', 73_000), on('bristlefern-coast', 27_000)])).toBe(true)
+  })
+
   it('opens the sandworm at 100 km in Rustback Canyon, never by riding the other nature route', () => {
     const earned = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'rustback-canyon').map((i) => i.id)
     expect(earned).toEqual(['pet.sandworm'])

@@ -350,7 +350,13 @@ export class Land {
     if (road.d < 140) {
       // a verge level with the road, a shallow ditch, then up or down to the hillside
       const side = road.z - 0.1 - (road.d > 3.4 && road.d < 6 ? 0.18 : 0)
-      z = side + (z - side) * smooth(4.2, 14 + (this.country.vergeM ?? 90) * smooth(0, 60, Math.abs(z - road.z)), road.d)
+      const verged = side + (z - side) * smooth(4.2, 14 + (this.country.vergeM ?? 90) * smooth(0, 60, Math.abs(z - road.z)), road.d)
+      z = verged + (z - verged) * (this.country.spans?.(x, y) ?? 0)
+      // a crag on the lip of a cliff would hide what's below it
+      if (this.country.lipM && road.d < this.country.lipM) {
+        const open = road.z - 0.2 - 0.02 * road.d + 4 * Math.max(0, this.fileHeight(x, y) - road.z + 0.3)
+        if (z > open) z = open + (z - open) * smooth(this.country.lipM * 0.6, this.country.lipM, road.d)
+      }
     }
     return z
   }
@@ -358,7 +364,7 @@ export class Land {
   private wild(x: number, y: number, detail: Detail, roadM: number): number {
     const { shape } = this.country
     let z = this.round(x, y)
-    if (shape) return shape(x, y, z, detail > 1, roadM)
+    if (shape) return shape(x, y, z, detail > 1, this, roadM)
     const rough = this.rough(x, y)
     if (rough > 0.004) z += rough * crags(x, y, CRAG_FROM, detail > 1 ? 8 : 6)
     z += (noise(x / 38, y / 38) - 0.5) * 5 * (1 - rough) + (noise(x / 11, y / 11) - 0.5) * 1.1

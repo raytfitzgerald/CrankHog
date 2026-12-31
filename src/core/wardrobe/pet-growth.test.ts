@@ -42,9 +42,7 @@ describe('pets that grow with treats', () => {
       .filter((k) => k !== 'none')
     expect([...PET_KINDS].sort()).toEqual([...new Set(kinds)].sort())
     const sql = /p in \(([^)]*)\)/s.exec(petList)![1]!
-    const checked = [...sql.matchAll(/'([a-z]+)'/g)].map((m) => m[1]!)
-    // the orca comes with another branch, and the list may already have it
-    expect(checked.filter((k) => k !== 'orca').sort()).toEqual([...PET_KINDS].filter((k) => (k as string) !== 'orca').sort())
+    expect([...sql.matchAll(/'([a-z]+)'/g)].map((m) => m[1]).sort()).toEqual([...PET_KINDS].sort())
   })
 
   it('put the count on the look’s pet, and none on a look with no pet', () => {

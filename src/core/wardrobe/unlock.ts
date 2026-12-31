@@ -36,8 +36,8 @@ export type Unlock =
   | { kind: 'mission'; id: 'hoarfrost' }
   /** A hidden thing done on a real ride (core/ride/finds.ts), unlisted until then as a mission's kit is, and open from the saved ride on every device. */
   | { kind: 'find'; id: FindId }
-  /** Ridden on one course, ever, over as many rides as it takes: the mountaineer's outfit on the Tuskhorn Loop. */
-  | { kind: 'route'; courseId: 'tuskhorn-loop' | 'rustback-canyon'; km: number }
+  /** Ridden on one course, ever, over as many rides as it takes: the mountaineer's outfit on the Tuskhorn Loop, the orca on Bristlefern Coast, the sandworm in Rustback Canyon. */
+  | { kind: 'route'; courseId: 'tuskhorn-loop' | 'bristlefern-coast' | 'rustback-canyon'; km: number }
   /** Bought with Hogbucks in the shop (core/hogbucks/shop.ts): open once the database says the rider owns it. `price` is for its card. */
   | { kind: 'bought'; price: number }
 
