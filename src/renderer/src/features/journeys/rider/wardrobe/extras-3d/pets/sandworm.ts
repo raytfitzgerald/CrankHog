@@ -103,7 +103,7 @@ function throat(): Part {
         [-0.08, 0.6],
         [-0.2, 0.42],
         [-0.34, 0.2],
-        [-0.4, 0.027],
+        [-0.4, 0],
       ] as const
     ).map(([z, r]) => new THREE.Vector3(r * THICK, 0, z)),
   )
@@ -226,9 +226,12 @@ const SWIMS = lie([[0.05, 0.3, 0.75], [0, 0.42, 0.45], [-0.03, 0.34, 0.12], [0, 
 
 export interface Worm {
   rig: Rig
-  /** Its line, mouth to tail: where each bone is and how thick it is there. */
+  /** Its line, mouth to tail, straight along z: where each bone is and how thick it is there. */
   line: THREE.Vector4[]
-  pose: (t: number, p: WormPose) => void
+  /** Works out `line` and opens the mouth. */
+  shape: (t: number, p: WormPose) => void
+  /** Puts its bones along a line, `line` itself or one bent from it. */
+  lay: (line: readonly THREE.Vector4[]) => void
 }
 
 export function worm(skins: WormSkins): Worm {
@@ -244,7 +247,7 @@ export function worm(skins: WormSkins): Worm {
       [`b${i + 1}`, f - i],
     ]
   }
-  const made = (skin: THREE.Material, part: () => Part) => rig.add(new THREE.SkinnedMesh(shape(() => part().geometry(rig)), skin))
+  const made = (skin: THREE.Material, part: () => Part): THREE.SkinnedMesh => rig.add(new THREE.SkinnedMesh(shape(() => part().geometry(rig)), skin))
   made(skins.body, () => slabs(bind))
   made(skins.throat, throat)
   made(skins.petals, petals)
@@ -258,7 +261,7 @@ export function worm(skins: WormSkins): Worm {
   return {
     rig,
     line,
-    pose(t, { rear, open, sink = 0, wind = 1 }) {
+    shape(t, { rear, open, sink = 0, wind = 1 }) {
       let z = lerp(0.75, 0.62, rear)
       line.forEach((p, i) => {
         const s = i * step
@@ -274,6 +277,9 @@ export function worm(skins: WormSkins): Worm {
           p.set(was.x + dx, was.y + dy, z, p.w)
         } else p.set(x, y, z, p.w)
       })
+      hinges.forEach(({ bone, axis }, i) => bone.quaternion.setFromAxisAngle(axis, lerp(-0.42, 0.95, open) + 0.05 * Math.sin(t * 2 + i * 1.7)))
+    },
+    lay(line) {
       bones.forEach((b, i) => {
         const [a, c] = [line[Math.max(0, i - 1)]!, line[Math.min(BONES - 1, i + 1)]!]
         Z.set(a.x - c.x, a.y - c.y, a.z - c.z).normalize()
@@ -282,7 +288,6 @@ export function worm(skins: WormSkins): Worm {
         b.position.set(line[i]!.x, line[i]!.y, line[i]!.z)
         b.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z))
       })
-      hinges.forEach(({ bone, axis }, i) => bone.quaternion.setFromAxisAngle(axis, lerp(-0.42, 0.95, open) + 0.05 * Math.sin(t * 2 + i * 1.7)))
     },
   }
 }
@@ -307,12 +312,13 @@ float heap(vec2 q){
   return h+h*.14*(hn(n*34.)-.5);
 }
 `
-/** The ground it's drawn on: a sheet over the worm's whole length. */
+/** The ground it's drawn on: a sheet over the worm's whole length, and where it starts and how long it is. */
+export const SHEET = { from: 0.95, long: 3.6, wide: 1.2 }
 export const heapSheet = (): THREE.BufferGeometry =>
   shape(() => {
-    const g = new THREE.PlaneGeometry(1.2, 3.6, lite() ? 26 : 40, lite() ? 66 : 110)
+    const g = new THREE.PlaneGeometry(SHEET.wide, SHEET.long, lite() ? 26 : 40, lite() ? 66 : 110)
     g.rotateX(-Math.PI / 2)
-    g.translate(0, 0, -0.85)
+    g.translate(0, 0, SHEET.from - SHEET.long / 2)
     return g
   })
 
@@ -373,7 +379,8 @@ export function sandworm(): Pet {
     update(t) {
       // up to look about, then low again, every 11 s or so
       const up = ss(-0.25, 0.75, Math.sin(t * 0.57 + 0.9))
-      w.pose(t, { rear: up, open: lerp(0.2, 0.72, up) + 0.06 * Math.sin(t * 1.3) })
+      w.shape(t, { rear: up, open: lerp(0.2, 0.72, up) + 0.06 * Math.sin(t * 1.3) })
+      w.lay(w.line)
       clock.value = t % 512
       let n = 0
       for (let i = 1; i < BONES && n < through.length; i++) {

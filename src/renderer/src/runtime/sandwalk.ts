@@ -1,6 +1,7 @@
 // Watches a ride in Rustback Canyon for the sandwalk (core/nature/rustback/sandwalk.ts), the hidden thing to find there:
 // a reading a second from the ride store, never work in the ride's own tick.
 import { Sandwalk } from '@core/nature/rustback/sandwalk'
+import { sandwalkNow } from '../finds/sandwalk-now'
 import { announceFind, findsShown, foundOnRide } from '../finds/finds'
 import type { RideJourney } from '../journeys/ride'
 import { liveStore } from '../stores/live'
@@ -21,11 +22,17 @@ export function watchSandwalk(o: { journey: RideJourney | null; movingS: () => n
       foundOnRide('sandwalk')
       made = true
     }
+    sandwalkNow.state = walk.state
+    sandwalkNow.near = walk.near
     // a test's effort is never talked over: it's said once that's done
     if (made && !s.plan?.effort) {
       made = false
       announceFind('sandwalk')
     }
   })
-  return off
+  return () => {
+    off()
+    sandwalkNow.state = 'away'
+    sandwalkNow.near = 0
+  }
 }

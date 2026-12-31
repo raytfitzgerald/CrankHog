@@ -81,7 +81,7 @@ export const PET_ITEMS: Record<string, Item3> = {
   'pet.shark': along('pet.shark', { at: () => [0.1, 0, -1.8] }),
   'pet.croc': along('pet.croc', { at: (t) => [0.9, 1.6 + Math.sin(t * 1.3) * 0.1, -1.2] }),
   // swimming in the road on the rider's right, its head up beside the front wheel
-  'pet.sandworm': along('pet.sandworm', { at: () => [-1.3, 0, 0.25] }),
+  'pet.sandworm': along('pet.sandworm', { at: () => [-1.42, 0, 0.25] }),
   'pet.pigeon': along('pet.pigeon', { size: 1.3, at: () => [0.1, 0, -1.7] }),
   'pet.dog': along('pet.dog', { at: () => [0.1, 0, -1.8] }),
   'pet.crab': along('pet.crab', { at: (t) => [0.1 + Math.sin(t * 3) * 0.25, 0, -1.7] }),

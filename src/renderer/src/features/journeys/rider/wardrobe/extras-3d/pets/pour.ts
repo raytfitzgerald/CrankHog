@@ -21,9 +21,12 @@ const keep = (key: string, m: Mould): void => {
   }
 }
 
-export function pourPet(id: PetId, lite: boolean): Pet {
+export const pourPet = (id: PetId, lite: boolean): Pet => pourFrom(id, lite, MAKERS[id])
+
+/** Something else out of a pet's mould: `make` asks for the shapes the pet does, in the same order. */
+export function pourFrom<T>(id: PetId, lite: boolean, make: () => T): T {
   const key = keyOf(id, lite)
-  const { made, mould } = cast(moulds.get(key) ?? null, lite, MAKERS[id])
+  const { made, mould } = cast(moulds.get(key) ?? null, lite, make)
   keep(key, mould)
   return made
 }

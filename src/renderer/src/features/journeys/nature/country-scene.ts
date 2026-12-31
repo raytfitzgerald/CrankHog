@@ -112,7 +112,7 @@ export class CountryScene {
     this.groundMirror = ground(this.u, this.groundU, true)
     this.road = (this.kit.road ?? roadMaterial)(this.u)
     this.group.matrixAutoUpdate = false
-    const context: KitContext = { u: this.u, sky: this.skyU, groundAt: (x, y) => this.groundAt(x, y), mirrored: MIRRORED, ask: (id) => this.client?.ask({ type: 'part', id }) }
+    const context: KitContext = { path, u: this.u, sky: this.skyU, groundAt: (x, y) => this.groundAt(x, y), mirrored: MIRRORED, ask: (id) => this.client?.ask({ type: 'part', id }) }
     const grow = (kind: string, i: number, j: number) => this.client?.ask({ type: 'plant', id: `${kind}/${i}/${j}`, kind, i, j })
     this.plants = this.kit.plants?.(context, grow) ?? new CountryPlants(this.u, grow, MIRRORED)
     this.extras = this.kit.extras?.(context) ?? null

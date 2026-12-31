@@ -158,13 +158,14 @@ export const DESERT = /* glsl */ `
 /** The river's height at a place, as `cover` keeps it, m; far under everything away from it. */
 export const RIVER_LEVEL = `float riverAt(vec4 cv){return cv.a<.004?-999.:${RIVER_FROM_M}.+cv.a*255.*.25;}`
 
-const LIT = /* glsl */ `
+export const LIT = /* glsl */ `
   reflectedLight.directDiffuse*=gSun*sunBack*deep;
   reflectedLight.indirectDiffuse*=.30+.70*gOpen;
   // lit rock and sand all round it
   reflectedLight.indirectDiffuse+=diffuseColor.rgb*bounce*(.55+.35*(1.-N.y))*(1.45-.75*gOpen);`
 
-const HEAD = `uniform sampler2D shade,hollows,cover;uniform float boxM,sunBack,bare;uniform vec3 deep;float gSun=1.,gOpen=1.;${COUNTRY_PLACE}${DESERT}${RIVER_LEVEL}`
+/** What a shader needs for the ground's own look and light. */
+export const HEAD = `uniform sampler2D shade,hollows,cover;uniform float boxM,sunBack,bare;uniform vec3 deep;float gSun=1.,gOpen=1.;${COUNTRY_PLACE}${DESERT}${RIVER_LEVEL}`
 
 /** The ground: sand, and the same striped rock wherever it's steep. */
 export const desertGround = (shared: CountryUniforms, u: GroundUniforms, s: Strata, mirror: boolean): THREE.MeshLambertMaterial =>

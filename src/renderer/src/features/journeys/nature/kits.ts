@@ -1,4 +1,4 @@
-import type { Cover, CountryHour, CountryLook, Part } from '@core/nature'
+import type { Cover, CountryHour, CountryLook, Part, RoadPath } from '@core/nature'
 import type * as THREE from 'three'
 import type { CountryUniforms } from './country-shaders'
 import type { GroundUniforms } from './ground-material'
@@ -49,6 +49,8 @@ export interface Extras {
 }
 
 export interface KitContext {
+  /** The road through the country. */
+  path: RoadPath
   u: CountryUniforms
   sky: SkyUniforms
   /** The ground's height at a place from the finest square there is, or null before there's one. */
