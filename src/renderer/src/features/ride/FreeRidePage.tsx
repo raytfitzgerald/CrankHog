@@ -23,10 +23,9 @@ import { RideViews } from './RideViews'
 import { WhereTo } from '../journeys/WhereTo'
 import { GuardBanner } from './GuardBanner'
 import { CueBanner } from './CueBanner'
-import { FtpResultCard } from './FtpResultCard'
+import { FinishedRide } from './FinishedRide'
 import { FriendGhostReadout } from './FriendGhostReadout'
 import { RideWithFriendsLine, RidingWithFriends } from './RidingWithFriends'
-import { SavedRideCard } from './SavedRideCard'
 import { IceAxe } from '../missions/IceAxe'
 import { missionsShown } from '../../missions/hoarfrost'
 import { chooseRide } from './setup'
@@ -175,6 +174,7 @@ export function FreeRidePage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-10">
+      <FinishedRide />
       <PageHeader
         title="Just ride"
         subtitle="No plan, just pedals. Switch modes any time."
@@ -219,8 +219,6 @@ export function FreeRidePage() {
         </div>
         <FriendGhostReadout />
         <RidingWithFriends />
-        <FtpResultCard />
-        <SavedRideCard />
         <RecordingBar />
       </div>
 
