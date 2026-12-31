@@ -75,6 +75,7 @@ export function troughCost(u: Unlock): number {
       return u.id === 'journey' ? JOURNEY_MIN : u.id === 'workout-2h' ? 120 : u.id === 'climb-2000' ? climbMin(2000) : 7 * RIDE_MIN
     case 'secret':
     case 'mission':
+    case 'find':
       return Infinity
     case 'bought':
       return u.price

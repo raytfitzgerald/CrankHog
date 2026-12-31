@@ -109,6 +109,8 @@ export interface RideSummary {
    * opens its kit in the wardrobe (on every device, since the ride syncs).
    */
   mission?: { id: 'hoarfrost'; complete: boolean }
+  /** Hidden things done on this ride (FindId, core/ride/finds.ts), which open what they open on every device; an id from a newer build is kept. */
+  finds?: string[]
   fit?: { fileName: string; path?: string; bytes: number }
   uploads?: {
     strava?: { status: 'queued' | 'uploading' | 'done' | 'error' | 'skipped'; activityId?: string; error?: string; at?: number }

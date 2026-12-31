@@ -37,6 +37,7 @@ export interface FinalizeInput {
   extras?: RideExtras
   /** A hidden mission ridden (core/missions), and whether it was ridden to its end. */
   mission?: RideSummary['mission']
+  finds?: readonly string[]
 }
 
 export interface FinalizedRide {
@@ -178,6 +179,7 @@ export function finalizeRide(input: FinalizeInput): FinalizedRide {
     ...(input.imported ? { imported: input.imported } : {}),
     ...(input.extras ? { extras: input.extras } : {}),
     ...(input.mission ? { mission: input.mission } : {}),
+    ...(input.finds?.length ? { finds: [...input.finds] } : {}),
     createdAt: input.now,
     updatedAt: input.now,
   }
