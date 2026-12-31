@@ -1,4 +1,4 @@
-// The desert outfit, earned on Rustback Canyon: its colours, for the catalogue, the Pixel Road, the avatar and the 3D
+// The desert outfit, found on Rustback Canyon (nature/rustback/sandwalk.ts): its colours, for the catalogue, the Pixel Road, the avatar and the 3D
 // rider alike.
 
 export const DESERT = {

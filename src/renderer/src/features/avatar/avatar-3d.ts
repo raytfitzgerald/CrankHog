@@ -640,7 +640,8 @@ export async function createAvatar3D(
 
   // soft shadows on the grass under the rider and under the parked bike
   const blob = blobTexture()
-  const shadowMat = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })
+  // black for a held pose, which stands on its find's own ground and not on grass
+  const shadowMat = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, ...(held ? { color: '#000000' } : {}) })
   const riderShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat)
   riderShadow.rotation.x = -Math.PI / 2
   riderShadow.scale.set(0.62, 0.42, 1)
