@@ -95,6 +95,8 @@ const HEADS = new Map<readonly string[], Vec>([
   [ART.shark[1]!, [14.5, 3]],
   [ART.croc[0]!, [22, 1]],
   [ART.croc[1]!, [22, 1]],
+  [ART.sandworm[0]!, [21, 2]],
+  [ART.sandworm[1]!, [21, 2]],
 ])
 
 /** Where a pixel-art pet's hat stands in its picture (column, row), or null for one with no head to wear it on. */

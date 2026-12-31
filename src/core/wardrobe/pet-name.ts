@@ -32,6 +32,7 @@ const WORDS: Record<Exclude<PetKind, 'none'>, { noun: string; called?: (name: st
   phoenix: { noun: 'phoenix' },
   shark: { noun: 'shark' },
   croc: { noun: 'crocodile' },
+  sandworm: { noun: 'sandworm' },
 }
 const kindOf = (id: string): Exclude<PetKind, 'none'> | null => {
   const k = id.replace(/^pet\./u, '')

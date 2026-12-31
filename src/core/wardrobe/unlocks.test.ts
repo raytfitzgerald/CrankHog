@@ -45,6 +45,15 @@ describe('computeUnlocks', () => {
     expect(open([loop(100_000)])).toEqual(outfit)
   })
 
+  it('opens the sandworm at 100 km in Rustback Canyon, never by riding the other nature route', () => {
+    const earned = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'rustback-canyon').map((i) => i.id)
+    expect(earned).toEqual(['pet.sandworm'])
+    const open = (...rides: UnlockRide[]) => computeUnlocks(input({ rides })).unlocked.has('pet.sandworm')
+    expect(open(ride({ course: { id: 'tuskhorn-loop', m: 300_000 } }))).toBe(false)
+    expect(open(ride({ course: { id: 'rustback-canyon', m: 99_000 } }))).toBe(false)
+    expect(open(ride({ course: { id: 'rustback-canyon', m: 60_000 } }), ride({ course: { id: 'rustback-canyon', m: 40_000 } }))).toBe(true)
+  })
+
   it('opens the desert outfit from the sandwalk alone, on a real ride, however far is ridden there', () => {
     const outfit = CATALOG.filter((i) => i.unlock.kind === 'find' && i.unlock.id === 'sandwalk').map((i) => i.id)
     expect(outfit.sort()).toEqual(['back.desert', 'eyewear.desert', 'helmet.desert', 'jersey.desert', 'pants.desert'])

@@ -160,6 +160,11 @@ export const ART = {
     ['.ff.........................', '.fff.................wk.....', '.ffoooooooooooooo...gggg....', 'fffooooooooooooooggggggggg..', '.ooooooooooooooogggggggggggg', '.oooooommmmmmmmoggwgwgwgwgw.', '..ooooommmmmmmmogrrrrrrrrr..', '......mmmmmmmm.ggwgwgwgwgg..', '.......enp......gggggggg....', '........p...................'],
     ['.ff.........................', '.fff.................wk.....', '.ffoooooooooooooo...gggg....', 'fffooooooooooooooggggggggg..', '.ooooooooooooooogggggggggggg', '.oooooommmmmmmmoggwgwgwgwgw.', '..ooooommmmmmmmogrrrrrrrrr..', '......mmmmmmmm.ggwgwgwgwgg..', '.......pen......gggggggg....', '............................'],
   ],
+  // earned in Rustback Canyon: a sandworm up out of the sand it carries along, its mouth open
+  sandworm: [
+    ['..........................pp.', '.........................ppt.', '...................drrrrcpty.', '.................oodrrrdktky.', '.................ooodrddkktyp', '................ddoodrddktky.', '................rrddoddrcpty.', '................rrrrr.d..ppt.', '...............ccooor.....pp.', '........orrr...ccccco........', '......ccorrrd.ldddcc.........', '...l.dcccrrrdorrrrrd.l.......', '.ddd.ddccrrdoooddrrr.........', 'lsslsslscdoslsslsslss........'],
+    ['.........................pp..', '.........................pt..', '...................drrdrcpty.', '.................oodrrddktky.', '.................ooodrddkktyp', '................ddoodrddktky.', '................rdddoddrcpty.', '................rrrrddd..pt..', '...............coorrr....pp..', '.......oorrr.l.ccccoo........', '......coorrrr..ddcccl........', '..l..cccorrdd.rrrrdd.........', '.rrr.ddccrdoooddrrrr..l......', 'sslsslssddolsslsslssl........'],
+  ],
   cup: ['....fff....', '..bfffffb..', '.hwwwwwwwd.', 'h.wwwwwwwd.', 'h.wwwwwwwd.', '.hwwwwwwd..', '...wwwwd...', '.sssssssss.', '..ddddddd..'],
   // the Hogbucks shop's rubber duck, facing down the road (its head the first four rows, which rock furthest)
   duckHat: ['.....yy...', '....yyyy..', '....ykyyoo', '.....yyy..', 'y..yyyyyy.', 'yyyyddyyy.', 'yyyyyyyyy.', '.ddddddd..'],
@@ -183,6 +188,8 @@ export const BEANIE_ROWS: readonly (readonly [number, number])[] = [
 /** The brainrot set's colours: the shark, the crocodile bomber, the cappuccino. */
 export const SHARK = { b: '#3f7fd9', l: '#dfe9f2', k: '#1b1d22', w: '#f4f4f0', g: '#2f5fa8', s: '#2456c9' } as const
 export const CROC = { f: '#5d6b3a', o: '#6b7a3e', m: '#8a94a8', g: '#3f8f3a', k: '#1b1d22', w: '#f4f4f0', r: '#7a1f2e', e: '#3a3d44', n: '#5b616b', p: '#c9ccd1' } as const
+/** The sandworm, in the canyon's stripes: rust, red, cream, its dark side, its petals and throat, its crystal teeth, and the sand. */
+export const SANDWORM = { r: '#8e3b1f', o: '#a8522c', c: '#d9a877', d: '#5a2415', p: '#d98f58', t: '#5b160b', y: '#ffc45a', k: '#2a0803', s: '#c98350', l: '#eebd83' } as const
 export const CUP = { f: '#f3e3c6', b: '#8a5a33', w: '#f4f4f0', h: '#e2e4e8', d: '#c9d1dc', s: '#e2e4e8' } as const
 
 /** A strap across the back, `s` up it. */

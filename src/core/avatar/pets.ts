@@ -9,7 +9,7 @@
 import { petSize, type PetLook } from '../wardrobe'
 import { alpha, blue, green, pack, red } from '../pixel-road/color'
 import { bez, layOver, Pen, type Vec } from '../pixel-road/extras/pen'
-import { ART, C, CROC, DRAGON, ELDER, SHARK, dragon, tinyText, wing } from '../pixel-road/extras/shared'
+import { ART, C, CROC, DRAGON, ELDER, SANDWORM, SHARK, dragon, tinyText, wing } from '../pixel-road/extras/shared'
 import { beginAct, endAct, fitFlyer, fitPicture, markDragon, markPhoenix, petArt, petGrow, petWordY, type ActPlace, type PetAct } from '../pixel-road/extras/pet-acts'
 import type { Art } from './art'
 
@@ -86,7 +86,7 @@ function phoenix(g: Pen, x: number, y: number, s0: number, t: number): void {
 let headTo: number | null = null
 const grownX = (x: number, head: number, size: number): number => (size === 1 ? x : headTo === null ? x - (head / size) * 0.5 * (size - 1) : x + (headTo - head - x) * Math.min(1, (size - 1) / 3))
 /** How far ahead of where it's placed each pet's head is, its art px at its starting size (pet-acts.ts HEADS). */
-const HEAD_OFF: Partial<Record<PetId, number>> = { pigeon: 3, dog: 6.5, crab: 0.5, goose: 4, geese: 4, ducks: 2, drone: 0.5, ghost: 0.5, ufo: 0.5, shark: 5.5, croc: 8, hatchling: 12.3 }
+const HEAD_OFF: Partial<Record<PetId, number>> = { pigeon: 3, dog: 6.5, crab: 0.5, goose: 4, geese: 4, ducks: 2, drone: 0.5, ghost: 0.5, ufo: 0.5, shark: 5.5, croc: 8, sandworm: 8, hatchling: 12.3 }
 /** Where a grown flyer's head ends up in each place (null: further back). */
 const HEAD_TO: Record<PetPlace, number | null> = { avatar: 100, podium: 124, riding: null }
 
@@ -149,6 +149,7 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
   phoenix: (g, x, y, t, o) => phoenix(g, x, y + Math.round(Math.sin(t * 0.3) * 2), o.s ?? 0.7, t),
   shark: (g, x, y, t, o) => petArt(g.use('front'), ART.shark[F2(t)]!, SHARK, x, y, 9, 11, o.k),
   croc: (g, x, y, t, o) => petArt(g.use('front'), ART.croc[t % 2]!, CROC, x, y + Math.round(Math.sin(t * 0.35) * 1.5), 14, 5, o.k),
+  sandworm: (g, x, y, t, o) => petArt(g.use('front'), ART.sandworm[F2(t, 5)]!, SANDWORM, x, y, 13, 13, o.k),
 }
 
 /** [x, y, size, pixels per art pixel] in the avatar's 120 px picture (the feet on row 113, the rider at x 80, the bike to their left). */
@@ -170,6 +171,7 @@ const BESIDE: Record<PetId, Spot> = {
   phoenix: [32, 26, 1.0, 1],
   shark: [46, 116, 0, 2],
   croc: [40, 22, 0, 1],
+  sandworm: [40, 116, 0, 2],
 }
 /** Where the goose gang's other two stand, back in the scenery. */
 const GANG = { x: 98, y: 99 }
@@ -202,6 +204,7 @@ const PODIUM: Partial<Record<PetId, Spot>> = {
   phoenix: [108, 40, 0.6, 1],
   shark: [116, 113, 0, 2],
   croc: [106, 40, 0, 1],
+  sandworm: [112, 113, 0, 2],
 }
 const PODIUM_FEET: Spot = [108, 113, 0, 2]
 /** The podium's picture: the avatar's, widened on the right for the pet. */
