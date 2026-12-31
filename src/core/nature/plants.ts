@@ -87,8 +87,10 @@ export function plant(kind: PlantKind, i: number, j: number, land: Land, shade: 
         const room = road < 340 && lake < 420 ? 0.12 : road < 34 ? 0.35 : 1
         if (r(3) > woods(x, y, z) * room) continue
         const slope = land.slope(x, y)
-        if (slope > 0.85 || r(13) > belowSnow(z, look.snowM, road, lake, slope)) continue
+        // none on bare rock, and none so small that they'd be specks
+        if (r(13) > belowSnow(z, look.snowM, road, lake, slope) * smooth(0.74, 0.58, slope)) continue
         const size = (9 + 15 * r(4) * r(5) + 4 * r(6)) * smooth(2250, 1750, z) + 2.5
+        if (size < 4.5) continue
         const larch = r(10) < look.golden * 2.2 * smooth(0.45, 0.75, noise(x / 90 + 7, y / 90))
         put(x, y, z - 0.3, size, r(7) * 6.3, 0.8 + 0.45 * r(8), 1, r(12), larch ? [4.1 + 1.3 * r(11), 1.95 + 0.5 * r(2), 0.35] : [1, 1, 1], 0.75 + 0.5 * r(9), 0, 0.4)
       } else if (kind === 'boulder' || kind === 'stone') {

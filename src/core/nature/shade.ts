@@ -18,13 +18,13 @@ const HOLLOW_M = 264
 const GULLY_M = 36
 /** The hollows' picture has a cell for this many of the land's, each way. */
 const HOLLOW_CELLS = 4
-/** A mountain's shadow goes from full to none over this much height at its edge. */
+/** A mountain's shadow goes from full to none over this much height at its edge, in the middle of the day. */
 const SOFT_M = 14
 
-export function bakeShade(grid: Float32Array, n: number, cellM: number, sunAz: number, sunEl: number): Shade {
+export function bakeShade(grid: Float32Array, n: number, cellM: number, sunAz: number, sunEl: number, softM = SOFT_M): Shade {
   const px = new Uint8Array(n * n * 4)
   const about = blur(grid, n, Math.max(1, Math.round(GULLY_M / cellM)))
-  const lit = shadows(grid, n, cellM, sunAz, sunEl)
+  const lit = shadows(grid, n, cellM, sunAz, sunEl, softM)
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const k = y * n + x
@@ -55,7 +55,7 @@ function hollows(grid: Float32Array, n: number, cellM: number): Pick<Shade, 'hol
 }
 
 /** The shadow's height is handed from cell to cell away from the sun, dropping as the light does, so once over the land does it. */
-function shadows(h: Float32Array, n: number, cellM: number, az: number, el: number): Uint8Array {
+function shadows(h: Float32Array, n: number, cellM: number, az: number, el: number, softM: number): Uint8Array {
   const rad = Math.PI / 180
   const dx = Math.sin(az * rad)
   const dy = Math.cos(az * rad)
@@ -77,7 +77,7 @@ function shadows(h: Float32Array, n: number, cellM: number, az: number, el: numb
       const top = was[b0]! * (1 - t) + was[b0 + 1]! * t - drop
       const k = alongX ? b * n + i : i * n + b
       const z = h[k]!
-      out[k] = 255 * clamp(1 - (top - z) / SOFT_M)
+      out[k] = 255 * clamp(1 - (top - z) / softM)
       now[b] = Math.max(z, top)
     }
     ;[was, now] = [now, was]

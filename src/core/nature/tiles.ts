@@ -158,12 +158,12 @@ export function soonest(boxM: number, x: number, y: number, keys: readonly TileK
   return keys.map((k) => ({ k, d: by(k) })).sort((a, b) => a.d - b.d || a.k.level - b.k.level).map((o) => o.k)
 }
 
-/** The squares to draw from a place, coarse to fine. `split` can refuse one whose parts aren't built yet. */
-export function tilesFrom(boxM: number, x: number, y: number, split: (k: TileKey) => boolean = () => true): TileKey[] {
+/** The squares to draw from a place, coarse to fine. `split` can refuse one whose parts aren't built yet; `reach` under 1 splits them that much nearer. */
+export function tilesFrom(boxM: number, x: number, y: number, split: (k: TileKey) => boolean = () => true, reach = 1): TileKey[] {
   const out: TileKey[] = []
   const visit = (k: TileKey) => {
     const size = tileSize(boxM, k.level)
-    if (k.level < FINEST && tileFrom(boxM, k, x, y) < splitAt(k.level) * size && split(k)) {
+    if (k.level < FINEST && tileFrom(boxM, k, x, y) < splitAt(k.level) * size * reach && split(k)) {
       for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) visit({ level: k.level + 1, i: k.i * 2 + a, j: k.j * 2 + b })
     } else out.push(k)
   }

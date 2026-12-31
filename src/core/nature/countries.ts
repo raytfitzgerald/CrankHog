@@ -48,6 +48,20 @@ export interface CountryLook {
   tundra: number
   /** How many of the trees have turned gold, 0 to 1. */
   golden: number
+  /** What a sun on the horizon adds, at the start and the end of the day. */
+  low?: LowSun
+}
+
+export interface LowSun {
+  /** The horizon away from the sun, where the sky glows back at it. */
+  far: string
+  /** High cloud lit from below, and its shaded side. */
+  cloud: string
+  cloudShade: string
+  /** What the last of the light is like low down, next to how it is on the tops (alpenglow: red below, gold above). */
+  deep: string
+  /** How soft the edge of a mountain's shadow is, in metres of height. */
+  softM: number
 }
 
 export interface Country {
@@ -61,9 +75,17 @@ export interface Country {
   cells: number
   lakes: readonly Lake[]
   look: CountryLook
-  /** The same country at the end of the day, for a rider with the Golden hour pack. */
+  /** The same country in a low sun, for a rider with the Golden hour pack. */
   golden: CountryLook
+  /** Before the day and after it: the sun down on the horizon, the valleys in shade and the tops alight (hours.ts). */
+  sunrise: CountryLook
+  sunset: CountryLook
 }
+
+/** The lights a country can be seen in. */
+export type CountryHour = 'day' | 'golden' | 'sunrise' | 'sunset'
+
+export const lookAt = (c: Country, hour: CountryHour): CountryLook => (hour === 'day' ? c.look : c[hour])
 
 const AUTUMN: CountryLook = {
   sunAz: 116,
@@ -115,9 +137,44 @@ const TUSKHORN: Country = {
     haze: '#8f96bd',
     hazeSun: '#ffbf86',
     cirrus: 1,
-    snowM: 2350,
     grass: ['#6d6a30', '#9a7a3c'],
     shrubs: ['#8e2417', '#b8521c', '#a8622a'],
+  },
+  sunrise: {
+    ...AUTUMN,
+    sunAz: 97,
+    sunEl: 5,
+    sun: '#ffa044',
+    sunPower: 8,
+    sky: '#b0bde8',
+    ground: '#94806c',
+    skyPower: 2.8,
+    top: '#1f55b8',
+    mid: '#7fa6e0',
+    horizon: '#ffc06a',
+    haze: '#8a9ccb',
+    hazeSun: '#ffb570',
+    hazeM: 13_000,
+    cirrus: 1,
+    low: { far: '#f0b684', cloud: '#ff9a50', cloudShade: '#7f86c0', deep: '#ff8036', softM: 70 },
+  },
+  sunset: {
+    ...AUTUMN,
+    sunAz: 262,
+    sunEl: 4,
+    sun: '#ff8c30',
+    sunPower: 8.4,
+    sky: '#abaedb',
+    ground: '#8c7064',
+    skyPower: 2.6,
+    top: '#152c78',
+    mid: '#4f66b4',
+    horizon: '#ff8424',
+    haze: '#767cb4',
+    hazeSun: '#ff8c44',
+    hazeM: 13_000,
+    cirrus: 1,
+    low: { far: '#e09a78', cloud: '#ff7424', cloudShade: '#4e5190', deep: '#ff6c22', softM: 80 },
   },
 }
 

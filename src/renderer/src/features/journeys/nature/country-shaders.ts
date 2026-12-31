@@ -15,7 +15,11 @@ export interface CountryUniforms {
   hazeSun: { value: THREE.Color }
   toSun: { value: THREE.Vector3 }
   hazeM: { value: number }
+  /** What the sun's light is low down next to up on the tops, a share of each colour. */
+  deep: { value: THREE.Color }
   noise: { value: THREE.Texture | null }
+  /** The same picture without the sharper look at a slant, which costs up to four times as much. */
+  plain: { value: THREE.Texture | null }
   shade: { value: THREE.Texture | null }
   hollows: { value: THREE.Texture | null }
   boxM: { value: number }
@@ -34,7 +38,9 @@ export function countryUniforms(boxM: number): CountryUniforms {
     hazeSun: { value: new THREE.Color() },
     toSun: { value: new THREE.Vector3(0, 1, 0) },
     hazeM: { value: 15_000 },
+    deep: { value: new THREE.Color(1, 1, 1) },
     noise: { value: null },
+    plain: { value: null },
     shade: { value: null },
     hollows: { value: null },
     boxM: { value: boxM },

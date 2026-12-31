@@ -468,6 +468,10 @@ piggy bank's list), and never a UI state.
   bought with it. Frames are pixel art round a face or the avatar, in the coin's gold, wood, or the stickers' warm
   reds and ambers for fire, whose tongues change shape once a second and hold still under Reduce Motion; never pink.
   The coach's outfits keep the coach's rule (never pink, never Stayer Blue: Santa's red is deep).
+- **A nature route's sunrise and sunset** (`core/nature/countries.ts`) light the
+  snow gold up high and red-orange lower down, under orange cloud and a blue to
+  violet sky: alpenglow, kept toward coral and off Sir Loin's rose. It's light on
+  the mountains, never a colour of anything on the road.
 - **Your road is scenery.** The road packs (weather, golden hour, fans, a band,
   fireworks, the moon) are drawn on the rider's own screen only, behind the
   riders, in the Pixel Road's own colours (never pink); fireworks open soft and

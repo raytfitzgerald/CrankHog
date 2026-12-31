@@ -1,4 +1,4 @@
-import { chunksNear, PLANT_STRIDE, SCATTER, type PlantKind } from '@core/nature'
+import { chunksNear, PLANT_STRIDE, SCATTER, type CountryHour, type PlantKind } from '@core/nature'
 import * as THREE from 'three'
 import { countryMaterial, type CountryUniforms } from './country-shaders'
 import { boulder, shrub, spruce, tuft } from './plant-shapes'
@@ -35,7 +35,8 @@ interface Chunk {
   x: number
   y: number
   asked: boolean
-  golden: boolean
+  /** The light they were made for; null before any. */
+  hour: CountryHour | null
 }
 
 export class CountryPlants {
@@ -156,8 +157,8 @@ export class CountryPlants {
     return g
   }
 
-  /** A square's plants, as they came. `golden` is the light they were made for. */
-  got(kind: PlantKind, i: number, j: number, plants: Float32Array, golden: boolean): void {
+  /** A square's plants, as they came. `hour` is the light they were made for. */
+  got(kind: PlantKind, i: number, j: number, plants: Float32Array, hour: CountryHour): void {
     const c = this.chunks[kind].get(`${i},${j}`)
     if (!c) return
     this.drop(c)
@@ -180,7 +181,7 @@ export class CountryPlants {
       high = Math.max(high, z)
       tall = Math.max(tall, own[o + 3]!)
     })
-    Object.assign(c, { plants: own, count, asked: false, golden })
+    Object.assign(c, { plants: own, count, asked: false, hour })
     if (kind === 'tree') this.gatheredAt.x = Infinity
     if (count === 0) return
     const shapes = this.shapes[kind]
@@ -217,7 +218,7 @@ export class CountryPlants {
    * Asks for what's come into reach and lets go of what's left it. `x`, `y` is the camera in the country; `amount` how
    * much of it a device can draw, 0 to 1. Returns how many squares are still on their way.
    */
-  update(x: number, y: number, amount: number, golden: boolean): number {
+  update(x: number, y: number, amount: number, hour: CountryHour): number {
     let waiting = 0
     for (const kind of KINDS) {
       const { chunkM, reachM } = SCATTER[kind]
@@ -230,8 +231,8 @@ export class CountryPlants {
           const id = `${i},${j}`
           here.add(id)
           let c = all.get(id)
-          if (!c) all.set(id, (c = { mesh: null, plants: new Float32Array(0), count: 0, x: i * chunkM, y: j * chunkM, asked: false, golden: !golden }))
-          if (c.golden !== golden && !c.asked) {
+          if (!c) all.set(id, (c = { mesh: null, plants: new Float32Array(0), count: 0, x: i * chunkM, y: j * chunkM, asked: false, hour: null }))
+          if (c.hour !== hour && !c.asked) {
             c.asked = true
             this.ask(kind, i, j)
           }

@@ -1,4 +1,4 @@
-import type { RoadPath } from '@core/nature'
+import type { CountryHour, RoadPath } from '@core/nature'
 import { landServer, type LandAsk, type LandReply } from './land-server'
 import tuskhornUrl from './tuskhorn-loop.land?url'
 
@@ -22,11 +22,11 @@ export interface LandClient {
 }
 
 /** Loads a country and answers `heard` from then on. Rejects when its file can't be had. */
-export async function openLand(courseId: string, road: RoadPath, golden: boolean, heard: (r: LandReply) => void): Promise<LandClient> {
+export async function openLand(courseId: string, road: RoadPath, hour: CountryHour, heard: (r: LandReply) => void): Promise<LandClient> {
   const url = FILES[courseId]
   if (!url) throw new Error(`No land for ${courseId}`)
   const file = await unzipped(url)
-  const load: LandAsk = { type: 'load', courseId, file, road, golden }
+  const load: LandAsk = { type: 'load', courseId, file, road, hour }
   let open = true
   const say = (r: LandReply) => {
     if (open) heard(r)

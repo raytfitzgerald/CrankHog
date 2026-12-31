@@ -1,14 +1,14 @@
 import {
-  FINEST, pathAt, soonest, TILE_CELLS, tileId, tileIndex, tilesFrom, tileSize, toCountry, type Country, type CountryLook, type RoadPath, type Shade, type Tile, type TileKey,
+  FINEST, lookAt, pathAt, soonest, TILE_CELLS, tileId, tileIndex, tilesFrom, tileSize, toCountry, type Country, type CountryHour, type CountryLook, type RoadPath, type Shade, type Tile, type TileKey,
   sunAt,
 } from '@core/nature'
 import * as THREE from 'three'
 import { countryUniforms, sunDirection } from './country-shaders'
-import { groundLook, groundMaterial, roadMaterial } from './ground-material'
+import { groundLook, groundMaterial, MIRROR_REACH, roadMaterial } from './ground-material'
 import { openLand, type LandClient } from './land-client'
 import type { LandReply } from './land-server'
 import { CountryPlants } from './plants-scene'
-import { lakeWater, skyDome, skyUniforms, type WaterUniforms } from './sky-and-water'
+import { lakeWater, skyDome, skyUniforms, type LakeWater, type WaterUniforms } from './sky-and-water'
 
 // A made-up country as three.js draws it: the ground in squares, the road, what
 // grows, the lakes and the sky. It goes in the rider layer's own scene, under
@@ -61,16 +61,17 @@ interface Square {
 export class CountryScene {
   readonly group = new THREE.Group()
   readonly sky: THREE.Mesh
-  /** Drawn once and for all with a sun of its own power. */
-  readonly exposure: number
   private readonly u
   private readonly groundU = { snowM: { value: 0 }, tundra: { value: 0 }, grassA: { value: new THREE.Color() }, grassB: { value: new THREE.Color() } }
   private readonly skyU = skyUniforms()
   private readonly water: WaterUniforms = { mirror: { value: null }, through: { value: new THREE.Matrix4() }, mirrored: { value: 0 }, seconds: { value: 0 } }
   private readonly ground: THREE.Material
+  /** The ground in a lake's mirror, and the squares of it that are in there. */
+  private readonly groundMirror: THREE.Material
+  private mirrored: THREE.Mesh[] = []
   private readonly road: THREE.Material
   private readonly plants: CountryPlants
-  private readonly lakes: THREE.Mesh[] = []
+  private readonly lakes: LakeWater[] = []
   private readonly squares = new Map<number, Square>()
   private readonly byAsk = new Map<number, Square>()
   private readonly index = new THREE.BufferAttribute(tileIndex(), 1)
@@ -78,8 +79,9 @@ export class CountryScene {
   private mirror: THREE.WebGLRenderTarget | null = null
   private client: LandClient | null = null
   private shade: Shade | null = null
-  private golden = false
-  private goldenHere = false
+  /** The light asked for, and the one the ground's shade is in. */
+  private asked: CountryHour
+  private hourHere: CountryHour
   private light: CountryLight = 'day'
   private at = { x: Infinity, y: Infinity }
   private stale = true
@@ -88,7 +90,7 @@ export class CountryScene {
   private readonly begun = performance.now()
   private closed = false
   private readonly place = new THREE.Vector3()
-  private readonly look = new THREE.Color()
+  private readonly tint = new THREE.Color()
 
   constructor(
     readonly country: Country,
@@ -96,10 +98,13 @@ export class CountryScene {
     /** Called once there's a whole picture from where the camera is. */
     private readonly ready: () => void,
     private readonly failed: (e: unknown) => void,
+    /** The light by the rider's clock (hourOfDay), kept for as long as the country's up. */
+    private readonly hour: CountryHour = 'day',
   ) {
-    this.exposure = country.look.exposure
+    this.asked = this.hourHere = hour
     this.u = countryUniforms(country.boxM)
     this.ground = groundMaterial(this.u, this.groundU)
+    this.groundMirror = groundMaterial(this.u, this.groundU, true)
     this.road = roadMaterial(this.u)
     this.group.matrixAutoUpdate = false
     this.plants = new CountryPlants(this.u, (kind, i, j) => this.client?.ask({ type: 'plant', id: `${kind}/${i}/${j}`, kind, i, j }), MIRRORED)
@@ -108,12 +113,12 @@ export class CountryScene {
     for (const l of country.lakes) {
       const m = lakeWater(l, this.u, this.water, this.skyU)
       this.lakes.push(m)
-      this.group.add(m)
+      this.group.add(m.mesh)
     }
     this.layRoad()
     this.group.add(this.roadGroup, this.plants.group)
     this.setLight('day')
-    openLand(country.courseId, path, false, (r) => this.heard(r))
+    openLand(country.courseId, path, this.asked, (r) => this.heard(r))
       .then((c) => {
         if (this.closed) return c.close()
         this.client = c
@@ -166,13 +171,13 @@ export class CountryScene {
     }
   }
 
-  private picture(px: Uint8Array<ArrayBuffer>, size: number, repeat: boolean): THREE.DataTexture {
+  private picture(px: Uint8Array<ArrayBuffer>, size: number, repeat: boolean, slant = repeat ? 4 : 8): THREE.DataTexture {
     const t = new THREE.DataTexture(px, size, size, THREE.RGBAFormat)
     t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping
     t.magFilter = THREE.LinearFilter
     t.minFilter = THREE.LinearMipmapLinearFilter
     t.generateMipmaps = true
-    t.anisotropy = repeat ? 4 : 8
+    t.anisotropy = slant
     t.needsUpdate = true
     return t
   }
@@ -187,10 +192,13 @@ export class CountryScene {
   private heard(r: LandReply): void {
     if (this.closed) return
     if (r.type === 'failed') this.failed(new Error(r.why))
-    else if (r.type === 'noise') this.u.noise.value = this.picture(r.px, r.size, true)
+    else if (r.type === 'noise') {
+      this.u.noise.value = this.picture(r.px, r.size, true)
+      this.u.plain.value = this.picture(r.px, r.size, true, 1)
+    }
     else if (r.type === 'light') {
       this.shade = r.shade
-      this.goldenHere = r.golden
+      this.hourHere = r.hour
       this.u.shade.value?.dispose()
       this.u.shade.value = this.picture(r.shade.px as Uint8Array<ArrayBuffer>, r.shade.n, false)
       this.u.hollows.value?.dispose()
@@ -199,7 +207,7 @@ export class CountryScene {
       this.stale = true
     } else if (r.type === 'plant') {
       const [kind, i, j] = r.id.split('/') as ['tree', string, string]
-      this.plants.got(kind, Number(i), Number(j), r.plants, r.golden)
+      this.plants.got(kind, Number(i), Number(j), r.plants, r.hour)
     } else {
       const s = this.byAsk.get(r.id)
       this.byAsk.delete(r.id)
@@ -219,7 +227,6 @@ export class CountryScene {
       mesh.matrixAutoUpdate = false
       mesh.receiveShadow = true
       mesh.visible = false
-      mesh.layers.enable(MIRRORED)
       s.mesh = mesh
       s.tile = t
       this.group.add(mesh)
@@ -227,15 +234,24 @@ export class CountryScene {
     }
   }
 
+  private get look(): CountryLook {
+    return lookAt(this.country, this.asked)
+  }
+
+  get exposure(): number {
+    return this.look.exposure
+  }
+
   /** The light a road pack asks for; returns the lights for the riders' scene. */
   setLight(k: CountryLight): CountryLights {
     this.light = k
-    const wantGolden = k === 'golden'
-    if (wantGolden !== this.golden) {
-      this.golden = wantGolden
-      this.client?.ask({ type: 'light', golden: wantGolden })
+    // the shop's own light comes first; under its weather and its moon the sun is where it is by day
+    const hour = k === 'golden' ? 'golden' : k === 'day' || k === 'meteors' ? this.hour : 'day'
+    if (hour !== this.asked) {
+      this.asked = hour
+      this.client?.ask({ type: 'light', hour })
     }
-    const look: CountryLook = this.golden ? this.country.golden : this.country.look
+    const { look } = this
     const w = WEATHER[k]
     const moon = k === 'moon'
     groundLook(this.groundU, k === 'snow' ? { ...look, snowM: 1_250 } : look)
@@ -250,6 +266,17 @@ export class CountryScene {
     skyU.horizon.value.set(moon ? '#000000' : (w?.haze ?? look.horizon))
     skyU.sunCol.value.set(look.sun).multiplyScalar(moon ? 1 : w ? 0 : 1)
     skyU.cirrus.value = moon || w ? 0 : look.cirrus
+    const low = w || moon ? undefined : look.low
+    skyU.low.value = low ? 1 : 0
+    skyU.far.value.set(low?.far ?? look.horizon)
+    skyU.cloud.value.set(low?.cloud ?? '#ffffff')
+    skyU.cloudShade.value.set(low?.cloudShade ?? '#ffffff')
+    u.deep.value.set(look.sun)
+    // as a share of the sun's own colour, so it changes the light and not how much there is up high
+    if (low) {
+      const d = this.tint.set(low.deep)
+      u.deep.value.setRGB(d.r / u.deep.value.r, d.g / u.deep.value.g, d.b / u.deep.value.b)
+    } else u.deep.value.set('#ffffff')
     this.plants.group.visible = !moon
     const at = u.toSun.value
     return {
@@ -326,11 +353,19 @@ export class CountryScene {
     this.askOn()
     if (this.wanted.length > 0) this.stale = true
     const here = (level: number, i: number, j: number) => !!this.squares.get(tileId({ level, i, j }))?.mesh
-    for (const s of this.squares.values()) if (s.mesh) s.mesh.visible = false
     // a square gives way to its four parts once all four are here
-    for (const k of tilesFrom(boxM, x, y, (p) => here(p.level + 1, p.i * 2, p.j * 2) && here(p.level + 1, p.i * 2 + 1, p.j * 2) && here(p.level + 1, p.i * 2, p.j * 2 + 1) && here(p.level + 1, p.i * 2 + 1, p.j * 2 + 1))) {
-      const m = this.squares.get(tileId(k))?.mesh
-      if (m) m.visible = true
+    const parts = (p: TileKey) => here(p.level + 1, p.i * 2, p.j * 2) && here(p.level + 1, p.i * 2 + 1, p.j * 2) && here(p.level + 1, p.i * 2, p.j * 2 + 1) && here(p.level + 1, p.i * 2 + 1, p.j * 2 + 1)
+    const drawn = (reach: number) => tilesFrom(boxM, x, y, parts, reach).flatMap((k) => this.squares.get(tileId(k))?.mesh ?? [])
+    for (const s of this.squares.values()) if (s.mesh) s.mesh.visible = false
+    for (const m of drawn(1)) {
+      m.visible = true
+      m.layers.set(0)
+    }
+    this.mirrored = drawn(MIRROR_REACH)
+    for (const m of this.mirrored) {
+      if (!m.visible) m.layers.disableAll()
+      m.visible = true
+      m.layers.enable(MIRRORED)
     }
     if (this.squares.size > KEEP_TILES) {
       const old = [...this.squares.values()].filter((s) => s.mesh && s.used < this.frames).sort((a, b) => a.used - b.used)
@@ -367,9 +402,9 @@ export class CountryScene {
     u.sunBack.value = o.sunBack
     this.water.seconds.value = o.seconds
     if (o.fog > 0) {
-      const clear = WEATHER[this.light]?.hazeM ?? (this.golden ? this.country.golden : this.country.look).hazeM
+      const clear = WEATHER[this.light]?.hazeM ?? this.look.hazeM
       u.hazeM.value = clear * (1 - o.fog) ** 2 + 60 * o.fog
-      u.hazeCol.value.lerp(this.look.set('#c8cdd2'), o.fog)
+      u.hazeCol.value.lerp(this.tint.set('#c8cdd2'), o.fog)
     } else if (this.fogged) this.setLight(this.light)
     this.fogged = o.fog > 0
     if (!this.client || !this.shade) return
@@ -379,7 +414,7 @@ export class CountryScene {
       this.stale = false
       this.at = { x, y }
       const missing = this.choose(x, y)
-      const growing = this.plants.update(x, y, o.amount, this.goldenHere)
+      const growing = this.plants.update(x, y, o.amount, this.hourHere)
       const more = missing > 0 || growing > 0
       if (more) this.stale = true
       const enough = !more || (performance.now() - this.begun > SETTLE_BY_MS && !!this.squares.get(tileId({ level: 0, i: 0, j: 0 }))?.mesh)
@@ -400,12 +435,13 @@ export class CountryScene {
     const { u } = this
     const eye = u.eye.value
     const ground = u.frame.value.y
-    let near: THREE.Mesh | null = null
+    let near: LakeWater | null = null
     let nearM = MIRROR_M
     const frustum = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix)
     const ball = new THREE.Sphere()
     for (const l of this.lakes) {
-      ball.copy(l.geometry.boundingSphere!).applyMatrix4(l.matrixWorld)
+      l.mesh.updateWorldMatrix(true, false)
+      ball.copy(l.mesh.geometry.boundingSphere!).applyMatrix4(l.mesh.matrixWorld)
       const d = ball.center.distanceTo(eye) - ball.radius
       if (d < nearM && frustum.intersectsSphere(ball)) {
         nearM = d
@@ -413,12 +449,19 @@ export class CountryScene {
       }
     }
     if (!near) return
-    const level = near.position.y + ground
+    const level = near.mesh.position.y + ground
     if (eye.y <= level) return
     const { x: w, y: h } = renderer.getDrawingBufferSize(new THREE.Vector2())
     const [mw, mh] = [Math.ceil(w / 2), Math.ceil(h / 2)]
     this.mirror ??= new THREE.WebGLRenderTarget(mw, mh, { type: THREE.HalfFloatType })
     if (this.mirror.width !== mw || this.mirror.height !== mh) this.mirror.setSize(mw, mh)
+    // only where its water is on the screen, often a sliver of it
+    const { mesh, fence } = near
+    const part = partSeen(camera.projectionMatrix, fence.map(([x, z]) => new THREE.Vector3(x, 0, z).applyMatrix4(mesh.matrixWorld)), mw, mh)
+    if (!part) return
+    this.mirror.viewport.set(part.x, part.y, part.w, part.h)
+    this.mirror.scissor.copy(this.mirror.viewport)
+    this.mirror.scissorTest = true
     // the country upside down under the water, seen from where the camera is
     const flip = new THREE.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * level, 0)
     const kept = this.group.matrix.clone()
@@ -428,19 +471,21 @@ export class CountryScene {
     u.frame.value.y = 2 * level - keptFrame
     u.upright.value = -1
     this.skyU.up.value = -1
-    for (const l of this.lakes) l.visible = false
+    for (const l of this.lakes) l.mesh.visible = false
     const seen = new THREE.Camera()
     seen.layers.set(MIRRORED)
-    seen.projectionMatrix.copy(clippedAt(camera.projectionMatrix, level))
+    seen.projectionMatrix.copy(clippedAt(part.through, level))
     seen.projectionMatrixInverse.copy(seen.projectionMatrix).invert()
     const due = renderer.shadowMap.needsUpdate
     renderer.shadowMap.needsUpdate = false
     renderer.setRenderTarget(this.mirror)
     renderer.clear()
+    for (const m of this.mirrored) m.material = this.groundMirror
     renderer.render(scene, seen)
+    for (const m of this.mirrored) m.material = this.ground
     renderer.setRenderTarget(null)
     renderer.shadowMap.needsUpdate = due
-    for (const l of this.lakes) l.visible = true
+    for (const l of this.lakes) l.mesh.visible = true
     this.skyU.up.value = 1
     u.upright.value = 1
     u.frame.value.y = keptFrame
@@ -467,17 +512,55 @@ export class CountryScene {
     for (const s of this.squares.values()) this.letGo(s)
     this.squares.clear()
     this.plants.dispose()
-    for (const m of [...this.lakes, this.sky, ...this.roadGroup.children] as THREE.Mesh[]) m.geometry.dispose()
-    for (const m of [...this.lakes, this.sky]) (m as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose()
+    for (const m of [...this.lakes.map((l) => l.mesh), this.sky, ...this.roadGroup.children] as THREE.Mesh[]) m.geometry.dispose()
+    for (const m of [...this.lakes.map((l) => l.mesh), this.sky]) (m as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose()
     this.ground.dispose()
+    this.groundMirror.dispose()
     this.road.dispose()
     this.mirror?.dispose()
     this.u.noise.value?.dispose()
+    this.u.plain.value?.dispose()
     this.u.shade.value?.dispose()
     this.u.hollows.value?.dispose()
     this.group.removeFromParent()
     this.sky.removeFromParent()
   }
+}
+
+/** How far past the water's edge its ripples can reach for what they show, of the whole picture. */
+const RIPPLE = 0.03
+
+/**
+ * The part of a picture `w` by `h` pixels that a lake's water can be in (all of it inside `fence`, corner after corner), in
+ * whole pixels, and `through` for that part alone. Null when none of it is in the picture.
+ */
+export function partSeen(through: THREE.Matrix4, fence: readonly THREE.Vector3[], w: number, h: number): { x: number; y: number; w: number; h: number; through: THREE.Matrix4 } | null {
+  const corners = fence.map((p) => new THREE.Vector4(p.x, p.y, p.z, 1).applyMatrix4(through))
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity]
+  const add = (x: number, y: number, over: number) => {
+    x0 = Math.min(x0, x / over)
+    x1 = Math.max(x1, x / over)
+    y0 = Math.min(y0, y / over)
+    y1 = Math.max(y1, y / over)
+  }
+  corners.forEach((p, i) => {
+    const q = corners[(i + 1) % corners.length]!
+    const before = 0.5
+    if (p.w >= before) add(p.x, p.y, p.w)
+    if (p.w < before === q.w < before) return
+    // the side goes past the camera: up to where it does
+    const t = (before - p.w) / (q.w - p.w)
+    add(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, before)
+  })
+  const px = (v: number, size: number) => Math.min(size, Math.max(0, (v * 0.5 + 0.5) * size))
+  const left = Math.floor(px(x0 - RIPPLE * 2, w))
+  const low = Math.floor(px(y0 - RIPPLE * 2, h))
+  const wide = Math.ceil(px(x1 + RIPPLE * 2, w)) - left
+  const high = Math.ceil(px(y1 + RIPPLE * 2, h)) - low
+  if (!(wide > 0 && high > 0)) return null
+  const [kx, ky] = [w / wide, h / high]
+  const only = new THREE.Matrix4().set(kx, 0, 0, kx * (1 - (2 * left + wide) / w), 0, ky, 0, ky * (1 - (2 * low + high) / h), 0, 0, 1, 0, 0, 0, 0, 1)
+  return { x: left, y: low, w: wide, h: high, through: only.multiply(through) }
 }
 
 /** `through` with everything above the height `level` cut off at its near side, for what's upside down under a lake. */

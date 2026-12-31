@@ -136,6 +136,14 @@ describe('the squares of ground', () => {
     expect(keys.length).toBeLessThan(600)
   })
 
+  it('are fewer for the picture in a lake, and still the whole country', () => {
+    const p = pathAt(path, 12_000)
+    const area = (l: { level: number }[]) => l.reduce((sum, k) => sum + 1 / 4 ** k.level, 0)
+    const [all, few] = [tilesFrom(country.boxM, p.x, p.y), tilesFrom(country.boxM, p.x, p.y, undefined, 0.5)]
+    expect(area(few)).toBeCloseTo(area(all), 9)
+    expect(few.length).toBeLessThan(all.length * 0.7)
+  })
+
   it('slide to exactly what the coarser square has', () => {
     const p = pathAt(path, 21_000)
     const level = 7

@@ -40,6 +40,7 @@ import { currentPace, frameDue } from './frame-pace'
 import { addPhotoLayers, regionalPhotosCover } from './photos'
 import { addMadeGround, MADE_STYLE, madeTerrainTiles } from './made-ground'
 import { CountryScene } from './nature/country-scene'
+import { rideHour } from './nature/ride-hour'
 import { dropCustomLayers, removeMap } from './remove-map'
 import { carvedTerrainTiles } from './terrain'
 import { tileBox, type Box } from './rider/features'
@@ -982,6 +983,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
               console.error('The country could not be drawn', e)
               failRef.current()
             },
+            rideHour(rideStore.getState().rideId),
           ),
           view: { eye: { lon: 0, lat: 0, ele: 0 }, look: { lon: 0, lat: 0, ele: 0 }, lens: CHASE_FOV },
         }
