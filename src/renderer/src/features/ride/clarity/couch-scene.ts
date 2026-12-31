@@ -1,18 +1,21 @@
 // The finish screen's picture (December 2026, Jackson's ask): the rider on the couch in their own outfit, their bike
-// against the wall with the towel on it, their pet looking the other way, and any friends who rode along squeezed in
-// beside them in theirs. On the road's own rig and the avatar's face, so whatever the wardrobe wears shows here too.
+// against the wall with the towel on it, their pet curled up asleep on the rug by their feet, and any friends who rode
+// along squeezed in beside them in theirs. On the road's own rig and the avatar's face, so whatever the wardrobe wears shows here too.
 // Every 15 s or so the rider glances over at the bike, and away again. Under Reduce Motion it's a still.
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { Clarity, CouchArm, CouchPose } from '@core/ride/clarity'
-import { petFlies } from '@core/pixel-road/extras'
-import type { Look } from '@core/wardrobe'
+import { PET_FULL, type Look } from '@core/wardrobe'
 import { Figure, fitDistance, kitOf } from '../../avatar/avatar-3d'
-import { bannerWear, dropItemLights, petOnly, seenBox } from '../../community/crew/crew-banner-3d'
+import { bannerWear, dropItemLights, seenBox } from '../../community/crew/crew-banner-3d'
 import { dropFrame, nextDecorationFrame } from '../../journeys/next-frame'
 import { disposeTree } from '../../journeys/rider/dispose'
 import { RiderRig } from '../../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, prepareExtras, setParticleViewport } from '../../journeys/rider/wardrobe/extras-3d/frame'
+import { PetActs3D } from '../../journeys/rider/wardrobe/extras-3d/pet-acts-3d'
+import { curlUp, posedBox } from '../../journeys/rider/wardrobe/extras-3d/pets/curl'
+import { MAKERS, type PetId } from '../../journeys/rider/wardrobe/extras-3d/pets/makers'
+import { pourPet } from '../../journeys/rider/wardrobe/extras-3d/pets/pour'
 import { buildRoom } from './room'
 
 export interface CouchSitter {
@@ -57,14 +60,31 @@ const FRAME_MS = 30
 const FOV = 26
 /** The bike against the wall: no longer or taller than this, m (a tandem, a horse, a chariot come in a size smaller). */
 const BIKE_AT = { x: 1.72, z: 0.12, turn: -0.95, long: 1.95, tall: 1.35 }
-/** The pet: a walker on the rug with its back to the couch, a flyer up by the window. Kept to this size, m. */
-const WALKER = { x: -0.86, z: 0.86, turn: Math.PI * 1.13, wide: 0.8, tall: 0.62 }
-const FLYER = { x: 0.62, y: 1.52, z: -0.42, turn: 0.9, wide: 1.05, tall: 0.62 }
-/** Treats grow a pet up to four times its size (core/wardrobe/pet-growth.ts); a living room has room for this much. */
+/** The pet, asleep on the rug by the rider's feet, whoever it is (a dragon comes in a size smaller). */
+const PET_SPOT = { x: -0.84, z: 0.98 }
+/** The most of the rug it takes up, m: as it starts, and once its treats have filled it out (core/wardrobe/pet-growth.ts). */
+const PET_ROOM = { from: 0.78, to: 1.02 }
+/** Curled up, a small one would be lost down there: it's shown bigger than on the road, less so the bigger it is. */
+const near = (size: number): number => 1 + 0.8 * Math.max(0, 1 - size / 0.9)
+/** Treats grow a pet up to four times its size; a living room has room for this much. */
 const PET_MOST = 2.2
 
 const SITTING = { speedMps: 0, effort: 0, gradePct: 0, moving: false, still: false, preview: true, noFire: true }
 const SITTING_STILL = { ...SITTING, still: true }
+
+/** White in the middle, black by the edge. */
+function softEdge(): THREE.Texture {
+  const n = 32
+  const px = new Uint8Array(n * n * 4)
+  for (let i = 0; i < n * n; i++) {
+    const d = Math.hypot((i % n) / (n - 1) - 0.5, Math.floor(i / n) / (n - 1) - 0.5) * 2
+    px.fill(255 * (1 - THREE.MathUtils.smoothstep(d, 0.35, 1)), i * 4, i * 4 + 4)
+  }
+  const t = new THREE.DataTexture(px, n, n)
+  t.magFilter = t.minFilter = THREE.LinearFilter
+  t.needsUpdate = true
+  return t
+}
 
 interface Sat {
   rig: RiderRig
@@ -121,10 +141,10 @@ function shaded(root: THREE.Object3D): void {
 }
 
 /**
- * Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2). `plain`: the iPhone app's room (room.ts).
+ * Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2).
  * `onLost` when the graphics are taken away.
  */
-export function createCouchScene(canvas: HTMLCanvasElement, opts: { still: boolean; plain: boolean; onLost?: () => void }): CouchScene {
+export function createCouchScene(canvas: HTMLCanvasElement, opts: { still: boolean; onLost?: () => void }): CouchScene {
   const { still } = opts
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' })
   renderer.shadowMap.enabled = true
@@ -139,12 +159,12 @@ export function createCouchScene(canvas: HTMLCanvasElement, opts: { still: boole
   pmrem.dispose()
   scene.environment = env.texture
   const camera = new THREE.PerspectiveCamera(FOV, 2, 0.1, 40)
-  const room = buildRoom(scene, opts.plain)
+  const room = buildRoom(scene)
   const steam = steamTexture()
 
   let sat: Sat[] = []
   let bike: THREE.Object3D | null = null
-  let pet: { extras: Extras3D; holder: THREE.Group } | null = null
+  let pet: { acts: PetActs3D; holder: THREE.Group; breathe: (t: number) => void } | null = null
   let ticket = 0
   let gone = false
   let paused = false
@@ -223,7 +243,7 @@ export function createCouchScene(canvas: HTMLCanvasElement, opts: { still: boole
   const draw = (dt: number) => {
     clock += dt
     for (const s of sat) sit(s, clock, dt)
-    pet?.extras.update(still ? 0 : dt, still ? SITTING_STILL : SITTING, false)
+    if (!still) pet?.breathe(clock)
     renderer.render(scene, camera)
   }
 
@@ -246,9 +266,12 @@ export function createCouchScene(canvas: HTMLCanvasElement, opts: { still: boole
   /** Lets go of who's here. */
   const clear = () => {
     room.towel.removeFromParent()
-    pet?.extras.dispose()
-    pet?.holder.removeFromParent()
-    pet = null
+    if (pet) {
+      pet.acts.dispose()
+      pet.holder.removeFromParent()
+      disposeTree(pet.holder)
+      pet = null
+    }
     for (const s of sat) {
       s.extras?.dispose()
       for (const p of s.steam) {
@@ -265,35 +288,37 @@ export function createCouchScene(canvas: HTMLCanvasElement, opts: { still: boole
     bike = null
   }
 
-  /** The rider's pet, on the rug or in the air; none when it can't be built (the rider sits without it). */
-  const buildPet = (rig: RiderRig, look: Look) => {
-    if (look.pet.kind === 'none') return null
-    let extras: Extras3D | null = null
+  /** The rider's pet, curled up asleep on the rug by their feet; none when it can't be built (the rider sits without it). */
+  const buildPet = (look: Look) => {
+    const id = `pet.${look.pet.kind}`
+    if (!(id in MAKERS)) return null
+    const holder = new THREE.Group()
+    const acts = new PetActs3D(holder)
     try {
-      extras = new Extras3D(rig)
-      extras.petMost = PET_MOST
-      extras.wear(petOnly(look))
-      dropItemLights(extras.group)
-      extras.update(0, SITTING_STILL, false)
-      const g = extras.group
-      const b = seenBox(g, new THREE.Box3())
-      if (b.isEmpty()) throw new Error('no pet to see')
-      const flies = petFlies(look.pet.kind)
-      const spot = flies ? FLYER : WALKER
-      const dim = b.getSize(v(0, 0, 0))
-      const mid = b.getCenter(v(0, 0, 0))
-      const holder = new THREE.Group()
-      // stood at the holder's own middle, wherever the ride view has it follow
-      g.position.set(-mid.x, flies ? -mid.y : -b.min.y, -mid.z)
-      holder.add(g)
-      holder.scale.setScalar(Math.min(1, spot.wide / Math.max(dim.x, dim.z), spot.tall / dim.y))
-      holder.position.set(spot.x, flies ? FLYER.y : 0.02, spot.z)
-      holder.rotation.y = spot.turn
+      const made = pourPet(id as PetId, false)
+      const curled = curlUp(id, made)
+      // its hat, its crown and the size its treats have made it
+      acts.wear(id, curled.obj, made.head, look.pet.hat, false, look.pet.fed ?? 0)
+      acts.apply(null, true, made.head, false, PET_MOST)
+      const dim = posedBox(holder).getSize(v(0, 0, 0))
+      const room = PET_ROOM.from + (PET_ROOM.to - PET_ROOM.from) * Math.min(1, (look.pet.fed ?? 0) / PET_FULL)
+      const across = Math.max(dim.x, dim.z)
+      const k = Math.min(near(across), room / across, (room * 0.5) / dim.y)
+      holder.scale.setScalar(k)
+      holder.position.set(PET_SPOT.x, 0.024, PET_SPOT.z)
       shaded(holder)
-      return { extras, holder }
+      // the lamp is across the room: where it lies on the rug is dark under it, and a little light falls on its face
+      const under = new THREE.Mesh(new THREE.PlaneGeometry(dim.x * 1.15, dim.z * 1.2), new THREE.MeshBasicMaterial({ color: '#1a0a06', alphaMap: softEdge(), transparent: true, opacity: 0.75, depthWrite: false }))
+      under.rotation.x = -Math.PI / 2
+      under.position.y = 0.004 / k
+      const glow = new THREE.PointLight('#ffe6c8', 1.1, 2)
+      glow.position.set(-0.15 / k, 0.85 / k, 0.95 / k)
+      holder.add(under, glow)
+      return { acts, holder, breathe: curled.breathe }
     } catch (e) {
       console.warn('[clarity] the pet could not be built', e)
-      extras?.dispose()
+      acts.dispose()
+      disposeTree(holder)
       return null
     }
   }
@@ -365,7 +390,7 @@ export function createCouchScene(canvas: HTMLCanvasElement, opts: { still: boole
       next.forEach((s, i) => {
         if (s.rig.shadow) s.rig.shadow.visible = false
         if (i === 0) {
-          pet = buildPet(s.rig, people[0]!.look)
+          pet = buildPet(people[0]!.look)
           bike = parkBike(s.rig)
         } else s.rig.bikeGroup.visible = false
         shaded(s.rig.root)

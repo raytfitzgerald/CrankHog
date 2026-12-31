@@ -124,11 +124,8 @@ function bend<G extends THREE.BufferGeometry>(g: G, f: (p: THREE.Vector3) => voi
   return g
 }
 
-/**
- * Builds the room in `scene`. `plain` leaves out what the joke rests on (the tissues and the chamois cream) and puts a
- * water bottle on the table: the iPhone app, for App Review.
- */
-export function buildRoom(scene: THREE.Scene, plain: boolean): Room {
+/** Builds the room in `scene`, the same everywhere: the joke rests on what's on the table (Jackson: "keep the tissues"). */
+export function buildRoom(scene: THREE.Scene): Room {
   const std = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o })
   const put = <M extends THREE.Material>(g: THREE.BufferGeometry, m: M, p: At, parent: THREE.Object3D = scene, casts = true) => {
     const o = new THREE.Mesh(g, m)
@@ -194,47 +191,39 @@ export function buildRoom(scene: THREE.Scene, plain: boolean): Room {
     put(cyl(0.016, 0.011, 0.53, 14), oak, [Math.cos(a) * 0.18, 0.26, Math.sin(a) * 0.18], table).rotation.set(Math.sin(a) * 0.14, 0, -Math.cos(a) * 0.14)
   }
   const crumpled: THREE.Mesh[] = []
-  if (plain) {
-    const bottle = std('#77c3ff', { roughness: 0.35 })
-    put(cyl(0.037, 0.037, 0.15), bottle, [-0.03, 0.61, 0.04], table)
-    put(cyl(0.028, 0.037, 0.02), bottle, [-0.03, 0.695, 0.04], table)
-    put(cyl(0.03, 0.03, 0.028), std('#1b2a45', { roughness: 0.4 }), [-0.03, 0.718, 0.04], table)
-    put(cyl(0.011, 0.014, 0.026, 20), std('#eff4fa', { roughness: 0.4 }), [-0.03, 0.744, 0.04], table)
-  } else {
-    const tissues = new THREE.Group()
-    tissues.position.set(-0.075, 0.535, 0.03)
-    tissues.rotation.y = 0.3
-    table.add(tissues)
-    put(box(0.24, 0.1, 0.13, 0.008), std('#77c3ff', { roughness: 0.5 }), [0, 0.05, 0], tissues)
-    put(box(0.243, 0.022, 0.133, 0.004), std('#eff4fa', { roughness: 0.5 }), [0, 0.035, 0], tissues)
-    put(new THREE.CapsuleGeometry(0.02, 0.09, 4, 14), std('#1b3f86'), [0, 0.092, 0], tissues).rotation.z = Math.PI / 2
-    const paper = std('#ffffff', { side: THREE.DoubleSide, roughness: 1 })
-    const sheet = bend(new THREE.PlaneGeometry(0.13, 0.13, 18, 18), (p) => {
-      const x = p.x / 0.065
-      const h = (p.y / 0.065 + 1) / 2
-      p.set(x * (0.022 + h * 0.05) + h * h * 0.02, 0.095 + h * 0.105 - x * x * h * 0.03, Math.sin(x * 5 + h) * 0.016 * (0.4 + h) + h * h * 0.02)
+  const tissues = new THREE.Group()
+  tissues.position.set(-0.075, 0.535, 0.03)
+  tissues.rotation.y = 0.3
+  table.add(tissues)
+  put(box(0.24, 0.1, 0.13, 0.008), std('#77c3ff', { roughness: 0.5 }), [0, 0.05, 0], tissues)
+  put(box(0.243, 0.022, 0.133, 0.004), std('#eff4fa', { roughness: 0.5 }), [0, 0.035, 0], tissues)
+  put(new THREE.CapsuleGeometry(0.02, 0.09, 4, 14), std('#1b3f86'), [0, 0.092, 0], tissues).rotation.z = Math.PI / 2
+  const paper = std('#ffffff', { side: THREE.DoubleSide, roughness: 1 })
+  const sheet = bend(new THREE.PlaneGeometry(0.13, 0.13, 18, 18), (p) => {
+    const x = p.x / 0.065
+    const h = (p.y / 0.065 + 1) / 2
+    p.set(x * (0.022 + h * 0.05) + h * h * 0.02, 0.095 + h * 0.105 - x * x * h * 0.03, Math.sin(x * 5 + h) * 0.016 * (0.4 + h) + h * h * 0.02)
+  })
+  put(sheet, paper, [0, 0, 0], tissues)
+
+  const tub = new THREE.Group()
+  tub.position.set(0.12, 0.535, 0.1)
+  table.add(tub)
+  put(cyl(0.05, 0.047, 0.075), std('#f7f5ee', { roughness: 0.35 }), [0, 0.0375, 0], tub)
+  put(cyl(0.0506, 0.0488, 0.045, 60, true), std('#ffffff', { map: creamLabel(), roughness: 0.4 }), [0, 0.036, 0], tub).rotation.y = 0.1
+  put(cyl(0.043, 0.043, 0.004), std('#fffdf6', { roughness: 0.25 }), [0, 0.0745, 0], tub)
+  put(new THREE.SphereGeometry(0.019, 16, 10), std('#ece6d6'), [0.008, 0.077, 0.008], tub).scale.y = 0.18
+  put(cyl(0.053, 0.053, 0.016), std('#2f9e71', { roughness: 0.35 }), [0.17, 0.543, -0.03], table)
+
+  for (const [x, z, s] of [[-1.2, 0.5, 1], [-1.42, 0.62, 2.2], [-1.34, 0.38, 4], [-1.6, 0.45, 5.1], [-0.98, 0.42, 6.6]] as const) {
+    const ball = bend(new THREE.IcosahedronGeometry(0.034, 4), (p) => {
+      const nx = p.x * 130
+      const ny = p.y * 130
+      const nz = p.z * 130
+      p.multiplyScalar(1 + 0.22 * Math.sin(nx + s) * Math.sin(ny * 1.3 + s * 2) + 0.16 * Math.sin(nz * 1.9 + nx))
+      p.y *= 0.8
     })
-    put(sheet, paper, [0, 0, 0], tissues)
-
-    const tub = new THREE.Group()
-    tub.position.set(0.12, 0.535, 0.1)
-    table.add(tub)
-    put(cyl(0.05, 0.047, 0.075), std('#f7f5ee', { roughness: 0.35 }), [0, 0.0375, 0], tub)
-    put(cyl(0.0506, 0.0488, 0.045, 60, true), std('#ffffff', { map: creamLabel(), roughness: 0.4 }), [0, 0.036, 0], tub).rotation.y = 0.1
-    put(cyl(0.043, 0.043, 0.004), std('#fffdf6', { roughness: 0.25 }), [0, 0.0745, 0], tub)
-    put(new THREE.SphereGeometry(0.019, 16, 10), std('#ece6d6'), [0.008, 0.077, 0.008], tub).scale.y = 0.18
-    put(cyl(0.053, 0.053, 0.016), std('#2f9e71', { roughness: 0.35 }), [0.17, 0.543, -0.03], table)
-
-    for (const [x, z, s] of [[-1.2, 0.5, 1], [-1.42, 0.62, 2.2], [-1.02, 0.78, 4], [-1.6, 0.45, 5.1], [-0.86, 0.55, 6.6]] as const) {
-      const ball = bend(new THREE.IcosahedronGeometry(0.034, 4), (p) => {
-        const nx = p.x * 130
-        const ny = p.y * 130
-        const nz = p.z * 130
-        p.multiplyScalar(1 + 0.22 * Math.sin(nx + s) * Math.sin(ny * 1.3 + s * 2) + 0.16 * Math.sin(nz * 1.9 + nx))
-        p.y *= 0.8
-      })
-      crumpled.push(put(ball, paper, [x, 0.027, z]))
-    }
+    crumpled.push(put(ball, paper, [x, 0.027, z]))
   }
 
   // the lamp: its shade and stand throw no shadow of their own light

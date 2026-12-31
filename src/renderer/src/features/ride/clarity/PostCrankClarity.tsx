@@ -6,7 +6,6 @@ import type { Look } from '@core/wardrobe'
 import { quietly } from '../../../app/stale-build'
 import { useRideWithFriends } from '../../../community/ride-with-friends'
 import { db } from '../../../db/db'
-import { isNative } from '../../../platform/native'
 import { cn } from '../../../ui/cn'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { useWardrobe } from '../../../wardrobe/store'
@@ -89,7 +88,7 @@ function Couch({ plan, onFail }: { plan: CouchPlan | null; onFail: () => void })
     void quietly(() => import('./couch-scene'))
       .then((m) => {
         if (!live) return
-        made = m.createCouchScene(el, { still, plain: isNative(), onLost: () => fail(new Error('the graphics were lost')) })
+        made = m.createCouchScene(el, { still, onLost: () => fail(new Error('the graphics were lost')) })
         setScene(made)
       })
       .catch(fail)
