@@ -341,6 +341,60 @@ function packed(h) {
   return file
 }
 
+/**
+ * The road was laid before the rain cut the slopes, so in places it lay in a trench or up on a bank. The land beside it
+ * goes down or up to it, all of it together, so its own shape stays. Not in the crater nor at the falls.
+ */
+function meet(h, pts) {
+  const N = CELLS
+  const c = BOX_M / N
+  const at = (x, y) => h[clamp(Math.floor((y + BOX_M / 2) / c), 0, N - 1) * N + clamp(Math.floor((x + BOX_M / 2) / c), 0, N - 1)]
+  const over = pts.map(([x, y, z]) => {
+    let sum = 0
+    let n = 0
+    for (const r of [12, 26, 42]) for (let a = 0; a < 12; a++) {
+      sum += at(x + r * Math.cos(a * 0.5236), y + r * Math.sin(a * 0.5236))
+      n++
+    }
+    const [r, t] = polar(x, y)
+    const rim = rimOut(t)
+    return (sum / n - z) * smooth(rim + 60, rim + 320, r) * smooth(260, 520, Math.hypot(x - FALLS_AT.x, y - FALLS_AT.y))
+  })
+  const step = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
+  const span = Math.max(1, Math.round(60 / step))
+  const even = over.map((_, i) => {
+    let sum = 0
+    for (let k = -span; k <= span; k++) sum += over[(i + k + over.length) % over.length]
+    return sum / (2 * span + 1)
+  })
+  const REACH = 320
+  const near = new Float32Array(N * N).fill(1e9)
+  const by = new Float32Array(N * N)
+  const weight = new Float32Array(N * N)
+  const every = Math.max(1, Math.round(16 / step))
+  const R = Math.ceil(REACH / c)
+  for (let k = 0; k < pts.length; k += every) {
+    const [x, y] = pts[k]
+    const ci = Math.floor((x + BOX_M / 2) / c)
+    const cj = Math.floor((y + BOX_M / 2) / c)
+    for (let j = Math.max(0, cj - R); j <= Math.min(N - 1, cj + R); j++) {
+      for (let i = Math.max(0, ci - R); i <= Math.min(N - 1, ci + R); i++) {
+        const d = Math.hypot((i + 0.5) * c - BOX_M / 2 - x, (j + 0.5) * c - BOX_M / 2 - y)
+        if (d > REACH) continue
+        const o = j * N + i
+        const w = 1 / (d * d + 60) ** 2
+        near[o] = Math.min(near[o], d)
+        by[o] += even[k] * w
+        weight[o] += w
+      }
+    }
+  }
+  for (let o = 0; o < N * N; o++) if (weight[o] > 0 && h[o] > 1) h[o] = Math.max(1, h[o] - (by[o] / weight[o]) * smooth(REACH, 40, near[o]))
+  const deep = even.map(Math.abs).sort((a, b) => a - b)
+  console.log(`the road was ${deep[deep.length >> 1].toFixed(1)} m off the land beside it in the middle, ${deep[deep.length - 1].toFixed(1)} m at most`)
+  return h
+}
+
 const pts = road()
 writeRoad(pts)
 const [px, py] = [FALLS_AT.x + FALLS_AT.ox * 120, FALLS_AT.y + FALLS_AT.oy * 120]
@@ -356,4 +410,4 @@ for (let j = 0; j < CELLS; j++) {
     h[j * CELLS + i] = z + (rough(x / 420, y / 420, 4) - 0.5) * 26 * smooth(6, 60, z)
   }
 }
-fs.writeFileSync(path.join(APP, 'features/journeys/nature/cindermaw-island.land'), packed(worn(h, FALLS.z)))
+fs.writeFileSync(path.join(APP, 'features/journeys/nature/cindermaw-island.land'), packed(meet(worn(h, FALLS.z), pts)))

@@ -110,7 +110,9 @@ function growAll(kind: IslandPlant, i: number, j: number, land: Land, shade: Par
         const shore = smooth(9, 3, zf) * smooth(0.52, 0.7, noise(x / 37, y / 37))
         const wet = pool < 48 ? 1.2 : 0
         if (r(3) > (0.05 + lava * 0.6 + shore * 1.1 + wet + smooth(620, 740, zf) * 0.35) * smooth(0.25, 0.7, noise(x / 13, y / 13))) continue
-        put(land.height(x, y, 2) - size * 0.25, size, 1, 0.65 + 0.45 * r(8), [1, 1, 1], 0.75 + 0.5 * r(9), r(6) * 0.7)
+        const steep = land.slope(x, y)
+        if (steep > 0.85) continue
+        put(land.height(x, y, 2) - size * (0.25 + 0.3 * steep), size, 1, 0.65 + 0.45 * r(8), [1, 1, 1], 0.75 + 0.5 * r(9), r(6) * 0.7)
         continue
       }
       if (kind === 'palm') {

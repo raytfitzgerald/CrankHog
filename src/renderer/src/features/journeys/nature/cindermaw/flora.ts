@@ -72,12 +72,14 @@ interface Built {
 const LEAFY_VERTEX = 'varying vec2 vLeaf;varying float vFar;'
 const ON_LEAF = 'vLeaf=uv;vFar=away;'
 /** The leaf's picture cuts the card out; smaller pictures have thinner leaflets, so more of them is let through. */
+/** What a leaf's picture is brought to in the sun: a deep green, not lime. */
+const LEAF = 'vec3(1.12,.84,.95)'
 const CUT = 'vec4 leaf=texture2D(leafPicture,vLeaf);if(vLeaf.x>=0.&&leaf.a*(1.+vFar/45.)<.42)discard;'
 /** Light through a leaf from behind it, warmer than what falls on it. */
 const THROUGH = /* glsl */ `
   #if NUM_DIR_LIGHTS>0
   {vec3 v=normalize(eye-vWorld);float back=pow(max(dot(v,-directionalLights[0].direction),0.),2.)*1.1+.22;
-  reflectedLight.directDiffuse+=max(vec3(0.),reflectedLight.directDiffuse)*vec3(1.1,1.,.35)*back;}
+  reflectedLight.directDiffuse+=max(vec3(0.),reflectedLight.directDiffuse)*vec3(1.,.85,.25)*back;}
   #endif
   reflectedLight.directSpecular*=.3;`
 const BASALT = /* glsl */ `
@@ -155,7 +157,7 @@ export class IslandFlora implements Flora {
         vertexNormal: 'objectNormal=turned(normal);',
         vertex: this.place(near, leafy),
         head: `uniform float sunBack;varying vec3 vTone;${leafy ? `uniform sampler2D leafPicture;${LEAFY_VERTEX}` : ''}`,
-        colour: leafy ? `${CUT}if(vLeaf.x>=0.)diffuseColor.rgb*=leaf.rgb*vec3(1.55,1.45,1.35);diffuseColor.rgb*=vTone;` : green,
+        colour: leafy ? `${CUT}if(vLeaf.x>=0.)diffuseColor.rgb*=leaf.rgb*${LEAF};diffuseColor.rgb*=vTone;` : green,
         facing: stony ? BASALT : 'normal=normalize(vNormal);',
         light: `reflectedLight.directDiffuse*=sunBack;${leafy ? THROUGH : ''}`,
       },
@@ -396,7 +398,7 @@ export class IslandFlora implements Flora {
         s.vertexShader = `varying vec2 vLeaf;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf=uv;')
         s.fragmentShader = `varying vec2 vLeaf;uniform sampler2D leafPicture;\n${s.fragmentShader}`.replace(
           '#include <map_fragment>',
-          'vec4 leaf=texture2D(leafPicture,vLeaf);if(vLeaf.x>=0.){if(leaf.a<.4)discard;diffuseColor.rgb*=leaf.rgb*vec3(1.55,1.45,1.35);}',
+          `vec4 leaf=texture2D(leafPicture,vLeaf);if(vLeaf.x>=0.){if(leaf.a<.4)discard;diffuseColor.rgb*=leaf.rgb*${LEAF};}`,
         )
       }
       const scene = new THREE.Scene()
