@@ -28,9 +28,10 @@ export const GLOVES = '#17191e'
 export interface HelmetLook {
   /**
    * cap is a cotton cycling cap, its short peak flipped up; mtb is a trail helmet with a visor peak over the eyes;
-   * propeller is a beanie with a propeller on top that spins with speed.
+   * propeller is a beanie with a propeller on top that spins with speed; alpine is a climbing helmet, vented, with a
+   * headlamp on a band.
    */
-  shape: 'road' | 'aero' | 'leather' | 'visor' | 'crested' | 'cap' | 'mtb' | 'propeller'
+  shape: 'road' | 'aero' | 'leather' | 'visor' | 'crested' | 'cap' | 'mtb' | 'propeller' | 'alpine'
   shell: string
   /**
    * The stripe on a road helmet, the straps on a leather one, the visor's lens, the crested helm's rims, the band
@@ -47,9 +48,10 @@ export interface JerseyLook {
   /**
    * cuirass is a bronze breastplate, sculpted like a chest, with bare arms. stripes run up and down, thin; chevron is a
    * V across the chest, point down; halves splits the jersey down the middle (front and back from the side); fade runs
-   * from the base at the waist to the trim at the shoulders; checker is a chequered flag; flames lick up from the hem.
+   * from the base at the waist to the trim at the shoulders; checker is a chequered flag; flames lick up from the hem;
+   * alpine is a mountaineer's shell jacket, long in the sleeve, with its hood down.
    */
-  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass' | 'stripes' | 'chevron' | 'halves' | 'fade' | 'checker' | 'flames' | CostumePattern | RiderPattern
+  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass' | 'stripes' | 'chevron' | 'halves' | 'fade' | 'checker' | 'flames' | 'alpine' | CostumePattern | RiderPattern
   base: string
   /**
    * The pattern's colours, in order (lanes use four: top to bottom, like the track). halves: the back (or right) half;
@@ -101,9 +103,9 @@ export interface PantsLook {
   /**
    * bibs stop above the knee; tights reach the ankle; warmers cover the knee; knickers stop below it, over long socks;
    * greaves are bronze shin guards; baggies are loose trail shorts to just below the knee; jeans reach the ankle with
-   * the cuff rolled up, the socks showing under it.
+   * the cuff rolled up, the socks showing under it; alpine are climbing trousers over a pair of high mountain boots.
    */
-  pattern: 'bibs' | 'panel' | 'tights' | 'knickers' | 'warmers' | 'greaves' | 'baggies' | 'jeans'
+  pattern: 'bibs' | 'panel' | 'tights' | 'knickers' | 'warmers' | 'greaves' | 'baggies' | 'jeans' | 'alpine'
   base: string
   /** The side panel, the argyle on knicker socks, the greaves' bronze, the baggies' side pocket, the jeans' rolled cuff. */
   trim: string
@@ -149,8 +151,8 @@ export type ShopFrame =
   | 'warhog'
 
 export interface EyewearLook {
-  /** none is bare eyes; wrap is sports shades round the face; round is small round specs; shield one wide lens; goggles old racing goggles on a strap. */
-  shape: 'none' | 'wrap' | 'round' | 'shield' | 'goggles'
+  /** none is bare eyes; wrap is sports shades round the face; round is small round specs; shield one wide lens; goggles old racing goggles on a strap; alpine one big mirrored lens from the brow to the cheeks. */
+  shape: 'none' | 'wrap' | 'round' | 'shield' | 'goggles' | 'alpine'
   frame: string
   lens: string
 }
@@ -161,7 +163,7 @@ export interface EyewearLook {
 // striped propeller beanie pulled over it; a superhero cape; a giant foam finger held up off the bars.
 export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo' | 'cappuccino' | 'googly' | 'duck' | 'beanie'
 export type FaceKind = 'none' | 'handlebar' | '3d' | 'monocle' | 'beard' | 'lasers' | 'tape'
-export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat' | 'hero-cape' | 'shield'
+export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat' | 'hero-cape' | 'shield' | 'mountaineer'
 export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67' | 'foam-finger'
 export type WheelsKind = 'none' | 'neon' | 'flames' | 'hover'
 export type TrailKind = 'none' | 'dust' | 'bubbles' | 'rainbow' | 'flames' | 'lightning' | 'afterimage' | 'sixseven'

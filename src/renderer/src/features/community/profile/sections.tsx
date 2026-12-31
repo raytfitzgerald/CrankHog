@@ -361,7 +361,9 @@ function PassportStamp({ p: entry, units, journeyId }: { p: PassportEntry; units
         <div className="text-xs text-ink-dim">
           {p.finishedAt
             ? `Finished ${new Date(p.finishedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
-            : `${Math.round(share * 100)} % of ${formatLongDistance(p.lengthM, units, 0)} ${distanceUnit(units)}`}
+            : p.kind === 'nature' && share >= 1
+              ? `All ${formatLongDistance(p.lengthM, units, 0)} ${distanceUnit(units)} of the lap ridden`
+              : `${Math.round(share * 100)} % of ${formatLongDistance(p.lengthM, units, 0)} ${distanceUnit(units)}`}
         </div>
         {p.stamps > 0 && (
           <div className="mt-0.5 flex items-center gap-1 text-xs text-ink-faint">
@@ -408,7 +410,7 @@ function PlacesRow({ title, places, testId }: { title: string; places: PlaceRidd
 
 /** The journeys a rider has ridden, each drawn as its route with how far they got, and the countries they took them to. */
 export function Passport({ entries, units, mine = false }: { entries: PassportEntry[]; units: UnitSystem; mine?: boolean }) {
-  const done = entries.filter((e) => e.finishedAt).length
+  const done = entries.filter((e) => e.finishedAt || (e.kind === 'nature' && e.progressM >= e.lengthM)).length
   const bordersOf = useCourseBorders(entries.map((e) => e.courseId))
   const places = bordersOf ? placesRidden(entries, bordersOf) : null
   const journeyIds = useJourneyIdsByCourse(mine)

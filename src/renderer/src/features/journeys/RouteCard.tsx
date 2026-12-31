@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
-import { Check, Flag, MapPinned, Route as RouteIcon, Shuffle, Upload } from 'lucide-react'
+import { Check, Flag, MapPinned, MountainSnow, Route as RouteIcon, Shuffle, Upload } from 'lucide-react'
 import { distanceUnit, formatElevation, formatLongDistance, type UnitSystem } from '@core/units'
-import { CATALOGUE, DROPS, GRAND, loadCourse } from '../../journeys/catalogue'
+import { CATALOGUE, DROPS, GRAND, NATURE, loadCourse } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
 import { setFlatCourse } from '../../journeys/flat'
 import { shownDefault } from '../../journeys/ride'
@@ -18,6 +18,7 @@ import { ElevationThumb } from '../routes/ElevationThumb'
 import { Segmented } from '../../ui/Segmented'
 import { carryOnByDefault, courseOf, partwayJourney } from './route-partway'
 import { useRideableJourneys } from './rideable'
+import { isLoop } from '@core/journeys/course'
 import { NO_FLAT_COURSE, flatCourseForBuild, flatCoursesOffered, type FlatCourse } from '@core/journeys/flat-courses'
 import { isNative } from '../../platform/native'
 import { FlatCourseThumb } from './FlatCourseThumb'
@@ -36,6 +37,8 @@ const AHEAD_M = 40_000
 async function aheadThumb(courseId: string, fromM: number): Promise<RouteThumb | null> {
   try {
     const course = await loadCourse(courseId)
+    // a loop shows its whole lap, wherever on it the rider is
+    if (isLoop(course)) return routeThumb(course.route.profile, 48)
     const p = course.route.profile.filter((x) => x.distM >= fromM && x.distM <= fromM + AHEAD_M)
     return p.length > 2 ? routeThumb(p, 48) : null
   } catch {
@@ -89,8 +92,8 @@ export function RouteCard({ className }: { className?: string }) {
     if (journey)
       return {
         name: journey.name,
-        line: `Day ${journey.rides.length + 1} · ${km(journey.progressM)} of ${km(journey.lengthM)}`,
-        tag: journeyRoute?.public ? 'Race course' : 'Your journey',
+        line: journey.loop ? `from ${km(journey.progressM)} of a ${km(journey.lengthM)} lap` : `Day ${journey.rides.length + 1} · ${km(journey.progressM)} of ${km(journey.lengthM)}`,
+        tag: journeyRoute?.public ? 'Race course' : journey.loop ? 'Nature route' : 'Your journey',
         thumb: ahead,
       }
     if (route)
@@ -103,8 +106,8 @@ export function RouteCard({ className }: { className?: string }) {
     if (meta)
       return {
         name: meta.name,
-        line: `${partway ? 'from the start · ' : ''}${km(meta.lengthM)} · ↑ ${formatElevation(meta.gainM, units)}`,
-        tag: meta.kind === 'grand' ? 'New journey' : null,
+        line: `${partway ? 'from the start · ' : ''}${km(meta.lengthM)}${meta.loop ? ' a lap' : ''} · ↑ ${formatElevation(meta.gainM, units)}`,
+        tag: meta.kind === 'grand' ? 'New journey' : meta.kind === 'nature' ? 'Nature route' : null,
         thumb: ahead,
       }
     if (choice.kind === 'none')
@@ -234,6 +237,7 @@ function RouteChooser({
     progressM: number
     lengthM: number
     rides: unknown[]
+    loop?: true
   }[]
   routes: RouteEntry[]
   km: (m: number) => string
@@ -260,9 +264,9 @@ function RouteChooser({
                 key={j.id}
                 c={{ kind: 'continue', journeyId: j.id }}
                 title={j.name}
-                line={`Day ${j.rides.length + 1} · ${km(j.progressM)} of ${km(j.lengthM)}`}
+                line={j.loop ? `From ${km(j.progressM)} of a ${km(j.lengthM)} lap` : `Day ${j.rides.length + 1} · ${km(j.progressM)} of ${km(j.lengthM)}`}
                 thumb={thumbs[j.id]}
-                tag="Your journey"
+                tag={j.loop ? 'Nature route' : 'Your journey'}
               />
             ))}
           </>
@@ -294,6 +298,18 @@ function RouteChooser({
         />
         {enabled && (
           <>
+            <Group label="Nature routes" />
+            {NATURE.map((n) => (
+              <Row
+                current={current}
+                onPick={onPick}
+                key={n.id}
+                c={{ kind: 'start', courseId: n.id }}
+                title={n.name}
+                line={`${km(n.lengthM)} a lap · ↑ ${formatElevation(n.gainM, units)} · wild country, no towns`}
+                icon="nature"
+              />
+            ))}
             <Group label="Your routes" />
             {routes.length === 0 && <p className="px-3 text-xs text-ink-dim">None saved yet.</p>}
             {routes.map((r) => (
@@ -362,7 +378,7 @@ function Row({
   line: string
   thumb?: RouteThumb | null
   tag?: string
-  icon?: 'random' | 'none' | 'place' | 'journey'
+  icon?: 'random' | 'none' | 'place' | 'journey' | 'nature'
   /** A picture in the thumbnail's place. */
   art?: ReactNode
   /** Whether it's the one picked, where the choice alone doesn't say. */
@@ -388,6 +404,8 @@ function Row({
           <span className="grid h-full place-items-center text-ink-faint">
             {icon === 'none' ? (
               <Flag className="size-4" aria-hidden />
+            ) : icon === 'nature' ? (
+              <MountainSnow className="size-4" aria-hidden />
             ) : icon === 'place' ? (
               <MapPinned className="size-4" aria-hidden />
             ) : icon === 'journey' ? (

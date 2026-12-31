@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, type JourneyPrefs } from '@shared/settings'
 import { settingsStore } from '../stores/settings'
 import { chooseJourney } from './choice'
-import { saveJourney } from './repo'
+import { listJourneys, saveJourney } from './repo'
 import { defaultChoice, prepareRideJourney, shownDefault } from './ride'
 
 const athlete = { ftpW: 250, weightKg: 75 }
@@ -92,5 +92,28 @@ describe('a journey whose road is gone', () => {
     const rj = await prepareRideJourney({ athlete })
     expect(rj?.journey).toBeNull()
     expect(rj?.course.kind).toBe('drop')
+  })
+})
+
+describe('a loop', () => {
+  it('has one journey, which every ride of it goes on from where the last one stopped', async () => {
+    settingsStore.setState(DEFAULT_SETTINGS, true)
+    chooseJourney({ kind: 'start', courseId: 'tuskhorn-loop' })
+    const first = await prepareRideJourney({ athlete })
+    expect(first?.course.kind).toBe('nature')
+    expect(first?.layer.opts).toMatchObject({ scenery: false, startM: 0 })
+    await saveJourney({ ...first!.journey!, progressM: 12_000 })
+    chooseJourney({ kind: 'continue', journeyId: first!.journey!.id })
+    expect((await prepareRideJourney({ athlete }))?.layer.opts.startM).toBe(12_000)
+    // from the lap's start again, when that's what the rider picks: still the one journey
+    chooseJourney({ kind: 'start', courseId: 'tuskhorn-loop' })
+    const again = await prepareRideJourney({ athlete })
+    expect(again?.journey?.id).toBe(first?.journey?.id)
+    expect(again?.layer.opts.startM).toBe(0)
+    expect((await listJourneys()).filter((j) => j.courseId === 'tuskhorn-loop')).toHaveLength(1)
+  })
+
+  it('isn’t the journey a ride nobody chose goes on', () => {
+    expect(settingsStore.getState().journeys.activeId).toBeNull()
   })
 })

@@ -49,5 +49,5 @@ export async function climbInfo(courseId: string, climbId: string): Promise<{ co
   return climb ? { course: c.name, climb } : null
 }
 
-/** The built-in journeys, for picking a crew's journey. */
-export const JOURNEY_CHOICES = CATALOGUE.map((c) => ({ id: c.id, name: c.name, kind: c.kind, lengthM: c.lengthM }))
+/** The built-in journeys, for picking a crew's journey: a loop has no end to race to, so none of the nature routes. */
+export const JOURNEY_CHOICES = CATALOGUE.filter((c) => c.kind !== 'nature').map((c) => ({ id: c.id, name: c.name, kind: c.kind, lengthM: c.lengthM }))

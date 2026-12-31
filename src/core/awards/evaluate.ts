@@ -48,7 +48,7 @@ export interface AwardActivity {
 export interface AwardJourney {
   courseId: string
   name: string
-  kind: 'drop' | 'grand' | 'route'
+  kind: 'drop' | 'grand' | 'nature' | 'route'
   finishedAt: number | null
   /** Milestones passed, each with when (a summit is marked). `key` tells two apart on one course. */
   stamps: readonly { key: string; at: number; summit: boolean }[]

@@ -64,31 +64,24 @@ float scatter() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06
 `
 
 interface Shared {
-  time: { value: number }
   eye: { value: THREE.Vector3 }
   nearM: { value: number }
   haze: { value: THREE.Color }
 }
 
-/** A tree's own material: lit by the crown's shape, glowing a little with the sun behind it, moving in the wind. */
+/** A tree's own material: lit by the crown's shape, glowing a little with the sun behind it, and still: swaying looked wrong (Jackson, December 2026). */
 function leafMaterial(map: THREE.Texture, shared: Shared, glow: number): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide })
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared)
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float time;\nuniform vec3 eye;\nvarying float vAway;\nvarying vec3 vFromEye;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 eye;\nvarying float vAway;\nvarying vec3 vFromEye;')
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `#include <begin_vertex>
         vec3 foot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         vAway = distance(foot.xz, eye.xz);
-        vFromEye = (viewMatrix * vec4(foot - eye, 0.0)).xyz;
-        // the whole tree leans with the wind, its top most, and the leaves shiver on it
-        float gust = time * 1.1 + foot.x * 0.05 + foot.z * 0.07;
-        float up = position.y * position.y;
-        transformed.x += (sin(gust) + 0.4 * sin(gust * 2.3)) * 0.009 * up;
-        transformed.z += cos(gust * 0.8) * 0.006 * up;
-        transformed += normal * sin(time * 3.1 + position.x * 40.0 + position.y * 31.0 + foot.x) * 0.0035 * smoothstep(0.02, 0.12, length(position.xz));`,
+        vFromEye = (viewMatrix * vec4(foot - eye, 0.0)).xyz;`,
       )
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float nearM;\nvarying float vAway;\nvarying vec3 vFromEye;\n${DISSOLVE}`)
@@ -203,7 +196,7 @@ const MAX_CASTING = 900
 
 export class Trees {
   readonly group = new THREE.Group()
-  private readonly shared: Shared = { time: { value: 0 }, eye: { value: new THREE.Vector3() }, nearM: { value: 60 }, haze: { value: new THREE.Color('#cfe4ff') } }
+  private readonly shared: Shared = { eye: { value: new THREE.Vector3() }, nearM: { value: 60 }, haze: { value: new THREE.Color('#cfe4ff') } }
   private readonly near: THREE.InstancedMesh[]
   private readonly far: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshLambertMaterial>
   private readonly casters: THREE.Mesh<THREE.InstancedBufferGeometry>
@@ -259,10 +252,9 @@ export class Trees {
     this.sortedAt.set(Infinity, Infinity)
   }
 
-  /** Once a frame: `eye` the camera in the scene, `seconds` the wind's clock (held under Reduce Motion), `sun` toward it. */
-  update(eye: THREE.Vector3, seconds: number, nearM: number, haze: THREE.Color, sun: readonly [number, number, number]): void {
+  /** Once a frame: `eye` the camera in the scene, `sun` toward the sun. */
+  update(eye: THREE.Vector3, nearM: number, haze: THREE.Color, sun: readonly [number, number, number]): void {
     this.sun.value.set(...sun)
-    this.shared.time.value = seconds
     this.shared.eye.value.copy(eye)
     this.shared.nearM.value = nearM
     this.shared.haze.value.copy(haze)

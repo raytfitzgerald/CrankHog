@@ -14,7 +14,7 @@ export interface JourneyTick {
   rideM: number
   /** Where the dot is now, m (past the end it rides back the way it came). */
   positionM: number
-  /** The journey's progress: the furthest point reached, m (at most lengthM). */
+  /** The journey's progress: the furthest point reached, m (at most lengthM). On a loop, how far round the lap. */
   progressM: number
   reversed: boolean
   lat: number
@@ -50,4 +50,6 @@ export interface MilestoneEvent {
   journeyName: string
   kmDone: number
   kmLeft: number
+  /** On a course ridden for laps: `kmDone` and `kmLeft` are round the lap. */
+  loop?: true
 }

@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { MapPinned } from 'lucide-react'
 import { flatCourseForBuild } from '@core/journeys/flat-courses'
 import { distanceUnit, formatLongDistance } from '@core/units'
-import { CATALOGUE, DROPS, GRAND, routeJourneys } from '../../journeys/catalogue'
+import { CATALOGUE, DROPS, GRAND, NATURE, routeJourneys } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
 import { shownDefault } from '../../journeys/ride'
 import { isNative } from '../../platform/native'
@@ -74,6 +74,7 @@ export function WhereTo() {
     if (c.kind === 'start') return CATALOGUE.find((m) => m.id === c.courseId)?.blurb ?? 'Your route, ridden as a journey: distance from your watts, picking up where you stop.'
     if (c.kind === 'continue') {
       const j = journeys.find((x) => x.id === c.journeyId)
+      if (j?.loop) return `Carries on ${km(j.progressM)} into the lap, where your last ride stopped.`
       return j ? `Day ${j.rides.length + 1}. ${km(j.progressM)} of ${km(j.lengthM)} so far.` : undefined
     }
     return flatLine
@@ -98,11 +99,18 @@ export function WhereTo() {
             <optgroup label="Carry on">
               {journeys.map((j) => (
                 <option key={j.id} value={`continue:${j.id}`}>
-                  {j.name} · {km(j.progressM)} of {km(j.lengthM)}
+                  {j.loop ? `${j.name} · from ${km(j.progressM)} of a ${km(j.lengthM)} lap` : `${j.name} · ${km(j.progressM)} of ${km(j.lengthM)}`}
                 </option>
               ))}
             </optgroup>
           )}
+          <optgroup label="Nature routes">
+            {NATURE.map((n) => (
+              <option key={n.id} value={`start:${n.id}`}>
+                {n.name} · {km(n.lengthM)} a lap
+              </option>
+            ))}
+          </optgroup>
           <optgroup label="Start a journey">
             {GRAND.map((g) => (
               <option key={g.id} value={`start:${g.id}`}>

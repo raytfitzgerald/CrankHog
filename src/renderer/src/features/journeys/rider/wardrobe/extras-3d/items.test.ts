@@ -40,6 +40,7 @@ function kx(ride: Partial<Ride3D> = {}): Kx {
     helmet,
     bikeFrame: 'road',
     backZ: -0.12,
+    rest: null,
     saddle: v(0, 0.9, -0.2),
     bar: v(0, 0.98, 0.42),
     rear: wheels[0]!.position.clone(),
@@ -75,8 +76,9 @@ describe('the extras in 3D', () => {
     for (const item of extras) {
       const k = kx()
       const built = ITEMS[item.id]!.build(k)
-      // the afterimages are the rider drawn again (Extras3D.drawPasses), with nothing of their own
-      expect(built.objs.length > 0 || built.ghosts === true, item.id).toBe(true)
+      // the afterimages are the rider drawn again (Extras3D.drawPasses), with nothing of their own; the mountaineer's pack
+      // is cut to the rider's body, which there isn't one of here (mountaineer.rig.test.ts)
+      expect(built.objs.length > 0 || built.ghosts === true || item.id === 'back.mountaineer', item.id).toBe(true)
       for (const o of built.objs) expect(o.parent, item.id).not.toBeNull()
       built.show?.()
       for (const ride of [{}, { effort: 1.3, gradePct: 6 }, { moving: false, speedMps: 0, effort: 0 }, { preview: true }]) {

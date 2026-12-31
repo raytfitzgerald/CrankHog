@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { EyewearLook } from '@core/wardrobe'
+import { buildGoggles } from './mountaineer'
 
 // Eyewear in each shape, built round the middle of the eyes at the front of
 // the face (+Z forward, Y up, metres); the rig puts it on the head bone there.
@@ -73,6 +74,8 @@ export function buildEyewear(e: EyewearLook): THREE.Group {
       g.add(wire(top, 0.0028, frame), ...arms((sx) => onWrap(r, ahead, sx * half, h * 0.3), frame))
       break
     }
+    case 'alpine':
+      return buildGoggles()
     case 'shield': {
       // one tall lens from temple to temple, a thin bar along its top
       const [r, ahead, half, h] = [0.102, 0.024, 1.1, 0.05]

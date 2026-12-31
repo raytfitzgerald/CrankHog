@@ -3,6 +3,7 @@
 // what the grade box shows (on a journey, shownGrade), so the drawn road never
 // climbs where the box says it falls. A ride with no grade at all (ERG or
 // Level, away from a journey's real terrain) gets the seed's hills.
+import { isLoop } from '@core/journeys/course'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { journeyRise, ProfileClimb, routeRise, steadyRise, type Rise } from '@core/pixel-road'
 import { isRouteTick } from '@core/ride/route-plan'
@@ -40,7 +41,7 @@ export function rideRise(cameraM: number): Rise | null {
     // of the trainer's own (a workout's road, Slope mode), the road is the grade the box shows, the same as the 3D view's
     const j = plan.journey
     const shown = shownGrade(j, trainer)
-    if (shown.road) return journeyRise(climbOf(journeyCourse.route.profile), { travelM: j.startM + j.rideM + lead, lengthM: j.lengthM })
+    if (shown.road) return journeyRise(climbOf(journeyCourse.route.profile), { travelM: j.startM + j.rideM + lead, lengthM: j.lengthM, loop: isLoop(journeyCourse) })
     return shown.gradePct === null ? null : steadyRise(shown.gradePct)
   }
   const g = plan?.grade ?? trainer

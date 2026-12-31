@@ -135,6 +135,8 @@ Why these two:
 
 Both are under the SIL Open Font License 1.1. They're bundled, so the app looks the same offline, and they're credited in Settings → About.
 
+**The one exception is a nature route's name** on its card on the Routes page (Jackson, December 2026): a face for each route that suits its country, in colours of its own (`features/routes/nature/posters.ts`), always over the route's picture and never anywhere else. The description and numbers under it are Atkinson.
+
 **Scale:**
 
 | Role | Face | Size | Notes |
@@ -468,6 +470,10 @@ piggy bank's list), and never a UI state.
   bought with it. Frames are pixel art round a face or the avatar, in the coin's gold, wood, or the stickers' warm
   reds and ambers for fire, whose tongues change shape once a second and hold still under Reduce Motion; never pink.
   The coach's outfits keep the coach's rule (never pink, never Stayer Blue: Santa's red is deep).
+- **A nature route's sunrise and sunset** (`core/nature/countries.ts`) light the
+  snow gold up high and red-orange lower down, under orange cloud and a blue to
+  violet sky: alpenglow, kept toward coral and off Sir Loin's rose. It's light on
+  the mountains, never a colour of anything on the road.
 - **Your road is scenery.** The road packs (weather, golden hour, fans, a band,
   fireworks, the moon) are drawn on the rider's own screen only, behind the
   riders, in the Pixel Road's own colours (never pink); fireworks open soft and
@@ -570,6 +576,7 @@ smack board's bubbles) is ordinary theme tokens.
   - Only public-domain or openly licensed photos, approved file by file.
   - Cut to the head, never distorted.
   - Credited in `src/renderer/src/coach/toon/heads/ATTRIBUTION.md`.
+  - **The nature routes' pictures** on the Routes page (`features/routes/nature/stills/`): views of the route taken from the app's own 3D. A route that's still to come has a scene drawn in code, never by an image generator, until it's built. Words over them are white on a night-blue fade at the foot of the picture, in both themes.
   - **Operation Hoarfrost** (`features/missions/`): the hidden mission's photoreal, AI-generated footage, over the whole window while it's ridden and nowhere else. The words and the ride's numbers over it wear the app's tokens. Under Reduce Motion it shows as stills. Not in the iPhone app.
   - **The Hoggeymon title screen** (`features/pokehog/`): Ray's own generated art for the Hogfather's Debt campaign, kept on its night page, with a live layer drawn over it in the art's own colours (`title-motion.ts`) and Sir Loin's line under it glowing in sprinter red, the art's red. Not in the iPhone app.
 

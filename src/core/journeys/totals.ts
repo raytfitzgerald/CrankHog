@@ -1,7 +1,7 @@
 // A journey's totals from the rides that moved it (Ray, December 2026: "see total output time and all the other stats
 // from an entire journey"). Each journey keeps its rides' ids; the numbers are read from those rides as History has
 // them, so nothing new is recorded. A ride since deleted counts for its distance on the road and nothing else.
-import { calendarDays, type Journey } from './progress'
+import { calendarDays, coveredM, type Journey } from './progress'
 
 export interface JourneyRideNumbers {
   id: string
@@ -92,7 +92,7 @@ export interface JourneyHighlights {
 }
 
 export function journeyHighlights(
-  j: Pick<Journey, 'rides' | 'progressM'>,
+  j: Pick<Journey, 'rides' | 'progressM' | 'loop' | 'lengthM'>,
   rides: readonly JourneyRideNumbers[],
   milestones: readonly { atM: number; name: string; kind: string }[],
 ): JourneyHighlights {
@@ -113,7 +113,7 @@ export function journeyHighlights(
       if (!fastest || kmh > fastest.kmh) fastest = { day, kmh }
     }
   })
-  const reached = milestones.filter((m) => m.atM <= j.progressM)
+  const reached = milestones.filter((m) => m.atM <= coveredM(j))
   return {
     longest,
     climbiest,

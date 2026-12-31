@@ -60,6 +60,7 @@ export function troughCost(u: Unlock): number {
     case 'rides':
       return u.count * RIDE_MIN
     case 'distance':
+    case 'route':
       return distanceMin(u.km)
     case 'climb':
       return climbMin(u.m)

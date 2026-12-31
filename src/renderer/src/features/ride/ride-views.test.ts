@@ -91,6 +91,11 @@ describe('ride panel views', () => {
       expect(panelChoice({ views: drawn, tiles: false, view: 'map', madeView: '3d', rideAlong: true }).shown).toBe('3d')
     })
 
+    it('opens a nature route in 3D as a real road does, with no map to download', () => {
+      expect(panelChoice({ views: drawn, tiles: false, nature: true, view: '3d', madeView: 'road', rideAlong: true })).toEqual({ views: ['3d', 'map', 'road'], shown: '3d', made: false })
+      expect(panelChoice({ views: drawn, tiles: false, nature: true, view: 'road', madeView: '3d', rideAlong: true }).shown).toBe('road')
+    })
+
     it('gives a rider with the Pixel Road hidden no 3D panel on those rides until they pick 3D', () => {
       const hidden = panelViews({ rideAlong: false, journey: false, road: true })
       expect(panelChoice({ views: hidden, tiles: false, view: '3d', madeView: 'road', rideAlong: false })).toEqual({ views: [], shown: null, made: true })

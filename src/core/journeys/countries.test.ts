@@ -6,7 +6,9 @@ import { BORDER_COUNTRIES, BORDER_REGIONS, COURSE_START, placesRidden, type Bord
 const DATA = join(__dirname, '../../renderer/src/journeys/data')
 const courses = readdirSync(DATA)
   .filter((f) => f.endsWith('.json') && f !== 'index.json')
-  .map((f) => JSON.parse(readFileSync(join(DATA, f), 'utf8')) as { id: string; milestones: { m: number; name: string; kind: string }[] })
+  .map((f) => JSON.parse(readFileSync(join(DATA, f), 'utf8')) as { id: string; kind?: string; milestones: { m: number; name: string; kind: string }[] })
+  // A nature route is made up, so it's in no country.
+  .filter((c) => c.kind !== 'nature')
 const borders = new Map(courses.map((c) => [c.id, c.milestones.filter((m) => m.kind === 'border').map((m) => ({ atM: m.m, name: m.name }))]))
 const bordersOf = (id: string): Border[] | null => borders.get(id) ?? null
 

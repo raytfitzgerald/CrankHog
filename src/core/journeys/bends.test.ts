@@ -72,7 +72,8 @@ describe('roundBends', () => {
   })
 
   const dir = 'src/renderer/src/journeys/data'
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'index.json'))
+  // not a nature route's, which is drawn with its bends in it and never rounded (TileMap)
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'index.json' && (JSON.parse(readFileSync(`${dir}/${f}`, 'utf8')) as JourneyData).kind !== 'nature'))
     it(`keeps ${file} on its road`, () => {
       const course = courseFromData(JSON.parse(readFileSync(`${dir}/${file}`, 'utf8')) as JourneyData)
       const road = course.route.points

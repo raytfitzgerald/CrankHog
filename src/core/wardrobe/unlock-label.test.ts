@@ -22,6 +22,12 @@ describe('unlockLabel', () => {
     expect(unlockLabel({ kind: 'journeys', count: 5 }, 'metric')).toBe('Finish 5 journeys')
   })
 
+  it('names the road an outfit is earned on, and how far along it the rider is', () => {
+    expect(unlockLabel({ kind: 'route', courseId: 'tuskhorn-loop', km: 100 }, 'metric')).toBe('Ride 100 km in total on the Tuskhorn Loop')
+    expect(unlockLabel({ kind: 'route', courseId: 'tuskhorn-loop', km: 100 }, 'imperial')).toBe('Ride 63 mi in total on the Tuskhorn Loop')
+    expect(progressLabel({ kind: 'route', courseId: 'tuskhorn-loop', km: 100 }, { value: 46.7, target: 100 }, 'metric')).toBe('46 of 100 km')
+  })
+
   it('says how far along climbing and journeys are, in the rider’s units', () => {
     expect(progressLabel({ kind: 'climb', m: 10_000 }, { value: 3400, target: 10_000 }, 'metric')).toBe('3,400 of 10,000 m')
     expect(progressLabel({ kind: 'climb', m: 10_000 }, { value: 3400, target: 10_000 }, 'imperial')).toBe('11,154 of 32,809 ft')

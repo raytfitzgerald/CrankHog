@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
 import { Flag, Route as RouteIcon } from 'lucide-react'
-import type { Journey } from '@core/journeys/progress'
+import { coveredM, lapsRidden, type Journey } from '@core/journeys/progress'
 import { journeyStats, type JourneyStats } from '@core/journeys/totals'
 import { distanceUnit, formatElevation, formatLongDistance, type UnitSystem } from '@core/units'
 import { useCourseOutline } from '../../community/course-outline'
@@ -66,7 +66,8 @@ function JourneyCard({ j, s, units }: { j: Journey; s: JourneyStats; units: Unit
   const outline = useCourseOutline(j.courseId)
   const finished = j.finishedAt !== null
   const share = Math.min(1, j.progressM / Math.max(1, j.lengthM))
-  const cut = outline ? Math.max(1, Math.round(share * (outline.length - 1))) : 0
+  const covered = Math.min(1, coveredM(j) / Math.max(1, j.lengthM))
+  const cut = outline ? Math.max(1, Math.round(covered * (outline.length - 1))) : 0
   const pts = (xs: [number, number][]) => xs.map(([x, y]) => `${(6 + x * 52).toFixed(1)},${(6 + y * 52).toFixed(1)}`).join(' ')
   const dist = (m: number) => `${formatLongDistance(m, units, m < 100_000 ? 1 : 0)} ${distanceUnit(units)}`
   const when =
@@ -104,7 +105,7 @@ function JourneyCard({ j, s, units }: { j: Journey; s: JourneyStats; units: Unit
                 <div className="h-full rounded-full bg-accent" style={{ width: `${share * 100}%` }} />
               </div>
               <div className="tabular mt-1 text-xs text-ink-dim">
-                {dist(j.progressM)} of {dist(j.lengthM)} · {Math.round(share * 100)} %
+                {j.loop ? `${lapsRidden(j).toFixed(1)} laps · next ride from ${dist(j.progressM)} of ${dist(j.lengthM)}` : `${dist(j.progressM)} of ${dist(j.lengthM)} · ${Math.round(share * 100)} %`}
               </div>
             </div>
           )}

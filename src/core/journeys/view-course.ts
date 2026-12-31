@@ -5,11 +5,12 @@
 // Flat ride's grade stays its own, and nothing here is recorded or saved.
 //
 // A lap has no end, but a course does, so laps are laid end to end and the
-// rider is kept on a middle one: there's always road ahead and behind.
+// rider is kept on a middle one: there's always road ahead and behind. A loop
+// to ride, long as it is, gets just that much of its next lap and its last.
 import type { RouteProgress } from '../ride/route-plan'
 import { haversineM } from '../routes/geo'
 import type { ProfilePoint, Route } from '../routes/model'
-import type { JourneyCourse } from './course'
+import { isLoop, type JourneyCourse } from './course'
 import { flatCourseAt, type FlatCourse } from './flat-courses'
 import { routeViewTick } from './route-view'
 import type { JourneyTick } from './types'
@@ -24,7 +25,7 @@ const CLOSED_M = 50
 const lapsAround = (lapM: number) => Math.ceil(ROAD_AROUND_M / lapM)
 
 /** Where the lap the rider is kept on starts, m along the course. */
-const lapStart = (c: JourneyCourse) => (c.loopM ? ((Math.round(c.lengthM / c.loopM) - 1) / 2) * c.loopM : 0)
+export const lapStart = (c: JourneyCourse) => (c.loopM ? (c.lengthM - c.loopM) / 2 : 0)
 
 /** One lap's profile as a course, laid end to end when it closes. */
 function viewCourse(id: string, name: string, lap: readonly ProfilePoint[], lapM: number, closed: boolean, like: Partial<Route> = {}): JourneyCourse {
@@ -120,4 +121,38 @@ export function madeUpRouteTick(course: JourneyCourse, r: RouteProgress): Journe
   const startM = lapStart(course)
   const tick = routeViewTick({ ...course, lengthM: lapM }, r)
   return { ...tick, startM, positionM: startM + tick.positionM, progressM: startM ? 0 : tick.progressM }
+}
+
+/**
+ * A loop to ride (`isLoop`) as the 3D view draws it: its lap, with the end of the lap before it and the start of the
+ * next, so the road carries on where they join. Any other course as it is. Where the rider is on it: `lappedTick`.
+ */
+export function lappedCourse(course: JourneyCourse): JourneyCourse {
+  if (!isLoop(course)) return course
+  const lapM = course.lengthM
+  const lead = Math.min(ROAD_AROUND_M, lapM / 2)
+  /** The lap's own (its last is its first again), after the end of the one before and ahead of the start of the next, distances from the lead-in's start. */
+  const around = <T extends { distM: number }>(lap: readonly T[]): T[] => [
+    ...lap.filter((p) => p.distM >= lapM - lead && p.distM < lapM - 0.5).map((p) => ({ ...p, distM: p.distM - lapM + lead })),
+    ...lap.map((p) => ({ ...p, distM: p.distM + lead })),
+    ...lap.filter((p) => p.distM > 0.5 && p.distM <= lead).map((p) => ({ ...p, distM: p.distM + lapM + lead })),
+  ]
+  const lengthM = lapM + 2 * lead
+  const bridges = [-lapM, 0, lapM].flatMap((by) => course.bridges.map((b) => ({ ...b, fromM: b.fromM + by + lead, toM: b.toM + by + lead }))).filter((b) => b.toM > 0 && b.fromM < lengthM)
+  return {
+    ...course,
+    route: { ...course.route, points: around(course.route.points), profile: around(course.route.profile), distanceM: lengthM },
+    lengthM,
+    loopM: lapM,
+    milestones: course.milestones.map((m) => ({ ...m, atM: m.atM + lead })),
+    bridges,
+  }
+}
+
+/** The rider's place on a loop's lap, on its lapped view (`lapped`, from `lappedCourse`). */
+export function lappedTick(tick: JourneyTick, lapped: JourneyCourse): JourneyTick {
+  const lapM = lapped.loopM
+  if (!lapM || lapped.lengthM <= lapM || lapped.lengthM === tick.lengthM) return tick
+  const lead = lapStart(lapped)
+  return { ...tick, lengthM: lapped.lengthM, startM: tick.startM + lead, positionM: tick.positionM + lead, progressM: tick.progressM + lead }
 }

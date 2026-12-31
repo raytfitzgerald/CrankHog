@@ -6,7 +6,7 @@ import { dressCoachLook } from '@core/avatar/coach-outfits'
 import { useWardrobe, wardrobeStore } from '../../wardrobe/store'
 import { CrownBanner } from '../wardrobe/CrownBanner'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike, type SkySpecification } from 'maplibre-gl'
+import { LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike, type SkySpecification, type StyleSpecification } from 'maplibre-gl'
 import { X } from 'lucide-react'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { bridgeAt, type JourneyCourse } from '@core/journeys/course'
@@ -14,8 +14,10 @@ import { damp, dampAngle, damped, leanInto, turnTo, type Damped } from '@core/jo
 import { roundBends } from '@core/journeys/bends'
 import { boundsOf, headingAt, lineBetween, mapWindow, pointAt, type LonLat, type MapZoom } from '@core/journeys/map'
 import type { JourneyTick } from '@core/journeys/types'
+import { lappedCourse, lappedTick, lapStart } from '@core/journeys/view-course'
 import { sampleAt } from '@core/routes/lookup'
 import type { RoutePoint } from '@core/routes/model'
+import { countryOf, fromCountry, pathAt, roadPath } from '@core/nature'
 import { ENGINE_TICK_MS } from '@core/ride/live-engine'
 import { MAP_STYLE_BASE, TERRAIN_ATTRIBUTION, TERRAIN_MAX_ZOOM, TERRAIN_TILES } from '@shared/map-tiles'
 import { useTheme, type Theme } from '../../app/theme'
@@ -37,6 +39,8 @@ import { DrawWatch, mayRemake } from './draw-watch'
 import { currentPace, frameDue } from './frame-pace'
 import { addPhotoLayers, regionalPhotosCover } from './photos'
 import { addMadeGround, MADE_STYLE, madeTerrainTiles } from './made-ground'
+import { CountryScene } from './nature/country-scene'
+import { rideHour } from './nature/ride-hour'
 import { dropCustomLayers, removeMap } from './remove-map'
 import { carvedTerrainTiles } from './terrain'
 import { tileBox, type Box } from './rider/features'
@@ -79,6 +83,9 @@ const SLOW_PHOTO_GRACE_MS = 30_000
 /** Photo tiles this fine or finer count as sharp: zoom 15 is about 5 m a pixel at mid latitudes, the global mosaic stops there. */
 const SHARP_PHOTO_ZOOM = 15
 /** Journeys whose coarse-photo note the rider has closed, until the app next starts. */
+/** No map at all: a made-up country's ground, sky and road are the riders' layer's. */
+const NO_STYLE: StyleSpecification = { version: 8, sources: {}, layers: [] }
+
 const photoNoteClosed = new Set<string>()
 
 /** How long the style may take to arrive before the map gives up. */
@@ -101,6 +108,12 @@ const CAM_CLEAR_M = 0.9
 /** After the rider stops dragging the camera round, it waits this long and then drifts back behind them. */
 const ORBIT_RETURN_MS = 3_000
 /** How gently the drawn rider is eased toward where the ticks put them, s: slow enough to hide uneven ticks. */
+// in a made-up country the camera sits a little further back and lower, and looks up the road at the mountains
+const COUNTRY_DIST_M = 6
+const COUNTRY_PITCH = 11
+const COUNTRY_SIDE_M = 0.8
+const COUNTRY_LOOK_M = 40
+const COUNTRY_LOOK_UP_M = 3
 const CATCH_UP_S = 3
 /** Further than this from where the ticks put them (the ride started, or the position jumped), the drawn rider is moved straight there, m. */
 const SNAP_M = 25
@@ -557,7 +570,18 @@ interface Sample {
   speed: number
 }
 
-export function TileMap({ course, tick, zoom, tilt, offline = false, height, fill = false, labels = false, onFail, watched, spot = null }: TileMapProps) {
+export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, height, fill = false, labels = false, onFail, watched, spot = null }: TileMapProps) {
+  // a loop's road carries on past the end of its lap, into the next (view-course.ts)
+  const course = useMemo(() => lappedCourse(given), [given])
+  const tick = useMemo(() => (course === given ? at : lappedTick(at, course)), [at, course, given])
+  // a made-up country (core/nature) is drawn whole by the riders' layer, with nothing of the map's under it
+  const nature = useMemo(() => {
+    const country = tilt ? countryOf(given.id) : null
+    if (!country) return null
+    const { route, lengthM } = given
+    return { country, path: roadPath(country, route.points, lengthM, (m) => sampleAt(route.profile, m).ele) }
+  }, [given, tilt])
+  const bare = !!nature
   const box = useRef<HTMLDivElement>(null)
   const ownPet = useWardrobe((w) => w.look.pet)
   // the coach's name tag, moved over their head every frame
@@ -607,8 +631,9 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
   useEffect(() => {
     tickRef.current = tick
   }, [tick])
-  // the road as it's drawn and ridden along here: its bends rounded, every distance along it as it was
-  const points = useMemo(() => roundBends(course.route.points, course.kind === 'grand' ? BEND_GRAND_M : BEND_M), [course])
+  // the road as it's drawn and ridden along here: its bends rounded, every distance along it as it was (a nature route's
+  // are drawn round already, and its ground is cut to them)
+  const points = useMemo(() => (course.kind === 'nature' ? course.route.points : roundBends(course.route.points, course.kind === 'grand' ? BEND_GRAND_M : BEND_M)), [course])
   // the rider's own road packs (never on a friend's ride being watched): the map's sky and photos here, the rest in the
   // riders' layer
   const allPacks = useRoadPacks()
@@ -652,10 +677,10 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
     try {
       map = new MapLibre({
         container: el,
-        style: offline ? MADE_STYLE : p.style,
+        style: bare ? NO_STYLE : offline ? MADE_STYLE : p.style,
         interactive: false,
         // 3D credits a long list of photo sources: folded behind the (i) so it doesn't sit over the picture
-        attributionControl: offline ? false : { compact: tilt },
+        attributionControl: offline || bare ? false : { compact: tilt },
         center: [tick.lon, tick.lat],
         zoom: 12,
         maxPitch: 85,
@@ -709,6 +734,10 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       clearTimeout(timer)
       try {
         readyFor.current = map
+        if (bare) {
+          setReady((n) => n + 1)
+          return
+        }
         addLayers(map, p, lat0, points, course, offline)
         if (tilt && map.getLayer('building-3d')) {
           // the style's buildings are one pale grey at 80 %: solid, in a mix of plaster, stone and brick, glassier when tall
@@ -752,16 +781,16 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
     }
     // the dot's first position only places the camera; later ones are the effects' business
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme, tilt, offline, made])
+  }, [theme, tilt, offline, made, bare])
 
   // the sky and photos as the road packs have them, once the map's style is in (and again when it's made anew)
   useEffect(() => {
     const map = loaded()
-    if (!map || !ready || !tilt) return
+    if (!map || !ready || !tilt || bare) return
     applyPacksToMap(map, packs)
     // `look` stands for `packs` here: the map only changes when the look does
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tilt, look])
+  }, [ready, tilt, look, bare])
 
   // the road, graded, at full detail; its bridges apart, which the 3D view leaves to their decks up close
   const road = useMemo<Lines>(() => {
@@ -781,18 +810,18 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
   }, [points, course.route.profile, course.bridges])
   useEffect(() => {
     const map = loaded()
-    if (map && ready) setLine(map, 'ch-road', road)
-  }, [road, ready])
+    if (map && ready && !bare) setLine(map, 'ch-road', road)
+  }, [road, ready, bare])
 
   // the camera rides behind the rider on today's stretch in 3D; otherwise the map frames its window
-  const chase = tilt && zoom === 'today'
+  const chase = tilt && (zoom === 'today' || bare)
 
   // terrain on for 3D (set before the riders and their scenery go in, which stand on it)
   useEffect(() => {
     const map = loaded()
-    if (!map || !ready) return
+    if (!map || !ready || bare) return
     map.setTerrain(tilt ? { source: 'ch-dem-3d', exaggeration: chase ? CHASE_EXAGGERATION : EXAGGERATION } : null)
-  }, [tilt, chase, ready])
+  }, [tilt, chase, ready, bare])
 
   // the progress lines, redrawn as the dot moves on
   const pos = tick.positionM
@@ -803,17 +832,17 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
   const doneTo = Math.min(tick.progressM, Math.max(Math.floor(tick.progressM / DONE_STEP_M) * DONE_STEP_M, tick.startM))
   useEffect(() => {
     const map = loaded()
-    if (map && ready) setLine(map, 'ch-trail', trailTo > trailFrom ? line(lineBetween(points, trailFrom, trailTo)) : EMPTY)
+    if (map && ready && !bare) setLine(map, 'ch-trail', trailTo > trailFrom ? line(lineBetween(points, trailFrom, trailTo)) : EMPTY)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trailKey, trailFrom, ready, points])
+  }, [trailKey, trailFrom, ready, points, bare])
   useEffect(() => {
     const map = loaded()
-    if (map && ready) setLine(map, 'ch-done', doneTo > 0 ? line(lineBetween(points, 0, doneTo)) : EMPTY)
-  }, [doneTo, ready, points])
+    if (map && ready && !bare) setLine(map, 'ch-done', doneTo > 0 ? line(lineBetween(points, 0, doneTo)) : EMPTY)
+  }, [doneTo, ready, points, bare])
 
   // behind the rider: once the photos have had a moment, say so where none sharper than the global mosaic came in
   useEffect(() => {
-    if (!chase) return
+    if (!chase || bare) return
     const started = performance.now()
     const timer = setInterval(() => {
       const [lon, lat] = here.current
@@ -822,8 +851,8 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       setCoarsePhotos(!sharp && performance.now() - started > (regionalPhotosCover(lon, lat) ? SLOW_PHOTO_GRACE_MS : PHOTO_GRACE_MS))
     }, 2_000)
     return () => clearInterval(timer)
-  }, [chase])
-  const showPhotoNote = chase && !offline && coarsePhotos && !noteClosed
+  }, [chase, bare])
+  const showPhotoNote = chase && !offline && !bare && coarsePhotos && !noteClosed
 
   // milestones in view, named as on the offline map: only borders, summits and the finish when the whole journey is crowded
   const [fromM, toM] = mapWindow(zoom, pos, course.lengthM)
@@ -942,11 +971,36 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
     const packsNow = { packs: roadPacksNow(), names: crowdNames(), bursts: burstsNow() }
     const sillyNow: { petAct: ReturnType<typeof roadPetAct>; course: ReturnType<typeof sillyCourse3d> } = { petAct: null, course: null }
     const built = kits(coachId, watchedRef.current?.look)
+    // the country, and where it's seen from: loaded under the cover, which goes once there's a whole picture
+    let whole = !nature
+    const land = nature
+      ? {
+          scene: new CountryScene(
+            nature.country,
+            nature.path,
+            () => (whole = true),
+            (e) => {
+              console.error('The country could not be drawn', e)
+              failRef.current()
+            },
+            rideHour(rideStore.getState().rideId),
+          ),
+          view: { eye: { lon: 0, lat: 0, ele: 0 }, look: { lon: 0, lat: 0, ele: 0 }, lens: CHASE_FOV },
+        }
+      : null
+    const lead = lapStart(course)
+    /** Where the road is at `m`: along a country's own smooth line, which its ground is cut to, or along the course's points. */
+    const roadAt = (m: number): LonLat => {
+      if (!nature) return pointAt(points, m)
+      const p = pathAt(nature.path, m - lead)
+      const g = fromCountry(nature.country, p.x, p.y)
+      return [g.lon, g.lat]
+    }
     const riders = riderLayer(
       points,
       built,
       headsOf(coachId),
-      { bridges: course.bridges, deckAt, stripeAt, gradeAt, summits, drawTown: (g) => map.getSource<GeoJSONSource>('ch-town')?.setData(g) },
+      { bridges: course.bridges, deckAt, stripeAt, gradeAt, summits, drawTown: (g) => map.getSource<GeoJSONSource>('ch-town')?.setData(g), country: land },
       // the rider's own road packs each frame; none on a friend's ride being watched
       () => {
         if (watchedRef.current) return null
@@ -982,7 +1036,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
     lensBack.current?.()
     const from = cameraOf(map)
     const fromCentre = map.getCenter()
-    const intro = reduced
+    const intro = reduced || nature
       ? null
       : {
           start: performance.now(),
@@ -999,6 +1053,10 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
     let last = performance.now()
     let groundAt = 0
     const ground = (p: LonLat) => {
+      if (land) {
+        const at = land.scene.spot(p[0], p[1])
+        return (groundAt = land.scene.groundAt(at.x, at.y) ?? groundAt)
+      }
       const e = map.queryTerrainElevation(p)
       if (e !== null) groundAt = e
       return e ?? groundAt
@@ -1009,7 +1067,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
     const rider = { heading: null as Damped | null, lean: damped(0), speed: damped(0), grade: 0, standing: false, grip: 'hoods' as Grip, gripWanted: 'hoods' as Grip, gripSince: 0 }
     const coachHeading = { s: null as Damped | null, lean: damped(0) }
     // the camera: which way it looks, how high and how far, the lens, and a little lag behind the rider
-    const cam = { yaw: null as Damped | null, pitch: damped(CAM_PITCH), dist: damped(CAM_DIST_M), fov: damped(CHASE_FOV), lag: { e: damped(0), n: damped(0) }, at: null as LonLat | null }
+    const cam = { yaw: null as Damped | null, pitch: damped(CAM_PITCH), dist: damped(CAM_DIST_M), rise: damped(0), fov: damped(CHASE_FOV), lag: { e: damped(0), n: damped(0) }, at: null as LonLat | null }
     // the rider's own camera moves: drag to look around, wheel to zoom (expanded), double-click to come back behind
     const orbit = { yaw: 0, pitch: 0, zoom: 1, touched: -Infinity }
     let drag: { x: number; y: number } | null = null
@@ -1061,7 +1119,8 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       return { m: t > lastS.t ? lastS.m : s[0]!.m, dir, speed }
     }
     /** Which way the road runs at `m`, over the 10 m around it (so a single kink in the line doesn't turn the rider). */
-    const roadHeading = (m: number, dir: 1 | -1) => headingAt(points, m - dir * 5, dir * 10)
+    const roadHeading = (m: number, dir: 1 | -1) =>
+      nature ? (pathAt(nature.path, m - lead).heading * 180) / Math.PI + (dir < 0 ? 180 : 0) : headingAt(points, m - dir * 5, dir * 10)
 
     // the map drew a frame the riders were placed for (its own drawing fails apart from this loop)
     let placedOnce = false
@@ -1069,7 +1128,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       if (!placedOnce) return
       placedOnce = false
       drawWatch.current.drew()
-      setDrawn(true)
+      if (whole) setDrawn(true)
     }
     map.on('render', onRender)
     let failedOnce = false
@@ -1108,12 +1167,14 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       const before = rider.heading.value
       const heading = dampAngle(rider.heading, roadHeading(m, dir), 0.3, dt)
       const lean = damp(rider.lean, dt > 0 ? leanInto(speed, turnTo(before, heading) / dt) : 0, 0.3, dt)
-      const here = along(pointAt(points, m), heading + 90, RIDER_LINE_M)
+      const here = along(roadAt(m), heading + 90, RIDER_LINE_M)
       // on a bridge, on its deck: the map's ground there is the water or the valley under it
-      const height = (at: number, p: LonLat) => (bridgeAt(course.bridges, at) ? deckAt(at) : ground(p))
+      const height = (at: number, p: LonLat) => (nature ? pathAt(nature.path, at - lead).z : bridgeAt(course.bridges, at) ? deckAt(at) : ground(p))
+      // set down at that height as it is, rather than on the map's ground
+      const set = (at: number) => bare || !!bridgeAt(course.bridges, at)
       const ele = height(m, here)
-      const ahead = height(m + dir * 4, pointAt(points, m + dir * 4))
-      const behind = height(m - dir * 4, pointAt(points, m - dir * 4))
+      const ahead = height(m + dir * 4, roadAt(m + dir * 4))
+      const behind = height(m - dir * 4, roadAt(m - dir * 4))
       rider.grade += (((ahead - behind) / 8) * 100 - rider.grade) * Math.min(1, dt * 4)
       const live = watchedRef.current ? watchedRef.current.live() : liveStore.getState()
       const ftp = ftpRef.current
@@ -1138,7 +1199,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
         grip: rider.grip,
         effort,
         lean,
-        deck: !!bridgeAt(course.bridges, m),
+        deck: set(m),
       }
 
       let coach: Placed | null = null
@@ -1150,7 +1211,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
         coachHeading.s ??= damped(roadHeading(cm, dir))
         const cBefore = coachHeading.s.value
         const ch = dampAngle(coachHeading.s, roadHeading(cm, dir), 0.3, dt)
-        const c = along(pointAt(points, cm), ch + 90, COACH_LINE_M)
+        const c = along(roadAt(cm), ch + 90, COACH_LINE_M)
         const cLean = damp(coachHeading.lean, dt > 0 ? leanInto(speed, turnTo(cBefore, ch) / dt) : 0, 0.3, dt)
         coach = {
           lon: c[0],
@@ -1164,7 +1225,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
           grip: 'hoods',
           effort: 0.75,
           lean: cLean,
-          deck: !!bridgeAt(course.bridges, cm),
+          deck: set(cm),
         }
       }
       // what friends watching set off on the road: the room's moments, the rider's or the friend's being watched
@@ -1182,13 +1243,13 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
           if (!look) continue
           const spot = friendSpot3d(k++, FRIEND_RIGHT_M, FRIEND_LEFT_M)
           const fm = m + dir * spot.alongM
-          const p = along(pointAt(points, fm), heading + 90, RIDER_LINE_M + spot.sideM)
+          const p = along(roadAt(fm), heading + 90, RIDER_LINE_M + spot.sideM)
           const rolling = !g.paused && g.watts !== 0
           friends.push({
             id: g.userId,
             look,
             kit: kitOf(look),
-            placed: { lon: p[0], lat: p[1], ele: height(fm, p), heading, gradePct: rider.grade, speedMps: speed, cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: !!bridgeAt(course.bridges, fm) },
+            placed: { lon: p[0], lat: p[1], ele: height(fm, p), heading, gradePct: rider.grade, speedMps: speed, cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: set(fm) },
           })
         }
       }
@@ -1210,7 +1271,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       }
       // the fog prank fogs the map's own sky and ground over too (in steps, so the style isn't set every frame)
       const fog = riders.fog()
-      if (Math.abs(fog - skyFog) > 0.04 || (fog === 0 && skyFog !== 0) || (fog === 1 && skyFog !== 1)) {
+      if (!bare && (Math.abs(fog - skyFog) > 0.04 || (fog === 0 && skyFog !== 0) || (fog === 1 && skyFog !== 1))) {
         skyFog = fog
         const own = packSky(watchedRef.current ? null : roadPacksNow())
         map.setSky(fog > 0 ? foggedSky(own, fog) : own)
@@ -1229,7 +1290,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
         tag.current.style.visibility = t ? '' : 'hidden'
         if (t) tag.current.style.transform = `translate3d(${t.x.toFixed(1)}px, ${t.y.toFixed(1)}px, 0)`
       }
-      if (import.meta.env.DEV) Object.assign(window, { __ridersCam: riders.dev, __chase: { orbit, cam, drag, shown, samples: samples.current } })
+      if (import.meta.env.DEV) Object.assign(window, { __ridersCam: riders.dev, __country: land?.scene, __chase: { orbit, cam, drag, shown, samples: samples.current } })
 
       // the rider's own camera moves drift back behind them a few seconds after they let go
       if (!drag && now - orbit.touched > ORBIT_RETURN_MS) {
@@ -1243,8 +1304,8 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       const dc = riders.dev.cam
       cam.yaw ??= damped(heading)
       const yaw = dampAngle(cam.yaw, heading + orbit.yaw, 0.45, dt)
-      const pitch = damp(cam.pitch, dc ? 8 : CAM_PITCH + orbit.pitch, 0.3, dt)
-      const dist = damp(cam.dist, dc ? Math.hypot(dc.back, dc.side) : (CAM_DIST_M + Math.min(1.4, speed * 0.09)) * orbit.zoom, 0.4, dt)
+      const pitch = damp(cam.pitch, dc ? 8 : (nature ? COUNTRY_PITCH : CAM_PITCH) + orbit.pitch, 0.3, dt)
+      const dist = damp(cam.dist, dc ? Math.hypot(dc.back, dc.side) : ((nature ? COUNTRY_DIST_M : CAM_DIST_M) + Math.min(1.4, speed * 0.09)) * orbit.zoom, 0.4, dt)
       if (cam.at) {
         // how far the rider moved this frame, taken off the lag so the camera trails and then catches up
         const de = (here[0] - cam.at[0]) * M_PER_DEG * Math.cos((here[1] * Math.PI) / 180)
@@ -1267,6 +1328,28 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       const lookAlt = dc ? ele + 0.9 : Math.max(ground(look), ele) + CAM_FOCUS_UP_M - 0.2
       // a slightly wider lens at speed
       let lens = damp(cam.fov, CHASE_FOV + 7 * Math.min(1, speed / 15), 1, dt)
+      if (land) {
+        // the country is what there is to see: level with the road ahead and up at the mountains, unless the rider looks
+        // down at themselves
+        const up = Math.max(0, 1 - Math.abs(orbit.pitch) / 25)
+        const rise = damp(cam.rise, Math.max(-6, Math.min(4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
+        const gaze = dc ? look : along(along(focus, yaw, mix(1.5, COUNTRY_LOOK_M, up)), yaw + 90, mix(0, COUNTRY_SIDE_M, up))
+        const from = dc ? eye : along(eye, yaw + 90, COUNTRY_SIDE_M)
+        const { view } = land
+        const shake = riders.shake()
+        view.eye.lon = from[0]
+        view.eye.lat = from[1]
+        view.eye.ele = Math.max(eyeAlt, ground(from) + CAM_CLEAR_M) - shake
+        view.look.lon = gaze[0]
+        view.look.lat = gaze[1]
+        view.look.ele = (dc ? lookAlt : ele + mix(CAM_FOCUS_UP_M, COUNTRY_LOOK_UP_M + rise * 0.7, up)) - shake
+        view.lens = lens
+        placedOnce = true
+        // drawn now, not asked for: the map would draw it on the next display frame, after this loop had already come
+        // round and found one waiting, so only every other frame was drawn (30 a second)
+        map.redraw()
+        return
+      }
       const p = intro ? Math.min(1, (now - intro.start) / ZOOM_IN_MS) : 1
       if (intro && p < 1) {
         // on the way in: between where the camera started and where it's going this frame (the rider keeps riding)
@@ -1302,7 +1385,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       if (mapRef.current !== map) return
       if (map.getLayer(riders.id)) map.removeLayer(riders.id)
       // out of the fog: the overview gets its clear sky back
-      if (skyFog > 0) map.setSky(packSky(watchedRef.current ? null : roadPacksNow()))
+      if (skyFog > 0 && !bare) map.setSky(packSky(watchedRef.current ? null : roadPacksNow()))
       map.setCenterClampedToGround(true)
       // the lens eases back as the overview flies out (see the overview's camera above)
       leftChase.current = performance.now()
@@ -1311,7 +1394,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
     }
     // the tick is read through `samples`; the loop itself starts once per chase
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chase, ready, points])
+  }, [chase, ready, points, nature])
 
   return (
     <div className={cn('relative w-full', fill && 'h-full')} style={fill ? undefined : { height }}>
@@ -1320,7 +1403,7 @@ export function TileMap({ course, tick, zoom, tilt, offline = false, height, fil
       {/* a full pet's words (core/wardrobe/pet-growth.ts), while the pointer moves over the 3D view; a friend's being watched too */}
       {chase && <CrownBanner pet={watched?.look.pet ?? ownPet} target={box} className={fill ? 'left-4 right-auto top-20 h-auto w-[min(40%,18rem)]' : 'left-3 right-auto top-3 h-auto w-[min(45%,16rem)]'} />}
       {/* golden hour (a road pack): warm light over the whole scene, as the Pixel Road's palette warms its own; it tints, never hides */}
-      {chase && golden && (
+      {chase && golden && !nature && (
         <div
           className={cn('pointer-events-none absolute inset-0', !fill && 'rounded-xl')}
           style={{ background: 'linear-gradient(to bottom, rgb(255 168 88 / 0.3), rgb(255 196 128 / 0.14) 55%, rgb(255 214 160 / 0.1))', mixBlendMode: 'multiply' }}

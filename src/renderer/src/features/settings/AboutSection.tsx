@@ -78,7 +78,7 @@ export function AboutSection() {
       )}
       <Field label="Type">
         <div className="pt-2 text-sm text-ink-dim">
-          Saira (the Saira Project Authors) and Atkinson Hyperlegible Next (the Atkinson Hyperlegible Next Project Authors), both under the SIL Open Font License 1.1.
+          Saira (the Saira Project Authors) and Atkinson Hyperlegible Next (the Atkinson Hyperlegible Next Project Authors), both under the SIL Open Font License 1.1. The names on the nature routes are in Caesar Dressing (Open Window), Rye (Sorkin Type Co), Mystery Quest (Font Diner) and Rubik Wet Paint (the Rubik Filtered Project Authors), under the same license.
         </div>
       </Field>
       <Field label="Natural voices">

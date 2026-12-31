@@ -33,7 +33,7 @@ import { DEFAULT_BIKE, stepSpeed, type BikeParams } from '../physics/bike'
 import { FlatRoadLayer } from '../ride/flat-road'
 import type { ErgOffDesired, PlanInput, PlanTick } from '../ride/plan'
 import { sampleAt } from '../routes/lookup'
-import type { JourneyCourse } from './course'
+import { isLoop, type JourneyCourse, type Milestone } from './course'
 import type { JourneyTick, MilestoneEvent } from './types'
 
 export interface JourneyRider {
@@ -71,9 +71,13 @@ const WHEEL_TURNING_MPS = 2
 
 const positiveOr = (v: number | undefined, fallback: number) => (v !== undefined && Number.isFinite(v) && v > 0 ? v : fallback)
 
-/** Position on an out-and-back of a course: past the end, ride back; past the start again, turn again. */
-export function foldPosition(distM: number, lengthM: number): { positionM: number; reversed: boolean } {
+/**
+ * Position on an out-and-back of a course: past the end, ride back; past the start again, turn again. A course that ends
+ * where it starts (`loop`) is ridden round and round instead, always forwards.
+ */
+export function foldPosition(distM: number, lengthM: number, loop = false): { positionM: number; reversed: boolean } {
   if (lengthM <= 0) return { positionM: 0, reversed: false }
+  if (loop) return { positionM: Math.max(0, distM) % lengthM, reversed: false }
   if (distM <= lengthM) return { positionM: Math.max(0, distM), reversed: false }
   const over = distM - lengthM
   const lap = Math.floor(over / lengthM)
@@ -97,6 +101,8 @@ export class JourneyLayer implements PlanLayer {
   private passed: number
   private readonly passedNames: string[] = []
   private readonly startedFinished: boolean
+  /** A course ridden for laps: it never ends, and its milestones come round again. */
+  private readonly loop: boolean
   /** Scenery: what the ride records is a flat road's. */
   private readonly flat: FlatRoadLayer | null
 
@@ -112,7 +118,8 @@ export class JourneyLayer implements PlanLayer {
     this.flat = opts.scenery ? new FlatRoadLayer(r) : null
     // milestones behind the start were celebrated on an earlier ride
     this.passed = opts.course.milestones.filter((m) => m.atM <= opts.startM).length
-    this.startedFinished = opts.startM >= opts.course.lengthM
+    this.loop = isLoop(opts.course)
+    this.startedFinished = !this.loop && opts.startM >= opts.course.lengthM
   }
 
   get course(): JourneyCourse {
@@ -127,6 +134,14 @@ export class JourneyLayer implements PlanLayer {
   /** The milestones passed so far this ride, in order. */
   get passedThisRide(): string[] {
     return this.passedNames.slice()
+  }
+
+  /** The `k`th milestone from the start, `atM` as far along as it's ridden: on a loop, the next lap's follow the last. */
+  private milestoneAt(k: number): Milestone | undefined {
+    const { milestones, lengthM } = this.opts.course
+    if (!this.loop || milestones.length === 0) return milestones[k]
+    const m = milestones[k % milestones.length]!
+    return { ...m, atM: m.atM + Math.floor(k / milestones.length) * lengthM }
   }
 
   tick(input: PlanInput, base: PlanTick): PlanTick {
@@ -152,7 +167,7 @@ export class JourneyLayer implements PlanLayer {
       } else if (onWheel) {
         this.speedMps = wheel
       } else {
-        const before = foldPosition(this.opts.startM + this.rideM, course.lengthM)
+        const before = foldPosition(this.opts.startM + this.rideM, course.lengthM, this.loop)
         const grade = terrain === 'flat' ? 0 : sampleAt(course.route.profile, before.positionM).gradePct * (before.reversed ? -1 : 1)
         // zero watts (or no reading at all) is freewheeling: on the flat you roll to a stop, downhill you
         // pick up speed, uphill you stop, just as on the road. stepSpeed is stable for any dt,
@@ -165,30 +180,37 @@ export class JourneyLayer implements PlanLayer {
       this.speedMps = 0
     }
 
-    const { positionM, reversed } = foldPosition(this.opts.startM + this.rideM, course.lengthM)
+    const { positionM, reversed } = foldPosition(this.opts.startM + this.rideM, course.lengthM, this.loop)
     const here = sampleAt(course.route.profile, positionM)
     const gradePct = terrain === 'flat' ? 0 : Math.round(here.gradePct * (reversed ? -1 : 1) * 100) / 100
     // Road: the trainer gets the grade under the dot (scenery is only to look at, and never does)
     const onRoad = !this.flat && base.followsRoad === true
-    const progressM = Math.min(course.lengthM, this.opts.startM + this.rideM)
-    const finished = this.startedFinished || progressM >= course.lengthM
+    const travelM = this.opts.startM + this.rideM
+    // how far along: on a loop, round this lap
+    const progressM = this.loop ? positionM : Math.min(course.lengthM, travelM)
+    const reachedM = this.loop ? travelM : progressM
+    const finished = !this.loop && (this.startedFinished || progressM >= course.lengthM)
 
     // one milestone per tick at most; a fast tick past two catches the second on the next
     let milestone: MilestoneEvent | null = null
-    const nextMs = course.milestones[this.passed]
-    if (nextMs && progressM >= nextMs.atM) {
+    const nextMs = this.milestoneAt(this.passed)
+    if (nextMs && reachedM >= nextMs.atM) {
+      // on a loop, where it is on the lap
+      const atM = course.milestones[this.passed % course.milestones.length]!.atM
       this.passed++
-      if (nextMs.kind !== 'halfway') this.passedNames.push(nextMs.name)
+      const again = this.loop && (nextMs.kind === 'finish' || this.passedNames.includes(nextMs.name))
+      if (nextMs.kind !== 'halfway' && !again) this.passedNames.push(nextMs.name)
       milestone = {
         name: nextMs.name,
         kind: nextMs.kind,
-        atM: nextMs.atM,
+        atM,
         journeyName: course.name,
-        kmDone: Math.round(nextMs.atM / 1000),
-        kmLeft: Math.max(0, Math.round((course.lengthM - nextMs.atM) / 1000)),
+        kmDone: Math.round(atM / 1000),
+        kmLeft: Math.max(0, Math.round((course.lengthM - atM) / 1000)),
+        ...(this.loop ? { loop: true } : {}),
       }
     }
-    const upcoming = course.milestones[this.passed]
+    const upcoming = this.milestoneAt(this.passed)
     const journey: JourneyTick = {
       courseId: course.id,
       journeyId: this.opts.journeyId,
@@ -209,7 +231,7 @@ export class JourneyLayer implements PlanLayer {
       trainerOnRoad: onRoad,
       speedMps: this.speedMps,
       finished,
-      next: upcoming && !reversed ? { name: upcoming.name, kind: upcoming.kind, inM: Math.max(0, upcoming.atM - progressM) } : null,
+      next: upcoming && !reversed ? { name: upcoming.name, kind: upcoming.kind, inM: Math.max(0, upcoming.atM - reachedM) } : null,
     }
 
     const cue = base.cue ?? (milestone ? milestoneCue(milestone) : null)
@@ -236,6 +258,7 @@ export class JourneyLayer implements PlanLayer {
 }
 
 export function milestoneCue(m: MilestoneEvent): string {
+  if (m.loop) return m.kind === 'finish' ? `Once round the ${m.journeyName}. The road goes on.` : `${m.kind === 'summit' ? `Top of ${m.name}` : m.name} · ${m.kmLeft} km to the end of the lap.`
   switch (m.kind) {
     case 'finish':
       return `${m.name}: you made it. ${m.kmDone} km of ${m.journeyName}.`

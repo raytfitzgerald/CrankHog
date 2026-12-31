@@ -7,7 +7,7 @@
 //
 // Coordinates: art px, y down. The feet stand on row `g`; heights up the
 // body are counted from there (`o`, up).
-import { CLAV_HAIR, GLOVES, HIDE_DARK, HOOF, LONG_SLEEVES, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
+import { CLAV_HAIR, GLOVES, HIDE_DARK, HOOF, LONG_SLEEVES, MOUNTAINEER, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
@@ -127,6 +127,17 @@ export function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin
     }
     case 'cuirass':
       return base
+    case 'alpine': {
+      // the shell jacket: ember, charcoal up the flanks and down the forearms under a yellow line, a black zip
+      if (arm) return o < 34 ? t[0]! : o < 35 ? t[1]! : base
+      const cut = 28 + Math.abs(x) * 0.75
+      if (o < cut - 1) return t[0]!
+      if (o < cut) return t[1]!
+      if (back) return base
+      if (x === 0) return t[0]!
+      // the chest pockets' zips, slanting out
+      return o > 35 && o < 42 && Math.abs(Math.abs(x) - (4 + (42 - o) * 0.3)) < 0.5 ? t[0]! : base
+    }
     case 'stripes':
       return X % 3 === 0 ? t[0]! : base
     case 'chevron':
@@ -158,6 +169,9 @@ export function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
   switch (p.pattern) {
     case 'tights':
       return base
+    case 'alpine':
+      // climbing trousers with their knee panels, down into tall mountain boots
+      return o >= 12 ? (o >= 14 && o < 19 ? hex(p.trim) : base) : o === 11 ? hex(p.trim) : o === 4 ? hex(MOUNTAINEER.rand) : socks
     case 'warmers':
       return o >= 11 ? base : o >= 8 ? skin : socks
     case 'knickers':
@@ -456,7 +470,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
       arms.line(el[0] + (hand[0] - el[0]) * 0.3, el[1] + (hand[1] - el[1]) * 0.3, el[0] + (hand[0] - el[0]) * 0.75, el[1] + (hand[1] - el[1]) * 0.75, hex(j.base), 3)
     } else {
       // the short sleeve, in the jersey's pattern (a shop costume's long sleeve, to the wrist)
-      const long = shop !== null && LONG_SLEEVES.has(shop)
+      const long = j.pattern === 'alpine' || (shop !== null && LONG_SLEEVES.has(shop))
       const sx = long ? hand[0] : sh[0] + (el[0] - sh[0]) * 0.5
       const sy = long ? hand[1] : sh[1] + (el[1] - sh[1]) * 0.5
       if (long) arms.line(el[0], el[1], sx, sy, WHITE, 3)
@@ -805,6 +819,20 @@ function helmetDetails(body: Art, h: HelmetLook, hx: number, hy: number, back: b
       }
       shine()
       return
+    case 'alpine':
+      // the climbing helmet's two stripes over the top, its vents, and the headlamp on its band
+      for (const dx of [-4, 3]) for (let y = hy - 18; y < hy - 8; y++) if (body.get(hx + dx, y) === hex(h.shell) >>> 0) body.rect(hx + dx, y, 2, 1, trim)
+      vents([
+        [-8, -11],
+        [7, -11],
+      ])
+      body.rect(hx - 11, hy - 8, 23, 1, SHOE)
+      if (!back) {
+        body.rect(hx - 3, hy - 11, 7, 4, SHOE)
+        body.rect(hx - 1, hy - 10, 3, 2, hex('#ffe9a8'))
+      }
+      shine()
+      return
     case 'crested':
       body.rect(hx - 12, hy - 5, 25, 1, trim)
       body.dot(hx - 6, hy - 12, hex('#e8c374'))
@@ -842,6 +870,20 @@ function eyewear(body: Art, e: EyewearLook, hx: number, hy: number): void {
       }
       body.dot(hx, ey, frame)
       return
+    case 'alpine': {
+      // glacier goggles: a mirrored lens from the brow to the cheeks, amber over red, the strap out to the helmet
+      for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - 13 : hx + 11, ey - 1, 3, 4, frame)
+      body.rect(hx - 10, ey - 4, 21, 9, frame)
+      for (let y = 0; y < 7; y++) {
+        const nose = y > 4
+        const c = y < 2 ? light(lens, 0.35) : y < 4 ? lens : shade(lens, 0.3)
+        body.rect(hx - 9 + (y === 6 ? 1 : 0), ey - 3 + y, (nose ? 8 : 19) - (y === 6 ? 1 : 0), 1, c)
+        if (nose) body.rect(hx + 2, ey - 3 + y, 8 - (y === 6 ? 1 : 0), 1, c)
+      }
+      body.line(hx - 6, ey + 1, hx - 2, ey - 3, light(lens, 0.75))
+      body.line(hx - 4, ey + 1, hx, ey - 3, light(lens, 0.55))
+      return
+    }
     case 'shield':
       body.rect(hx - 11, ey - 2, 23, 1, frame)
       body.rect(hx - 11, ey - 1, 23, 4, lens)

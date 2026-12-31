@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { memo, useMemo, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronsRight, MapPin, RotateCcw } from 'lucide-react'
 import { distanceUnit, elevationUnit, displayElevation, formatLongDistance } from '@core/units'
+import { isLoop } from '@core/journeys/course'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { lookaheadGrade, sampleAt } from '@core/routes/lookup'
 import { ergOffEffort, shownTargetW } from '@core/ride/plan'
@@ -268,7 +269,7 @@ function JourneyLine({ className }: { className?: string }) {
         <MapPin className="size-3.5 text-accent" aria-hidden />
         {tick.next ? `${tick.next.name} in ${dist(tick.next.inM)}` : tick.finished ? `Arrived at ${course.end}` : `Heading back toward ${course.start}`}
       </span>
-      <span className="tabular">{dist(Math.max(0, tick.lengthM - tick.progressM))} to go</span>
+      <span className="tabular">{dist(Math.max(0, tick.lengthM - tick.progressM))} {isLoop(course) ? 'to the end of the lap' : 'to go'}</span>
     </div>
   )
 }

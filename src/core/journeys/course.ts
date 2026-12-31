@@ -2,25 +2,29 @@
 // how long it is, and its milestones. Built from the shipped journey data, or
 // from a route the rider imported.
 import { haversineM } from '../routes/geo'
+import { sampleAt } from '../routes/lookup'
 import type { Route, RoutePoint } from '../routes/model'
 import { buildRoute } from '../routes/route'
-import type { ProfileOptions } from '../routes/smooth'
+import { buildProfile, summarize, type ProfileOptions } from '../routes/smooth'
 import { decodePolyline } from './polyline'
 import { prepCourse, type RoutePrep } from './prep'
 
-export type JourneyKind = 'drop' | 'grand' | 'route'
+/** 'nature' is a road made up for CrankHog, in country made up for it (core/nature). */
+export type JourneyKind = 'drop' | 'grand' | 'nature' | 'route'
 export type MilestoneKind = 'place' | 'summit' | 'border' | 'halfway' | 'finish'
 
 /** One entry of the shipped catalogue (index.json): enough for the picker. */
 export interface JourneyMeta {
   id: string
   name: string
-  kind: 'drop' | 'grand'
+  kind: Exclude<JourneyKind, 'route'>
   blurb: string
   start: string
   end: string
   lengthM: number
   gainM: number
+  /** The road ends where it starts: ridden round and round, a lap `lengthM` long. */
+  loop?: true
 }
 
 /** A shipped journey file, as scripts/journeys/build.mjs writes it. */
@@ -28,6 +32,8 @@ export interface JourneyData extends JourneyMeta {
   v: 1
   /** The road, as an encoded polyline. */
   line: string
+  /** The line's steps to a degree, where it's finer than the usual 1e5. */
+  linePerDeg?: number
   /** Elevation every `stepM` metres along the road, m. */
   ele: { stepM: number; m: number[] }
   milestones: { m: number; name: string; kind: MilestoneKind }[]
@@ -72,7 +78,10 @@ export interface JourneyCourse {
    * on a map, so no view may ask the real one about it.
    */
   madeUp?: boolean
-  /** Laps laid end to end: the road repeats every this many metres, and the rider goes back by one as a lap ends. */
+  /**
+   * The road repeats every this many metres, and the rider goes back by one as a lap ends: laps laid end to end in
+   * view-course.ts, or the whole course itself, a loop to ride (`isLoop`).
+   */
   loopM?: number
 }
 
@@ -85,9 +94,11 @@ export interface JourneyCourse {
 // average is unchanged, while the steepest moment went from 18-20 % (the real
 // roads top out at 12-14 %) to 10-13 %, and the grade on screen no longer jumps
 // 15 points in 100 m.
-const PROFILE: Record<'drop' | 'grand', ProfileOptions> = {
+const PROFILE: Record<JourneyMeta['kind'], ProfileOptions> = {
   drop: { spacingM: 10, spikeWindowM: 0, smoothWindowM: 600, gradeBaselineM: 300, maxGradeChangePer10mPct: 0.4 },
   grand: { spacingM: 50, spikeWindowM: 0, smoothWindowM: 1000, gradeBaselineM: 500 },
+  // drawn as a road, not read off a hillside: its heights are smooth already
+  nature: { spacingM: 10, spikeWindowM: 0, smoothWindowM: 120, gradeBaselineM: 100, maxGradeChangePer10mPct: 0.4 },
 }
 
 /** Elevation at `distM` from the evenly spaced samples, linearly interpolated. */
@@ -102,7 +113,7 @@ function eleAt(ele: JourneyData['ele'], distM: number): number {
 
 /** Road vertices plus points every `stepM` in between, each with its elevation. */
 function densePoints(data: JourneyData): RoutePoint[] {
-  const pts = decodePolyline(data.line)
+  const pts = decodePolyline(data.line, data.linePerDeg)
   const out: RoutePoint[] = []
   let dist = 0
   for (let i = 0; i < pts.length; i++) {
@@ -132,8 +143,40 @@ function withHalfway(lengthM: number, ms: Milestone[]): Milestone[] {
   return out.sort((a, b) => a.atM - b.atM)
 }
 
+/** This much of the lap is laid past each end of a loop while its heights are smoothed, so it's one road where it joins. */
+const LOOP_LAP_M = 1000
+
+/** A loop's points with the end of the lap before it and the start of the lap after, distances from the lap's own start. */
+function lapped(points: readonly RoutePoint[], lengthM: number): RoutePoint[] {
+  const shift = (p: RoutePoint, by: number): RoutePoint => ({ ...p, distM: p.distM + by })
+  return [
+    ...points.filter((p) => p.distM >= lengthM - LOOP_LAP_M && p.distM < lengthM - 0.5).map((p) => shift(p, -lengthM)),
+    ...points,
+    ...points.filter((p) => p.distM > 0.5 && p.distM <= LOOP_LAP_M).map((p) => shift(p, lengthM)),
+  ]
+}
+
+function dataRoute(data: JourneyData): Route {
+  const points = densePoints(data)
+  const meta = { id: `journey:${data.id}`, name: data.name, source: 'journey' } as const
+  const route = buildRoute(points, meta, PROFILE[data.kind])
+  if (!data.loop) return route
+  // a lap's ends are one place, so they're smoothed as one stretch of road
+  const around = lapped(points, route.distanceM)
+  const smooth = buildProfile(around, PROFILE[data.kind])
+  const lapStartM = -around[0]!.distM
+  const profile = route.profile.map((p) => {
+    const { ele, gradePct } = sampleAt(smooth, lapStartM + p.distM)
+    return { ...p, ele, gradePct }
+  })
+  return { ...route, ...summarize(profile, PROFILE[data.kind]), profile, loop: true }
+}
+
+/** Whether a course is a loop to ride: the end of a lap is the start of the next. */
+export const isLoop = (c: Pick<JourneyCourse, 'loopM' | 'lengthM'>): boolean => c.loopM !== undefined && c.loopM === c.lengthM
+
 export function courseFromData(data: JourneyData): JourneyCourse {
-  const route = buildRoute(densePoints(data), { id: `journey:${data.id}`, name: data.name, source: 'journey' }, PROFILE[data.kind])
+  const route = dataRoute(data)
   const lengthM = route.distanceM
   const scale = data.lengthM > 0 ? lengthM / data.lengthM : 1
   const milestones = data.milestones.map((m) => ({ atM: Math.min(lengthM, m.m * scale), name: m.name, kind: m.kind }))
@@ -141,7 +184,21 @@ export function courseFromData(data: JourneyData): JourneyCourse {
     .map(({ m: [from, to], name, structure }) => ({ fromM: from * scale, toM: Math.min(lengthM, to * scale), ...(name ? { name } : {}), ...(structure ? { structure } : {}) }))
     .filter((b) => b.toM > b.fromM)
     .sort((a, b) => a.fromM - b.fromM)
-  return { id: data.id, name: data.name, kind: data.kind, start: data.start, end: data.end, route, lengthM, milestones: withHalfway(lengthM, milestones), bridges }
+  return {
+    id: data.id,
+    name: data.name,
+    kind: data.kind,
+    start: data.start,
+    end: data.end,
+    route,
+    lengthM,
+    // a lap picked up partway has no halfway
+    milestones: data.loop ? milestones : withHalfway(lengthM, milestones),
+    bridges,
+    ...(data.loop ? { loopM: lengthM } : {}),
+    // its country is made up with it: there's nothing there on a real map
+    ...(data.kind === 'nature' ? { madeUp: true } : {}),
+  }
 }
 
 /**

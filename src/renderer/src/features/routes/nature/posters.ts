@@ -1,0 +1,72 @@
+// What stands on each nature route's card: its picture, its name in a lettering of its own, and what it's like
+// (Jackson, December 2026: "each ride should be represented by only the still"). A route that can be ridden has a wide
+// picture too, for the large spot. One that's still to come has a drawing that stands in until it's built.
+import './posters.css'
+import bristlefern from './stills/bristlefern-coast.jpg'
+import cindermaw from './stills/cindermaw-island.jpg'
+import rustback from './stills/rustback-canyon.jpg'
+import tuskhornWide from './stills/tuskhorn-loop-wide.jpg'
+import tuskhorn from './stills/tuskhorn-loop.jpg'
+
+export interface Poster {
+  /** What you'd see there, in a line. */
+  words: string
+  /** The kind of country. */
+  country: string
+  /** The picture, 4 by 5. */
+  still: string
+  lettering: {
+    /** A face from posters.css. */
+    family: string
+    /** The letters' colour, top to bottom. */
+    fill: string
+    /** How big the name is, as a share of the card's width: in two lines on a small card, in one on the large. */
+    size: string
+    largeSize: string
+    lineHeight: number
+  }
+}
+
+export interface RoutePoster extends Poster {
+  /** The picture for the large spot, 16 by 7. */
+  wide: string
+}
+
+/** The routes that can be ridden, by course id. */
+export const POSTERS: Readonly<Record<string, RoutePoster>> = {
+  'tuskhorn-loop': {
+    words: 'Snowy giants, golden larches and still lakes',
+    country: 'Snowy mountains',
+    still: tuskhorn,
+    wide: tuskhornWide,
+    lettering: { family: '"Nature Tuskhorn"', fill: 'linear-gradient(#ffffff 35%, #bcd9f2)', size: '20.5cqw', largeSize: '11cqw', lineHeight: 0.95 },
+  },
+}
+
+/** The routes to come, whose names and countries Jackson picked. */
+export const COMING: readonly (Poster & { id: string; name: string })[] = [
+  {
+    id: 'rustback-canyon',
+    name: 'Rustback Canyon',
+    words: 'Striped walls, stone arches and a rim of buttes',
+    country: 'Red rock desert',
+    still: rustback,
+    lettering: { family: '"Nature Rustback"', fill: 'linear-gradient(#fff3d6 30%, #f6bd72)', size: '17.2cqw', largeSize: '8cqw', lineHeight: 1.05 },
+  },
+  {
+    id: 'bristlefern-coast',
+    name: 'Bristlefern Coast',
+    words: 'Mossy giants, ferns and sea stacks in the surf',
+    country: 'Rainforest and sea cliffs',
+    still: bristlefern,
+    lettering: { family: '"Nature Bristlefern"', fill: 'linear-gradient(#f4ffd9 30%, #b5dc7a)', size: '19cqw', largeSize: '10cqw', lineHeight: 1 },
+  },
+  {
+    id: 'cindermaw-island',
+    name: 'Cindermaw Island',
+    words: 'Black sand, jungle and a smoking crater',
+    country: 'Tropical volcano',
+    still: cindermaw,
+    lettering: { family: '"Nature Cindermaw"', fill: 'linear-gradient(#ffe08a 15%, #ff8a2b 60%, #e8401c)', size: '14.4cqw', largeSize: '7.5cqw', lineHeight: 1.12 },
+  },
+]

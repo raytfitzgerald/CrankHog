@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import type { Item3 } from './frame'
 import { PET_ITEMS } from './pets'
+import { Surface, wearPack } from '../mountaineer'
 import { SHIELD_REACH, spartanShield } from '../spartan/shield'
 import { back, helmetUp, box, C, canvasTex, crPoint, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
 
@@ -250,6 +251,16 @@ export const ITEMS: Record<string, Item3> = {
     lay(g, v(0.2, -0.3, z), v(-0.18, 0.32, z))
     g.position.lerp(v(0.01, 0.01, z), 0.5)
     return { objs: back(k, g, strapAcross(k)) }
+  } },
+  'back.mountaineer': { build(k) {
+    // the mountaineer's pack, its straps over the shoulders and its belt round the hips (mountaineer/)
+    if (!k.rest) return { objs: [] }
+    const worn = wearPack(new Surface(k.rest.body, k.rest.at), k.rest.chest.y)
+    for (const { bone, made } of worn) {
+      made.position.sub(bone === 'pelvis' ? k.rest.pelvis : k.rest.chest)
+      ;(bone === 'pelvis' ? k.pelvis : k.back).add(made)
+    }
+    return { objs: worn.map((w) => w.made) }
   } },
   'back.shield': { build(k) {
     // the Spartan's round shield, its rim just off his back and its face to the road behind, over the breastplate's cape

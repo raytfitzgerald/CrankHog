@@ -248,5 +248,16 @@
   "end": "Hiroshima Peace Memorial",
   "lengthM": 989328,
   "gainM": 3929
+ },
+ {
+  "id": "tuskhorn-loop",
+  "name": "Tuskhorn Loop",
+  "kind": "nature",
+  "blurb": "A high mountain road round a peak that isn’t on any map: a gorge, hairpins, a pass and three lakes, in autumn. No buildings, no end: lap after lap.",
+  "start": "The glacier lake road",
+  "end": "The glacier lake road",
+  "lengthM": 46626,
+  "gainM": 927,
+  "loop": true
  }
 ]

@@ -36,6 +36,7 @@ import { GoldenStatues3D } from './golden-statue-3d'
 import { statueOn } from '../../../hogbucks/big-hog-unlocks'
 import { Moments3D, PEEL_X } from './moments-3d'
 import { ShadeLift } from './shade-lift'
+import type { CountryScene } from '../nature/country-scene'
 import { Silly3D, type SillyCourse } from './silly-3d'
 import type { PetAct } from '@core/pixel-road/extras'
 import type { ToonHead } from '../../../coach/toon/heads'
@@ -82,6 +83,15 @@ export interface RiderLayerRoad {
   summits?: readonly number[]
   /** Paints a town's streets and gardens on the map's ground, whenever there are more of them. */
   drawTown?: (ground: TownGround) => void
+  /** A made-up country drawn whole in place of the map (nature/country-scene.ts), and where it's seen from each frame. */
+  country?: { scene: CountryScene; view: CountryView } | null
+}
+
+/** Where a country's camera is, what it looks at, and its lens (degrees, up and down). */
+export interface CountryView {
+  eye: { lon: number; lat: number; ele: number }
+  look: { lon: number; lat: number; ele: number }
+  lens: number
 }
 
 /** The rider's own road packs (the shop's Your road), each frame; null (a friend's ride being watched) draws none. */
@@ -254,6 +264,11 @@ function depthRangeOf(map: MapLibre | null, renderer: THREE.WebGLRenderer): read
   return [near, far]
 }
 
+/** How near and how far a made-up country is drawn, m. */
+const COUNTRY_NEAR_M = 0.8
+const COUNTRY_FAR_M = 46_000
+const WHOLE_DEPTH: [number, number] = [0, 1]
+
 export function riderLayer(
   points: readonly RoutePoint[],
   /** The rider's and coach's kits; the rider wears `look` (their wardrobe) when given, a drawn coach `coachLook`. */
@@ -400,6 +415,16 @@ export function riderLayer(
     const k = !p ? 'day' : p.moon ? 'moon' : p.sunset ? 'golden' : (p.weather ?? 'day')
     if (k === lightFor) return
     lightFor = k
+    if (land) {
+      const l = land.scene.setLight(k)
+      sky.color.set(l.sky)
+      sky.groundColor.set(l.ground)
+      skyLight = l.skyPower
+      sunLight = l.sunPower
+      sun.color.set(l.sun)
+      sunAt = l.at
+      return
+    }
     const L: Record<string, [string, string, number, string, number, readonly [number, number, number]]> = {
       // a warm sun and a blue sky's fill, with the green of the fields coming up from below
       day: ['#cfe4ff', '#74893f', 1.5, '#fff0d2', 3.3, SUN_AT],
@@ -576,6 +601,13 @@ export function riderLayer(
   let packsFrom: { lon: number; lat: number; ele: number } | null = null
   const setPacksDown = () => (packsFrom = { ...anchor! })
   const packsFrame: PacksFrame = { packs: NO_PACKS, names: [], bursts: [], rider: new THREE.Vector3(), camAt: new THREE.Vector3(), heading: 0, speedMps: 0, atM: 0, dir: 1, still: false, t: 0 }
+  // a made-up country has ground, trees and a sky of its own: none of what's drawn on the map's ground goes in
+  const land = journey.country ?? null
+  if (land) {
+    scene.remove(catcher.mesh, nature, bridgeGroup, townRoofs, ...townWalls.map((w) => w.mesh))
+    scene.add(land.scene.group, land.scene.sky)
+    land.scene.shareLights(sky, sun)
+  }
   // what the moon takes away: the trees and the town
   const scenery: THREE.Object3D[] = [nature, townRoofs, ...townWalls.map((w) => w.mesh)]
   const packsRoad: PacksRoad = {
@@ -586,6 +618,11 @@ export function riderLayer(
       // `side` m to the right of the way the road runs (east is +x, north +lat)
       const lon = lon0 + (Math.cos(h) * side) / (M_PER_DEG * Math.cos((lat0 * Math.PI) / 180))
       const lat = lat0 - (Math.sin(h) * side) / M_PER_DEG
+      if (land) {
+        const p = land.scene.spot(lon, lat)
+        const g = land.scene.groundAt(p.x, p.y)
+        return g === null ? null : local(lon, lat, g, out)
+      }
       const e = map.queryTerrainElevation([lon, lat])
       // 0 is "not loaded yet", unless the road really is down by the sea (and has a height of its own by now)
       if (e === null || e === undefined || (e === 0 && !(frame && frame.rider.ele !== 0 && nearSeaLevel(frame)))) return null
@@ -684,6 +721,26 @@ export function riderLayer(
     return out.set((lon - a.lon) * M_PER_DEG * Math.cos((a.lat * Math.PI) / 180), ele - a.ele, -(lat - a.lat) * M_PER_DEG)
   }
 
+  /** A made-up country's camera: its own, as there's no map under it to share one with. */
+  const countryCam = new THREE.PerspectiveCamera(55, 1, COUNTRY_NEAR_M, COUNTRY_FAR_M)
+  const seenThrough = (v: CountryView, canvas: HTMLCanvasElement) => {
+    countryCam.fov = v.lens
+    countryCam.aspect = canvas.width / Math.max(1, canvas.height)
+    countryCam.updateProjectionMatrix()
+    local(v.eye.lon, v.eye.lat, v.eye.ele, countryCam.position)
+    countryCam.lookAt(local(v.look.lon, v.look.lat, v.look.ele))
+    countryCam.updateMatrixWorld()
+    camera.projectionMatrix.multiplyMatrices(countryCam.projectionMatrix, countryCam.matrixWorldInverse)
+  }
+  /** How much of the sun is on the rider, eased as they ride in and out of a mountain's shadow. */
+  let onRider: number | null = null
+  const sunOnRider = (c: CountryScene, p: Placed, dt: number): number => {
+    const at = c.spot(p.lon, p.lat)
+    const now = c.sunOn(at.x, at.y)
+    onRider = onRider === null ? now : onRider + (now - onRider) * Math.min(1, dt * 3)
+    return onRider
+  }
+
   /** The ground as the map draws it `d` m ahead of someone, or null where it hasn't loaded (MapLibre answers 0 there). */
   const groundAhead = (p: Placed, d: number): number | null => {
     const h = (p.heading * Math.PI) / 180
@@ -713,7 +770,7 @@ export function riderLayer(
   const blobs = (k: number) => {
     const one = (rig: RiderRig | null, deck: boolean | undefined) => {
       const m = rig?.shadow instanceof THREE.Mesh ? (rig.shadow.material as THREE.Material) : null
-      if (m) m.opacity = BLOB_OPACITY * (deck ? 1 : k)
+      if (m) m.opacity = BLOB_OPACITY * (deck && !land ? 1 : k)
     }
     one(rider, frame?.rider.deck)
     one(coach, frame?.coach?.deck)
@@ -1159,6 +1216,10 @@ export function riderLayer(
       // drawn once a frame, when asked: the wardrobe's extra passes draw the scene again with the same shadows
       renderer.shadowMap.enabled = true
       renderer.shadowMap.autoUpdate = false
+      if (land) {
+        renderer.toneMapping = THREE.ACESFilmicToneMapping
+        renderer.toneMappingExposure = land.scene.exposure
+      }
     },
     onRemove() {
       removed = true
@@ -1166,6 +1227,7 @@ export function riderLayer(
       catcher.dispose()
       for (const l of lifts) l.dispose()
       sun.shadow.dispose()
+      land?.scene.dispose()
       clouds.dispose()
       for (const g of grounds) g.dispose()
       surface.dispose()
@@ -1230,8 +1292,8 @@ export function riderLayer(
           statues3d?.again()
         }
       }
-      if (Math.abs(frame.atM - treesAtM) > TREES_EVERY_M || now > treesAgainAt) growTrees(frame)
-      else if (now > townCheckAt) {
+      if (!land && (Math.abs(frame.atM - treesAtM) > TREES_EVERY_M || now > treesAgainAt)) growTrees(frame)
+      else if (!land && now > townCheckAt) {
         townCheckAt = Infinity
         checkTown(frame)
       }
@@ -1261,7 +1323,7 @@ export function riderLayer(
         e.extras?.update(dt, { speedMps: f.placed.speedMps, effort: f.placed.effort, gradePct: f.placed.gradePct, moving: f.placed.speedMps > 0.2, still })
       }
       const at = rider?.root.position ?? local(r.lon, r.lat, r.ele)
-      for (const g of grounds) g.update(pointAt(points, frame.atM + frame.dir * g.level.aheadM), r.ele, local, at)
+      if (!land) for (const g of grounds) g.update(pointAt(points, frame.atM + frame.dir * g.level.aheadM), r.ele, local, at)
       if (treesFrom) for (const g of planted) local(treesFrom.lon, treesFrom.lat, treesFrom.ele, g.position)
       if (townFrom) for (const m of [...townWalls.map((w) => w.mesh), townRoofs]) local(townFrom.lon, townFrom.lat, townFrom.ele, m.position)
       if (bridgesFrom) local(bridgesFrom.lon, bridgesFrom.lat, bridgesFrom.ele, bridgeGroup.position)
@@ -1276,16 +1338,19 @@ export function riderLayer(
         .makeTranslation(mc.x, mc.y, a.ele * up)
         .scale(new THREE.Vector3(s, -s, up))
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
-      camera.projectionMatrix = new THREE.Matrix4().fromArray(Array.from(args.defaultProjectionData.mainMatrix)).multiply(model)
+      if (land) seenThrough(land.view, renderer.domElement)
+      else camera.projectionMatrix = new THREE.Matrix4().fromArray(Array.from(args.defaultProjectionData.mainMatrix)).multiply(model)
       renderer.resetState()
       // the camera in the scene: where the projection sends points at infinite depth from
       eye.set(0, 0, 1, 0).applyMatrix4(camera.projectionMatrix.clone().invert())
       const camAt = new THREE.Vector3(eye.x / eye.w, eye.y / eye.w, eye.z / eye.w)
       // the fog prank's banks turned to the camera
       moments.faceCamera(camAt)
-      surface.update(frame.atM, frame.dir, r.ele, now, local, at, camAt)
-      town.clock.value = now / 1000
-      for (const g of grounds) {
+      if (!land) {
+        surface.update(frame.atM, frame.dir, r.ele, now, local, at, camAt)
+        town.clock.value = now / 1000
+      }
+      if (!land) for (const g of grounds) {
         g.setEye(camAt)
         g.tick(now / 1000)
       }
@@ -1295,7 +1360,9 @@ export function riderLayer(
       lightUp(on?.packs ?? null)
       // a watchers' thunderstorm darkens everything on the road
       sky.intensity = skyLight * (1 - 0.45 * moments.dim)
-      sun.intensity = sunLight * (1 - 0.6 * moments.dim)
+      // past a mountain, the riders are in its shadow; the land has that shade in it already
+      const lit = land ? sunOnRider(land.scene, r, dt) : 1
+      sun.intensity = sunLight * (1 - 0.6 * moments.dim) * lit
       if (on && !packs3d) {
         packs3d = new RoadPacks3D(packsRoad)
         scene.add(packs3d.placed, packs3d.free)
@@ -1391,22 +1458,37 @@ export function riderLayer(
       const shadowPx = dev.shadowPx ?? shadowPace.px
       const strength = shadowIn(lightFor) * (1 - moments.dim)
       sunShadow.update(shadowPx, strength, at, r.heading, sunAt)
-      catcher.update(sun.castShadow && !moon, camAt)
+      if (!land) catcher.update(sun.castShadow && !moon, camAt)
       // the soft blob under each bike is most of its shadow without the sun's, and just the contact with it
       blobs(sun.castShadow ? 1 - 0.55 * strength : 1)
-      clouds.update(renderer, cloudsIn(lightFor), { projection: camera.projectionMatrix, eye: camAt, sun: sunAt, dim: moments.dim, seconds: now / 1000, still })
+      if (!land) clouds.update(renderer, cloudsIn(lightFor), { projection: camera.projectionMatrix, eye: camAt, sun: sunAt, dim: moments.dim, seconds: now / 1000, still })
       // drawing into the shadow map puts three's own idea of the canvas back after it, which nothing else sets here (the
       // map sizes its canvas): told each frame, without touching the canvas
       const canvas = renderer.domElement
       renderer.setViewport(0, 0, canvas.width, canvas.height)
       if (!still) wind += dt
+      if (land) {
+        // the whole window is the country's: no map under it, and all of the depth there is
+        const gl = renderer.getContext()
+        gl.depthRange(0, 1)
+        land.scene.update(a, camAt, { amount: shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3, fog: moments.fog, sunBack: 1 / lit, seconds: wind })
+        sunShadow.draw(renderer, scene, WHOLE_DEPTH)
+        land.scene.takePictures(renderer, scene, camera, shadowPx >= 2048)
+        renderer.setViewport(0, 0, canvas.width, canvas.height)
+        renderer.clear()
+        setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
+        renderer.render(scene, camera)
+        riderExtras?.drawPasses(renderer, scene, camera)
+        if (import.meta.env.DEV) Object.assign(window, { __layerMs: Math.round(performance.now() - perf0), __drawn: { ...renderer.info.render } })
+        return
+      }
       // under the snow pack the grass is under the snow, and the herds are in
       const snow = lightFor === 'snow'
       herds.group.visible = !snow
       for (const l of lifts) l.update(!snow, camAt, at)
       const o = anchor!
       groundK ??= Math.cos((o.lat * Math.PI) / 180)
-      trees.update(camAt, wind, treesNearM(shadowPx), sky.color, sunAt)
+      trees.update(camAt, treesNearM(shadowPx), sky.color, sunAt)
       herds.update(wind)
       birds.update(at, r.heading, wind, dt)
       meadow.update(at, r.heading, [o.lon * M_PER_DEG * groundK, -o.lat * M_PER_DEG], camAt, wind, snow ? 0 : shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3, countryAt(r.lon, r.lat, r.ele), camera.projectionMatrix)

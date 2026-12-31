@@ -3,6 +3,7 @@
 // own number changes.
 import type { LiveFrame } from '@shared/live'
 import type { AthleteSnapshot } from '@core/ride/types'
+import { isLoop } from '@core/journeys/course'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { kcalShown } from '@core/metrics/energy'
 import { HR_ZONE_NAMES, hrZoneLabel, hrZoneNow } from '@core/metrics/hr-zones5'
@@ -82,6 +83,12 @@ function climbedM(s: HudState): number | null {
       else hi = mid - 1
     }
     return gain[lo] ?? 0
+  }
+  // round a loop: whole laps' climbing, and the part of one either side of the join
+  if (isLoop(course)) {
+    const end = tick.startM + tick.rideM
+    const upTo = (m: number) => Math.floor(m / course.lengthM) * at(course.lengthM) + at(m % course.lengthM)
+    return Math.max(0, upTo(end) - upTo(tick.startM))
   }
   return Math.max(0, at(tick.progressM) - at(tick.startM))
 }

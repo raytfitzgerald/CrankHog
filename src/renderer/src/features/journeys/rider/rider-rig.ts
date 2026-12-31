@@ -14,6 +14,7 @@ import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
 import type { Cape } from './wardrobe/spartan/cape'
 import { wearSpartan } from './wardrobe/spartan'
+import { wearMountaineer } from './wardrobe/mountaineer'
 import { PROPELLER, buildHelmet } from './wardrobe/helmets'
 import { goldMaterial, type Posture, type ShopBuilt, type ShopFit, type ShopRig, type ShopState } from './wardrobe/shop-bikes'
 import { SHOP_RIGS } from './wardrobe/shop-rigs'
@@ -189,7 +190,8 @@ export interface RigOptions {
 /**
  * Worn up off the brow, the helmet sits this much higher, m, and tipped back this far, degrees, so its front edge
  * clears the eyes: up close, and over glasses (on the road it otherwise sits low, as the chase camera has always seen
- * it, and the default look is unchanged). Not the centurion's helm, which has its own eye slot.
+ * it, and the default look is unchanged). Not the centurion's helm, which has its own eye slot, nor the climbing helmet,
+ * whose goggles are made to go under it.
  */
 const HELMET_UP = { up: 0.012, back: 13 }
 /** From the ankle forward to the ball of the foot on the body the shoes were made for (rider.glb), m. */
@@ -530,7 +532,7 @@ export class RiderRig {
     if (!bare) {
       const helmet = buildHelmet(wear.helmet)
       helmet.position.copy(rig.headCentre)
-      if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested') {
+      if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'alpine') {
         helmet.position.y += HELMET_UP.up
         helmet.rotation.x = -deg(HELMET_UP.back)
         rig.helmetLifted = true
@@ -573,6 +575,11 @@ export class RiderRig {
     for (const piece of buildArmour(wear, joints)) {
       rig.root.add(piece.mesh)
       bone(piece.bone).attach(piece.mesh)
+    }
+
+    for (const { bone: on, made } of wearMountaineer(wear, skinned, bone)) {
+      rig.root.add(made)
+      bone(on).attach(made)
     }
 
     // the back patch: on the upper back, a hair off the jersey, found from the body's own shape at that height

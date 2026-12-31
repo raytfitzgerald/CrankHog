@@ -1,7 +1,7 @@
 // A ride's journey, from start to save: which course and where on it (from
 // the ride picker's choice or the Settings default), the layer the session
 // applies, and afterwards the journey's new progress and the Strava text.
-import type { JourneyCourse } from '@core/journeys/course'
+import { isLoop, type JourneyCourse } from '@core/journeys/course'
 import { JourneyLayer } from '@core/journeys/layer'
 import { journeyRideText, nextDay, recordRide, type Journey } from '@core/journeys/progress'
 import type { RidePlan } from '@core/ride/plan'
@@ -10,7 +10,7 @@ import type { JourneyPrefs } from '@shared/settings'
 import { patchSettings, settingsStore } from '../stores/settings'
 import { loadCourse, randomDrop } from './catalogue'
 import { journeyChoiceStore, type JourneyChoice } from './choice'
-import { getJourney, saveJourney, startJourney } from './repo'
+import { getJourney, loopJourney, saveJourney, startJourney } from './repo'
 
 export interface RideJourney {
   layer: JourneyLayer
@@ -36,6 +36,8 @@ export interface SavedJourney {
   justFinished: boolean
   /** Not saved: a simulated ride never moves a journey. */
   simulated: boolean
+  /** A loop: `progressM` is where on the lap the next ride starts. */
+  loop?: true
 }
 
 /** Shorter than this, a ride didn't really go anywhere: no journey text, no progress. */
@@ -80,8 +82,10 @@ async function resolve(choice: JourneyChoice): Promise<{ course: JourneyCourse; 
     case 'start': {
       const course = await loadCourse(choice.courseId).catch(() => null)
       if (!course) return resolve({ kind: 'drop', courseId: null })
-      const journey = await startJourney(course)
-      await patchSettings({ journeys: { ...settingsStore.getState().journeys, activeId: journey.id } })
+      // a loop has one journey, which every ride of it goes on: from the start is only where this ride sets off
+      const journey = (isLoop(course) ? await loopJourney(course.id) : null) ?? (await startJourney(course))
+      // a loop never ends, so it doesn't become the road every ride goes on by itself
+      if (!isLoop(course)) await patchSettings({ journeys: { ...settingsStore.getState().journeys, activeId: journey.id } })
       return { course, journey, startM: 0 }
     }
   }
@@ -125,7 +129,9 @@ export async function finishRideJourney(rj: RideJourney, ride: { rideId: string;
   const rodeM = rj.layer.riddenM
   // just for the view: nothing to say about it, and nothing to save
   if (rj.scenery || rodeM < MIN_RIDE_M) return null
-  const toM = Math.min(rj.course.lengthM, fromM + rodeM)
+  const loop = isLoop(rj.course)
+  // a loop runs on past the lap's end, so what was ridden is always toM - fromM
+  const toM = loop ? fromM + rodeM : Math.min(rj.course.lengthM, fromM + rodeM)
   const day = rj.journey ? nextDay(rj.journey) : null
   const passed = rj.layer.passedThisRide
   const text = journeyRideText({ course: rj.course, day, fromM, toM, passed })
@@ -145,12 +151,13 @@ export async function finishRideJourney(rj: RideJourney, ride: { rideId: string;
       courseId: rj.course.id,
       journeyId: journey?.id ?? null,
       rodeM,
-      progressM: journey && !ride.simulated ? journey.progressM : toM,
+      progressM: journey && !ride.simulated ? journey.progressM : loop ? toM % rj.course.lengthM : toM,
       lengthM: rj.course.lengthM,
       day,
       passed,
       justFinished,
       simulated: ride.simulated,
+      ...(loop ? { loop: true as const } : {}),
     },
   }
 }
