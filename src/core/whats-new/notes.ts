@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.29.0',
+    title: 'Bristlefern Coast: a second nature route, rainforest and sea cliffs with two old castles.',
+    points: [
+      'A 36.7 km lap through giant mossy trees, past falls and along sea cliffs, up an old city’s street and through a castle.',
+      'Elk, bears, wolves, puffins, eagles, orcas, sea lions and otters along the way, and torchlight in the city at sunset.',
+      'Ride 100 km in all there to earn an orca pet. It blows when you go over FTP.',
+    ],
+  },
+  {
     version: '2.28.1',
     title: 'Your Community feed shows rides alone until you turn on every sport.',
     points: [
