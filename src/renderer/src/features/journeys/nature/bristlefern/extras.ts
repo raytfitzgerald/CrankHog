@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Extras, ExtrasFrame, KitContext } from '../kits'
 import { coastLight, setCoastLight, type CoastOwn, type CoastUniforms } from './light'
 import { coastSea } from './sea'
+import { Sites } from './sites'
 
 const ROUND = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const
 const GREENED = new THREE.Color(0.92, 1, 0.78)
@@ -13,6 +14,7 @@ const FOREST_M = 420
 export class CoastExtras implements Extras {
   readonly group = new THREE.Group()
   private readonly u: CoastUniforms
+  private readonly sites: Sites
 
   constructor(
     c: KitContext,
@@ -21,7 +23,8 @@ export class CoastExtras implements Extras {
     private readonly wooded: (x: number, y: number) => number,
   ) {
     this.u = { ...c.u, ...c.sky, ...own, ...coastLight() }
-    this.group.add(coastSea(this.u))
+    this.sites = new Sites(this.u, c)
+    this.group.add(coastSea(this.u), this.sites.group)
     for (const m of this.group.children) {
       m.updateMatrix()
       m.matrixAutoUpdate = false
@@ -61,6 +64,7 @@ export class CoastExtras implements Extras {
 
   update({ x, y, seconds }: ExtrasFrame): void {
     this.thicken(x, y)
+    this.sites.build(x, y)
     this.own.seconds.value = seconds
   }
 

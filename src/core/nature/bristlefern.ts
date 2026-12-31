@@ -17,11 +17,11 @@ const DAY: CountryLook = {
   ground: '#5d6a4c',
   skyPower: 1.85,
   top: '#3c6f9e',
-  mid: '#86aecb',
-  horizon: '#dbe5e6',
-  haze: '#a9bfcb',
-  hazeSun: '#fff0d2',
-  hazeM: 5_200,
+  mid: '#8fb2c8',
+  horizon: '#dde4e2',
+  haze: '#b4c3c8',
+  hazeSun: '#fff0d8',
+  hazeM: 3_700,
   cirrus: 1,
   exposure: 0.95,
   // no snow, no tundra and no larches
@@ -207,9 +207,10 @@ function growAll(kind: CoastPlant, i: number, j: number, land: Land, shade: Para
       }
       if (kind === 'heath') {
         if (steep > 0.8 || r(3) > (1 - wood) * 0.9 * smooth(3, 9, zf) * smooth(0.45, 0.6, noise(x / 17 + 40, y / 17)) * (1 - smooth(500, 900, sea) * 0.7)) continue
-        // gorse in yellow, heather in a dusty violet
+        // gorse in yellow, heather here and there in a dusty violet
         const gorse = noise(x / 41, y / 41 + 9) > 0.5
-        put(land.height(x, y, 2) - 0.06, gorse ? 1.2 + 1.3 * r(4) : 0.6 + 0.5 * r(4), 1.1 + 0.3 * r(8), 1, gorse ? [1, 0.92, 0.42] : [0.62, 0.5, 1.35], 0.75 + 0.5 * r(9))
+        if (!gorse && r(10) > 0.4) continue
+        put(land.height(x, y, 2) - 0.06, gorse ? 1.2 + 1.3 * r(4) : 0.6 + 0.5 * r(4), 1.1 + 0.3 * r(8), 1, gorse ? [1, 0.92, 0.42] : [0.42, 0.42, 2.4], 0.75 + 0.5 * r(9))
         continue
       }
       // ferns: thick under the trees, a few in the open
