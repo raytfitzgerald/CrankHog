@@ -166,7 +166,7 @@ export interface EyewearLook {
 export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo' | 'cappuccino' | 'googly' | 'duck' | 'beanie'
 export type FaceKind = 'none' | 'handlebar' | '3d' | 'monocle' | 'beard' | 'lasers' | 'tape'
 export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat' | 'hero-cape' | 'shield' | 'mountaineer' | 'lavawalker'
-export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67' | 'foam-finger'
+export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67' | 'foam-finger' | 'lava-rocket'
 export type WheelsKind = 'none' | 'neon' | 'flames' | 'hover'
 export type TrailKind = 'none' | 'dust' | 'bubbles' | 'rainbow' | 'flames' | 'lightning' | 'afterimage' | 'sixseven'
 export type PetKind = 'none' | 'pigeon' | 'dog' | 'crab' | 'goose' | 'ducks' | 'drone' | 'ghost' | 'hatchling' | 'ufo' | 'drake' | 'geese' | 'dragon' | 'elder' | 'phoenix' | 'shark' | 'croc'

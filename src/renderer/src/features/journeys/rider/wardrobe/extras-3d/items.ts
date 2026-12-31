@@ -5,6 +5,7 @@
 // 2026); the costumes are jersey paints (kit-paint.ts).
 import * as THREE from 'three'
 import type { Item3 } from './frame'
+import { lavaRocket } from './lava-rocket'
 import { PET_ITEMS } from './pets'
 import { wearCanister } from '../lavawalker'
 import { Surface, wearPack } from '../mountaineer'
@@ -800,6 +801,7 @@ export const ITEMS: Record<string, Item3> = {
       },
     }
   } },
+  'bits.lava-rocket': { build: lavaRocket },
   'bits.pirate': { build(k) {
     const tex = canvasTex(256, 160, (g) => {
       g.fillStyle = '#16171b'; g.fillRect(0, 0, 256, 160)

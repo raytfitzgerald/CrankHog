@@ -36,3 +36,9 @@ export function lavaHeat(effort: number): number {
 }
 /** How long the glow takes to follow the legs, s: lava doesn't flicker. */
 export const LAVA_LAG_S = 1.6
+
+/**
+ * How hard the lava rocket on the back of the bike burns, 0 to 1, for the Pixel Road and the 3D rider alike: a small
+ * flame idling, more of it the harder the legs work, and all of it over FTP (`over`, latched).
+ */
+export const lavaRocketBurn = (effort: number | null, over: boolean): number => (over ? 1 : 0.08 + 0.42 * Math.min(1, Math.max(0, effort ?? 0)))

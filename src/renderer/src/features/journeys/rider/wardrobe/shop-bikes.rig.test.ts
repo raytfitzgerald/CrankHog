@@ -326,7 +326,7 @@ describe('the shop’s bikes in 3D', () => {
       })
       return n
     }
-    for (const id of ['back.jetpack', 'back.greatsword', 'pet.dragon', 'pet.elder', 'pet.phoenix']) {
+    for (const id of ['bits.lava-rocket', 'back.jetpack', 'back.greatsword', 'pet.dragon', 'pet.elder', 'pet.phoenix']) {
       const [slot] = id.split('.') as [keyof Outfit]
       const l = look('rickshaw', { [slot]: id })
       const extras = new Extras3D(rig)

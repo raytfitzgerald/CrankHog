@@ -44,6 +44,8 @@ const MOG: Unlock = { kind: 'secret', id: 'mog' }
 const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
 /** 100 km on the Tuskhorn Loop, over as many rides as it takes (Jackson's call, December 2026). */
 const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
+/** The lava rocket: earned by riding 100 km in all on Cindermaw Island (the Lavawalker is found there, not earned). */
+const CINDERMAW: Unlock = { kind: 'route', courseId: 'cindermaw-island', km: 100 }
 /** Found by riding over the lava on Cindermaw Island (core/nature/lava-walk.ts). */
 const LAVAWALK: Unlock = { kind: 'find', id: 'lavawalk' }
 const SNOW = '#eef2f5'
@@ -307,9 +309,14 @@ const mountainExtras: AnyItem[] = [
   { ...item('back', 'mountaineer', 'Summit pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
 ]
 
-// The Lavawalker's canister, earned on Cindermaw Island with the rest of the outfit.
+// The Lavawalker's canister, found on Cindermaw Island with the rest of the outfit.
 const lavaExtras: AnyItem[] = [
   { ...item('back', 'lavawalker', 'Lava canister', { kind: 'lavawalker' }, LAVAWALK), blurb: 'A few litres of the lava lake, still going. It runs hotter when you do.' },
+]
+
+// The rocket on the back of the bike, for 100 km on Cindermaw Island. For looks: it never makes anyone faster.
+const rocketExtras: AnyItem[] = [
+  { ...item('bits', 'lava-rocket', 'Lava rocket', { kind: 'lava-rocket' }, CINDERMAW), blurb: 'Cooled lava outside, live lava behind the glass. It idles while you cruise and lights up over FTP. Adds no speed at all.' },
 ]
 
 // ---------- the brainrot set ----------
@@ -431,7 +438,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...romanExtras, ...mountainExtras, ...lavaExtras, ...brainrot,
+  ...romanExtras, ...mountainExtras, ...lavaExtras, ...rocketExtras, ...brainrot,
   ...shop,
 ]
 
