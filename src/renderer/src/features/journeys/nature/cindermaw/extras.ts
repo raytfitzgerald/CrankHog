@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { CountryLook } from '@core/nature'
 import type { Extras, ExtrasFrame, KitContext } from '../kits'
 import { seaArch } from './arch'
+import { IslandBeasts } from './beasts'
 import { islandClouds } from './clouds'
 import { islandFalls } from './falls'
 import type { IslandUniforms } from './ground'
@@ -14,6 +15,7 @@ export class IslandExtras implements Extras {
   readonly group = new THREE.Group()
   private readonly u: AllUniforms
   private readonly clouds: THREE.Mesh
+  private readonly beasts: IslandBeasts
 
   constructor(
     c: KitContext,
@@ -26,6 +28,8 @@ export class IslandExtras implements Extras {
       m.updateMatrix()
       m.matrixAutoUpdate = false
     }
+    this.beasts = new IslandBeasts(this.u, c.groundAt)
+    this.group.add(this.beasts.group)
   }
 
   lit(look: CountryLook, plain: boolean): void {
@@ -35,11 +39,13 @@ export class IslandExtras implements Extras {
     this.own.glow.value = look.sunEl < 20 ? 1.7 : 1.2
   }
 
-  update({ seconds }: ExtrasFrame): void {
-    this.own.seconds.value = seconds
+  update(f: ExtrasFrame): void {
+    this.own.seconds.value = f.seconds
+    this.beasts.update(f)
   }
 
   dispose(): void {
+    this.beasts.dispose()
     this.group.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
       const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>

@@ -1,3 +1,4 @@
+import { findHerds, findWindows, type Herd } from './cindermaw-herds'
 import { FALLS, FALLS_AT, LAVA_LAKE, lavaAt, lavaRiver, place, smooth, dice } from './cindermaw-shape'
 import type { Land } from './land'
 import { pathAt, type RoadPath } from './road-path'
@@ -20,6 +21,9 @@ export interface Places {
   readonly lavaFalls: readonly Ribbon[]
   /** Steam out of the old lava: where, and how big it is. */
   readonly vents: readonly (readonly [x: number, y: number, z: number, size: number])[]
+  readonly herds: readonly Herd[]
+  /** Where nothing tall stands, for a view of the beach or the sea: middle and reach. */
+  readonly windows: readonly (readonly [x: number, y: number, reach: number])[]
 }
 
 const tenth = (v: number) => Math.round(v * 10) / 10
@@ -90,5 +94,5 @@ function vents(land: Land, path: RoadPath): [number, number, number, number][] {
 }
 
 export function findPlaces(land: Land, path: RoadPath): Places {
-  return { falls: falls(land), lavaFalls: lavaFalls(land), vents: vents(land, path) }
+  return { falls: falls(land), lavaFalls: lavaFalls(land), vents: vents(land, path), herds: findHerds(land, path), windows: findWindows(land, path) }
 }

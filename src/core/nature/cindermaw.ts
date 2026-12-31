@@ -1,5 +1,7 @@
 // Cindermaw Island: a smoking volcano in a warm sea. Its light, what covers it
 // and what grows on it; its shape is in cindermaw-shape.ts.
+import { BOARS_M } from './cindermaw-herds'
+import { PLACES } from './cindermaw-places'
 import { clamp, coast, EYE, FALLS, FALLS_AT, jungleAt, lavaAt, LAVA_LAKE, lavaRiver, polar, small, smooth } from './cindermaw-shape'
 import type { Country, CountryLook } from './countries'
 import type { Land } from './land'
@@ -71,6 +73,9 @@ const CLEARINGS: readonly (readonly [number, number, number])[] = [
   [LAVA_LAKE.x, LAVA_LAKE.y, 700],
 ]
 
+/** Where the boars root there's only grass. */
+const ROOTED = PLACES.herds.filter((h) => h.kind === 'boar').map(({ homes }) => [homes.reduce((s, h) => s + h[0], 0) / homes.length, homes.reduce((s, h) => s + h[1], 0) / homes.length] as const)
+
 /** Between the road and the sea, on the way up to the arch and past it. */
 function hidesArch(land: Land, x: number, y: number, road: number): boolean {
   const [rc, deg] = polar(x, y)
@@ -94,6 +99,7 @@ function growAll(kind: IslandPlant, i: number, j: number, land: Land, shade: Par
     if (!any) return new Float32Array(0)
   }
   const tall = kind === 'tree' || kind === 'palm' || kind === 'treefern'
+  const high = tall || kind === 'blade'
   for (let a = a0; a < a1; a++) {
     for (let b = b0; b < b1; b++) {
       const x = (a + pick(a + seed, b)) * stepM
@@ -102,6 +108,8 @@ function growAll(kind: IslandPlant, i: number, j: number, land: Land, shade: Par
       const zf = land.fileHeight(x, y)
       if (zf < (kind === 'boulder' || kind === 'stone' ? -2.5 : 1)) continue
       if (tall && CLEARINGS.some(([cx, cy, cr]) => Math.hypot(x - cx, y - cy) < cr)) continue
+      if (kind !== 'grass' && ROOTED.some(([bx, by]) => Math.hypot(x - bx, y - by) < BOARS_M + (high ? 5 : 0))) continue
+      if (high && PLACES.windows.some(([wx, wy, wr]) => Math.hypot(x - wx, y - wy) < wr)) continue
       const road = land.roadNear(x, y).d
       if (road < ROOM[kind]) continue
       if (tall && road < 130 && hidesArch(land, x, y, road) && (kind !== 'palm' || r(10) > 0.12)) continue
