@@ -1,19 +1,22 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { settingsStore } from '../../stores/settings'
 
 const H = 3_600_000
 const now = Date.now()
 const ride = (id: string, at: number) => ({ id, userId: 'jax', rideId: id, startedAt: at, name: `Ride ${id}`, kind: 'free', movingS: 3600, distanceM: 30_000, climbM: 0, kj: 700, tss: 60, avgPower: 200, np: 210, avgHr: null, ftpW: null, weightKg: null, powerTrace: null, hasDetail: false, hasStreams: false, extras: null })
 const sport = (id: string, userId: string, kind: string, at: number, distanceM: number) => ({ id, userId, shareId: 'garmin-1', startedAt: at, name: `${kind === 'run' ? 'Run' : 'Strength training'} · Garmin Forerunner 265`, sport: kind, movingS: 6240, distanceM, climbM: null, hasPage: false })
 const none = { kudos: [], comments: [], reactions: [] }
-const feed = vi.fn(async (_limit: number, before?: number) =>
-  before === undefined
+const feed = vi.fn(async (every: boolean, _limit: number, before?: number) =>
+  !every
+    ? { ...none, activities: [ride('new', now - 5 * H)], sports: [], before: null }
+    : before === undefined
     ? { ...none, activities: [ride('new', now - 5 * H), ride('old', now - 90 * H)], sports: [sport('s1', 'jax', 'run', now - 20 * H, 19_312), sport('s2', 'me', 'other', now - 30 * H, 0)], before: now - 90 * H }
     : { ...none, activities: [], sports: [sport('s3', 'jax', 'run', now - 100 * H, 5000)], before: null },
 )
 const gave = vi.fn(async (..._a: unknown[]) => undefined)
-vi.mock('../../community/client', () => ({ community: { feed: (l: number, b?: number) => feed(l, b), feedRide: async () => null, kudos: (...a: unknown[]) => gave(...a), comment: async (id: string, body: string, of: string) => ({ id: 'c1', activityId: id, userId: 'me', body: `${body} (${of})`, at: 1 }) } }))
+vi.mock('../../community/client', () => ({ community: { feed: (e: boolean, l: number, b?: number) => feed(e, l, b), feedRide: async () => null, kudos: (...a: unknown[]) => gave(...a), comment: async (id: string, body: string, of: string) => ({ id: 'c1', activityId: id, userId: 'me', body: `${body} (${of})`, at: 1 }) } }))
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a> }))
 const state = { loaded: true, profile: { userId: 'me', displayName: 'Ray', photo: null }, friends: [{ userId: 'jax', name: 'Jax', photo: null, ftpW: null, weightKg: null, direction: 'friend' }] }
 vi.mock('../../community/runtime', () => ({ useCommunity: <T,>(pick: (s: typeof state) => T) => pick(state) }))
@@ -29,6 +32,8 @@ vi.mock('./shared', () => ({
 }))
 
 const { FeedTab } = await import('./FeedTab')
+const everySport = (on: boolean) => settingsStore.setState((s) => ({ community: { ...s.community, everySport: on } }))
+beforeEach(() => everySport(true))
 afterEach(() => cleanup())
 const titles = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
 
@@ -42,8 +47,17 @@ describe('the feed', () => {
     expect(gym!.textContent).not.toContain('Distance')
     fireEvent.click(screen.getByRole('button', { name: 'Older activities' }))
     await waitFor(() => expect(titles()).toHaveLength(5))
-    expect(feed).toHaveBeenLastCalledWith(30, now - 90 * H)
+    expect(feed).toHaveBeenLastCalledWith(true, 30, now - 90 * H)
     expect(screen.queryByRole('button', { name: 'Older activities' })).toBeNull()
+  })
+
+  it('asks for rides alone until the rider turns on every sport, whatever friends share, and again when they do', async () => {
+    everySport(false)
+    render(<FeedTab onFindFriends={() => undefined} />)
+    await waitFor(() => expect(titles()).toEqual(['Ride new']))
+    expect(feed).toHaveBeenLastCalledWith(false, 30, undefined)
+    act(() => everySport(true))
+    await waitFor(() => expect(titles()).toHaveLength(4))
   })
 
   it('takes a blocked friend’s runs off with their rides', async () => {

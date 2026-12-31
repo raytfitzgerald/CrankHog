@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { settingsStore } from '../../stores/settings'
 
 const at = Date.now() - 1000
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a> }))
@@ -23,6 +24,8 @@ vi.mock('../garmin/GarminCredit', () => ({ GarminTotalsCredit: () => null }))
 vi.mock('./shared', () => ({ RiderFace: () => null, Empty: ({ title }: { title: string }) => <div>{title}</div> }))
 
 const { BoardsTab } = await import('./BoardsTab')
+const everySport = (on: boolean) => settingsStore.setState((s) => ({ community: { ...s.community, everySport: on } }))
+beforeEach(() => everySport(true))
 afterEach(() => cleanup())
 
 const rows = () => screen.getAllByRole('listitem').map((l) => l.textContent)
@@ -34,6 +37,15 @@ describe('the Boards tab', () => {
     expect(rows()[0]).toContain('Ray (you)')
     expect(rows()[0]).toContain('1 run · 1 other')
     expect(screen.queryByRole('tab', { name: 'Distance' })).toBeNull()
+  })
+
+  it('counts rides alone until the rider turns on every sport, with no sport to pick', async () => {
+    everySport(false)
+    render(<BoardsTab />)
+    await waitFor(() => expect(screen.getByTestId('leaderboard')).toBeTruthy())
+    expect(rows()[0]).toContain('Jax')
+    expect(rows()[1]).toContain('0 rides')
+    expect(screen.queryByRole('radio', { name: 'Run' })).toBeNull()
   })
 
   it('ranks one sport by its own numbers, and never keeps one the next sport hasn’t got', async () => {

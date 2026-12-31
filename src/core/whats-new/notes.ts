@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.28.1',
+    title: 'Your Community feed shows rides alone until you turn on every sport.',
+    points: [
+      'With Every sport in Community off, your feed and leaderboards are rides only, whatever friends share.',
+      'Turn it on in Settings → Community to see friends’ runs, swims and gym sessions, and to share yours.',
+    ],
+  },
+  {
     version: '2.28.0',
     title: 'The Tuskhorn Loop: the first nature route, a mountain lap that never ends.',
     points: [

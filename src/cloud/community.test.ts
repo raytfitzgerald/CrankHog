@@ -168,6 +168,12 @@ describe('a rider’s activities, for their profile', () => {
     expect((await recording(both).api.feed(30)).before).toBeNull()
   })
 
+  it('the feed never asks for other sports for a rider with every sport off', async () => {
+    const { api, calls } = recording({ activities: { data: [row('a2', '2026-12-09T08:00:00Z')], error: null }, sport_shares: { data: [run], error: null } })
+    expect(await api.feed(30, undefined, false)).toMatchObject({ activities: [{ id: 'a2' }], sports: [], before: null })
+    expect(calls.sport_shares ?? []).not.toContainEqual(['limit', [31]])
+  })
+
   it('gives runs and gym sessions their kudos, reactions and comments, in tables of their own', async () => {
     const { api, calls } = recording({
       activities: { data: [], error: null },
