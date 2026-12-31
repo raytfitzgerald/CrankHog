@@ -1,25 +1,31 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from '@tanstack/react-router'
-import { Bike, ListChecks, Repeat, Timer } from 'lucide-react'
+import { Bike, ListChecks, Timer } from 'lucide-react'
 import type { JourneyMeta } from '@core/journeys/course'
 import { lapsRidden } from '@core/journeys/progress'
+import { lastRidden } from '@core/nature'
 import { distanceUnit, formatElevation, type UnitSystem } from '@core/units'
 import { useCourseOutline } from '../../community/course-outline'
 import { NATURE } from '../../journeys/catalogue'
 import { rideOnNatureRoute } from '../../journeys/nature'
-import { loopJourney } from '../../journeys/repo'
+import { listJourneys, loopJourney } from '../../journeys/repo'
 import { formatKm } from '../../routes/format'
 import { useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import type { RideChoice } from '../ride/setup'
+import { COMING, POSTERS } from './nature/posters'
+import { NaturePoster } from './NaturePoster'
 import type { Notice } from './RouteDetailDialog'
 
 // Roads made up for CrankHog through made-up country, with nothing but nature in it (Jackson, December 2026: "a mountain
 // loop around a fictional location"; more to come). Ridden as journeys, so opening one leads to the kinds of ride a
-// journey can be: free, for time or a workout.
+// journey can be: free, for time or a workout. Each is shown as its picture, the one ridden last in the large spot (the
+// first of them until one has been), and the routes to come stand beside them, not to be opened yet.
+
+const IDS = NATURE.map((c) => c.id)
 
 const dist = (m: number, units: UnitSystem, digits = 1) => `${formatKm(m, digits, units)} ${distanceUnit(units)}`
 
@@ -27,7 +33,7 @@ const dist = (m: number, units: UnitSystem, digits = 1) => `${formatKm(m, digits
 function RoadShape({ id, name, height, stroke = 2 }: { id: string; name: string; height: number; stroke?: number }) {
   const outline = useCourseOutline(id)
   return (
-    <svg viewBox="0 0 64 64" className="mx-auto block" style={{ height }} role="img" aria-label={`The shape of ${name}`}>
+    <svg viewBox="0 0 64 64" className="mx-auto block shrink-0" style={{ height }} role="img" aria-label={`The shape of ${name}`}>
       {outline && (
         <polyline points={outline.map(([x, y]) => `${(4 + x * 56).toFixed(1)},${(4 + y * 56).toFixed(1)}`).join(' ')} fill="none" stroke="var(--color-speed)" strokeWidth={stroke} strokeLinejoin="round" strokeLinecap="round" />
       )}
@@ -38,34 +44,35 @@ function RoadShape({ id, name, height, stroke = 2 }: { id: string; name: string;
 export function NatureRoutes({ onNotice }: { onNotice: (n: Notice) => void }) {
   const units = useSettings((s) => s.units)
   const [open, setOpen] = useState<JourneyMeta | null>(null)
+  const last = useLiveQuery(async () => lastRidden(IDS, await listJourneys()), [], null)
+  const large = NATURE.find((c) => c.id === last) ?? NATURE[0]
+  const card = (c: JourneyMeta) => {
+    const poster = POSTERS[c.id]
+    if (!poster) return null
+    const facts = [`${dist(c.lengthM, units)} a lap`, `${formatElevation(c.gainM, units)} of climbing`, poster.country]
+    return (
+      <NaturePoster
+        key={c.id}
+        name={c.name}
+        poster={poster}
+        wide={c === large ? poster.wide : undefined}
+        facts={c.id === last ? ['Last ridden', ...facts] : facts}
+        shape={<RoadShape id={c.id} name={c.name} height={c === large ? 72 : 52} stroke={2.5} />}
+        onOpen={() => setOpen(c)}
+      />
+    )
+  }
   return (
-    <section className="mb-8" data-testid="nature-routes">
+    <section className="@container mb-8" data-testid="nature-routes">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="text-sm font-semibold text-ink-dim">Nature routes</h2>
         <span className="text-xs text-ink-faint">Roads through wild country that isn’t on any map, made for the 3D view.</span>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {NATURE.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => setOpen(c)}
-            className="group flex flex-col rounded-2xl border border-line bg-panel p-4 text-left transition-colors hover:border-line-strong hover:bg-panel-2"
-            data-testid="nature-route-card"
-          >
-            <div className="h-24 w-full rounded-lg bg-panel-2 p-2 group-hover:bg-panel-3">
-              <RoadShape id={c.id} name={c.name} height={80} />
-            </div>
-            <div className="mt-3 font-semibold leading-snug">{c.name}</div>
-            <div className="mt-1 text-xs text-ink-dim">
-              {dist(c.lengthM, units)} a lap · ↑ {formatElevation(c.gainM, units)}
-            </div>
-            <div className="mt-2 flex flex-wrap gap-1">
-              <span className="flex items-center gap-1 rounded bg-panel-3 px-1.5 py-0.5 text-[10px] text-ink-dim">
-                <Repeat className="size-3" aria-hidden /> Loop
-              </span>
-            </div>
-          </button>
+      <div className="grid gap-3 @lg:grid-cols-2 @2xl:grid-cols-3">
+        {large && card(large)}
+        {NATURE.filter((c) => c !== large).map(card)}
+        {COMING.map((r) => (
+          <NaturePoster key={r.id} name={r.name} poster={r} facts={['Coming soon', r.country]} />
         ))}
       </div>
       {open && <NatureRouteDialog course={open} onClose={() => setOpen(null)} onNotice={onNotice} />}
