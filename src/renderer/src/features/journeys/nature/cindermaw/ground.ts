@@ -51,6 +51,7 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
       // on a slope that isn't a wall, a wall's pattern would run into streaks
       vec2 grain(vec2 F,vec2 by,vec2 P,float k){vec2 a=vec2(0.),b=a;if(k<1.)a=textureGrad(plain,P/by.x/32.,pX/by.x/32.,pY/by.x/32.).ba;if(k>0.)b=face(F,by).ba;return mix(a,b,k);}
       vec4 above(vec2 p,float k){return textureGrad(plain,p*k/32.,pX*k/32.,pY*k/32.);}
+      vec2 aslant(vec3 p,bool ew,float s){float a=ew?p.y:p.x,b=(ew?p.x:p.y)*s;return vec2(a+.25*(p.z-b),.72*(p.z+b));}
       vec4 cel(vec2 p,float k){return cellAt(p*k,pX*k,pY*k);}`,
     facing: /* glsl */ `
       vec3 at=placeOf(vWorld);vec2 P=at.xy;float H=at.z;
@@ -69,9 +70,17 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
       float fine=exp(-dist/160.),mid=exp(-dist/900.);
       float n4=FINE&&dist<500.?near(P,1./.55).r:.5;
       float cr=length(P-CONE);
-      bool ew=abs(N.x)>abs(N.z);
-      vec2 F=ew?vec2(P.y,H):vec2(P.x,H);dX=ew?aX.yz:aX.xz;dY=ew?aY.yz:aY.xz;
-      float steep=smoothstep(.16,.42,slope);
+      vec2 F;float steep=smoothstep(.16,.42,slope);bool ew;
+      if(cr<1900.&&H>480.){
+        // the volcano's rock faces every way within a step, so its patterns lie on the whole slope, aslant, which no face of it stretches
+        // which way the hillside faces over some forty metres, not here
+        vec2 e=textureLod(shade,P/boxM+.5,3.3).ba*2.-1.;ew=abs(e.x)+(n2-.5)*.15>abs(e.y);
+        float s=-sign(ew?e.x:e.y);
+        F=aslant(at,ew,s);dX=aslant(aX,ew,s);dY=aslant(aY,ew,s);steep=1.;
+      }else{
+        ew=abs(N.x)>abs(N.z);
+        F=ew?vec2(P.y,H):vec2(P.x,H);dX=ew?aX.yz:aX.xz;dY=ew?aY.yz:aY.xz;
+      }
       float shore=smoothstep(4.2,9.5,H+(n2-.5)*5.+(n3-.5)*2.);
       float rocky=smoothstep(.26,.42,slope+(n2-.5)*.2);
       float lv=smoothstep(.35,.65,M.r+(n3-.5)*.3)*smoothstep(1.2,2.5,H);
@@ -131,6 +140,7 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
         g=mix(g,mix(low,up,high),shore);
       }
       float bs=mix(1.5,2.4,rocky);
+      vec3 lit=vec3(0.);
       if(lv>0.||ins>0.){
         // cooled lava: ropes and plates, silver-black, with moss on the oldest
         vec2 w=vec2(above(P,1./9.).b,above(P+44.,1./9.).b)*9.;vec2 q=P+w;
@@ -168,8 +178,7 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
           gHot+=on*mix(vec3(.030,.004,.001),vec3(3.4,.80,.09),hot*hot);
           // and its light on the rocks round it
           float by=ins*exp(-max(0.,lo)/60.)*exp(-max(0.,H-700.)/70.)*(1.-on);
-          gHot+=g*vec3(5.,1.1,.18)*by*.7;
-          gHot+=g*vec3(1.05,.72,.5)*ins*(1.-on)*.22*exp(-max(0.,lo)/260.);
+          lit=vec3(5.,1.1,.18)*by*.7+vec3(1.05,.72,.5)*ins*(1.-on)*.22*exp(-max(0.,lo)/260.);
         }
       }
       vec2 ri=riverOff(P);
@@ -186,6 +195,24 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
         }
         gHot+=g*vec3(5.,1.1,.18)*exp(-max(0.,v-7.)/13.)*run*(1.-on)*.9;
       }
+      // the volcano's own rock is broken: blocks, each with a face and a shade of its own, and cracks between them
+      float cg=smoothstep(480.,640.,H+(n2-.5)*60.)*smoothstep(1900.,1250.,cr)*smoothstep(.07,.24,slope)*(1.-lv*.35);
+      if(cg>.01&&dist<3200.){
+        vec4 wf=face(F,vec2(4.6));vec2 fw=F+(wf.ba-.5)*2.4+(vec2(n3,n3b)-.5)*.5+vec2(n2,n1)*9.,sq=vec2(1.,1.45);
+        float open=smoothstep(.42,.66,wf.r*.6+n2*.4);
+        vec3 across=ew?vec3(0.,0.,-1.):vec3(1.,0.,0.);
+        // a wander of its own hides the picture's squares close up
+        if(FINE&&dist<90.){vec4 wg=face(F,vec2(1.3));fw+=(wg.ba-.5)*1.7*smoothstep(90.,45.,dist);}
+        vec4 k1=cellAt(fw*sq/8.3,dX*sq/8.3,dY*sq/8.3);
+        float f1=exp(-dist/1300.),f2=FINE?exp(-dist/330.):0.,f3=FINE?exp(-dist/75.):0.;
+        vec2 tilt=(k1.ba-.5)*1.7*f1;float light=mix(1.,.55+.9*k1.b,f1),crack=smoothstep(.09,.0,k1.g)*f1*.75*open;
+        if(f2>.02){vec4 k2=cellAt(fw*sq.yx/2.6+.37,dX*sq.yx/2.6,dY*sq.yx/2.6);tilt+=(k2.ab-.5)*1.4*f2;light*=mix(1.,.7+.6*k2.a,f2);crack=max(crack,smoothstep(.10,.0,k2.g)*f2*.65*open);}
+        if(f3>.02){vec4 k3=cellAt(fw*sq/.74+.71,dX*sq/.74,dY*sq/.74);tilt+=(k3.ba-.5)*.9*f3;light*=mix(1.,.78+.44*k3.b,f3);crack=max(crack,smoothstep(.10,.0,k3.g)*f3*.4*open);}
+        N=normalize(N+(across*tilt.x+vec3(0.,1.,0.)*tilt.y)*cg);
+        g*=mix(1.,light*(1.-crack),cg);
+      }
+      // the lake lights what faces it
+      if(lit.r>0.)gHot+=g*lit*mix(1.,.3+1.3*max(0.,dot(N,normalize(vec3(CONE.x-P.x,712.-H,P.y-CONE.y)))),cg);
       // the flooded crater's bed, and moss about the falls
       if(H<160.){
         float ey=length(P-vec2(${f(EYE.x)},${f(EYE.y)}));

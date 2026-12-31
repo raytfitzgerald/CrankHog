@@ -2,7 +2,7 @@
 // and what grows on it; its shape is in cindermaw-shape.ts.
 import { BOARS_M } from './cindermaw-herds'
 import { PLACES } from './cindermaw-places'
-import { clamp, coast, EYE, FALLS, FALLS_AT, jungleAt, lavaAt, LAVA_LAKE, lavaRiver, polar, small, smooth } from './cindermaw-shape'
+import { broken, clamp, coast, EYE, FALLS, FALLS_AT, jungleAt, lavaAt, LAVA_LAKE, lavaRiver, polar, small, smooth } from './cindermaw-shape'
 import type { Country, CountryLook } from './countries'
 import type { Land } from './land'
 import { noise, pick } from './noise'
@@ -180,6 +180,7 @@ export const CINDERMAW: Country = {
   cells: 3072,
   lakes: [{ name: 'The Green Eye', x: EYE.x, y: EYE.y, a: EYE.r, b: EYE.r, turn: 0.4, z: 143.1, seed: 1.7, bank: 40 }],
   shape: (x, y, z, near) => small(x, y, z, near, FALLS.z),
+  rock: broken,
   cover,
   grows: { scatter: ISLAND_SCATTER, plant: (kind, i, j, land, shade) => growAll(kind as IslandPlant, i, j, land, shade) },
   vergeM: 42,

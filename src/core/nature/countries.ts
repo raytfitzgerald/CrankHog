@@ -90,6 +90,8 @@ export interface Country {
    * file has there. `near` is by the roadside, where the smallest are worked out too.
    */
   shape?: (x: number, y: number, z: number, near: boolean) => number
+  /** Broken rock on top of all that, metres, right up to the road's verge. */
+  rock?: (x: number, y: number, z: number) => number
   /** What covers the ground, a picture its own shaders read: four numbers to a place, 0 to 255, given its height. */
   cover?: (x: number, y: number, z: number) => readonly [number, number, number, number]
   /** What grows there and where, in place of plants.ts's own spruces and shrubs. */

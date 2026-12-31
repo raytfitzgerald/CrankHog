@@ -229,7 +229,7 @@ export class CountryScene {
       if (!s) return
       const t = r.tile
       const g = new THREE.BufferGeometry()
-      g.setIndex(this.index)
+      g.setIndex(t.index ? new THREE.BufferAttribute(t.index, 1) : this.index)
       g.setAttribute('position', new THREE.BufferAttribute(t.position, 3))
       g.setAttribute('normal', new THREE.BufferAttribute(t.normal, 4, true))
       g.setAttribute('about', new THREE.BufferAttribute(t.about, 4))

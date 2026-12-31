@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { courseFromData, type JourneyData } from '../journeys/course'
 import { sampleAt } from '../routes/lookup'
-import { bakeShade, buildTile, countryOf, decodeLand, FINEST, Land, pathAt, PLANT_STRIDE, roadPath, tileSize, type RoadPath, type Shade } from '.'
+import { bakeShade, buildTile, countryOf, decodeLand, FINEST, Land, pathAt, PLANT_STRIDE, roadPath, tileIndex, tileSize, type RoadPath, type Shade } from '.'
 import { POOL } from './cindermaw'
 import { findPlaces } from './cindermaw-find'
 import { PLACES } from './cindermaw-places'
@@ -80,6 +80,38 @@ describe('Cindermaw Island', () => {
         }
       }
     }
+  })
+
+  it('breaks up the volcano’s own rock, and leaves the road and its verge alone', () => {
+    const smooth = new Land({ ...country, rock: undefined }, land.grid, path)
+    let most = 0
+    let rough = 0
+    let n = 0
+    for (let m = 18_500; m < 21_000; m += 10) {
+      const p = pathAt(path, m)
+      const q = pathAt(path, m + 5)
+      const l = Math.hypot(q.x - p.x, q.y - p.y)
+      for (const d of [-40, -30, -5, -3, 0, 3, 5, 30, 40]) {
+        const [x, y] = [p.x + ((q.y - p.y) / l) * d, p.y - ((q.x - p.x) / l) * d]
+        const off = Math.abs(land.height(x, y, 2) - smooth.height(x, y, 2))
+        if (Math.abs(d) <= 5) most = Math.max(most, off)
+        else {
+          rough += off
+          n++
+        }
+      }
+    }
+    expect(most).toBe(0)
+    expect(rough / n).toBeGreaterThan(0.4)
+  })
+
+  it('cuts its steep squares along the slope, with every point still in use', () => {
+    const at = pathAt(path, 19_800)
+    const size = tileSize(country.boxM, FINEST)
+    const tile = buildTile(land, { level: FINEST, i: Math.floor((at.x + country.boxM / 2) / size), j: Math.floor((at.y + country.boxM / 2) / size) })
+    expect(tile.index).toBeDefined()
+    expect(tile.index).toHaveLength(tileIndex().length)
+    expect(new Set(tile.index)).toEqual(new Set(tileIndex()))
   })
 
   it('works its ground out quickly enough to keep up with a rider', () => {

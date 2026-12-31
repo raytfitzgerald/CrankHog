@@ -395,6 +395,39 @@ function meet(h, pts) {
   return h
 }
 
+/** The volcano's own rock, which the rain's wear left smooth: carved last, clear of the road. */
+function carved(h, pts) {
+  const N = CELLS
+  const c = BOX_M / N
+  const near = new Float32Array(N * N).fill(1e9)
+  const R = Math.ceil(100 / c)
+  for (const [x, y] of pts) {
+    if (Math.hypot(x, y - 300) > 2100) continue
+    const ci = Math.floor((x + BOX_M / 2) / c)
+    const cj = Math.floor((y + BOX_M / 2) / c)
+    for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
+      const d = Math.hypot((i + 0.5) * c - BOX_M / 2 - x, (j + 0.5) * c - BOX_M / 2 - y)
+      if (d < near[j * N + i]) near[j * N + i] = d
+    }
+  }
+  for (let o = 0; o < N * N; o++) if (h[o] > 480) h[o] = S.crags(((o % N) + 0.5) * c - BOX_M / 2, (Math.floor(o / N) + 0.5) * c - BOX_M / 2, h[o], near[o])
+  // no steeper than the ground's own squares can draw, or a cliff comes out as a wall of tiles: some hold a sheerer face than others
+  const mid = Math.floor((300 + BOX_M / 2) / c)
+  const [x0, x1, y0, y1] = [N / 2 - 460, N / 2 + 460, mid - 460, mid + 460]
+  const least = (o, q, far) => {
+    if (h[q] < 480 || h[o] < 480) return
+    const top = h[q] + far * c * hold[o]
+    if (h[o] > top) h[o] = top
+  }
+  const hold = new Float32Array(N * N)
+  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) hold[j * N + i] = 1.9 + 1.4 * rough(i / 14, j / 14, 3)
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) for (const [q, d] of [[-1, 1], [-N, 1], [-N - 1, 1.414], [-N + 1, 1.414]]) least(j * N + i, j * N + i + q, d)
+    for (let j = y1; j > y0; j--) for (let i = x1; i > x0; i--) for (const [q, d] of [[1, 1], [N, 1], [N + 1, 1.414], [N - 1, 1.414]]) least(j * N + i, j * N + i + q, d)
+  }
+  return h
+}
+
 const pts = road()
 writeRoad(pts)
 const [px, py] = [FALLS_AT.x + FALLS_AT.ox * 120, FALLS_AT.y + FALLS_AT.oy * 120]
@@ -410,4 +443,4 @@ for (let j = 0; j < CELLS; j++) {
     h[j * CELLS + i] = z + (rough(x / 420, y / 420, 4) - 0.5) * 26 * smooth(6, 60, z)
   }
 }
-fs.writeFileSync(path.join(APP, 'features/journeys/nature/cindermaw-island.land'), packed(meet(worn(h, FALLS.z), pts)))
+fs.writeFileSync(path.join(APP, 'features/journeys/nature/cindermaw-island.land'), packed(carved(meet(worn(h, FALLS.z), pts), pts)))

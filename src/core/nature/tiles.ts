@@ -38,6 +38,8 @@ export interface Tile {
   normal: Int8Array
   /** How far off the road and the nearest lake are, what to add to the height to be the coarser square's, and how far off it has to be that by. */
   about: Float32Array
+  /** Its triangles, where it's broken rock (`Country.rock`): each cut along the slope, or a cliff comes out as saw teeth. Without it, `tileIndex`. */
+  index?: Uint16Array
 }
 
 export const tileSize = (boxM: number, level: number): number => boxM / 2 ** level
@@ -112,7 +114,27 @@ export function buildTile(land: Land, { level, i, j }: TileKey): Tile {
     set(M * M + 2 * M + s, 0, s, down)
     set(M * M + 3 * M + s, M - 1, s, down)
   }
-  return { x: x0, y: y0, size, low: low - down, high, position, normal, about }
+  const tile: Tile = { x: x0, y: y0, size, low: low - down, high, position, normal, about }
+  if (land.country.rock && detail > 0) tile.index = alongSlopes(position)
+  return tile
+}
+
+let alike: Uint16Array | null = null
+
+/** The square's triangles with each pair cut between the two corners nearest in height. */
+function alongSlopes(position: Float32Array): Uint16Array | undefined {
+  const idx = new Uint16Array((alike ??= tileIndex()))
+  const up = (v: number): number => position[v * 3 + 1]!
+  let turned = false
+  for (let b = 0; b < TILE_CELLS; b++) {
+    for (let a = 0; a < TILE_CELLS; a++) {
+      const k = b * M + a
+      if (Math.abs(up(k) - up(k + M + 1)) >= Math.abs(up(k + 1) - up(k + M))) continue
+      idx.set([k, k + 1, k + M + 1, k, k + M + 1, k + M], (b * TILE_CELLS + a) * 6)
+      turned = true
+    }
+  }
+  return turned ? idx : undefined
 }
 
 /** The triangles of every square, all alike. */

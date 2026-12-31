@@ -201,6 +201,74 @@ export function cliff(x: number, y: number, z: number, pool: number): number {
   return z + (t - z) * open * (1 - smooth(60, 125, u))
 }
 
+/** Broken rock: peaks of flat faces set close together, 0 to about 1, one to a unit. */
+export function shards(x: number, y: number): number {
+  const i = Math.floor(x)
+  const j = Math.floor(y)
+  let top = 0
+  for (let a = i - 1; a <= i + 1; a++) {
+    for (let b = j - 1; b <= j + 1; b++) {
+      const dx = x - a - dice(a, b)
+      const dy = y - b - dice(b + 71, a)
+      const turned = dice(a + 13, b + 37) * 6.283
+      const u = dx * Math.cos(turned) + dy * Math.sin(turned)
+      const v = dy * Math.cos(turned) - dx * Math.sin(turned)
+      // four faces, no two of a slope
+      const down = Math.max(u * 1.5, -u * 0.7, v * 1.1, -v * 0.85)
+      top = Math.max(top, 0.45 + 0.55 * dice(a + 5, b + 19) - down)
+    }
+  }
+  return top
+}
+
+/** Where the volcano itself is bare rock: the crater's walls and the top of the cone, 0 to 1. */
+export function craggy(x: number, y: number, z: number): number {
+  const [r, t] = polar(x, y)
+  if (r > 1900 || r < 280 || z < 480) return 0
+  const rim = rimOut(t)
+  const within = r < rim ? smooth(0.56, 0.7, r / rim) : smooth(rim + 1100, rim + 350, r)
+  return within * smooth(500, 690, z + (wave(x / 140, y / 140) - 0.5) * 120 + (r < rim ? 200 : 0)) * smooth(20, 130, lavaRiver(x, y))
+}
+
+/** The walls' and the cone's large shapes: buttresses, gullies, ledges and pinnacles, no two alike. For the land file; `road` is how far that is. */
+export function crags(x: number, y: number, z: number, road: number): number {
+  const k = craggy(x, y, z) * smooth(10, 60, road)
+  if (k <= 0) return z
+  const [r, t] = polar(x, y)
+  const rim = rimOut(t)
+  const inside = smooth(rim + 25, rim - 25, r)
+  const arc = t * RAD * RIM_M
+  const ridge = (u: number, v: number) => 1 - Math.abs(2 * wave(u, v) - 1)
+  const wander = (wave(x / 120 + 5, y / 120) - 0.5) * 50
+  // buttresses stand out of the wall with gullies between them, some broad, some thin
+  const ribs = (ridge((arc + wander) / 104, r / 600 + 3) - 0.5) * 62 + (ridge((arc - wander) / 39 + 9, r / 300) - 0.5) * 30
+  const [dx, dy] = [(x - CONE.x) / r, (y - CONE.y) / r]
+  let h = z + inside * k * (island(x + dx * ribs, y + dy * ribs) - island(x, y))
+  h += (1 - inside) * k * ribs * 0.5
+  // old flows end in ledges, each with a cliff under it
+  const bed = 23 + 20 * wave(x / 260 + 2, y / 260)
+  const f = (h + (wave(x / 75, y / 75 + 6) - 0.5) * 44) / bed
+  const u = f - Math.floor(f)
+  h += k * bed * (smooth(0.5, 0.86, u) - u) * (0.25 + 0.75 * smooth(0.3, 0.6, wave(x / 95 + 8, y / 95)))
+  // and all of it is broken, most along the crest
+  const crest = Math.exp(-(((r - rim) / 80) ** 2))
+  h += k * ((shards(x / 58, y / 58) - 0.45) * (24 + 14 * crest) + (shards(x / 25 + 7, y / 25) - 0.45) * (15 + 13 * crest))
+  return Math.max(h, FLOOR_Z * inside)
+}
+
+/** Blocks and splinters on the volcano's rock, with smooth runs of scree between them: how much higher the ground is for them. */
+export function broken(x: number, y: number, z: number): number {
+  const inside = smooth(RIM_M + 40, RIM_M - 60, Math.hypot(x - CONE.x, y - CONE.y))
+  const k = craggy(x, y, z) * (0.45 + 0.55 * smooth(0.36, 0.54, wave(x / 47 + 3, y / 47)))
+  if (k <= 0) return 0
+  let h = (shards(x / 11, y / 11) - 0.45) * 9 + (shards(x / 4.6 + 3, y / 4.6) - 0.45) * 3.4
+  const bed = 6 + 7 * wave(x / 90, y / 90 + 4)
+  const f = (z + (wave(x / 21, y / 21) - 0.5) * 11) / bed
+  const u = f - Math.floor(f)
+  h += bed * (smooth(0.42, 0.8, u) - u) * 0.4
+  return h * k * (1 + 0.3 * inside)
+}
+
 /** The small shapes the land file is too coarse for: hummocks, the lava's folds, the river's bed and banks. */
 export function small(x: number, y: number, z: number, near: boolean, pool: number): number {
   // the file's half-metre steps would show at the water's edge, where the shape itself is known

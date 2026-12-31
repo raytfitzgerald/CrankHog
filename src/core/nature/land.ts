@@ -59,6 +59,9 @@ export function decodeLand(bytes: Uint8Array, cells: number, cellM: number): Flo
   return out
 }
 
+/** Broken rock starts this far from the middle of the road. */
+const ROCK_FROM_M = 5.5
+
 /** How finely the ground is worked out: 0 far off, 1 near, 2 at the roadside. */
 export type Detail = 0 | 1 | 2
 
@@ -352,6 +355,7 @@ export class Land {
       const side = road.z - 0.1 - (road.d > 3.4 && road.d < 6 ? 0.18 : 0)
       z = side + (z - side) * smooth(4.2, 14 + (this.country.vergeM ?? 90) * smooth(0, 60, Math.abs(z - road.z)), road.d)
     }
+    if (this.country.rock && detail > 0 && road.d > ROCK_FROM_M) z += this.country.rock(x, y, z) * smooth(ROCK_FROM_M, ROCK_FROM_M + 11, road.d)
     return z
   }
 

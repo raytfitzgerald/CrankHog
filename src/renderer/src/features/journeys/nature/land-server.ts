@@ -57,7 +57,7 @@ export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => voi
       else if (!land || !country || !shade || !colours) return
       else if (ask.type === 'tile') {
         const tile = buildTile(land, ask.key)
-        reply({ type: 'tile', id: ask.id, tile }, [tile.position.buffer, tile.normal.buffer, tile.about.buffer] as ArrayBuffer[])
+        reply({ type: 'tile', id: ask.id, tile }, [tile.position.buffer, tile.normal.buffer, tile.about.buffer, ...(tile.index ? [tile.index.buffer] : [])] as ArrayBuffer[])
       } else {
         const look = lookAt(country, hour)
         const plants = country.grows
