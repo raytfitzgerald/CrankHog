@@ -160,8 +160,11 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
           float ck=max(smoothstep(.13,.0,kk.g),.5*smoothstep(.12,.0,k3.g));
           float edge=smoothstep(-26.,-3.,lo);
           float hot=max(max(ck,edge*edge*(.35+.65*n3)),smoothstep(.62,.72,above(P+dr*2.,1./48.).b));
-          float on=smoothstep(3.,-3.,lo);
-          g=mix(g,vec3(.075,.068,.066)*(.5+n3)*(.5+.9*kk.b),on*(1.-hot));
+          float on=smoothstep(3.,-3.,lo),by5=smoothstep(75.,12.,dist);
+          // under the wheels: thin skins of crust adrift on it, thicker toward their middles, and bright between them
+          if(by5>0.){vec4 k5=cel(lp*1.+(n3b-.5)*1.4,1./2.6);float skin=smoothstep(.02,.30,k5.g)*smoothstep(.12,.5,k5.b+.35*(1.-hot));
+            hot=mix(hot,hot*(1.-.86*skin)+.5*(1.-hot)*smoothstep(.05,.0,k5.g),by5);}
+          g=mix(g,vec3(.075,.068,.066)*(.5+n3)*(.5+.9*kk.b)*(1.-.6*by5),on*(1.-hot));
           gHot+=on*mix(vec3(.030,.004,.001),vec3(3.4,.80,.09),hot*hot);
           // and its light on the rocks round it
           float by=ins*exp(-max(0.,lo)/60.)*exp(-max(0.,H-700.)/70.)*(1.-on);
@@ -177,7 +180,9 @@ export const islandGround = (shared: CountryUniforms, u: GroundUniforms, own: Is
           vec4 kk=textureLod(cells,fl/32.,clamp(log2(max(dist,1.)/45.),0.,6.));
           float ck=smoothstep(.35,.02,kk.g*.797),core=smoothstep(6.,1.5,v+(n2-.5)*4.);
           float ht=max(ck*.8,core*(.55+.45*n3))*(.55+.45*smoothstep(1400.,700.,ri.y));
-          g=mix(g,vec3(.02),on);gHot+=on*mix(vec3(.12,.012,.002),vec3(3.6,.92,.11),ht*ht);
+          float by5=smoothstep(75.,12.,dist);
+          if(by5>0.){vec4 k5=cel(vec2(ri.y-seconds*1.6,ri.x*1.7)+(n3b-.5)*1.6,1./2.4);ht=mix(ht,max(ht,.35)*(1.-.93*smoothstep(.03,.30,k5.g)*smoothstep(.2,.55,k5.b+.12)),by5);}
+          g=mix(g,vec3(.02),on);gHot=gHot*(1.-on)+on*mix(vec3(.12,.012,.002)*mix(1.,.12+.6*n3*n3,by5),vec3(3.6,.92,.11),ht*ht);
         }
         gHot+=g*vec3(5.,1.1,.18)*exp(-max(0.,v-7.)/13.)*run*(1.-on)*.9;
       }

@@ -44,7 +44,8 @@ const MOG: Unlock = { kind: 'secret', id: 'mog' }
 const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
 /** 100 km on the Tuskhorn Loop, over as many rides as it takes (Jackson's call, December 2026). */
 const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
-const CINDERMAW: Unlock = { kind: 'route', courseId: 'cindermaw-island', km: 100 }
+/** Found by riding over the lava on Cindermaw Island (core/nature/lava-walk.ts). */
+const LAVAWALK: Unlock = { kind: 'find', id: 'lavawalk' }
 const SNOW = '#eef2f5'
 const ICE_GREY = '#8d98a3'
 const BRONZE = '#b8862b'
@@ -83,7 +84,7 @@ const helmets: WardrobeItem<'helmet'>[] = [
   // Operation Hoarfrost's kit: snow white, ice grey, for the north face
   item('helmet', 'hoarfrost', 'Hoarfrost helmet', { shape: 'mtb', shell: SNOW, trim: ICE_GREY }, HOARFROST),
   item('helmet', 'mountaineer', 'Climbing helmet', { shape: 'alpine', shell: MOUNTAINEER.shell, trim: MOUNTAINEER.ember }, TUSKHORN),
-  item('helmet', 'lavawalker', 'Crater hood', { shape: 'crust', shell: LAVAWALKER.crust, trim: LAVAWALKER.gold }, CINDERMAW),
+  item('helmet', 'lavawalker', 'Crater hood', { shape: 'crust', shell: LAVAWALKER.crust, trim: LAVAWALKER.gold }, LAVAWALK),
   item('helmet', 'crested', 'Centurion helm', { shape: 'crested', shell: BRONZE, trim: '#7a5a1e', crest: ROMAN_RED }, SPQR),
 ]
 
@@ -110,7 +111,7 @@ const jerseys: WardrobeItem<'jersey'>[] = [
   // white with grey blotches, as snow camo
   item('jersey', 'hoarfrost', 'Snow camo', { pattern: 'dots', base: SNOW, trim: [ICE_GREY] }, HOARFROST),
   item('jersey', 'mountaineer', 'Shell jacket', { pattern: 'alpine', base: MOUNTAINEER.ember, trim: [MOUNTAINEER.coal, MOUNTAINEER.line] }, TUSKHORN),
-  item('jersey', 'lavawalker', 'Lavawalker suit', { pattern: 'crust', base: LAVAWALKER.crust, trim: [LAVAWALKER.glow, LAVAWALKER.quilt] }, CINDERMAW),
+  item('jersey', 'lavawalker', 'Lavawalker suit', { pattern: 'crust', base: LAVAWALKER.crust, trim: [LAVAWALKER.glow, LAVAWALKER.quilt] }, LAVAWALK),
   // trims: the sculpting's shadow, then its shine
   item('jersey', 'cuirass', 'Breastplate and cape', { pattern: 'cuirass', base: BRONZE, trim: ['#7a5a1e', '#e8c374'], cape: ROMAN_RED }, SPQR),
 ]
@@ -130,7 +131,7 @@ const pants: WardrobeItem<'pants'>[] = [
   item('pants', 'tights-navy', 'Tights, navy', { pattern: 'tights', base: '#1b2a4a', trim: '#3a3d44', socks: '#1b2a4a' }, { kind: 'distance', km: 4000 }),
   item('pants', 'hoarfrost', 'Hoarfrost bibs', { pattern: 'bibs', base: SNOW, trim: ICE_GREY, socks: SNOW }, HOARFROST),
   item('pants', 'mountaineer', 'Climbing trousers and boots', { pattern: 'alpine', base: MOUNTAINEER.slate, trim: MOUNTAINEER.panel, socks: MOUNTAINEER.boot, shoes: MOUNTAINEER.rubber }, TUSKHORN),
-  item('pants', 'lavawalker', 'Lavawalker trousers and boots', { pattern: 'crust', base: LAVAWALKER.crust, trim: LAVAWALKER.glow, socks: LAVAWALKER.crustDark, shoes: LAVAWALKER.strap }, CINDERMAW),
+  item('pants', 'lavawalker', 'Lavawalker trousers and boots', { pattern: 'crust', base: LAVAWALKER.crust, trim: LAVAWALKER.glow, socks: LAVAWALKER.crustDark, shoes: LAVAWALKER.strap }, LAVAWALK),
   // a red tunic under bronze shin guards, and leather sandal straps
   item('pants', 'greaves', 'Leg armour', { pattern: 'greaves', base: ROMAN_RED, trim: BRONZE, socks: '#6b3f22' }, SPQR),
 ]
@@ -308,7 +309,7 @@ const mountainExtras: AnyItem[] = [
 
 // The Lavawalker's canister, earned on Cindermaw Island with the rest of the outfit.
 const lavaExtras: AnyItem[] = [
-  { ...item('back', 'lavawalker', 'Lava canister', { kind: 'lavawalker' }, CINDERMAW), blurb: 'A few litres of the lava lake, still going. It runs hotter when you do.' },
+  { ...item('back', 'lavawalker', 'Lava canister', { kind: 'lavawalker' }, LAVAWALK), blurb: 'A few litres of the lava lake, still going. It runs hotter when you do.' },
 ]
 
 // ---------- the brainrot set ----------

@@ -35,6 +35,8 @@ export interface ExtrasFrame {
 export interface Extras {
   readonly group: THREE.Group
   update: (f: ExtrasFrame) => void
+  /** How much the ground lights the riders from below, on top of the country's own light: 0 to 1, and in what colour. */
+  under?: () => { much: number; colour: THREE.Color }
   /** The light changed. `plain` is false under the shop's weather and its moon, when the sky's `look` isn't what's up. */
   lit: (look: CountryLook, plain: boolean) => void
   dispose: () => void

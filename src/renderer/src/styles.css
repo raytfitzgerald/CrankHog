@@ -418,6 +418,19 @@
 
 /* The eat and drink alarm's wash over the window (features/fuel/FuelAlarm.tsx, which sets the pace: one pulse a second,
    never more than three): eased in and out, never a hard cut. Not used under Reduce Motion. */
+@keyframes find-ember {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(1.5rem, -34rem);
+    opacity: 0;
+  }
+}
 @keyframes fuel-flash {
   0%, 100% { opacity: 0; }
   50% { opacity: 1; }

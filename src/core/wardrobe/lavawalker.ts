@@ -1,4 +1,4 @@
-// The Lavawalker, earned on Cindermaw Island: a suit of cooled lava, cracked and lit from inside. Its colours, for the
+// The Lavawalker, found on Cindermaw Island by riding over the lava (core/nature/lava-walk.ts): a suit of cooled lava, cracked and lit from inside. Its colours, for the
 // catalogue, the Pixel Road, the avatar and the 3D rider alike, and how brightly it glows.
 
 import type { Look } from './look'
@@ -21,6 +21,9 @@ export const LAVAWALKER = {
   steel: '#c9ced4',
   wood: '#a4541c',
 } as const
+
+/** All of it, slot by slot. */
+export const LAVAWALKER_KIT = { helmet: 'helmet.lavawalker', jersey: 'jersey.lavawalker', pants: 'pants.lavawalker', back: 'back.lavawalker' } as const
 
 /** Whether any of it is worn. */
 export const glows = (look: Pick<Look, 'helmet' | 'jersey' | 'pants' | 'back'>): boolean =>

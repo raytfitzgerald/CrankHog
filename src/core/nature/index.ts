@@ -1,5 +1,6 @@
 export { COUNTRIES, countryOf, fromCountry, lookAt, toCountry, type Country, type CountryHour, type CountryLook, type Lake, type LowSun } from './countries'
 export { hourOfDay, SUNRISE_UNTIL, SUNSET_FROM } from './hours'
+export { holdOf, LAVA_ROUTE, LavaWay, ON_ROAD, overLava, stepWalk, WALK_BACK_M, type Walk, type WalkSpot } from './lava-walk'
 export { lastRidden } from './last-ridden'
 export { decodeLand, Land, lakeEdge, ROAD_EXACT_M, type Detail } from './land'
 export { clamp, noise, NOISE_CELLS, noisePicture, pick, smooth } from './noise'

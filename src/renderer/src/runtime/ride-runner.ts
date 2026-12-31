@@ -40,6 +40,7 @@ import { settingsStore } from '../stores/settings'
 import { track } from '../usage/track'
 import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
+import { trackLavaWalk } from './lava-walk'
 import { gameRideFinished, gameRideOver, gameRideStarted, gameRideThrown } from '@game/runtime'
 
 /** The note that this browser can't keep the screen on goes up once a page load. */
@@ -86,6 +87,8 @@ export class RideRunner {
   private journey: RideJourney | null = null
   /** Watches the ride for its extras (journey stretch, bridges, climbs, Sir Loin's race) until it finishes. */
   private extras: RideExtrasTracker | null = null
+  /** Stops watching for the ride over the lava (runtime/lava-walk.ts). */
+  private stopLava: (() => void) | null = null
   private offTick: (() => void) | null = null
   private offSession: (() => void) | null = null
   private lastPublish = 0
@@ -186,6 +189,7 @@ export class RideRunner {
       console.warn('crankhog: ride extras not tracked', e)
       this.extras = null
     }
+    if (journey && !journey.scenery) this.stopLava = trackLavaWalk({ ftpW: athlete.ftpW, movingS: () => session.movingSeconds })
     // the map and 3D views show the journey, or a route ride's own road (positions from the route ride itself)
     const journeyCourse = journey?.course ?? (opts.plan instanceof RoutePlan ? routeViewCourse(opts.plan.route) : null)
     // and a ride with neither still has a road in 3D: its demo route's, or its flat course's (view-course.ts)
@@ -477,6 +481,8 @@ export class RideRunner {
   private stopExtras(): RideExtras | undefined {
     const tracker = this.extras
     this.extras = null
+    this.stopLava?.()
+    this.stopLava = null
     try {
       return tracker?.stop()
     } catch (e) {

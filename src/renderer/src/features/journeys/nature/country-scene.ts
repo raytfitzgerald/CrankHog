@@ -94,6 +94,10 @@ export class CountryScene {
   private closed = false
   private readonly place = new THREE.Vector3()
   private readonly tint = new THREE.Color()
+  /** The light from below, warmed where what's underfoot glows (Extras.under), and its own colour. */
+  private hemi: THREE.HemisphereLight | null = null
+  private readonly below = new THREE.Color()
+  private warmed = false
 
   constructor(
     readonly country: Country,
@@ -255,6 +259,7 @@ export class CountryScene {
   /** The light a road pack asks for; returns the lights for the riders' scene. */
   setLight(k: CountryLight): CountryLights {
     this.light = k
+    this.warmed = false
     // the shop's own light comes first; under its weather and its moon the sun is where it is by day
     const hour = k === 'golden' ? 'golden' : k === 'day' || k === 'meteors' ? this.hour : 'day'
     if (hour !== this.asked) {
@@ -422,6 +427,13 @@ export class CountryScene {
     const x = eye.x / s + a.x
     const y = a.y - eye.z
     this.extras?.update({ x, y, z: eye.y + anchor.ele, seconds: o.seconds, amount: o.amount })
+    const under = this.extras?.under?.()
+    if (this.hemi && under && (under.much > 0.01 || this.warmed)) {
+      // the country's own first time round, to go back to
+      if (!this.warmed) this.below.copy(this.hemi.groundColor)
+      this.warmed = under.much > 0.01
+      this.hemi.groundColor.copy(this.below).lerp(under.colour, under.much)
+    }
     if (this.stale || Math.hypot(x - this.at.x, y - this.at.y) > 3) {
       this.stale = false
       this.at = { x, y }
@@ -515,7 +527,10 @@ export class CountryScene {
 
   /** The lights of the riders' scene, seen in the lakes too. */
   shareLights(...lights: THREE.Light[]): void {
-    for (const l of lights) l.layers.enable(MIRRORED)
+    for (const l of lights) {
+      l.layers.enable(MIRRORED)
+      if (l instanceof THREE.HemisphereLight) this.hemi = l
+    }
   }
 
   dispose(): void {

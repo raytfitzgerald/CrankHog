@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LAVAWALKER_KIT } from './lavawalker'
 import { computeUnlocks, newlyUnlocked, wornOutfit, type UnlockInput, type UnlockRide } from './unlocks'
 import { CATALOG } from './catalog'
 import { DEFAULT_OUTFIT } from './outfit'
@@ -45,13 +46,13 @@ describe('computeUnlocks', () => {
     expect(open([loop(100_000)])).toEqual(outfit)
   })
 
-  it('opens the Lavawalker at 100 km on Cindermaw Island, never by riding the other nature route', () => {
-    const outfit = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'cindermaw-island').map((i) => i.id)
-    expect(outfit.sort()).toEqual(['back.lavawalker', 'helmet.lavawalker', 'jersey.lavawalker', 'pants.lavawalker'])
-    const on = (id: string, m: number) => ride({ course: { id, m } })
+  it('opens the Lavawalker for riding over the lava on a real ride, however far they’ve ridden there', () => {
+    const outfit = CATALOG.filter((i) => i.unlock.kind === 'find' && i.unlock.id === 'lavawalk').map((i) => i.id)
+    expect(outfit.sort()).toEqual(Object.values(LAVAWALKER_KIT).sort())
+    const on = (over: Partial<UnlockRide>) => ride({ course: { id: 'cindermaw-island', m: 200_000 }, ...over })
     const open = (rides: UnlockRide[]) => outfit.filter((id) => computeUnlocks(input({ rides })).unlocked.has(id))
-    expect(open([on('cindermaw-island', 73_380), on('tuskhorn-loop', 100_000)])).toEqual([])
-    expect(open([on('cindermaw-island', 73_380), on('cindermaw-island', 26_620)])).toEqual(outfit)
+    expect(open([on({}), on({ finds: ['lavawalk'], simulated: true })])).toEqual([])
+    expect(open([on({ finds: ['lavawalk'] })])).toEqual(outfit)
   })
 
   it('opens only the free items for a new rider', () => {
