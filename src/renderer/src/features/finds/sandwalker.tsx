@@ -1,3 +1,4 @@
+import { DESERT_KIT } from '@core/wardrobe'
 import { useId } from 'react'
 import { AT_EASE, strike, type HeldPose } from '../avatar/held-pose'
 import type { FindShow } from './shows'
@@ -88,7 +89,7 @@ function Dunes() {
 
 export const SANDWALKER: FindShow = {
   title: 'The Sandwalker',
-  items: { helmet: 'helmet.desert', jersey: 'jersey.desert', pants: 'pants.desert', eyewear: 'eyewear.desert', back: 'back.desert' },
+  items: DESERT_KIT,
   stage: {
     pose: strike([
       { pose: STEP, over: 0.7, hold: 0.25 },

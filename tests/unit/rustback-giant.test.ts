@@ -20,6 +20,7 @@ const toRoad = (x: number, y: number): number => Math.min(...road.map((p) => Mat
 const LONG = 3.1
 const HEAP = 0.42
 const DT = 0.1
+const TOP_MPS = 25
 
 interface Seen {
   m: number
@@ -65,19 +66,63 @@ describe('the giant worm in the dunes', () => {
     expect(Math.max(...aheads)).toBeLessThan(120)
   })
 
-  it.each([3, 9, 16])('comes up in front of a rider it has at %s m/s, once, and is gone when they have passed', (mps) => {
+  it.each([3, 9, 16])('comes up in front of a rider it has at %s m/s, once, and dives before they are past', (mps) => {
     const at = SANDWALK_FROM_M + 1500
     const reared: Seen[] = []
-    let least = Infinity
+    const dives: Seen[] = []
+    let [least, back] = [Infinity, Infinity]
     ride(mps, (m) => (m < at ? { state: 'crossing', near: 0.9 } : { state: 'caught', near: 1 }), (g, s) => {
       if (s.m < at || g.rear < 1) return
+      if (g.dive) dives.push(s)
+      else expect(dives).toEqual([])
+      // out of its hole bit by bit, and all the way before it dives
+      if (g.rise && !g.dive) {
+        expect(g.rise.back).toBeLessThanOrEqual(back)
+        back = g.rise.back
+      } else if (g.dive) expect(back).toBeLessThan(0.02)
       if (g.open > 0.9) reared.push(s)
-      least = Math.min(least, toRoad(...(g.behind(0).slice(0, 2) as [number, number])))
+      // where it is, and where its arch comes down ahead of that
+      for (const d of [0, -0.4 * g.size, -0.7 * g.size, 0.5 * g.size]) least = Math.min(least, toRoad(...(g.behind(d).slice(0, 2) as [number, number])))
     })
+    if (process.env.SAY) process.stderr.write(JSON.stringify({ mps, least, reared: reared.map((s) => Math.round(s.ahead)), dives: dives.map((s) => Math.round(s.ahead)) }) + '\n')
+    // long enough to watch, with them still coming, all of it
+    expect(dives.at(-1)!.t - dives[0]!.t).toBeGreaterThan(3)
+    expect(dives.filter((s) => s.ahead > 0).length).toBeGreaterThan(5)
     expect(reared.length).toBeGreaterThan(0)
     expect(reared[0]!.ahead).toBeGreaterThan(12)
-    expect(reared.at(-1)!.m).toBeLessThan(at + 150)
-    expect(least).toBeGreaterThan(5)
+    expect(reared.at(-1)!.m).toBeLessThan(at + 60 + 12 * mps)
+    expect(least).toBeGreaterThan(9)
+  })
+
+  it('dives away from the road as they leave the dunes, never just gone', () => {
+    const g = new GiantMoves(path)
+    const at = SANDWALK_FROM_M + 1500
+    let [diveS, was] = [0, null as [number, number] | null]
+    for (let n = 0; n < 400; n++) {
+      const m = at + n * 9 * DT
+      g.update(m, n < 200 ? { state: 'crossing', near: 0.6 } : { state: 'away', near: 0 }, n * DT, DT)
+      if (g.dive) diveS += DT
+      const [x, y] = g.behind(0.5 * g.size)
+      // its own place never jumps while there's something to see
+      if (g.shown && was && n > 5) expect(Math.hypot(x - was[0], y - was[1])).toBeLessThan(TOP_MPS * DT * 1.3)
+      was = g.shown ? [x, y] : null
+      for (const d of [0, -0.6 * g.size]) if (g.dive) expect(toRoad(...(g.behind(d).slice(0, 2) as [number, number])) - HEAP * g.size).toBeGreaterThan(4)
+    }
+    expect(diveS).toBeGreaterThan(3.5)
+    expect(g.shown).toBe(false)
+  })
+
+  it('swims up from out of sight, its head first', () => {
+    const g = new GiantMoves(path)
+    let was = Infinity
+    for (let n = 0; n < 120; n++) {
+      g.update(SANDWALK_FROM_M + n * 9 * DT, { state: 'crossing', near: 0 }, n * DT, DT)
+      if (n === 1) expect(g.deep(0)).toBeGreaterThan(1.4)
+      expect(g.deep(0)).toBeLessThan(was + 0.03)
+      expect(g.deep(1)).toBeGreaterThanOrEqual(g.deep(0))
+      was = g.deep(0)
+    }
+    expect(g.deep(3)).toBeLessThan(0.5)
   })
 
   it('stands still under Reduce Motion, somewhere new as the rider goes by', () => {

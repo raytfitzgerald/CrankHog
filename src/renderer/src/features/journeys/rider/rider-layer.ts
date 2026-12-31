@@ -68,6 +68,8 @@ export interface Placed {
   lean: number
   /** On a bridge's deck: set down at `ele` on its slope, not on the map's ground (the water or the valley under it). */
   deck?: boolean
+  /** Changes the rider's pose once they have their own for the frame. */
+  pose?: (rig: RiderRig, dt: number) => void
 }
 
 /** The journey's bridges, which the layer builds (bridges.ts). */
@@ -635,17 +637,36 @@ export function riderLayer(
 
   // taken off the map: a rig still being built is freed as soon as it's done
   let removed = false
-  RiderRig.create(kits.rider, kits.look)
-    .then(async (r) => {
-      if (removed) return r.dispose()
-      rider = r
-      shadows(r.root)
-      scene.add(r.root)
-      // the rider is out at once, their pet a moment after
-      if (riderLook) await prepareExtras(riderLook)
-      if (!removed) wearExtras()
-    })
-    .catch((e: unknown) => console.error('[riders] the rider could not be built', e))
+  let riderTicket = 0
+  /** Builds the rider in `kit` and `look`, and puts them in place of the one riding, who goes. */
+  const buildRider = (kit: Kit, look: Look | undefined) => {
+    const ticket = ++riderTicket
+    RiderRig.create(kit, look)
+      .then(async (r) => {
+        if (removed || ticket !== riderTicket) return r.dispose()
+        const old = rider
+        if (old) {
+          r.root.visible = old.root.visible
+          r.root.position.copy(old.root.position)
+          r.root.quaternion.copy(old.root.quaternion)
+        }
+        rider = r
+        shadows(r.root)
+        scene.add(r.root)
+        // what they wore hung on the one who's gone
+        if (riderExtras) {
+          scene.remove(riderExtras.group)
+          riderExtras.dispose()
+          riderExtras = null
+        }
+        old?.dispose()
+        // the rider is out at once, their pet a moment after
+        if (riderLook) await prepareExtras(riderLook)
+        if (!removed && rider === r) wearExtras()
+      })
+      .catch((e: unknown) => console.error('[riders] the rider could not be built', e))
+  }
+  buildRider(kits.rider, kits.look)
   /** The rider's extras for the look they wear now, made the first time there's anything to wear. */
   const wearExtras = () => {
     if (!rider || !riderLook) return
@@ -764,6 +785,7 @@ export function riderLayer(
     rig.lightCloth = shadowPace.px < MAX_SHADOW_PX
     if (rig.cape) rig.cape.light = rig.lightCloth
     rig.update(dt, { cadence: p.cadence, speedMps: p.speedMps, standing: dev.stand ?? p.standing, grip: dev.grip ?? p.grip, effort: p.effort, gradePct: p.gradePct, still: reducedMotion(), ...own?.motion })
+    p.pose?.(rig, dt)
     if (own) moments.place(rig.root.position, -pitch, yaw)
   }
 
@@ -1523,9 +1545,11 @@ export function riderLayer(
      */
     shake: () => moments.shake,
     /** The rider now wears `look` (a mustache drawn on mid-ride, or shaved off): only the extras change. */
-    setLook(look: Look) {
+    /** `kit` too when their clothes have changed as well as what they carry: the rider is built again for those. */
+    setLook(look: Look, kit?: Kit) {
       riderLook = look
-      wearExtras()
+      if (kit) buildRider(kit, look)
+      else wearExtras()
     },
     /** Another coach rides in place of the one riding (a friend's coach swap, and its end): only the coach is built again. */
     swapCoach(kit: Kit, look?: Look, heads: { personaId: string; heads: readonly ToonHead[] } | null = null) {

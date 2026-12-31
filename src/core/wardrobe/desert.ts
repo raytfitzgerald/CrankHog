@@ -27,3 +27,6 @@ export const DESERT = {
   lensBlue: '#1f58d8',
   dark: '#17120f',
 } as const
+
+/** All of it, by slot. */
+export const DESERT_KIT = { helmet: 'helmet.desert', jersey: 'jersey.desert', pants: 'pants.desert', eyewear: 'eyewear.desert', back: 'back.desert' } as const

@@ -12,21 +12,25 @@ export function watchSandwalk(o: { journey: RideJourney | null; movingS: () => n
   if (!findsShown() || !o.journey || o.journey.scenery || o.journey.course.id !== 'rustback-canyon') return () => undefined
   const walk = new Sandwalk()
   let lastS = -1
-  let made = false
+  // found and not said yet
+  let due = false
   const off = rideStore.subscribe((s) => {
     const at = s.plan?.journey
     const movingS = o.movingS()
     if (!at || at.scenery || Math.floor(movingS) === Math.floor(lastS)) return
     lastS = movingS
-    if (walk.update(at.positionM, movingS, liveStore.getState().cadence)) {
-      foundOnRide('sandwalk')
-      made = true
-    }
+    const was = walk.state
+    walk.update(at.positionM, movingS, liveStore.getState().cadence)
     sandwalkNow.state = walk.state
     sandwalkNow.near = walk.near
-    // a test's effort is never talked over: it's said once that's done
-    if (made && !s.plan?.effort) {
-      made = false
+    if (walk.state === 'riding' && was !== 'riding') {
+      foundOnRide('sandwalk')
+      due = true
+    }
+    // said once they're back on the road, where they're seen to leave it; and a test's effort is never talked over
+    const carried = sandwalkNow.drawn && (walk.state === 'riding' || walk.state === 'landing')
+    if (due && !carried && !s.plan?.effort) {
+      due = false
       announceFind('sandwalk')
     }
   })

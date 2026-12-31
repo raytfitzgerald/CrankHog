@@ -41,6 +41,7 @@ import { addPhotoLayers, regionalPhotosCover } from './photos'
 import { addMadeGround, MADE_STYLE, madeTerrainTiles } from './made-ground'
 import { CountryScene } from './nature/country-scene'
 import { rideHour } from './nature/ride-hour'
+import { WormRide } from './nature/rustback/worm-ride'
 import { dropCustomLayers, removeMap } from './remove-map'
 import { carvedTerrainTiles } from './terrain'
 import { tileBox, type Box } from './rider/features'
@@ -608,6 +609,8 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
   const drawWatch = useRef(new DrawWatch())
   const theme = useTheme()
   const reduced = useReducedMotion()
+  const reducedNow = useRef(reduced)
+  reducedNow.current = reduced
   const failRef = useRef(onFail)
   useEffect(() => {
     failRef.current = onFail
@@ -1029,6 +1032,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
     // the look the rider wears as last given the layer (a mustache drawn on, or shaved off, mid-ride), and the fog the
     // map's own sky was last set to
     let wornLook = built.look
+    let inSuit = false
     let skyFog = 0
     // the way in: from wherever the camera is (the journey overview, say) down to behind the rider. Its eye comes
     // down through the heights evenly (by ratio, so the last metres don't rush), and its gaze settles on the rider
@@ -1061,6 +1065,9 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       if (e !== null) groundAt = e
       return e ?? groundAt
     }
+
+    // Rustback Canyon's giant worm: while it carries the rider, where they're drawn instead of on the road
+    const worm = land && nature && !watchedRef.current ? WormRide.for(nature.country.courseId, nature.path, (x, y) => land.scene.groundAt(x, y), () => reducedNow.current) : null
 
     // the rider: heading, lean, speed and grade, all smoothed so nothing snaps at a bend in the line
     const shown = { m: null as number | null }
@@ -1163,19 +1170,23 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       const m = shown.m
 
       // the rider, on their line across the road, turning and leaning smoothly
-      rider.heading ??= damped(roadHeading(m, dir))
+      const off = nature && !watchedRef.current && dir > 0 ? (worm?.step(m - lead, dt) ?? null) : null
+      const way = off ? (off.heading * 180) / Math.PI : roadHeading(m, dir)
+      rider.heading ??= damped(way)
       const before = rider.heading.value
-      const heading = dampAngle(rider.heading, roadHeading(m, dir), 0.3, dt)
+      const heading = dampAngle(rider.heading, way, 0.3, dt)
       const lean = damp(rider.lean, dt > 0 ? leanInto(speed, turnTo(before, heading) / dt) : 0, 0.3, dt)
-      const here = along(roadAt(m), heading + 90, RIDER_LINE_M)
+      const place = off && nature ? fromCountry(nature.country, off.x, off.y) : null
+      const here = along(place ? [place.lon, place.lat] : roadAt(m), heading + 90, RIDER_LINE_M)
       // on a bridge, on its deck: the map's ground there is the water or the valley under it
       const height = (at: number, p: LonLat) => (nature ? pathAt(nature.path, at - lead).z : bridgeAt(course.bridges, at) ? deckAt(at) : ground(p))
       // set down at that height as it is, rather than on the map's ground
       const set = (at: number) => bare || !!bridgeAt(course.bridges, at)
-      const ele = height(m, here)
+      const ele = off ? Math.max(off.z, height(m, here)) : height(m, here)
       const ahead = height(m + dir * 4, roadAt(m + dir * 4))
       const behind = height(m - dir * 4, roadAt(m - dir * 4))
-      rider.grade += (((ahead - behind) / 8) * 100 - rider.grade) * Math.min(1, dt * 4)
+      const slope = off ? Math.max(-0.35, Math.min(0.35, (ahead - behind) / 8 + off.grade)) : (ahead - behind) / 8
+      rider.grade += (slope * 100 - rider.grade) * Math.min(1, dt * 4)
       const live = watchedRef.current ? watchedRef.current.live() : liveStore.getState()
       const ftp = ftpRef.current
       const effort = (live.power3s ?? 0) / Math.max(1, ftp)
@@ -1200,6 +1211,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         effort,
         lean,
         deck: set(m),
+        pose: worm?.pose,
       }
 
       let coach: Placed | null = null
@@ -1211,12 +1223,15 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         coachHeading.s ??= damped(roadHeading(cm, dir))
         const cBefore = coachHeading.s.value
         const ch = dampAngle(coachHeading.s, roadHeading(cm, dir), 0.3, dt)
-        const c = along(roadAt(cm), ch + 90, COACH_LINE_M)
+        // on the giant worm's back too, once it has come up under them
+        const on = worm?.others(cm - m, COACH_LINE_M - RIDER_LINE_M)
+        const at = on ? m + on.alongM : cm
+        const c = along(roadAt(at), ch + 90, RIDER_LINE_M + (on ? on.sideM : COACH_LINE_M - RIDER_LINE_M))
         const cLean = damp(coachHeading.lean, dt > 0 ? leanInto(speed, turnTo(cBefore, ch) / dt) : 0, 0.3, dt)
         coach = {
           lon: c[0],
           lat: c[1],
-          ele: height(cm, c),
+          ele: height(at, c) + (on?.up ?? 0),
           heading: ch,
           gradePct: rider.grade,
           speedMps: speed,
@@ -1225,7 +1240,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
           grip: 'hoods',
           effort: 0.75,
           lean: cLean,
-          deck: set(cm),
+          deck: set(at),
         }
       }
       // what friends watching set off on the road: the room's moments, the rider's or the friend's being watched
@@ -1242,23 +1257,27 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
           const look = theirs ? (theirs.lookOf?.(g.userId) ?? null) : friendLookOf(g.userId)
           if (!look) continue
           const spot = friendSpot3d(k++, FRIEND_RIGHT_M, FRIEND_LEFT_M)
-          const fm = m + dir * spot.alongM
-          const p = along(roadAt(fm), heading + 90, RIDER_LINE_M + spot.sideM)
+          const on = worm?.others(spot.alongM, spot.sideM)
+          const fm = m + dir * (on?.alongM ?? spot.alongM)
+          const p = along(roadAt(fm), heading + 90, RIDER_LINE_M + (on?.sideM ?? spot.sideM))
           const rolling = !g.paused && g.watts !== 0
           friends.push({
             id: g.userId,
             look,
             kit: kitOf(look),
-            placed: { lon: p[0], lat: p[1], ele: height(fm, p), heading, gradePct: rider.grade, speedMps: speed, cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: set(fm) },
+            placed: { lon: p[0], lat: p[1], ele: height(fm, p) + (on?.up ?? 0), heading, gradePct: rider.grade, speedMps: speed, cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: set(fm) },
           })
         }
       }
       riders.set({ rider: placed, coach, friends, atM: m, dir, moments, waveStyle })
       if (!watchedRef.current) markPrivate(box.current, privateNow.current || viewPrivate({ packs: null, ownRoute: false, friends: friends.length, silly: sillyNow.course }))
-      const wearing = watchedRef.current?.look ?? wardrobeStore.getState().look
+      const own = wardrobeStore.getState().look
+      const wearing = watchedRef.current?.look ?? worm?.look(own) ?? own
       if (wearing !== wornLook) {
+        const suited = !!worm && wearing === worm.suited
         wornLook = wearing
-        riders.setLook(wearing)
+        riders.setLook(wearing, suited || inSuit ? kitOf(wearing) : undefined)
+        inSuit = suited
       }
       // a coach swap starting or running out (theirs too, on a friend's ride being watched): only the coach is built again
       {
@@ -1303,9 +1322,11 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       // the camera: a spring behind the rider, a touch of lag at speed, looking further up the road the faster they go
       const dc = riders.dev.cam
       cam.yaw ??= damped(heading)
-      const yaw = dampAngle(cam.yaw, heading + orbit.yaw, 0.45, dt)
-      const pitch = damp(cam.pitch, dc ? 8 : (nature ? COUNTRY_PITCH : CAM_PITCH) + orbit.pitch, 0.3, dt)
-      const dist = damp(cam.dist, dc ? Math.hypot(dc.back, dc.side) : ((nature ? COUNTRY_DIST_M : CAM_DIST_M) + Math.min(1.4, speed * 0.09)) * orbit.zoom, 0.4, dt)
+      const lift = worm?.cam ?? null
+      const rides = lift?.on ?? 0
+      const yaw = dampAngle(cam.yaw, heading + orbit.yaw + (lift ? lift.yaw * rides : 0), 0.45, dt)
+      const pitch = damp(cam.pitch, dc ? 8 : mix(nature ? COUNTRY_PITCH : CAM_PITCH, lift?.pitch ?? 0, rides) + orbit.pitch, 0.3, dt)
+      const dist = damp(cam.dist, dc ? Math.hypot(dc.back, dc.side) : (mix(nature ? COUNTRY_DIST_M : CAM_DIST_M, lift?.dist ?? 0, rides) + Math.min(1.4, speed * 0.09)) * orbit.zoom, 0.4, dt)
       if (cam.at) {
         // how far the rider moved this frame, taken off the lag so the camera trails and then catches up
         const de = (here[0] - cam.at[0]) * M_PER_DEG * Math.cos((here[1] * Math.PI) / 180)
@@ -1331,7 +1352,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       if (land) {
         // the country is what there is to see: level with the road ahead and up at the mountains, unless the rider looks
         // down at themselves
-        const up = Math.max(0, 1 - Math.abs(orbit.pitch) / 25)
+        const up = Math.max(0, 1 - Math.abs(orbit.pitch) / 25) * (1 - 0.7 * rides)
         const rise = damp(cam.rise, Math.max(-6, Math.min(4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
         const gaze = dc ? look : along(along(focus, yaw, mix(1.5, COUNTRY_LOOK_M, up)), yaw + 90, mix(0, COUNTRY_SIDE_M, up))
         const from = dc ? eye : along(eye, yaw + 90, COUNTRY_SIDE_M)
@@ -1373,6 +1394,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
     raf = nextFrame(loop)
     return () => {
       dropFrame(raf)
+      worm?.dispose()
       map.off('render', onRender)
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('pointermove', onMove)

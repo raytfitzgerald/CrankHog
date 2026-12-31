@@ -13,6 +13,8 @@ it('the sandwalk is where the road really is in the dunes', () => {
   const path = roadPath(countryOf('rustback-canyon')!, course.route.points, course.lengthM, ele)
   const sand = (m: number) => sandAt(pathAt(path, m).x, pathAt(path, m).y, ele(m))
   for (let m = SANDWALK_FROM_M; m <= SANDWALK_TO_M; m += 50) expect(sand(m), `${m} m`).toBeGreaterThan(0.9)
+  // and far enough on for a worm to set down whoever it took up at the last of it
+  expect(sand(SANDWALK_TO_M + 250)).toBeGreaterThan(0.5)
   expect(sand(SANDWALK_FROM_M - 700)).toBe(0)
   expect(sand(SANDWALK_TO_M + 600)).toBe(0)
 })

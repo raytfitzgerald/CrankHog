@@ -196,11 +196,11 @@ export interface WormSkins {
   petals: THREE.Material
   teeth: THREE.Material
 }
-/** How it lies: reared up out of the sand (1) or swimming low (0), its mouth open 0 to 1, how far it's gone down, m. */
+/** How it lies: reared up out of the sand (1) or swimming low (0), its mouth open 0 to 1, how far it's gone down, m (all of it, or by how far behind its mouth). */
 export interface WormPose {
   rear: number
   open: number
-  sink?: number
+  sink?: number | ((behind: number) => number)
   /** How much it winds as it goes, 1 as the pet does. */
   wind?: number
 }
@@ -230,6 +230,8 @@ export interface Worm {
   line: THREE.Vector4[]
   /** Works out `line` and opens the mouth. */
   shape: (t: number, p: WormPose) => void
+  /** Only opens the mouth, 0 to 1. */
+  gape: (open: number, t: number) => void
   /** Puts its bones along a line, `line` itself or one bent from it. */
   lay: (line: readonly THREE.Vector4[]) => void
 }
@@ -258,15 +260,18 @@ export function worm(skins: WormSkins): Worm {
   const hinges = Array.from({ length: PETALS }, (_, i) => ({ bone: rig.b(`p${i}`), axis: new THREE.Vector3(-Math.sin(petalAt(i)), Math.cos(petalAt(i)), 0) }))
   const step = LONG / (BONES - 1)
   const [X, Y, Z, M] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix4()]
+  const gape = (open: number, t: number): void => hinges.forEach(({ bone, axis }, i) => bone.quaternion.setFromAxisAngle(axis, lerp(-0.42, 0.95, open) + 0.05 * Math.sin(t * 2 + i * 1.7)))
   return {
     rig,
     line,
+    gape,
     shape(t, { rear, open, sink = 0, wind = 1 }) {
-      let z = lerp(0.75, 0.62, rear)
+      const from = lerp(0.75, 0.62, rear)
+      let z = from
       line.forEach((p, i) => {
         const s = i * step
         // a slow wave down it, from the head back, as it swims
-        const y = lerp(SWIMS.y[i]!, REARED.y[i]!, rear) - sink + wind * (0.035 + 0.05 * ss(0.4, 1.2, s)) * Math.sin(t * 2.6 - s * 3.4 + 0.6)
+        const y = lerp(SWIMS.y[i]!, REARED.y[i]!, rear) - (typeof sink === 'number' ? sink : sink(from - z)) + wind * (0.035 + 0.05 * ss(0.4, 1.2, s)) * Math.sin(t * 2.6 - s * 3.4 + 0.6)
         const x = lerp(SWIMS.x[i]!, REARED.x[i]!, rear) + wind * 0.05 * Math.sin(t * 1.7 - s * 2.6)
         if (i) {
           // no longer or shorter whichever way it bends
@@ -277,7 +282,7 @@ export function worm(skins: WormSkins): Worm {
           p.set(was.x + dx, was.y + dy, z, p.w)
         } else p.set(x, y, z, p.w)
       })
-      hinges.forEach(({ bone, axis }, i) => bone.quaternion.setFromAxisAngle(axis, lerp(-0.42, 0.95, open) + 0.05 * Math.sin(t * 2 + i * 1.7)))
+      gape(open, t)
     },
     lay(line) {
       bones.forEach((b, i) => {
@@ -304,7 +309,7 @@ float heap(vec2 q){
     vec2 d=b.xz-a.xz;
     vec4 p=mix(a,b,clamp(dot(q-a.xz,d)/max(dot(d,d),1e-6),0.,1.));
     float top=p.y+p.w,w=length(q-p.xz)/(p.w*1.75);
-    h=max(h,(top<.02?.17*exp(top*3.2):.2*exp(-max(0.,p.y-p.w*.6)*9.))*exp(-w*w));
+    h=max(h,(top<.02?.17*exp(top*3.2):.2*exp(-max(0.,p.y-p.w*.6)*9.))*smoothstep(0.,.14,p.w)*exp(-w*w));
   }
   // it pours back off the worm as that goes on
   vec2 n=vec2(q.x,q.y+heapT*.5);
