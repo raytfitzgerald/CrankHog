@@ -2,7 +2,7 @@
 // face and the back, bits on the bike and the wheels. Drawn on the seated
 // skeleton the mockups were approved on (compose.ts moves them for a rider
 // standing on the pedals), each reacting to the ride where its card says so.
-import { MOUNTAINEER as M } from '../../wardrobe'
+import { LAVAWALKER as L, lavaHeat, MOUNTAINEER as M } from '../../wardrobe'
 import type { BackKind, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
 import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
 import { ART, BACK_N, BACK_U, BEANIE, BEANIE_ROWS, C, CUP, DUCK, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
@@ -432,6 +432,26 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     g.line(...at(1.5, 6.6), ...at(4, 7), M.web, 1)
     g.line(...at(12.4, 5.4), ...at(12.6, 8.4), M.steel, 1)
     g.line(...at(12.6, 8.4), ...at(11.6, 10.4), M.steel, 1)
+  },
+  lavawalker(g, m) {
+    // the canister of live lava side on, brass at both ends and a hose to the hood: brighter with the effort
+    const at = (i: number, h: number): Vec => {
+      const b = backAt(-0.02 + (i / 12) * 1.05, 1.6)
+      return [b[0] + BACK_N[0] * h, b[1] + BACK_N[1] * h]
+    }
+    const hot = m.preview || m.effort === null ? 1 : lavaHeat(m.effort)
+    g.use('front')
+    g.poly([at(0, 0), at(12, 0), at(12, 2), at(0, 2)], L.crust)
+    g.poly([at(1, 2), at(11, 2), at(11, 6.4), at(1, 6.4)], hot > 1.1 ? L.core : L.glow)
+    g.poly([at(-0.4, 1.4), at(1.6, 1.4), at(1.6, 7), at(-0.4, 7)], L.strap)
+    g.poly([at(10.4, 1.4), at(12.4, 1.4), at(12.4, 7), at(10.4, 7)], L.strap)
+    g.line(...at(12.6, 4), ...at(15, 1.4), L.strap, 2)
+    g.use('fx')
+    // its crust, in slow plates that roll over, and the brass
+    const t = m.still ? 0 : Math.floor(m.t / 14)
+    for (let i = 2; i < 11; i++) for (let h = 2; h < 6; h++) if (mhash(i * 3 + t, h * 7) < (hot > 1.1 ? 0.18 : 0.34)) g.dot(...at(i, h + 0.5), hot > 1.1 ? L.glow : '#7c1f08')
+    for (const i of [1.8, 10.2]) g.line(...at(i, 2), ...at(i, 6.6), L.brass, 1)
+    g.line(...at(2, 4.2), ...at(10, 4.2), L.strap, 1)
   },
   shield(g) {
     // the Spartan's round shield edge on: a shallow bronze bowl, its rim against the back, the red lambda just in sight

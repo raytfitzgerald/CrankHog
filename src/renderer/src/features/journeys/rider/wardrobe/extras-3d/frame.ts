@@ -5,9 +5,10 @@
 // pets, trails and auras. Each worn item is built the first time it's worn, then
 // shown, moved on and freed with the rider.
 import * as THREE from 'three'
-import { costumeHat, EXTRA_SLOTS, FIRE_ONLY, fireFree, hasWheels, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
+import { costumeHat, EXTRA_SLOTS, FIRE_ONLY, fireFree, glows, hasWheels, LAVA_LAG_S, lavaHeat, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
 import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
+import { Glow } from '../lavawalker'
 import { BIKE_FX } from './bike-fx'
 import { COSTUME_ITEMS } from './costumes'
 import { ITEMS, MARKER_MUSTACHE } from './items'
@@ -160,8 +161,8 @@ const MARKER = 'prank.mustache'
 /** An extra's model, a costume's props, a bike's effects, or the marker mustache. */
 const itemFor = (id: string): Item3 | undefined => (id === MARKER ? MARKER_MUSTACHE : (ITEMS[id] ?? COSTUME_ITEMS[id] ?? RIDERS[id] ?? BIKE_FX[id]))
 
-/** Whether a look needs any extras built: something in the extra slots, or a mustache drawn on. */
-export const needsExtras = (look: Look): boolean => !!look.mustache || extraIds(look).length > 0
+/** Whether a look needs any extras built: something in the extra slots, a mustache drawn on, or a glow to turn up and down. */
+export const needsExtras = (look: Look): boolean => !!look.mustache || glows(look) || extraIds(look).length > 0
 
 /**
  * Settles once `look`'s pet can be built without holding up a frame: await it before `wear`. Sculpting one takes up to
@@ -199,6 +200,9 @@ export class Extras3D {
   private readonly ghost: THREE.MeshBasicMaterial
   /** Where the rider has been, for the trails to follow (only while the group follows them). */
   private readonly road = new RoadBehind()
+  /** The Lavawalker's cracks, which brighten with the effort, and how hot they are now. */
+  private lava: Glow | null = null
+  private heat = lavaHeat(0.6)
   /** How far back `onRoad` lays a point while a trail is laid (the trail's shift), else 0. */
   private trailNow = 0
 
@@ -344,6 +348,7 @@ export class Extras3D {
       b.show?.()
     }
     this.worn = ids
+    this.lava = glows(look) ? new Glow(this.k.rig.root) : null
     // the pet's hat from the shop, and the groups its tricks move it in (pet-acts-3d.ts)
     const petId = ids.find((id) => id.startsWith('pet.')) ?? null
     const pet = petId ? this.built.get(petId) : undefined
@@ -408,6 +413,12 @@ export class Extras3D {
       this.road.measure(group)
     }
     if (!ride.still) this.clock += dt
+    if (this.lava) {
+      // a slow breath off the bike; on it, wherever the legs are, a moment behind them
+      const to = ride.still ? 1 : ride.preview ? 1 + 0.3 * Math.sin((this.clock * Math.PI * 2) / 6) : lavaHeat(ride.effort)
+      this.heat = ride.still ? to : this.heat + (to - this.heat) * (1 - Math.exp(-dt / LAVA_LAG_S))
+      this.lava.set(this.heat)
+    }
     if (ride.moving && !ride.still) this.rolled += dt
     // held still (Reduce Motion), everything is drawn once as it is and then left alone, but drawn once more when
     // what the ride sets off changes: going over FTP or back under (lasers, fire, smoke), or a climb starting or

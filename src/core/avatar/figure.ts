@@ -7,7 +7,7 @@
 //
 // Coordinates: art px, y down. The feet stand on row `g`; heights up the
 // body are counted from there (`o`, up).
-import { CLAV_HAIR, GLOVES, HIDE_DARK, HOOF, LONG_SLEEVES, MOUNTAINEER, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
+import { CLAV_HAIR, GLOVES, HIDE_DARK, HOOF, LAVAWALKER, LONG_SLEEVES, MOUNTAINEER, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
@@ -15,6 +15,7 @@ import { bikeLift, bikePhase, drawExtras, layOver, Pen, previewMoment, wearsExtr
 import { extrasOffsets } from '../pixel-road/sprites-shop'
 import { drawShopBike, goldShine, rocketPack } from './shop-bikes'
 import type { ArmPose, AvatarFocus, Pose } from './animate'
+import { mhash } from '../pixel-road/extras/pen'
 import { Art } from './art'
 import { CLAV_AVATAR, photoOver, type PhotoBox } from '../pixel-road/clav-head'
 import { costumeAt, drawBackExtra, drawFaceExtra, drawFaceShape, drawHatExtra, drawHatOver, drawMarkerMustache, foamFinger } from './extras'
@@ -127,6 +128,13 @@ export function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin
     }
     case 'cuirass':
       return base
+    case 'crust': {
+      // the lava suit: rock with hot cracks, quilted at the elbows and the waist, a black belt with its buckle lit
+      const quilt = hex(X % 2 === Math.floor(o) % 2 ? LAVAWALKER.quilt : LAVAWALKER.strap)
+      if (arm) return o > 33 && o < 37 ? quilt : lavaPixel(X, o)
+      if (o < 25) return Math.abs(x) < 2 ? hex(LAVAWALKER.core) : hex(LAVAWALKER.strap)
+      return o < 29 ? quilt : lavaPixel(X, o)
+    }
     case 'alpine': {
       // the shell jacket: ember, charcoal up the flanks and down the forearms under a yellow line, a black zip
       if (arm) return o < 34 ? t[0]! : o < 35 ? t[1]! : base
@@ -172,6 +180,9 @@ export function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
     case 'alpine':
       // climbing trousers with their knee panels, down into tall mountain boots
       return o >= 12 ? (o >= 14 && o < 19 ? hex(p.trim) : base) : o === 11 ? hex(p.trim) : o === 4 ? hex(MOUNTAINEER.rand) : socks
+    case 'crust':
+      // the lava trousers, quilted behind the knee, down into boots on molten soles
+      return o === 4 ? hex(p.trim) : o >= 12 && o < 14 ? hex(LAVAWALKER.quilt) : base
     case 'warmers':
       return o >= 11 ? base : o >= 8 ? skin : socks
     case 'knickers':
@@ -286,6 +297,8 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
       const w = o <= 3 ? 6 : o > 11 || p.pattern !== 'baggies' ? legW : 5
       const x0 = o <= 3 ? (side < 0 ? lx - 4 : lx - 1) : lx - Math.floor(w / 2)
       body.rect(x0, g - o - up, w, 1, c)
+      // the lava suit's cracks
+      if (p.pattern === 'crust' && o > 4 && c === pantsBase) for (let x = 0; x < w; x++) body.dot(x0 + x, g - o - up, lavaPixel(x + side * 9, o))
       // each leg's right-hand edge a shade darker, lit from the left
       body.dot(x0 + w - 1, g - o - up, shade(c, 0.18))
     }
@@ -435,7 +448,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
     if (!back && look.mustache) drawMarkerMustache(body, hx, hy)
     // shades go on under the helmet's details: a track visor's lens over them, and none under the helm's cheek guards
     // (as on the Pixel Road)
-    if (!back && look.helmet.shape !== 'crested') eyewear(body, look.eyewear, hx, hy)
+    if (!back && look.helmet.shape !== 'crested' && look.helmet.shape !== 'crust') eyewear(body, look.eyewear, hx, hy)
     // from behind, goggles show only their strap
     else if (back && look.eyewear.shape === 'goggles') body.rect(hx - faceRx, hy, faceRx * 2 + 1, 2, shade(hex(look.eyewear.frame), 0.2))
     // a costume's hat or hood over the helmet keeps its vents and stripes under it
@@ -470,7 +483,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
       arms.line(el[0] + (hand[0] - el[0]) * 0.3, el[1] + (hand[1] - el[1]) * 0.3, el[0] + (hand[0] - el[0]) * 0.75, el[1] + (hand[1] - el[1]) * 0.75, hex(j.base), 3)
     } else {
       // the short sleeve, in the jersey's pattern (a shop costume's long sleeve, to the wrist)
-      const long = j.pattern === 'alpine' || (shop !== null && LONG_SLEEVES.has(shop))
+      const long = j.pattern === 'alpine' || j.pattern === 'crust' || (shop !== null && LONG_SLEEVES.has(shop))
       const sx = long ? hand[0] : sh[0] + (el[0] - sh[0]) * 0.5
       const sy = long ? hand[1] : sh[1] + (el[1] - sh[1]) * 0.5
       if (long) arms.line(el[0], el[1], sx, sy, WHITE, 3)
@@ -714,6 +727,12 @@ function helmetShape(body: Art, h: HelmetLook, hx: number, hy: number, hair: Pix
       // a hairnet: the hair shows between leather strips
       body.ellipse(hx, hy - 6, 12, 10, hair, under(hy - 5))
       break
+    case 'crust':
+      // the hood, all round the head and down to the shoulders, blocks along the brow and the crest
+      body.ellipse(hx, hy - 3, 14, 15, shell)
+      body.rect(hx - 9, hy + 9, 19, 5, shell)
+      for (const [dx, dy, w] of [[-9, -15, 5], [-3, -19, 7], [5, -15, 5]] as const) body.rect(hx + dx, hy + dy, w, 4, shell)
+      break
     case 'crested':
       body.ellipse(hx, hy - 5, 13, 11, shell, under(hy - 3))
       body.ellipse(hx, hy - 20, 3.5, 6.5, hex(h.crest ?? h.trim))
@@ -819,6 +838,24 @@ function helmetDetails(body: Art, h: HelmetLook, hx: number, hy: number, back: b
       }
       shine()
       return
+    case 'crust': {
+      // the rock and its cracks, and from the front the gold visor with the volcano in it
+      for (let y = hy - 20; y < hy + 14; y++)
+        for (let x = hx - 15; x <= hx + 15; x++) if (body.get(x, y) === shell >>> 0) body.dot(x, y, lavaPixel(x, y + 40))
+      if (back) return
+      const [rim, hot, dark] = [hex(LAVAWALKER.strap), hex(LAVAWALKER.glow), hex('#5a2408')]
+      body.ellipse(hx, hy, 11.5, 8.5, rim)
+      body.ellipse(hx, hy, 10, 7, trim)
+      for (let y = hy - 6; y <= hy + 6; y++)
+        for (let x = hx - 10; x <= hx + 10; x++) {
+          if (body.get(x, y) !== trim >>> 0) continue
+          const cone = y >= hy - 2 + Math.max(0, Math.abs(x - hx - 1) - 1.5) * 0.8
+          if (y > hy + 3) body.dot(x, y, (x + y) % 4 === 0 ? hot : dark)
+          else if (cone) body.dot(x, y, y < hy - 1 ? hot : dark)
+          else if (y < hy - 4) body.dot(x, y, light(trim, 0.4))
+        }
+      return
+    }
     case 'alpine':
       // the climbing helmet's two stripes over the top, its vents, and the headlamp on its band
       for (const dx of [-4, 3]) for (let y = hy - 18; y < hy - 8; y++) if (body.get(hx + dx, y) === hex(h.shell) >>> 0) body.rect(hx + dx, y, 2, 1, trim)
@@ -854,6 +891,16 @@ function helmetDetails(body: Art, h: HelmetLook, hx: number, hy: number, back: b
       shine()
       return
   }
+}
+
+/** The lava suit's rock and cracks at a pixel: a crack where a crooked line falls, hottest where two meet. */
+function lavaPixel(X: number, Y: number): Pixel {
+  const a = Math.abs(((X + 2 * Math.floor(Y / 3) + 70) % 9) - Math.floor(mhash(Math.floor(Y / 3), 5) * 3)) === 0
+  const b = (Y + Math.floor(mhash(Math.floor(X / 5), 9) * 3) + 70) % 8 === 0
+  if (a && b) return hex(LAVAWALKER.core)
+  if ((a || b) && mhash(Math.floor(X / 4), Math.floor(Y / 4) + 3) < 0.7) return hex(LAVAWALKER.glow)
+  const n = mhash(X, Y)
+  return hex(n < 0.18 ? LAVAWALKER.crustDark : n > 0.8 ? LAVAWALKER.crustLit : LAVAWALKER.crust)
 }
 
 function eyewear(body: Art, e: EyewearLook, hx: number, hy: number): void {

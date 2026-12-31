@@ -14,6 +14,7 @@ import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
 import type { Cape } from './wardrobe/spartan/cape'
 import { wearSpartan } from './wardrobe/spartan'
+import { wearLavawalker } from './wardrobe/lavawalker'
 import { wearMountaineer } from './wardrobe/mountaineer'
 import { PROPELLER, buildHelmet } from './wardrobe/helmets'
 import { goldMaterial, type Posture, type ShopBuilt, type ShopFit, type ShopRig, type ShopState } from './wardrobe/shop-bikes'
@@ -532,7 +533,7 @@ export class RiderRig {
     if (!bare) {
       const helmet = buildHelmet(wear.helmet)
       helmet.position.copy(rig.headCentre)
-      if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'alpine') {
+      if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'alpine' && wear.helmet.shape !== 'crust') {
         helmet.position.y += HELMET_UP.up
         helmet.rotation.x = -deg(HELMET_UP.back)
         rig.helmetLifted = true
@@ -547,8 +548,8 @@ export class RiderRig {
       rig.root.add(strap)
       head.attach(strap)
     }
-    // eyewear in front of the eyes
-    if (wear.eyewear.shape !== 'none') {
+    // eyewear in front of the eyes, but not under the Lavawalker's visor
+    if (wear.eyewear.shape !== 'none' && (bare || wear.helmet.shape !== 'crust')) {
       const glasses = buildEyewear(wear.eyewear)
       glasses.position.set(0, eyes.y, eyes.z)
       rig.root.add(glasses)
@@ -556,7 +557,7 @@ export class RiderRig {
     }
     // her ponytail, out from under the back of the helmet (none on a bald or hairless head)
     // (nor out of a closed helm)
-    if (sex === 'female' && bare !== 'bald' && !hairless && (bare || wear.helmet.shape !== 'crested')) {
+    if (sex === 'female' && bare !== 'bald' && !hairless && (bare || (wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'crust'))) {
       const tie = new THREE.Vector3(0, eyes.y - TIE_BELOW_EYES, 0)
       tie.z = backOfHead(skinned, tie.y) - 0.006
       const tail = buildPonytail(wear.body.hair)
@@ -577,7 +578,7 @@ export class RiderRig {
       bone(piece.bone).attach(piece.mesh)
     }
 
-    for (const { bone: on, made } of wearMountaineer(wear, skinned, bone)) {
+    for (const { bone: on, made } of [...wearMountaineer(wear, skinned, bone), ...wearLavawalker(wear, skinned, bone)]) {
       rig.root.add(made)
       bone(on).attach(made)
     }
