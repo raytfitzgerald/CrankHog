@@ -93,11 +93,13 @@ export const groundMaterial = (shared: CountryUniforms, u: GroundUniforms): THRE
       vec2 fl=vec2(F.x/24.+n2*1.2,F.y/420.+n1*4.);
       float flute=ns(fl)*.6+ns2(vec2(F.x/9.+n2,F.y/160.))*.4;
       float up=smoothstep(line+60.,line+700.,hs);
-      snow=max(snow,up*(1.-smoothstep(.47+.27*up,.57+.28*up,slope+(flute-.5)*.26-(band-.5)*.22-hollow*.14-gully*.36)));
+      // the big tops are white nearly all over
+      float top=smoothstep(2700.,3700.,H+(n1-.5)*500.);
+      snow=max(snow,up*(1.-smoothstep(.47+.27*up+.12*top,.57+.28*up+.13*top,slope+(flute-.5)*.26-(band-.5)*.22-hollow*.14-gully*.36)));
       // a dusting on the ledges and in the cracks of what's too steep to hold more
       snow=max(snow,up*rocky*smoothstep(.62,.82,band*.5+(1.-joint)*.3+n2*.2+gully*.35-slope*.12)*.85);
       // the wind keeps the sharp ribs bare
-      snow*=1.-smoothstep(.16,.42,-gully+(joint-.5)*.5+(n3-.5)*.3)*smoothstep(.26,.42,slope)*.95;
+      snow*=1.-smoothstep(.16,.42,-gully+(joint-.5)*.5+(n3-.5)*.3)*smoothstep(.26,.42,slope)*(.95-.6*top);
       snow*=smoothstep(line-420.,line-160.,H);
       snow=smoothstep(.36,.60,snow+((n3-.5)*.55+(n4-.5)*.35)*(1.-abs(snow*2.-1.)*.6));
       float drift=face(F,vec2(34.,58.)).a,serac=face(F,vec2(60.,21.)).b;
