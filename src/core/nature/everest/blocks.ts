@@ -123,6 +123,29 @@ export function offWay(path: RoadPath, x: number, y: number, m: number, about: n
   return best
 }
 
+/** Where the view is from: this far behind the climber and to the right (TileMap's chase on foot). */
+const EYE_BACK_M = 4.2
+const EYE_SIDE_M = 0.8
+const EYE_ROOM_M = 0.5
+/** Lower than this over the ground, a block is under the view whatever it does. */
+const EYE_UNDER_M = 1.3
+
+/** Whether the view would go through a block near `m`, on the way up or on the way down. */
+export function inView(path: RoadPath, b: Pick<Block, 'x' | 'y' | 'size' | 'long' | 'turn'>, m: number): boolean {
+  const [c, s] = [Math.cos(b.turn), Math.sin(b.turn)]
+  const about = 30 + b.size
+  for (let d = -about; d <= about; d++) {
+    for (const at of [m + d, path.lapM - m + d]) {
+      const p = pathAt(path, at)
+      const [fx, fy] = [Math.sin(p.heading), Math.cos(p.heading)]
+      const dx = p.x - fx * EYE_BACK_M + fy * EYE_SIDE_M - b.x
+      const dy = p.y - fy * EYE_BACK_M - fx * EYE_SIDE_M - b.y
+      if (Math.abs(dx * c - dy * s) < b.size / 2 + EYE_ROOM_M && Math.abs(dx * s + dy * c) < (b.size * b.long) / 2 + EYE_ROOM_M) return true
+    }
+  }
+  return false
+}
+
 /** The blocks that belong to a stretch of the way, biggest first. */
 export function blocksFrom(path: RoadPath, from: number, to: number): Block[] {
   const out: Block[] = []
@@ -147,7 +170,7 @@ export function blocksFrom(path: RoadPath, from: number, to: number): Block[] {
       if (out.some((b) => Math.hypot(b.x - x, b.y - y) < 0.4 * (b.size + size) && b.size > size * 0.6)) continue
       const bed = 0.55 + noise(m / 70, 3) * 0.5
       const lean = s.lean ?? (s.of === ICE ? 0.2 : 0.16)
-      out.push({
+      const b: Block = {
         x,
         y,
         size,
@@ -160,7 +183,9 @@ export function blocksFrom(path: RoadPath, from: number, to: number): Block[] {
         shape: Math.floor(r(10) * BLOCK_SHAPES),
         of: s.of,
         up: 0,
-      })
+      }
+      if (off < size + 8 && size * b.high * b.out > EYE_UNDER_M && inView(path, b, m)) continue
+      out.push(b)
     }
   })
   if (from <= STEP_M && STEP_M < to)

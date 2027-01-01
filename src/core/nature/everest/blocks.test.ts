@@ -6,7 +6,7 @@ import { sampleAt } from '../../routes/lookup'
 import { EVEREST } from '.'
 import { Land } from '../land'
 import { pathAt, roadPath } from '../road-path'
-import { BLACK, blocksFrom, GREY, ICE, LIMESTONE, offWay, TENTS } from './blocks'
+import { BLACK, blocksFrom, GREY, ICE, inView, LIMESTONE, offWay, TENTS } from './blocks'
 import { COL_M, ICEFALL, SPUR, STEP_M, YELLOW_BAND } from './sites'
 
 const course = courseFromData(JSON.parse(readFileSync(join(__dirname, '../../../renderer/src/journeys/data/everest.json'), 'utf8')) as JourneyData)
@@ -31,6 +31,13 @@ describe('what’s broken off the mountain', () => {
       for (const b of blocksFrom(path, m, m + 100)) {
         if (b.from !== undefined) continue
         expect(offWay(path, b.x, b.y, m + 50, 320), `a block of ${b.size} at ${m}`).toBeGreaterThan(b.size * 0.5)
+      }
+    }
+    for (const [from, to] of [ICEFALL, YELLOW_BAND, SPUR]) {
+      for (const b of blocksFrom(path, from, to)) {
+        if (b.size * b.high * b.out < 1.3) continue
+        const near = Array.from({ length: Math.ceil((to - from) / 50) + 1 }, (_, k) => from + k * 50).filter((m) => Math.hypot(pathAt(path, m).x - b.x, pathAt(path, m).y - b.y) < 45)
+        for (const m of near) expect(inView(path, b, m), `a block of ${b.size} in the view at ${m}`).toBe(false)
       }
     }
     for (const t of TENTS) {
