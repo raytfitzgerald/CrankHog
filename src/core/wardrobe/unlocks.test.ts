@@ -32,6 +32,13 @@ describe('computeUnlocks', () => {
     for (const id of kit) expect(done.unlocked.has(id)).toBe(true)
   })
 
+  it('never opens the Hoarfrost rifle on the iPhone, so one worn on the Mac comes off there and the rest stays on', () => {
+    const phone = computeUnlocks(input({ rides: [ride({ mission: 'hoarfrost' })], phone: true }))
+    const worn = wornOutfit({ helmet: 'helmet.hoarfrost', bike: 'bike.hoarfrost', back: 'back.hoarfrost' }, phone.unlocked)
+    expect([worn.helmet, worn.bike, worn.back]).toEqual(['helmet.hoarfrost', 'bike.hoarfrost', 'back.none'])
+    expect(CATALOG.filter((i) => i.noPhone).map((i) => i.id)).toEqual(['back.hoarfrost'])
+  })
+
   it('opens the mountaineer’s outfit at 100 km on the Tuskhorn Loop, over as many real rides as it takes', () => {
     const outfit = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'tuskhorn-loop').map((i) => i.id)
     expect(outfit.sort()).toEqual(['back.mountaineer', 'eyewear.mountaineer', 'helmet.mountaineer', 'jersey.mountaineer', 'pants.mountaineer'])

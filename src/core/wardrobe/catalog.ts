@@ -33,6 +33,8 @@ export interface WardrobeItem<S extends Slot = Slot> {
    * (WardrobeSync), so it's never worn there, nor drawn on a friend's card there (avatar/card.ts).
    */
   secret?: 'mog'
+  /** Never in the iPhone build: it doesn't open or get listed there (unlocks.ts), nor is it drawn on a friend's card (avatar/card.ts). */
+  noPhone?: true
 }
 
 type AnyItem = { [S in Slot]: WardrobeItem<S> }[Slot]
@@ -301,9 +303,9 @@ const mountainExtras: AnyItem[] = [
   { ...item('back', 'mountaineer', 'Summit pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
 ]
 
-// The snow sniper's rifle, earned in Operation Hoarfrost with the rest of the outfit.
+// The snow sniper's rifle, earned in Operation Hoarfrost with the rest of the outfit. Not on the iPhone (Ray's call).
 const hoarfrostExtras: AnyItem[] = [
-  { ...item('back', 'hoarfrost', 'Long rifle', { kind: 'hoarfrost' }, HOARFROST), blurb: 'Wrapped in white tape and slung across your back. You never fired it, which is why it went so well.' },
+  { ...item('back', 'hoarfrost', 'Long rifle', { kind: 'hoarfrost' }, HOARFROST), blurb: 'Wrapped in white tape and slung across your back. You never fired it, which is why it went so well.', noPhone: true },
 ]
 
 // The orca, earned on Bristlefern Coast.
