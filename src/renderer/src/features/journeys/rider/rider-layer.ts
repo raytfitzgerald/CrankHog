@@ -37,6 +37,7 @@ import { statueOn } from '../../../hogbucks/big-hog-unlocks'
 import { Moments3D, PEEL_X } from './moments-3d'
 import { ShadeLift } from './shade-lift'
 import type { CountryScene } from '../nature/country-scene'
+import { Climber } from '../nature/everest/climber'
 import { Silly3D, type SillyCourse } from './silly-3d'
 import type { PetAct } from '@core/pixel-road/extras'
 import type { ToonHead } from '../../../coach/toon/heads'
@@ -108,6 +109,8 @@ export interface FriendOnRoad {
   look: Look
   kit: Kit
   placed: Placed
+  /** Where they are along the course, m. */
+  atM?: number
 }
 
 /** Where a friend's name tag goes on the map's canvas, px from its top left. */
@@ -314,6 +317,7 @@ export function riderLayer(
     if (!e) return
     friendRigs.delete(id)
     e.extras?.dispose()
+    letGo(e.rig)
     e.rig?.dispose()
   }
   /** Builds a rig for each friend newly out (or in a new look), and lets go of those gone. */
@@ -603,6 +607,7 @@ export function riderLayer(
   const packsFrame: PacksFrame = { packs: NO_PACKS, names: [], bursts: [], rider: new THREE.Vector3(), camAt: new THREE.Vector3(), heading: 0, speedMps: 0, atM: 0, dir: 1, still: false, t: 0 }
   // a made-up country has ground, trees and a sky of its own: none of what's drawn on the map's ground goes in
   const land = journey.country ?? null
+  const onFoot = land?.scene.country.onFoot ? land.scene : null
   if (land) {
     scene.remove(catcher.mesh, nature, bridgeGroup, townRoofs, ...townWalls.map((w) => w.mesh))
     scene.add(land.scene.group, land.scene.sky)
@@ -722,7 +727,7 @@ export function riderLayer(
   }
 
   /** A made-up country's camera: its own, as there's no map under it to share one with. */
-  const countryCam = new THREE.PerspectiveCamera(55, 1, COUNTRY_NEAR_M, COUNTRY_FAR_M)
+  const countryCam = new THREE.PerspectiveCamera(55, 1, COUNTRY_NEAR_M, land?.scene.country.seenM ?? COUNTRY_FAR_M)
   const seenThrough = (v: CountryView, canvas: HTMLCanvasElement) => {
     countryCam.fov = v.lens
     countryCam.aspect = canvas.width / Math.max(1, canvas.height)
@@ -753,6 +758,24 @@ export function riderLayer(
     const h = (p.heading * Math.PI) / 180
     const e = map?.queryTerrainElevation([p.lon + (Math.sin(h) * d) / (M_PER_DEG * Math.cos((p.lat * Math.PI) / 180)), p.lat + (Math.cos(h) * d) / M_PER_DEG])
     return e === undefined || e === null || (e === 0 && Math.abs(p.ele) >= 40) ? null : e
+  }
+
+  /** Everyone on foot, where the way is climbed rather than ridden. */
+  const climbers = new Map<RiderRig, Climber>()
+  const climb = (rig: RiderRig, p: Placed, dt: number, country: CountryScene, atM: number, gesture?: RiderMotion['gesture']) => {
+    let c = climbers.get(rig)
+    if (!c) climbers.set(rig, (c = new Climber(rig, country.path, country.path.lapM / 2)))
+    local(p.lon, p.lat, p.ele, rig.root.position)
+    const yaw = Math.PI - (p.heading * Math.PI) / 180
+    rig.root.rotation.set(0, yaw, 0, 'YXZ')
+    if (rig.cape) rig.cape.light = shadowPace.px < MAX_SHADOW_PX
+    c.update(dt, { m: atM, speedMps: p.speedMps, cadence: p.cadence, effort: p.effort, waving: gesture?.kind === 'wave', still: reducedMotion() })
+    return c
+  }
+  const letGo = (rig: RiderRig | null) => {
+    if (!rig) return
+    climbers.get(rig)?.dispose()
+    climbers.delete(rig)
   }
 
   const place = (rig: RiderRig, p: Placed, dt: number, own?: { fish: { yaw: number; roll: number }; motion: Pick<RiderMotion, 'gesture' | 'still'> }) => {
@@ -1249,6 +1272,7 @@ export function riderLayer(
       statues3d?.dispose()
       statues3d = null
       moments.dispose()
+      letGo(rider)
       rider?.dispose()
       coach?.dispose()
       rider = coach = null
@@ -1308,7 +1332,12 @@ export function riderLayer(
       const list = frame.moments ?? []
       const momentsAt = Date.now()
       const still = reducedMotion()
-      if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture: riderGesture(list, momentsAt, frame.waveStyle ?? null), still } })
+      const gesture = riderGesture(list, momentsAt, frame.waveStyle ?? null)
+      if (rider && onFoot) {
+        const c = climb(rider, r, dt, onFoot, frame.atM, gesture)
+        onFoot.hold(c.rope)
+        moments.place(rider.root.position, 0, rider.root.rotation.y)
+      } else if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture, still } })
       moments.update({ list, now: momentsAt, dt, still, speedMps: r.speedMps, rider, coach, cadence: r.cadence })
       riderExtras?.drawMustache(mustacheDrawn(list, momentsAt, still))
       // the pet's trick or treat (Hogbucks), on the rider's own screen only
@@ -1326,7 +1355,8 @@ export function riderLayer(
         const e = friendRigs.get(f.id)
         if (!e?.rig) continue
         e.rig.root.visible = true
-        place(e.rig, f.placed, dt)
+        if (onFoot) climb(e.rig, f.placed, dt, onFoot, f.atM ?? frame.atM)
+        else place(e.rig, f.placed, dt)
         e.extras?.update(dt, { speedMps: f.placed.speedMps, effort: f.placed.effort, gradePct: f.placed.gradePct, moving: f.placed.speedMps > 0.2, still, narrow: narrowAt(f.placed) })
       }
       const at = rider?.root.position ?? local(r.lon, r.lat, r.ele)

@@ -2,6 +2,7 @@
 @font-face { font-family: "Nature Tuskhorn"; src: url("./fonts/caesar-dressing.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Nature Rustback"; src: url("./fonts/rye.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Nature Bristlefern"; src: url("./fonts/mystery-quest.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Nature Everest"; src: url("./fonts/big-shoulders-inline.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Nature Cindermaw"; src: url("./fonts/rubik-wet-paint.woff2") format("woff2"); font-display: swap; }
 
 /* The picture is dark at the foot in both themes, so what is drawn on it keeps the night colours. */

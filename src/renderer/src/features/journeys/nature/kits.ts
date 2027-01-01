@@ -1,7 +1,8 @@
-import type { Cover, CountryHour, CountryLook } from '@core/nature'
+import type { Cover, CountryHour, CountryLook, RoadPath } from '@core/nature'
 import type * as THREE from 'three'
 import { bristlefernKit } from './bristlefern/kit'
 import type { CountryUniforms } from './country-shaders'
+import { everestKit } from './everest/kit'
 import type { GroundUniforms } from './ground-material'
 import type { SkyUniforms } from './sky-and-water'
 
@@ -37,12 +38,16 @@ export interface Extras {
   update: (f: ExtrasFrame) => void
   /** The light changed. `plain` is false under the shop's weather and its moon, when the sky's `look` isn't what's up. */
   lit: (look: CountryLook, plain: boolean) => void
+  /** A climber has hold of the rope here (m east and north), lifted this far from where it hangs; null for nobody. */
+  hold?: (at: { x: number; y: number; pull: THREE.Vector3 } | null) => void
   dispose: () => void
 }
 
 export interface KitContext {
   u: CountryUniforms
   sky: SkyUniforms
+  /** The way through it, for what's put along it. */
+  path: RoadPath
   /** The ground's height at a place from the finest square there is, or null before there's one. */
   groundAt: (x: number, y: number) => number | null
   /** What's seen in the lakes is on this layer too. */
@@ -63,4 +68,5 @@ export interface CountryKit {
 /** Made afresh for each scene, so nothing's shared between two. */
 export const KITS: Readonly<Record<string, () => CountryKit>> = {
   'bristlefern-coast': bristlefernKit,
+  everest: everestKit,
 }

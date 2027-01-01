@@ -66,6 +66,15 @@ describe('the mountaineer’s outfit', { timeout: 30_000 }, () => {
     }
   })
 
+  it('is as whole and as light as the summit suit, mask, hose, bottle, flags and all', async () => {
+    for (const sex of ['male', 'female'] as const) {
+      const { rig, extras } = await dressed({ helmet: 'helmet.summit', jersey: 'jersey.summit', pants: 'pants.summit', eyewear: 'eyewear.summit', back: 'back.summit', bits: 'bits.prayer-flags' }, sex)
+      expect(finite(rig.root), sex).toBe(true)
+      expect(triangles(rig.root), sex).toBeLessThan(150_000)
+      extras.dispose()
+    }
+  })
+
   it('adds something of its own for each piece worn alone', async () => {
     const bare = triangles((await dressed({})).rig.root)
     for (const o of [{ jersey: OUTFIT.jersey! }, { pants: OUTFIT.pants! }, { back: ON_TOP.back }]) {

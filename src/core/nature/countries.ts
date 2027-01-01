@@ -4,6 +4,7 @@
 // in renderer/src/journeys/data and its land in features/journeys/nature.
 
 import { BRISTLEFERN } from './bristlefern'
+import { EVEREST } from './everest'
 import type { Land } from './land'
 import type { Grower } from './plants'
 
@@ -101,6 +102,16 @@ export interface Country {
   lipM?: number
   /** 1 where the road is on a bridge, so the ground goes on down under it. */
   spans?: (x: number, y: number) => number
+  /** How far off anything is drawn, m, for one seen from high up (46,000). */
+  seenM?: number
+  /** How far either side of the middle the ground is laid level with the road, m (4.2): a trodden path has far less. */
+  trodM?: number
+  /** The way is climbed on foot, clipped to a rope, and not ridden. */
+  onFoot?: boolean
+  /** 1 where the ground drops away right under the way (a crevasse with a ladder over it), given the land. */
+  cuts?: (x: number, y: number, land: Land) => number
+  /** Reads what its file has after the heights, kept as `Land.extra`. */
+  unpack?: (bytes: Uint8Array) => Uint8Array
   /** 1 where houses crowd the road, easing in and out of it, so a pet flying beside the rider comes in over their shoulder. */
   narrow?: (x: number, y: number) => number
   /** Its haze lies up to here before it thins, m (1400). */
@@ -203,7 +214,7 @@ const TUSKHORN: Country = {
   },
 }
 
-export const COUNTRIES: readonly Country[] = [TUSKHORN, BRISTLEFERN]
+export const COUNTRIES: readonly Country[] = [TUSKHORN, BRISTLEFERN, EVEREST]
 
 export const countryOf = (courseId: string): Country | null => COUNTRIES.find((c) => c.courseId === courseId) ?? null
 

@@ -2,6 +2,7 @@ import { EARLY_COLOURS } from './colours'
 import { COSTUME_INK } from './costumes'
 import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopCostume, type ShopFrame, type Slot } from './look'
 import { MOUNTAINEER } from './mountaineer'
+import { SUMMIT } from './summit'
 import { BELLY, BONE, DEEP, HIDE, HIDE_DARK, SUIT } from './riders'
 import type { Unlock } from './unlock'
 
@@ -42,6 +43,7 @@ const MOG: Unlock = { kind: 'secret', id: 'mog' }
 /** Operation Hoarfrost ridden to the ridge (core/missions/hoarfrost). */
 const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
 /** 100 km on the Tuskhorn Loop, over as many rides as it takes (Jackson's call, December 2026). */
+const EVEREST_TOP: Unlock = { kind: 'everest', to: 'summit' }
 const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
 const BRISTLEFERN: Unlock = { kind: 'route', courseId: 'bristlefern-coast', km: 100 }
 const SNOW = '#eef2f5'
@@ -82,6 +84,7 @@ const helmets: WardrobeItem<'helmet'>[] = [
   // Operation Hoarfrost's kit: snow white, ice grey, for the north face
   item('helmet', 'hoarfrost', 'Hoarfrost helmet', { shape: 'mtb', shell: SNOW, trim: ICE_GREY }, HOARFROST),
   item('helmet', 'mountaineer', 'Climbing helmet', { shape: 'alpine', shell: MOUNTAINEER.shell, trim: MOUNTAINEER.ember }, TUSKHORN),
+  item('helmet', 'summit', 'Summit helmet', { shape: 'alpine', shell: SUMMIT.shell, trim: SUMMIT.band }, EVEREST_TOP),
   item('helmet', 'crested', 'Centurion helm', { shape: 'crested', shell: BRONZE, trim: '#7a5a1e', crest: ROMAN_RED }, SPQR),
 ]
 
@@ -108,6 +111,7 @@ const jerseys: WardrobeItem<'jersey'>[] = [
   // white with grey blotches, as snow camo
   item('jersey', 'hoarfrost', 'Snow camo', { pattern: 'dots', base: SNOW, trim: [ICE_GREY] }, HOARFROST),
   item('jersey', 'mountaineer', 'Shell jacket', { pattern: 'alpine', base: MOUNTAINEER.ember, trim: [MOUNTAINEER.coal, MOUNTAINEER.line] }, TUSKHORN),
+  item('jersey', 'summit', 'Summit suit, top', { pattern: 'down', base: SUMMIT.down, trim: [SUMMIT.yoke, SUMMIT.seam] }, EVEREST_TOP),
   // trims: the sculpting's shadow, then its shine
   item('jersey', 'cuirass', 'Breastplate and cape', { pattern: 'cuirass', base: BRONZE, trim: ['#7a5a1e', '#e8c374'], cape: ROMAN_RED }, SPQR),
 ]
@@ -127,6 +131,7 @@ const pants: WardrobeItem<'pants'>[] = [
   item('pants', 'tights-navy', 'Tights, navy', { pattern: 'tights', base: '#1b2a4a', trim: '#3a3d44', socks: '#1b2a4a' }, { kind: 'distance', km: 4000 }),
   item('pants', 'hoarfrost', 'Hoarfrost bibs', { pattern: 'bibs', base: SNOW, trim: ICE_GREY, socks: SNOW }, HOARFROST),
   item('pants', 'mountaineer', 'Climbing trousers and boots', { pattern: 'alpine', base: MOUNTAINEER.slate, trim: MOUNTAINEER.panel, socks: MOUNTAINEER.boot, shoes: MOUNTAINEER.rubber }, TUSKHORN),
+  item('pants', 'summit', 'Summit suit, legs and boots', { pattern: 'down', base: SUMMIT.down, trim: SUMMIT.gaiter, socks: SUMMIT.boot, shoes: MOUNTAINEER.rubber }, EVEREST_TOP),
   // a red tunic under bronze shin guards, and leather sandal straps
   item('pants', 'greaves', 'Leg armour', { pattern: 'greaves', base: ROMAN_RED, trim: BRONZE, socks: '#6b3f22' }, SPQR),
 ]
@@ -158,6 +163,7 @@ const eyewear: WardrobeItem<'eyewear'>[] = [
   item('eyewear', 'mirror-gold', 'Mirrored, gold', { shape: 'wrap', frame: '#1b1d22', lens: GOLD }, { kind: 'hours', hours: 100 }),
   item('eyewear', 'shield', 'Shield', { shape: 'shield', frame: '#f2f2ee', lens: '#ec7a1c' }, achievement('two-hours')),
   item('eyewear', 'mountaineer', 'Glacier goggles', { shape: 'alpine', frame: MOUNTAINEER.panel, lens: MOUNTAINEER.lens }, TUSKHORN),
+  item('eyewear', 'summit', 'Goggles and oxygen mask', { shape: 'oxygen', frame: SUMMIT.shell, lens: SUMMIT.lens }, EVEREST_TOP),
 ]
 
 // ---------- the minutes ladder ----------
@@ -302,6 +308,12 @@ const mountainExtras: AnyItem[] = [
   { ...item('back', 'mountaineer', 'Summit pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
 ]
 
+// The summit suit's pack, from the top of Everest, and the prayer flags for getting back to Base Camp in the same ride.
+const everestExtras: AnyItem[] = [
+  { ...item('back', 'summit', 'Oxygen pack', { kind: 'summit' }, EVEREST_TOP), blurb: 'The black pack, the rope, the axes and a bottle of oxygen. There is plenty of air in your living room. Wear it anyway.' },
+  { ...item('bits', 'prayer-flags', 'Prayer flags', { kind: 'prayer-flags' }, { kind: 'everest', to: 'base-camp' }), blurb: 'Two strings of flags off the back of the saddle. The top is halfway. You came back down too.' },
+]
+
 // The orca, earned on Bristlefern Coast.
 const coastExtras: AnyItem[] = [
   { ...item('pet', 'orca', 'Orca', { kind: 'orca' }, BRISTLEFERN), blurb: 'Followed you off the coast and never went back. It blows when you go over FTP, and leaps when it feels like it.' },
@@ -426,7 +438,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...romanExtras, ...mountainExtras, ...coastExtras, ...brainrot,
+  ...romanExtras, ...mountainExtras, ...everestExtras, ...coastExtras, ...brainrot,
   ...shop,
 ]
 

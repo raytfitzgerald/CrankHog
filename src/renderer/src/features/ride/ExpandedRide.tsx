@@ -16,6 +16,7 @@ import { FinishTime } from './FinishTime'
 import { RideButtons } from './RideButtons'
 import { useIdle } from '../../ui/use-idle'
 import { LiveChip } from '../hogbucks/LiveChip'
+import { ClimbCard } from './ClimbCard'
 import { Cockpit, glass, IntervalCard, IntervalChip, RoadAhead } from './ExpandedHud'
 import { useGround } from '../journeys/use-ground'
 import { VIEW_LABELS, type PanelView } from './ride-views'
@@ -74,6 +75,7 @@ export function ExpandedRide({
   const tick = useRide(viewTickOf)
   const { ground, fail } = useGround(course, view === '3d' ? '3d' : 'map')
   const workout = useRide((s) => s.workout !== null)
+  const climb = useRide((s) => s.journeyCourse?.summit !== undefined)
   const prefs = useSettings((s) => s.hud.cockpit)
   const idle = useIdle(3_000)
   const [controls, controlsH] = useHeight()
@@ -242,7 +244,7 @@ export function ExpandedRide({
                 data-testid="road-ahead-slot"
                 data-clear
               >
-                <RoadAhead />
+                {climb ? <ClimbCard /> : <RoadAhead />}
               </div>
             )}
             {aside && (

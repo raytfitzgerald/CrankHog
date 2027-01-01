@@ -1,5 +1,5 @@
 import {
-  bakeShade, buildTile, countryOf, coverPicture, decodeLand, Land, lookAt, noisePicture, plant, plantColours, type Country, type CountryHour, type Cover, type PlantColours, type PlantKind, type RoadPath,
+  bakeShade, buildTile, countryOf, coverPicture, decodeLand, Land, landBytes, lookAt, noisePicture, plant, plantColours, type Country, type CountryHour, type Cover, type PlantColours, type PlantKind, type RoadPath,
   type Shade, type Tile, type TileKey,
 } from '@core/nature'
 
@@ -47,7 +47,8 @@ export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => voi
       if (ask.type === 'load') {
         country = countryOf(ask.courseId)
         if (!country) throw new Error(`No country for ${ask.courseId}`)
-        land = new Land(country, decodeLand(ask.file, country.cells, country.boxM / country.cells), ask.road)
+        const extra = country.unpack?.(ask.file.subarray(landBytes(country.cells))) ?? null
+        land = new Land(country, decodeLand(ask.file, country.cells, country.boxM / country.cells), ask.road, extra)
         light(ask.hour)
         const px = noisePicture(NOISE_PX)
         reply({ type: 'noise', px, size: NOISE_PX }, [px.buffer])

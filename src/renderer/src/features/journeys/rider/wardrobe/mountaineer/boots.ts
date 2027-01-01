@@ -108,7 +108,7 @@ export function buildBoot(look: PantsLook, sx: number, lean: THREE.Vector3): { f
     return oval(y, r, r * (1.1 - 0.06 * s) + 0.01 * (1 - s), { x: lean.x * s, z: lean.z * s + 0.006 * (1 - s), square: 2.1, n: 32 })
   })
   for (const [y, r] of [[SHAFT_TOP + 0.002, 0.064], [SHAFT_TOP - 0.012, 0.0615]] as const) up.push(oval(y, r, r * 1.03, { x: lean.x, z: lean.z, square: 2.1, n: 32 }))
-  add(shaft, loft(up, false), painted(look.socks, 0.66, gaiter(sx)))
+  add(shaft, loft(up, false), painted(look.pattern === 'down' ? look.trim : look.socks, 0.66, gaiter(sx)))
   const cx = lean.x * 0.93
   const cz = lean.z * 0.93
   add(shaft, strap(oval(0.276, 0.0675, 0.07, { x: cx, z: cz, square: 2.1, n: 20 }), (q) => vec(q.x - cx, 0, q.z - cz).normalize(), 0.015, 0.0028, true, 40), rubber)

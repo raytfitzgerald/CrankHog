@@ -86,3 +86,5 @@ export { CROWN_ART, CROWN_K, CROWN_WORDS, crownBanner, crownWords, fedOf, PET_FU
 export { PET_NAME_MAX, petCalled, petNameProblem, petNoun, tidyPetName } from './pet-name'
 export { computeUnlocks, hatchAtS, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'
 export { MOUNTAINEER } from './mountaineer'
+export { SUMMIT } from './summit'
+export { climbingLook, EVEREST_BACK_M, EVEREST_ID, EVEREST_KIT, EVEREST_TOP_M, everestChanges, everestStanding, type EverestStanding } from './everest-kit'

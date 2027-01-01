@@ -13,10 +13,14 @@ const STEEP_STEP_M = 2
 const STEEP = 0.75
 const unzigzag = (v: number): number => (v >>> 1) ^ -(v & 1)
 
+/** How much of a country's file its heights are. */
+export const landBytes = (cells: number): number => (cells / 2) ** 2 * 2 + cells * cells * 2
+
 /** A country file's heights in metres, row by row from the south-west (the file is gzipped; this takes it unzipped). */
 export function decodeLand(bytes: Uint8Array, cells: number, cellM: number): Float32Array {
   const n = cells / 2
-  if (bytes.length !== n * n * 2 + cells * cells * 2) throw new Error(`Land file: ${bytes.length} bytes for ${cells} cells`)
+  // some countries have more after the heights (Country.unpack)
+  if (bytes.length < landBytes(cells)) throw new Error(`Land file: ${bytes.length} bytes for ${cells} cells`)
   const half = new Int32Array(n * n)
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
@@ -90,7 +94,7 @@ const CRAG_GROW = 2.13
 const CRAG_FADE = 0.47
 const CRAG_M = 46
 
-function crags(x: number, y: number, from: number, to: number): number {
+export function crags(x: number, y: number, from: number, to: number): number {
   const wx = x + 60 * noise(x / 170, y / 170)
   const wy = y + 60 * noise(x / 170 + 9, y / 170 + 4)
   let a = CRAG_FADE ** from
@@ -127,6 +131,8 @@ export class Land {
     readonly country: Country,
     heights: Float32Array,
     readonly road: RoadPath,
+    /** What its file had after the heights (Country.unpack). */
+    readonly extra: Uint8Array | null = null,
   ) {
     this.n = country.cells
     this.cellM = country.boxM / country.cells
@@ -349,9 +355,10 @@ export class Land {
     }
     if (road.d < 140) {
       // a verge level with the road, a shallow ditch, then up or down to the hillside
-      const side = road.z - 0.1 - (road.d > 3.4 && road.d < 6 ? 0.18 : 0)
-      const verged = side + (z - side) * smooth(4.2, 14 + (this.country.vergeM ?? 90) * smooth(0, 60, Math.abs(z - road.z)), road.d)
-      z = verged + (z - verged) * (this.country.spans?.(x, y) ?? 0)
+      const trod = this.country.trodM
+      const side = road.z - (trod ? 0.02 : 0.1) - (!trod && road.d > 3.4 && road.d < 6 ? 0.18 : 0)
+      const verged = side + (z - side) * smooth(trod ?? 4.2, (trod ? trod + 2 : 14) + (this.country.vergeM ?? 90) * smooth(0, 60, Math.abs(z - road.z)), road.d)
+      z = verged + (z - verged) * Math.max(this.country.spans?.(x, y) ?? 0, this.country.cuts?.(x, y, this) ?? 0)
       // a crag on the lip of a cliff would hide what's below it
       if (this.country.lipM && road.d < this.country.lipM) {
         const open = road.z - 0.2 - 0.02 * road.d + 4 * Math.max(0, this.fileHeight(x, y) - road.z + 0.3)

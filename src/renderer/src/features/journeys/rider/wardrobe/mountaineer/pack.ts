@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { MOUNTAINEER } from '@core/wardrobe'
+import { MOUNTAINEER, SUMMIT } from '@core/wardrobe'
 import { ALLOY, BUCKLE, ember, WEB } from './colours'
 import { carabiner, iceTool } from './ice-tool'
-import { add, fused, loft, oval, painted, steps, strap, tube, vec, type P3 } from './stuff'
+import { add, fused, loft, oval, painted, plain, steps, strap, tube, vec, type P3 } from './stuff'
 
 // The summit pack: a white roll-top bag of crinkled laminate with a black bottom, compression straps, a laced bungee,
 // a rope coiled over the top and an ice tool strapped up each side of its back. Built round its own middle, its back
@@ -14,8 +14,8 @@ const W = 0.138
 const D = 0.088
 export const PACK_FRONT = D + 0.012
 
-const FABRIC = painted(
-  MOUNTAINEER.pack,
+const fabric = (colour: string) => painted(
+  colour,
   0.46,
   /* glsl */ `
 vec3 w = q + 0.012 * vec3(nn(q * 24.0), nn(q * 21.0 + 5.0), nn(q * 26.0 + 9.0));
@@ -33,6 +33,8 @@ c = mix(c, vec3(0.018, 0.02, 0.024), k);
 ro = mix(ro, 0.85, k);
 h *= 1.0 - 0.6 * k;`,
 )
+const WHITE = fabric(MOUNTAINEER.pack)
+const BLACK = fabric(SUMMIT.shell)
 const ROPE = painted('#ffffff', 0.75, 'h = 0.0006 * sin((q.x + q.y) * 900.0) * sin((q.y - q.z) * 900.0);')
 
 /** The bag's outline: height, half its width and depth, and how square it is there. */
@@ -88,8 +90,23 @@ function rope(p: THREE.Group): void {
   }
 }
 
-export function buildPack(): THREE.Group {
+/** The top of the oxygen bottle's valve, where the hose goes on, about the pack's middle. */
+export const BOTTLE_TOP = vec(W + 0.062, 0.12, 0.03)
+
+/** A bottle of oxygen held down the left side by two straps, its valve and gauge at the top. */
+function bottle(p: THREE.Group): void {
+  const [x, z, r] = [BOTTLE_TOP.x, BOTTLE_TOP.z, 0.052]
+  const side: [number, number][] = [[0, -0.37], [0.03, -0.368], [0.046, -0.355], [r, -0.33], [r, 0.02], [0.046, 0.048], [0.03, 0.066], [0.016, 0.074], [0.016, 0.086], [0, 0.086]]
+  add(p, new THREE.LatheGeometry(side.map(([a, b]) => new THREE.Vector2(a, b)), 28), plain(SUMMIT.bottle, 0.34, 0.1), [x, 0, z])
+  add(p, new THREE.CylinderGeometry(0.02, 0.02, 0.026, 16), ALLOY, [x, 0.098, z])
+  add(p, new THREE.CylinderGeometry(0.015, 0.015, 0.014, 18), BUCKLE, [x + 0.02, 0.1, z + 0.012], [Math.PI / 2, 0, 0])
+  for (const y of [-0.27, -0.06]) add(p, new THREE.CylinderGeometry(r + 0.003, r + 0.003, 0.018, 28, 1, true), WEB, [x, y, z])
+}
+
+/** `oxygen` is the summit suit's: the same pack in black, with a bottle down its side. */
+export function buildPack(oxygen = false): THREE.Group {
   const p = new THREE.Group()
+  const cloth = oxygen ? BLACK : WHITE
   // the bag
   const line = new THREE.CatmullRomCurve3(BAG.map(([y, a, b]) => vec(y, a, b)))
   const rings = steps(0, 1, 36).map((t) => {
@@ -98,7 +115,7 @@ export function buildPack(): THREE.Group {
     const i = Math.min(BAG.length - 2, Math.floor(k))
     return oval(at.x, at.y, at.z, { square: BAG[i]![3] + (BAG[i + 1]![3] - BAG[i]![3]) * (k - i), n: 48 })
   })
-  add(p, loft(rings), FABRIC)
+  add(p, loft(rings), cloth)
   // its rolled top, the ends pulled down the sides
   const wide = W + 0.012
   const roll = steps(-1, 1, 14).map((k) =>
@@ -108,7 +125,7 @@ export function buildPack(): THREE.Group {
       return vec(k * wide, 0.236 + Math.sin(t) * r * 0.95 - 0.01 * Math.abs(k) ** 3, Math.cos(t) * r * 1.12)
     }),
   )
-  add(p, loft(roll), FABRIC)
+  add(p, loft(roll), cloth)
   for (const sx of [-1, 1]) {
     add(p, new RoundedBoxGeometry(0.016, 0.03, 0.04, 2, 0.005), BUCKLE, [sx * (W + 0.018), 0.222, 0])
     add(p, strap([vec(sx * (W + 0.02), 0.21, 0), vec(sx * (W + 0.01), 0.15, 0), vec(sx * (W + 0.006), 0.05, 0)], () => vec(sx, 0, 0), 0.016, 0.003, false, 10), WEB)
@@ -141,6 +158,7 @@ export function buildPack(): THREE.Group {
   add(p, tube([...there, ...back], 0.0032, 80, 5), WEB)
   add(p, new RoundedBoxGeometry(0.016, 0.022, 0.012, 2, 0.004), BUCKLE, [0, 0.012, -D - 0.02])
   rope(p)
+  if (oxygen) bottle(p)
   // one strap over the rope and down
   const over = [vec(0, 0.15, D + 0.002), vec(0, 0.235, D - 0.02), vec(0, 0.305, 0.045), vec(0, 0.317, -0.02), vec(0, 0.3, -0.078), vec(0, 0.2, -D - 0.012), vec(0, 0.1, -D - 0.014)]
   add(p, strap(over, (q) => vec(0, q.y - 0.16, q.z * 1.2).normalize(), 0.017, 0.003, false, 30), WEB)

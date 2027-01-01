@@ -6,6 +6,7 @@ import { distanceUnit, formatLongDistance } from '@core/units'
 import { CATALOGUE, DROPS, GRAND, NATURE, routeJourneys } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
 import { shownDefault } from '../../journeys/ride'
+import { useEverest } from '../../journeys/use-everest'
 import { isNative } from '../../platform/native'
 import { useSettings } from '../../stores/settings'
 import { useRideableJourneys } from './rideable'
@@ -32,6 +33,7 @@ export function WhereTo() {
   const units = useSettings((s) => s.units)
   const chosen = useJourneyChoice()
   const journeys = useRideableJourneys()
+  const everest = useEverest()
   const routes = useLiveQuery(() => routeJourneys().catch(() => []), [], [])
   // a ride with no journey goes round the rider's flat course, with Map on Strava on
   const flat = prefs.gps ? flatCourseForBuild(prefs.flatCourse, isNative()) : null
@@ -105,7 +107,12 @@ export function WhereTo() {
             </optgroup>
           )}
           <optgroup label="Nature routes">
-            {NATURE.map((n) => (
+            {NATURE.filter((n) => n.summit && everest.ready).map((n) => (
+              <option key={n.id} value={`drop:${n.id}`}>
+                {n.name} · {km(n.lengthM)} there and back
+              </option>
+            ))}
+            {NATURE.filter((n) => !n.summit).map((n) => (
               <option key={n.id} value={`start:${n.id}`}>
                 {n.name} · {km(n.lengthM)} a lap
               </option>

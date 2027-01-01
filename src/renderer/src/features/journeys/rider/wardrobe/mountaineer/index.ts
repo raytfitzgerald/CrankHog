@@ -4,7 +4,7 @@ import type { Look } from '@core/wardrobe'
 import { buildBoot } from './boots'
 import { BUCKLE, ALLOY, ember, WEB } from './colours'
 import { carabiner } from './ice-tool'
-import { buildPack, PACK_FRONT } from './pack'
+import { BOTTLE_TOP, buildPack, PACK_FRONT } from './pack'
 import { add, fused, loft, painted, plain, steps, strap, tube, tubeAlong, vec, type P3, type Stuff } from './stuff'
 import { Surface } from './surface'
 
@@ -14,7 +14,7 @@ import { Surface } from './surface'
 // (goggles.ts) are built with the other helmets and shades, the pack with the other things worn on the back.
 
 export { buildClimbingHelmet } from './helmet'
-export { buildGoggles } from './goggles'
+export { buildGoggles, MASK_PORT } from './goggles'
 export { Surface } from './surface'
 
 export interface Worn {
@@ -90,9 +90,12 @@ function gauntlet(hand: THREE.Vector3, elbow: THREE.Vector3, edge: string): THRE
   return fused(g)
 }
 
+/** The mountaineer's own, and the summit suit, which goes on over the same collar, gauntlets and boots. */
+const CLIMBS: ReadonlySet<string> = new Set(['alpine', 'down'])
+
 /** What the jacket and the trousers have besides their cloth, for `body` standing in its rest pose. */
 export function wearMountaineer(look: Look, skinned: THREE.SkinnedMesh, bone: Bones): Worn[] {
-  const [jacket, trousers] = [look.jersey.pattern === 'alpine', look.pants.pattern === 'alpine']
+  const [jacket, trousers] = [CLIMBS.has(look.jersey.pattern), CLIMBS.has(look.pants.pattern)]
   if (!jacket && !trousers) return []
   const body = new Surface(skinned, skinned.matrixWorld)
   const out: Worn[] = []
@@ -120,12 +123,12 @@ export function wearMountaineer(look: Look, skinned: THREE.SkinnedMesh, bone: Bo
 const NECK_OVER = 0.0505
 
 /** The pack on the back, its straps over the shoulders and its belt round the hips. */
-export function wearPack(body: Surface, chest: number): Worn[] {
+export function wearPack(body: Surface, chest: number, oxygen = false): Worn[] {
   // heights on the male body, whose chest bone is 1.31 m up, moved to this one's
   const k = chest / CHEST_AT
   const h = (y: number) => y * k
   const behind = body.reach(0, h(1.32), -1)
-  const pack = buildPack()
+  const pack = buildPack(oxygen)
   pack.position.set(0, h(1.258), behind - PACK_FRONT)
 
   const g = new THREE.Group()
@@ -172,6 +175,18 @@ export function wearPack(body: Surface, chest: number): Worn[] {
     { bone: 'spine_03', made: pack },
     { bone: 'spine_03', made: fused(g) },
     { bone: 'pelvis', made: fused(b) },
+  ]
+}
+/** Where the oxygen hose goes from the mask, in the body's space: over the chest, under the arm and up to the bottle. */
+export function hoseWay(body: Surface, chest: number): THREE.Vector3[] {
+  const k = chest / CHEST_AT
+  const h = (y: number) => y * k
+  const pack = vec(0, h(1.258), body.reach(0, h(1.32), -1) - PACK_FRONT)
+  return [
+    vec(0.055, h(1.4), body.reach(0.055, h(1.4), 1) + 0.045),
+    vec(0.1, h(1.27), body.reach(0.1, h(1.27), 1) + 0.035),
+    vec(body.wide(h(1.2)) + 0.03, h(1.17), 0.02),
+    pack.add(BOTTLE_TOP),
   ]
 }
 /** The chest bone's height on the male body, m. */

@@ -52,4 +52,6 @@ export interface MilestoneEvent {
   kmLeft: number
   /** On a course ridden for laps: `kmDone` and `kmLeft` are round the lap. */
   loop?: true
+  /** On a mountain climbed on foot: how high it is, m, and whether the climber is on the way down. */
+  climb?: { ele: number; down: boolean }
 }

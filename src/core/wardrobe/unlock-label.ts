@@ -97,6 +97,8 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
       return 'Hidden'
     case 'route':
       return `Ride ${km(rule.km, units)} in total on ${ROUTE_NAME[rule.courseId]}`
+    case 'everest':
+      return rule.to === 'summit' ? 'Reach the summit of Everest' : 'Reach the summit of Everest and get back to Base Camp in one ride'
     case 'bought':
       return `In the shop for ${group(rule.price)} Hogbucks`
   }
@@ -119,6 +121,8 @@ export function progressLabel(rule: Unlock, p: Progress, units: UnitSystem): str
     case 'distance':
     case 'route':
       return dist()
+    case 'everest':
+      return `Best ${dist()}`
     case 'climb':
       return climb()
     case 'journeys':

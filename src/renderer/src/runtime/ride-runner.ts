@@ -29,6 +29,8 @@ import { db } from '../db/db'
 import { powerCurve } from '../db/fitness'
 import { discardRecovery, pendingRecoveries, recoverRide, saveFinishedRide } from '../db/rides-repo'
 import { finishRideJourney, prepareRideJourney, type RideJourney } from '../journeys/ride'
+import { journeyChoiceStore } from '../journeys/choice'
+import { everestRefusal } from '../journeys/everest'
 import { getJourney } from '../journeys/repo'
 import { endRoadDrop, wantsRoad } from '../journeys/road'
 import { dropMoments } from '../moments/store'
@@ -127,6 +129,9 @@ export class RideRunner {
     // the Ride page offers the update in the start button's place; this is for any way in that missed it
     const update = this.deps.updateRequired?.()
     if (update) throw new Error(`Update to CrankHog ${update.version} before you ride. The Ride page has it.`)
+    // Everest wants the whole outfit on; a route ride has a road of its own
+    const why = opts.plan?.kind === 'route' ? null : everestRefusal(journeyChoiceStore.getState().choice)
+    if (why) throw new Error(why)
     this.starting = true
     try {
       await this.begin(opts)

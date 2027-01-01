@@ -37,4 +37,12 @@ describe('journey progress', () => {
     const drop = journeyRideText({ course: { ...course, kind: 'drop', name: 'Eiffel Tower to Rambouillet', start: 'Eiffel Tower', lengthM: 55_000 }, day: null, fromM: 0, toM: 21_300, passed: [] })
     expect(drop).toEqual({ title: 'Eiffel Tower to Rambouillet', description: 'Dropped at Eiffel Tower and rode 21.3 km.' })
   })
+
+  it('says how far up Everest a climb got', () => {
+    const course = { name: 'Everest', lengthM: 25_401, kind: 'nature' as const, start: 'Base Camp', summit: { atM: 12_700, ele: 8849 } }
+    const text = (toM: number) => journeyRideText({ course, day: null, fromM: 0, toM, passed: [] }).description
+    expect(text(6000)).toBe('Climbed Everest up from Base Camp, 6.0 km.')
+    expect(text(13_000)).toBe('Climbed Everest to the summit from Base Camp, 13.0 km.')
+    expect(text(25_401)).toBe('Climbed Everest to the summit and back to Base Camp, 25.4 km.')
+  })
 })

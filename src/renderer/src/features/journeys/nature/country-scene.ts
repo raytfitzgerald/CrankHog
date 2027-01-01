@@ -112,7 +112,7 @@ export class CountryScene {
     this.groundMirror = ground(this.u, this.groundU, true)
     this.road = this.kit.road?.(this.u, this.skyU) ?? roadMaterial(this.u)
     this.group.matrixAutoUpdate = false
-    const context: KitContext = { u: this.u, sky: this.skyU, groundAt: (x, y) => this.groundAt(x, y), mirrored: MIRRORED }
+    const context: KitContext = { u: this.u, sky: this.skyU, path, groundAt: (x, y) => this.groundAt(x, y), mirrored: MIRRORED }
     const grow = (kind: string, i: number, j: number) => this.client?.ask({ type: 'plant', id: `${kind}/${i}/${j}`, kind, i, j })
     this.plants = this.kit.plants?.(context, grow) ?? new CountryPlants(this.u, grow, MIRRORED)
     this.extras = this.kit.extras?.(context) ?? null
@@ -308,6 +308,11 @@ export class CountryScene {
   /** How much the houses crowd the road at a place, 0 to 1. */
   narrowAt(x: number, y: number): number {
     return this.country.narrow?.(x, y) ?? 0
+  }
+
+  /** The climber's hand on the rope, in a country that has one. */
+  hold(at: { x: number; y: number; pull: THREE.Vector3 } | null): void {
+    this.extras?.hold?.(at)
   }
 
   /** How much of the sun gets to a place past the mountains, never quite none. */

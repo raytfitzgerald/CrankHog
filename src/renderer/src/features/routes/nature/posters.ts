@@ -5,6 +5,8 @@ import './posters.css'
 import bristlefernWide from './stills/bristlefern-coast-wide.jpg'
 import bristlefern from './stills/bristlefern-coast.jpg'
 import cindermaw from './stills/cindermaw-island.jpg'
+import everestWide from './stills/everest-wide.jpg'
+import everest from './stills/everest.jpg'
 import rustback from './stills/rustback-canyon.jpg'
 import tuskhornWide from './stills/tuskhorn-loop-wide.jpg'
 import tuskhorn from './stills/tuskhorn-loop.jpg'
@@ -25,6 +27,8 @@ export interface Poster {
     size: string
     largeSize: string
     lineHeight: number
+    /** The face is at its best in capitals. */
+    capitals?: true
   }
 }
 
@@ -48,6 +52,13 @@ export const POSTERS: Readonly<Record<string, RoutePoster>> = {
     still: bristlefern,
     wide: bristlefernWide,
     lettering: { family: '"Nature Bristlefern"', fill: 'linear-gradient(#f4ffd9 30%, #b5dc7a)', size: '19cqw', largeSize: '10cqw', lineHeight: 1 },
+  },
+  everest: {
+    words: 'Roped up, from Base Camp to the top of the world',
+    country: 'The Himalaya',
+    still: everest,
+    wide: everestWide,
+    lettering: { family: '"Nature Everest"', fill: 'linear-gradient(#ffffff 30%, #a9d3f5)', size: '29cqw', largeSize: '13cqw', lineHeight: 0.9, capitals: true },
   },
 }
 

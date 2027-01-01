@@ -73,6 +73,9 @@ export function troughCost(u: Unlock): number {
       return u.goal === 'distance' ? distanceMin(goal('distance') / 1000) : u.goal === 'time' ? goal('time') / 60 : climbMin(goal('climb'))
     case 'solo':
       return u.id === 'journey' ? JOURNEY_MIN : u.id === 'workout-2h' ? 120 : u.id === 'climb-2000' ? climbMin(2000) : 7 * RIDE_MIN
+    case 'everest':
+      // three hours up at 2 W/kg (core/journeys/expedition.ts), and about two back down
+      return u.to === 'summit' ? 180 : 300
     case 'secret':
     case 'mission':
       return Infinity

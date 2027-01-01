@@ -25,6 +25,11 @@ export interface JourneyMeta {
   gainM: number
   /** The road ends where it starts: ridden round and round, a lap `lengthM` long. */
   loop?: true
+  /**
+   * A mountain climbed on foot, up and back down in one ride (expedition.ts): the top, metres along the slope, and how
+   * high it is. `gainM` is from the start to there. Every ride starts at the bottom; nothing is carried on.
+   */
+  summit?: { m: number; ele: number }
 }
 
 /** A shipped journey file, as scripts/journeys/build.mjs writes it. */
@@ -34,6 +39,8 @@ export interface JourneyData extends JourneyMeta {
   line: string
   /** The line's steps to a degree, where it's finer than the usual 1e5. */
   linePerDeg?: number
+  /** How far along each of the line's points is, m, where the road is too steep to measure on the map: along the slope. */
+  alongM?: number[]
   /** Elevation every `stepM` metres along the road, m. */
   ele: { stepM: number; m: number[] }
   milestones: { m: number; name: string; kind: MilestoneKind }[]
@@ -83,6 +90,8 @@ export interface JourneyCourse {
    * view-course.ts, or the whole course itself, a loop to ride (`isLoop`).
    */
   loopM?: number
+  /** Climbed on foot, up to here and back down (JourneyMeta.summit). */
+  summit?: { atM: number; ele: number }
 }
 
 // Shipped elevation is sparse (every 50 or 250 m), and on a road cut into a
@@ -101,6 +110,21 @@ const PROFILE: Record<JourneyMeta['kind'], ProfileOptions> = {
   nature: { spacingM: 10, spikeWindowM: 0, smoothWindowM: 120, gradeBaselineM: 100, maxGradeChangePer10mPct: 0.4 },
 }
 
+/**
+ * A mountain's heights are the real ones, so nothing is smoothed away and no slope is too steep: a point for each height
+ * in the file, and the grade over this far.
+ */
+const MOUNTAIN_GRADE_M = 40
+const mountainProfile = (stepM: number): ProfileOptions => ({
+  spacingM: stepM, spikeWindowM: 0, smoothWindowM: 0, gradeBaselineM: MOUNTAIN_GRADE_M, maxGradePct: 99, maxGradeChangePer10mPct: Infinity, gainThresholdM: 0,
+})
+
+/** Metres up for a hundred along the slope, as metres up for a hundred across the map, which is what a grade is. */
+const acrossMap = (slopePct: number): number => {
+  const s = slopePct / 100
+  return (s / Math.sqrt(Math.max(0.02, 1 - s * s))) * 100
+}
+
 /** Elevation at `distM` from the evenly spaced samples, linearly interpolated. */
 function eleAt(ele: JourneyData['ele'], distM: number): number {
   const m = ele.m
@@ -114,6 +138,8 @@ function eleAt(ele: JourneyData['ele'], distM: number): number {
 /** Road vertices plus points every `stepM` in between, each with its elevation. */
 function densePoints(data: JourneyData): RoutePoint[] {
   const pts = decodePolyline(data.line, data.linePerDeg)
+  const { alongM } = data
+  if (alongM) return pts.map(([lat, lon], i) => ({ lat, lon, ele: eleAt(data.ele, alongM[i]!), distM: alongM[i]! }))
   const out: RoutePoint[] = []
   let dist = 0
   for (let i = 0; i < pts.length; i++) {
@@ -159,6 +185,11 @@ function lapped(points: readonly RoutePoint[], lengthM: number): RoutePoint[] {
 function dataRoute(data: JourneyData): Route {
   const points = densePoints(data)
   const meta = { id: `journey:${data.id}`, name: data.name, source: 'journey' } as const
+  if (data.summit) {
+    const route = buildRoute(points, meta, mountainProfile(data.ele.stepM))
+    const profile = route.profile.map((p) => ({ ...p, gradePct: acrossMap(p.gradePct) }))
+    return { ...route, ...summarize(profile, mountainProfile(data.ele.stepM)), profile }
+  }
   const route = buildRoute(points, meta, PROFILE[data.kind])
   if (!data.loop) return route
   // a lap's ends are one place, so they're smoothed as one stretch of road
@@ -192,10 +223,11 @@ export function courseFromData(data: JourneyData): JourneyCourse {
     end: data.end,
     route,
     lengthM,
-    // a lap picked up partway has no halfway
-    milestones: data.loop ? milestones : withHalfway(lengthM, milestones),
+    // a lap picked up partway has no halfway, and a mountain's is its top
+    milestones: data.loop || data.summit ? milestones : withHalfway(lengthM, milestones),
     bridges,
     ...(data.loop ? { loopM: lengthM } : {}),
+    ...(data.summit ? { summit: { atM: data.summit.m * scale, ele: data.summit.ele } } : {}),
     // its country is made up with it: there's nothing there on a real map
     ...(data.kind === 'nature' ? { madeUp: true } : {}),
   }

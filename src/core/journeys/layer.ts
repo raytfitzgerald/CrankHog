@@ -25,15 +25,21 @@
 // slows the dot on a descent; only after a minute without one does a wheel
 // still turning say the meter is gone, and the dot rides on the wheel again.
 //
+// A mountain climbed on foot (expedition.ts) goes at the climber's pace, never a
+// bike's: no power is standing still, and a bike with only a wheel speed climbs
+// on what that speed would take on the flat. It ends where it began, and the
+// climber stays there.
+//
 // Scenery (Journeys off, a road just to look at) records exactly what a flat
 // road would (FlatRoadLayer: the same speed, wheel speed passed through, no
 // freewheeling past auto-pause), never sets the trainer, and the dot only
 // follows that distance.
-import { DEFAULT_BIKE, stepSpeed, type BikeParams } from '../physics/bike'
+import { DEFAULT_BIKE, powerForSpeed, stepSpeed, type BikeParams } from '../physics/bike'
 import { FlatRoadLayer } from '../ride/flat-road'
 import type { ErgOffDesired, PlanInput, PlanTick } from '../ride/plan'
 import { sampleAt } from '../routes/lookup'
 import { isLoop, type JourneyCourse, type Milestone } from './course'
+import { climbRate, climbSpeed, isExpedition, stepClimb, trainerGrade } from './expedition'
 import type { JourneyTick, MilestoneEvent } from './types'
 
 export interface JourneyRider {
@@ -103,6 +109,8 @@ export class JourneyLayer implements PlanLayer {
   private readonly startedFinished: boolean
   /** A course ridden for laps: it never ends, and its milestones come round again. */
   private readonly loop: boolean
+  /** On foot up a mountain: cost climbed a second for each W/kg. Null on a bike. */
+  private readonly climb: number | null
   /** Scenery: what the ride records is a flat road's. */
   private readonly flat: FlatRoadLayer | null
 
@@ -116,6 +124,7 @@ export class JourneyLayer implements PlanLayer {
       crr: positiveOr(r.crr, DEFAULT_BIKE.crr),
     }
     this.flat = opts.scenery ? new FlatRoadLayer(r) : null
+    this.climb = isExpedition(opts.course) ? climbRate(opts.course) : null
     // milestones behind the start were celebrated on an earlier ride
     this.passed = opts.course.milestones.filter((m) => m.atM <= opts.startM).length
     this.loop = isLoop(opts.course)
@@ -157,13 +166,19 @@ export class JourneyLayer implements PlanLayer {
     // and lost it (pedals that sleep when the cranks stop) is coasting, whatever the trainer's flywheel says, until a
     // minute on with the wheel still turning says the meter is gone
     const powerGone = this.lastPowerAt === null || (input.now - this.lastPowerAt >= POWER_GONE_MS && wheel !== null && wheel >= WHEEL_TURNING_MPS)
-    const onWheel = !flat && power === null && wheel !== null && powerGone
+    const wheelOnly = !flat && power === null && wheel !== null && powerGone
+    const onWheel = wheelOnly && this.climb === null
     if (dt > 0) {
       this.lastMovingS = t
       this.lastAdvanceAt = input.now
       if (flat) {
         // the speed the ride records (the flat road's, or the wheel's without power); none at all is standing still
         this.speedMps = flat.speed ?? wheel ?? 0
+      } else if (this.climb !== null) {
+        const watts = power ?? (wheelOnly ? powerForSpeed(wheel, 0, this.bike) : 0)
+        const at = this.opts.startM + this.rideM
+        const to = at >= course.lengthM ? 0 : climbSpeed(course, this.climb, at, watts / this.bike.riderKg)
+        this.speedMps = at >= course.lengthM ? 0 : stepClimb(this.speedMps, to, Math.min(dt, 2))
       } else if (onWheel) {
         this.speedMps = wheel
       } else {
@@ -175,6 +190,8 @@ export class JourneyLayer implements PlanLayer {
         this.speedMps = stepSpeed(this.speedMps, power ?? 0, grade, Math.min(dt, 2), this.bike)
       }
       this.rideM += this.speedMps * dt
+      // back at base camp, the climb is over: not a metre more than the mountain has
+      if (this.climb !== null) this.rideM = Math.min(this.rideM, Math.max(0, course.lengthM - this.opts.startM))
     } else if (input.now - this.lastAdvanceAt > STOPPED_AFTER_MS) {
       // moving time has stopped (paused): the dot is standing still
       this.speedMps = 0
@@ -208,6 +225,7 @@ export class JourneyLayer implements PlanLayer {
         kmDone: Math.round(atM / 1000),
         kmLeft: Math.max(0, Math.round((course.lengthM - atM) / 1000)),
         ...(this.loop ? { loop: true } : {}),
+        ...(course.summit ? { climb: { ele: Math.round(sampleAt(course.route.profile, atM).ele), down: atM > course.summit.atM } } : {}),
       }
     }
     const upcoming = this.milestoneAt(this.passed)
@@ -237,7 +255,7 @@ export class JourneyLayer implements PlanLayer {
     const cue = base.cue ?? (milestone ? milestoneCue(milestone) : null)
     // just for the view: the ride is the flat road's, with nothing of where in it
     if (flat) return { ...flat, cue, journey, milestone }
-    const road: ErgOffDesired = { mode: 'sim', gradePct }
+    const road: ErgOffDesired = { mode: 'sim', gradePct: this.climb === null ? gradePct : trainerGrade(gradePct) }
     return {
       ...base,
       // the rider rides the road: the trainer feels its grade (a workout's ERG-off step shows it as its road)
@@ -246,7 +264,7 @@ export class JourneyLayer implements PlanLayer {
       // (on a wheel speed, the ride keeps the wheel's own)
       ...(onWheel ? {} : { speed: this.speedMps }),
       // a coast rolls on past auto-pause only while the trainer rides the real course's grade
-      freewheels: onRoad && terrain === 'real',
+      freewheels: onRoad && terrain === 'real' && this.climb === null,
       ...(base.altitude === undefined || base.altitude === null ? { altitude: journey.ele } : {}),
       ...(base.grade === undefined || base.grade === null ? { grade: gradePct } : {}),
       ...(this.opts.gps ? { lat: here.lat, lon: here.lon } : {}),
@@ -258,6 +276,12 @@ export class JourneyLayer implements PlanLayer {
 }
 
 export function milestoneCue(m: MilestoneEvent): string {
+  if (m.climb) {
+    const high = `${m.climb.ele.toLocaleString('en-US')} m (${Math.round(m.climb.ele / 0.3048).toLocaleString('en-US')} ft)`
+    if (m.kind === 'summit') return `The top of ${m.journeyName}, ${high}. Halfway: now get back down.`
+    if (m.kind === 'finish') return `${m.name}: up ${m.journeyName} and back down, in one ride.`
+    return `${m.name} · ${high}${m.climb.down ? ', on the way down' : ''}.`
+  }
   if (m.loop) return m.kind === 'finish' ? `Once round the ${m.journeyName}. The road goes on.` : `${m.kind === 'summit' ? `Top of ${m.name}` : m.name} · ${m.kmLeft} km to the end of the lap.`
   switch (m.kind) {
     case 'finish':

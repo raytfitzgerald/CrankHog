@@ -103,7 +103,7 @@ export function JourneysSection() {
                   {g.name} · {km(g.lengthM)}
                 </option>
               ))}
-              {NATURE.map((n) => (
+              {NATURE.filter((n) => n.loop).map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.name} · {km(n.lengthM)} a lap
                 </option>
@@ -159,7 +159,7 @@ export function JourneysSection() {
 
       <Section title="Where the roads come from">
         <p className="py-3 text-sm text-ink-dim">
-          Roads: © OpenStreetMap contributors, available under the Open Database License, routed for bikes with BRouter. Elevation: NASA SRTM. The roads ship with the app, so riding a journey sends nothing anywhere.
+          Roads: © OpenStreetMap contributors, available under the Open Database License, routed for bikes with BRouter. Elevation: NASA SRTM. Everest: Copernicus DEM © DLR and Airbus, provided by the European Union and ESA, with modified Copernicus Sentinel data. The roads ship with the app, so riding a journey sends nothing anywhere.
         </p>
       </Section>
 

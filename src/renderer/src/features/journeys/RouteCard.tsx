@@ -19,6 +19,7 @@ import { Segmented } from '../../ui/Segmented'
 import { carryOnByDefault, courseOf, partwayJourney } from './route-partway'
 import { useRideableJourneys } from './rideable'
 import { isLoop } from '@core/journeys/course'
+import { useEverest } from '../../journeys/use-everest'
 import { NO_FLAT_COURSE, flatCourseForBuild, flatCoursesOffered, type FlatCourse } from '@core/journeys/flat-courses'
 import { isNative } from '../../platform/native'
 import { FlatCourseThumb } from './FlatCourseThumb'
@@ -32,6 +33,7 @@ import { FlatCourseThumb } from './FlatCourseThumb'
 // picked in the chooser's Flat group, kept as `journeys.flatCourse`, and only with Map on Strava on.
 
 const AHEAD_M = 40_000
+const EVEREST = NATURE.find((n) => n.summit)
 
 /** The next stretch of a journey's road, from where the rider is. */
 async function aheadThumb(courseId: string, fromM: number): Promise<RouteThumb | null> {
@@ -106,7 +108,7 @@ export function RouteCard({ className }: { className?: string }) {
     if (meta)
       return {
         name: meta.name,
-        line: `${partway ? 'from the start · ' : ''}${km(meta.lengthM)}${meta.loop ? ' a lap' : ''} · ↑ ${formatElevation(meta.gainM, units)}`,
+        line: `${partway ? 'from the start · ' : ''}${km(meta.lengthM)}${meta.loop ? ' a lap' : meta.summit ? ' there and back' : ''} · ↑ ${formatElevation(meta.gainM, units)}`,
         tag: meta.kind === 'grand' ? 'New journey' : meta.kind === 'nature' ? 'Nature route' : null,
         thumb: ahead,
       }
@@ -251,6 +253,8 @@ function RouteChooser({
   onCloseAutoFocus: (e: Event) => void
 }) {
   const thumbs = useJourneyThumbs(journeys)
+  // only once it can be climbed: the Routes page says what it takes
+  const everest = useEverest()
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} onCloseAutoFocus={onCloseAutoFocus} title="Choose your route" description="Where this ride goes. ERG steps keep their watts; free ride steps ride the road’s climbs.">
       <div className="-mx-3" data-testid="route-chooser">
@@ -299,7 +303,10 @@ function RouteChooser({
         {enabled && (
           <>
             <Group label="Nature routes" />
-            {NATURE.map((n) => (
+            {everest.ready && EVEREST && (
+              <Row current={current} onPick={onPick} c={{ kind: 'drop', courseId: EVEREST.id }} title={EVEREST.name} line={`${km(EVEREST.lengthM)} there and back · ↑ ${formatElevation(EVEREST.gainM, units)} · on foot, from Base Camp`} icon="nature" />
+            )}
+            {NATURE.filter((n) => !n.summit).map((n) => (
               <Row
                 current={current}
                 onPick={onPick}
