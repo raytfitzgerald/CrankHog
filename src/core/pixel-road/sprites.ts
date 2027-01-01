@@ -467,7 +467,6 @@ export function rasterSprite(key: SpriteKey): Sprite {
     if (look) {
       Wd.bars(pen, look.bike, K.frameFar)
       Wd.lugs(pen, look.bike, [seatTop, headTop, headBot])
-      if (look.bike.frame === 'chariot') Wd.chariot(pen, look.bike)
       // the rocket bike is a road bike with a rocket on a rack over the back wheel (its flame is an extra: extras/bikes.ts)
       if (look.bike.frame === 'rocket') rocketPack(pen, look.bike)
     } else {
@@ -507,7 +506,6 @@ export function rasterSprite(key: SpriteKey): Sprite {
     }
     if (armOverHead) lateArm = nearArmDraw
     else nearArmDraw()
-    if (look && look.bike.frame === 'chariot') Wd.horse(pen, look.bike)
   }
 
   const [hx, hy] = P(head[0], head[1])
@@ -556,7 +554,6 @@ export function rasterSprite(key: SpriteKey): Sprite {
   // details after the outline, so they stay crisp
   if (look) {
     Wd.helmetDetails(body, look.helmet, X, Y, K, look.eyewear, Wd.faceStyle(look.jersey))
-    if (look.bike.frame === 'chariot') Wd.horseEye({ body, P, L: () => undefined })
   } else if (K.head === 'human') {
     body.rect(X - 2, Y - 4, 3, 1, K.stripe)
     body.rect(X + 1, Y, 3, 1, NIGHT)

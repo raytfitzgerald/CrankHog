@@ -72,6 +72,8 @@ export interface ShopState {
   still: boolean
   /** Off the bike (the avatar): what a bike does, on a loop. */
   preview: boolean
+  /** Left standing with nobody on it (the avatar beside it). */
+  parked: boolean
 }
 
 export interface ShopWheel {

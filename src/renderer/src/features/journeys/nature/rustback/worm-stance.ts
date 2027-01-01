@@ -29,6 +29,8 @@ const ABOVE_M = 0.2
 /** Where the bike lies: along one plate, its nose down a little as the plate is. */
 export const BIKE = { left: 0.5, back: 2, up: 0.28, over: 82, nose: 7 } as const
 const HOP_M = 0.35
+/** A horse isn't strapped down on its side: it goes under the sand as they step off it, and comes up again under them, m. */
+const UNDER_M = 3
 
 const [_a, _b, _c, _q, _q2, _m] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Matrix4()]
 
@@ -72,9 +74,14 @@ export class WormStance {
       rig.model.position.lerpVectors(from, rig.model.position.clone(), on)
       rig.model.position.y += HOP_M * Math.sin(Math.PI * on)
       const { bikeGroup } = rig
-      bikeGroup.position.lerp(_a.set(BIKE.left, BIKE.up + BIKE.left * slope - UNDER[this.who].bike, -BIKE.back), on)
-      _q.setFromAxisAngle(Z, (BIKE.over * Math.PI) / 180 + Math.atan(slope)).premultiply(_q2.setFromAxisAngle(X, (BIKE.nose * Math.PI) / 180))
-      bikeGroup.quaternion.slerp(_q, on)
+      if (rig.mounted) {
+        bikeGroup.position.y -= UNDER_M * on
+        bikeGroup.visible = on < 1
+      } else {
+        bikeGroup.position.lerp(_a.set(BIKE.left, BIKE.up + BIKE.left * slope - UNDER[this.who].bike, -BIKE.back), on)
+        _q.setFromAxisAngle(Z, (BIKE.over * Math.PI) / 180 + Math.atan(slope)).premultiply(_q2.setFromAxisAngle(X, (BIKE.nose * Math.PI) / 180))
+        bikeGroup.quaternion.slerp(_q, on)
+      }
       rig.root.updateMatrixWorld(true)
       for (const side of ['l', 'r'] as const) this.put(rig, held.hooks[side], side, on, slope)
     })
@@ -155,6 +162,7 @@ export class WormStance {
     if (this.held?.rig !== rig) return
     rig.root.remove(this.held.hooks.l, this.held.hooks.r)
     rig.bikeGroup.position.x = rig.bikeGroup.position.z = 0
+    rig.bikeGroup.visible = true
     this.held = null
   }
 

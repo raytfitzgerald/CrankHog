@@ -3,12 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderFemaleUrl from './rider-female.glb?url'
 import riderUrl from './rider.glb?url'
-import { canStand, isRider, NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
+import { canStand, gallops, isRider, NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
 import type { Emote } from '@core/avatar/animate'
 import { waveLift, waveSwing, type Gesture } from '@core/hogbucks/moments'
 import { disposeTree } from './dispose'
 import { buildArmour, type Joints } from './wardrobe/armour'
-import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buildWheel, dropsGrip, gripHalfWidth, hasDrops, isFlatBar } from './wardrobe/bikes'
+import { TUBE_SCALE, barClamp, barCurve, buildSuspensionFork, buildWheel, dropsGrip, gripHalfWidth, hasDrops, isFlatBar } from './wardrobe/bikes'
 import { buildBottle, buildChainring, buildComputer, buildDrivetrain, buildHoods, buildSaddle } from './wardrobe/bike-parts'
 import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
@@ -52,6 +52,8 @@ export interface RiderMotion {
   still?: boolean
   /** Off the bike (the avatar): a shop bike shows what it does on a loop. */
   preview?: boolean
+  /** Left standing with nobody on it, beside the rider (the avatar's). */
+  parked?: boolean
   /**
    * A hand off the bars for a moment a friend watching set off (core/hogbucks/moments.ts riderGesture): a wave, the
    * bottle caught, drunk from and tossed, or both arms windmilling on a banana peel; and the dares': stiff-armed with
@@ -371,6 +373,10 @@ export class RiderRig {
   private bar = new THREE.Vector3()
   /** The bike's frame, for its bars: on bullhorns (track, TT) there are no drops, so the hands stay on the hoods; on a flat bar, on the grips. */
   private frame: BikeLook['frame'] = 'road'
+  /** Whether what they ride is alive: a horse, a war hog, or the chariot's pair. */
+  get mounted(): boolean {
+    return gallops(this.frame)
+  }
   /** Which body this is. */
   sex: Sex = 'male'
   /** The bike and everything on it (not the shadow): the avatar stands it beside the rider. */
@@ -423,7 +429,7 @@ export class RiderRig {
   private shopContacts: [number, number] | null = null
   private handAt: THREE.Vector3 | null = null
   private seatForPet: THREE.Object3D | null = null
-  private readonly shopState: ShopState = { crank: 0, speedMps: 0, gradePct: 0, moving: false, still: false, preview: false }
+  private readonly shopState: ShopState = { crank: 0, speedMps: 0, gradePct: 0, moving: false, still: false, preview: false, parked: false }
   /** How far into each gesture the arms are (0 on the bars, 1 posed), eased; and each one's latest time. */
   private readonly gw = Object.fromEntries(GESTURE_KINDS.map((k) => [k, 0])) as Record<GestureKind, number>
   private readonly gt = Object.fromEntries(GESTURE_KINDS.map((k) => [k, { t: 0, u: 0 }])) as Record<GestureKind, { t: number; u: number }>
@@ -854,7 +860,7 @@ export class RiderRig {
     }
 
     if (drops) add(buildHoods(bar, black))
-    if (!flat && look.frame !== 'chariot') {
+    if (!flat) {
       if (look.frame !== 'tt') add(buildComputer(bar, black))
       if (look.frame !== 'track') add(buildBottle(BB, htBot, look.frame === 'gold' ? look.colour : look.trim, black))
     }
@@ -867,7 +873,6 @@ export class RiderRig {
       add(w)
       this.wheels.push(w)
     }
-    if (look.frame === 'chariot') add(buildChariot(look, REAR_AXLE, WHEEL_R, bar))
 
     // the crankset turns as one; the pedals are placed each frame
     this.cranks.position.copy(BB)
@@ -1270,6 +1275,7 @@ export class RiderRig {
       st.moving = m.speedMps > 0.2
       st.still = still
       st.preview = !!m.preview
+      st.parked = !!m.parked
       this.lift = this.shop.update(dt, st)
     }
 

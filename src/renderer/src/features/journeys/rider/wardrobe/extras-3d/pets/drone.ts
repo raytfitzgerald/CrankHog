@@ -129,6 +129,7 @@ export function drone(): Pet {
   const glow = new Particles(rot.length, true, puffTex())
   g.add(glow.obj)
   const gim = new THREE.Group()
+  gim.name = 'gimbal'
   gim.position.set(0, -0.034, 0.105)
   const yoke = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0048, 10, 28, Math.PI), metal)
   gim.add(yoke)

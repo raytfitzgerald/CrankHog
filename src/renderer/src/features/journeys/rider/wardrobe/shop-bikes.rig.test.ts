@@ -3,6 +3,7 @@ import type * as Loader from 'three/addons/loaders/GLTFLoader.js'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { BRAND } from '@core/pixel-road/palettes'
 import { canStand, hasWheels, resolveLook, SHOP_FRAMES, type Look, type Outfit } from '@core/wardrobe'
+import { WormStance } from '../../nature/rustback/worm-stance'
 import { RiderRig, type RiderMotion } from '../rider-rig'
 import { Extras3D, extraIds } from './extras-3d/frame'
 import { ITEMS } from './extras-3d/items'
@@ -32,6 +33,9 @@ beforeAll(() => {
   const ctx = new Proxy({}, { get: (_t, k) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 10 }) : () => undefined), set: () => true })
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
 })
+
+/** Everything with a rig of its own: the shop's, and the Spartan war chariot, which isn't for sale. */
+const RIGS = [...SHOP_FRAMES, 'chariot'] as const
 
 const look = (frame: string, o: Partial<Outfit> = {}, sex: 'male' | 'female' = 'male'): Look => {
   const l = resolveLook({ bike: `bike.${frame}`, ...o }, '#1e59cd')
@@ -71,7 +75,7 @@ async function rigFor(frame: string, o: Partial<Outfit> = {}, sex: 'male' | 'fem
 describe('the shop’s bikes in 3D', () => {
   it('puts the feet on the pedals all the way round, on every shop bike and both bodies', async () => {
     for (const sex of ['male', 'female'] as const)
-      for (const f of SHOP_FRAMES) {
+      for (const f of RIGS) {
         const rig = await rigFor(f, {}, sex)
         for (let k = 0; k < 8; k++) {
           at(rig, (k / 8) * Math.PI * 2)
@@ -82,7 +86,7 @@ describe('the shop’s bikes in 3D', () => {
 
   it('puts the hands on the bars, or out for balance on the unicycle, on both bodies', async () => {
     for (const sex of ['male', 'female'] as const)
-      for (const f of SHOP_FRAMES) {
+      for (const f of RIGS) {
         const rig = await rigFor(f, {}, sex)
         at(rig, 1)
         for (const a of inside(rig).arms) {
@@ -97,7 +101,7 @@ describe('the shop’s bikes in 3D', () => {
   }, 60_000)
 
   it('stands every wheel on the road, rear behind front', async () => {
-    for (const f of SHOP_FRAMES) {
+    for (const f of RIGS) {
       const rig = await rigFor(f)
       at(rig, 0)
       const r = inside(rig).wheelR
@@ -108,7 +112,7 @@ describe('the shop’s bikes in 3D', () => {
   }, 60_000)
 
   it('never scales a bone: a new seat is the bones turned and the hips moved', async () => {
-    for (const f of SHOP_FRAMES) {
+    for (const f of RIGS) {
       const rig = await rigFor(f)
       // each bone's scale as the model has it (a hair off 1 in the file), held whatever the bike does
       const was = new Map<THREE.Object3D, THREE.Vector3>()
@@ -124,7 +128,7 @@ describe('the shop’s bikes in 3D', () => {
   }, 60_000)
 
   it('keeps the rider in the seat on the bikes nobody stands on', async () => {
-    for (const f of SHOP_FRAMES) {
+    for (const f of RIGS) {
       const rig = await rigFor(f)
       at(rig, 0)
       const seated = world(rig.bone('pelvis'))
@@ -239,6 +243,67 @@ describe('the shop’s bikes in 3D', () => {
     }
   })
 
+  it('gallops the chariot’s pair ahead of a car that rolls level, hooves on the road, and stands them at a stop', async () => {
+    const rig = await rigFor('chariot')
+    const horses: THREE.Bone[] = []
+    rig.bikeGroup.traverse((o) => {
+      if (o.name === 'loin') horses.push(o as THREE.Bone)
+    })
+    expect(horses).toHaveLength(2)
+    const ride = (n: number, m: Partial<RiderMotion>) =>
+      Array.from({ length: n }, () => {
+        rig.update(0.05, { ...SEATED, cadence: 90, speedMps: 8, ...m })
+        expect(Math.abs(rig.bikeGroup.position.y)).toBeLessThan(1e-9)
+        return horses.map((h) => h.position.y)
+      })
+    const spread = (ys: number[]) => Math.max(...ys) - Math.min(...ys)
+    const going = ride(60, {}).slice(30)
+    for (const i of [0, 1]) expect(spread(going.map((y) => y[i]!))).toBeGreaterThan(0.02)
+    // out of step with each other, as a pair is
+    expect(going.some((y) => Math.abs(y[0]! - y[1]!) > 0.01)).toBe(true)
+    // over a stride some hoof meets the road and none goes through it
+    let lowest = Infinity
+    for (let k = 0; k < 16; k++) {
+      at(rig, (k / 16) * Math.PI * 2, { cadence: 90, speedMps: 8 })
+      rig.bikeGroup.updateMatrixWorld(true)
+      rig.bikeGroup.traverse((o) => {
+        if (o instanceof THREE.SkinnedMesh) lowest = Math.min(lowest, new THREE.Box3().setFromObject(o, true).min.y)
+      })
+    }
+    expect(lowest).toBeGreaterThan(-0.03)
+    expect(lowest).toBeLessThan(0.03)
+    const stopped = ride(80, { cadence: 0, speedMps: 0 })
+    expect(Math.abs(stopped[79]![0]! - stopped[78]![0]!)).toBeLessThan(1e-3)
+    // under Reduce Motion the legs still turn with the pedals, but nothing bounds
+    const held = ride(60, { still: true }).slice(40)
+    expect(spread(held.map((y) => y[0]!))).toBeLessThan(1e-3)
+  }, 30_000)
+
+  it('sends horses under the sand for a ride on the giant worm, and lays a bike along its back', async () => {
+    for (const f of ['road', 'horse', 'warhog', 'chariot']) {
+      const rig = await rigFor(f)
+      const alive = f !== 'road'
+      expect(rig.mounted, f).toBe(alive)
+      const stance = new WormStance()
+      const on = (k: number) => {
+        at(rig, 0)
+        stance.pose(rig, k, 0.016, 2)
+        return rig.bikeGroup
+      }
+      const half = on(0.5)
+      expect(half.visible, f).toBe(true)
+      if (alive) expect(half.position.y, f).toBeLessThan(-1)
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(half.quaternion).y
+      if (alive) expect(up, f).toBeGreaterThan(0.99)
+      else expect(up, f).toBeLessThan(0.9)
+      expect(on(1).visible, f).toBe(!alive)
+      // set down again, as they were
+      const after = on(0)
+      expect(after.visible, f).toBe(true)
+      expect(after.position.length(), f).toBeLessThan(0.15)
+    }
+  }, 30_000)
+
   it('floats the hoverboard over the road, bobbing slowly, and holds it under Reduce Motion', async () => {
     const rig = await rigFor('hover')
     const ys: number[] = []
@@ -260,7 +325,7 @@ describe('the shop’s bikes in 3D', () => {
       return hsl.s > 0.25 && hsl.l > 0.55 && (hsl.h >= 300 / 360 || hsl.h <= 15 / 360)
     }
     const his = new Set([new THREE.Color(BRAND.hog).getHex(), new THREE.Color(BRAND.hogShade).getHex()])
-    for (const f of SHOP_FRAMES) {
+    for (const f of RIGS) {
       const rig = await rigFor(f)
       let hog = false
       rig.bikeGroup.traverse((o) => {
@@ -274,7 +339,7 @@ describe('the shop’s bikes in 3D', () => {
   }, 60_000)
 
   it('puts the wheels extras on each bike’s own wheels at their own size, and none on castors or where there are no wheels', async () => {
-    for (const f of ['road', ...SHOP_FRAMES]) {
+    for (const f of ['road', ...RIGS]) {
       const rig = await rigFor(f)
       const extras = new Extras3D(rig)
       const spots = extras.k.wheelSpots
