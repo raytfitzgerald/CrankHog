@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.32.0',
+    title: 'Two more nature routes: Rustback Canyon, a red rock desert, and Cindermaw Island, a volcano.',
+    points: [
+      'Rustback Canyon follows a river between striped walls, under an arch and through a slot, up to the dunes on the rim.',
+      'Cindermaw Island climbs through jungle, over the volcano’s rim beside a lava lake, and home along the coast.',
+      'Ride 100 km in all in the canyon for a sandworm pet, or on the island for a lava rocket on your bike.',
+      'The 3D view no longer stalls for a moment while it builds some riders.',
+    ],
+  },
+  {
     version: '2.31.0',
     title: 'Operation Hoarfrost has a new reward: an arctic outfit and a snowmobile.',
     points: [
