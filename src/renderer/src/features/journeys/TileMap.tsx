@@ -1223,9 +1223,9 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         const cm = m + dir * (watchedRef.current ? (watchedGap ?? 0) : advanceRideAlong(performance.now(), ftpRef.current).gapM)
         coachHeading.s ??= damped(roadHeading(cm, dir))
         const cBefore = coachHeading.s.value
-        const ch = dampAngle(coachHeading.s, roadHeading(cm, dir), 0.3, dt)
-        // on the giant worm's back too, once it has come up under them
-        const on = worm?.others(cm - m, COACH_LINE_M - RIDER_LINE_M)
+        const ch = dampAngle(coachHeading.s, off ? way : roadHeading(cm, dir), 0.3, dt)
+        // on the giant worm's back too, hooked in beside the rider
+        const on = worm?.coach(cm - m, COACH_LINE_M - RIDER_LINE_M, speed, dt)
         const at = on ? m + on.alongM : cm
         const c = along(roadAt(at), ch + 90, RIDER_LINE_M + (on ? on.sideM : COACH_LINE_M - RIDER_LINE_M))
         const cLean = damp(coachHeading.lean, dt > 0 ? leanInto(speed, turnTo(cBefore, ch) / dt) : 0, 0.3, dt)
@@ -1242,6 +1242,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
           effort: 0.75,
           lean: cLean,
           deck: set(at),
+          pose: on?.pose,
         }
       }
       // what friends watching set off on the road: the room's moments, the rider's or the friend's being watched

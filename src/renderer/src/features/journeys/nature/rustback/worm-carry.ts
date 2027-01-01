@@ -34,7 +34,7 @@ const WINDS_M = 92
 /** The rider rides on the right of the road. */
 const RIGHT_M = 1
 /** On their feet, or back on the bike, in this long, s. */
-const STANDS_S = 1.5
+export const STANDS_S = 1.5
 /** Off it goes from under them: how fast it gets to, faster than they are, and how soon. */
 const LEAVES_MPS = 0.85
 const LEAVES_IN_S = 1.6

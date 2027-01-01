@@ -6,6 +6,7 @@ import { sandwalkNow } from '../../../../finds/sandwalk-now'
 import { dressedLook, wardrobeStore } from '../../../../wardrobe/store'
 import type { RiderRig } from '../../rider/rider-rig'
 import { ease, SIZE, WormCarry } from './worm-carry'
+import { hookedIn, slopes, WormMate } from './worm-mate'
 import { wormNow } from './worm-now'
 import { WormStance } from './worm-stance'
 
@@ -38,6 +39,9 @@ export class WormRide {
   private suit: { from: Look; on: Look } | null = null
   private made: { from: Look; on: Look } | null = null
   private readonly stance = new WormStance()
+  private readonly mate = new WormMate()
+  private readonly mateStance = new WormStance('coach')
+  private mateOn = { over: 0, slope: 0 }
 
   constructor(
     private readonly path: RoadPath,
@@ -92,6 +96,23 @@ export class WormRide {
     return { alongM: s * SIZE, sideM: sideM - carry.wound(s), up: carry.over(s, sideM) }
   }
 
+  /** The coach, `gapM` ahead of the rider and `sideM` to their right: beside them on its back, and then how they stand there. */
+  coach(gapM: number, sideM: number, speed: number, dt: number): { alongM: number; sideM: number; up: number; pose?: (rig: RiderRig, dt: number) => void } {
+    const { carry } = wormNow
+    const { state, near } = sandwalkNow
+    const alongM = this.mate.step(gapM, speed, dt, carry, state === 'crossing' ? near : 0, this.still())
+    if (!carry) return { alongM, sideM, up: 0, pose: this.poseMate }
+    const s = alongM / SIZE
+    const up = carry.over(s, sideM)
+    this.mateOn = { over: up, slope: slopes(carry, alongM, sideM) }
+    return { alongM, sideM: sideM - carry.wound(s), up, pose: this.poseMate }
+  }
+
+  private readonly poseMate = (rig: RiderRig, dt: number): void => {
+    const { over, slope } = wormNow.carry ? this.mateOn : { over: 0, slope: 0 }
+    this.mateStance.pose(rig, wormNow.carry ? hookedIn(this.mate) : 0, this.still() ? 0 : dt, over, slope)
+  }
+
   /** Puts them on their feet on its back, the hooks in their hands. Once the rig has its own pose, each frame. */
   readonly pose = (rig: RiderRig, dt: number): void => {
     const { carry } = wormNow
@@ -125,14 +146,15 @@ export class WormRide {
     return this.made
   }
 
-  /** What the rider will wear on its back and hold, to be got ready before they're there. */
+  /** What the rider will wear on its back, and what they and the coach will hold, to be got ready before they're there. */
   ready(own: Look): { look: Look; held: THREE.Object3D[] } {
-    return { look: this.dress(own).on, held: this.stance.hooks() }
+    return { look: this.dress(own).on, held: [...this.stance.hooks(), ...this.mateStance.hooks()] }
   }
 
   dispose(): void {
     wormNow.carry = null
     sandwalkNow.drawn = false
     this.stance.dispose()
+    this.mateStance.dispose()
   }
 }
