@@ -20,6 +20,10 @@ export interface Stuff {
   glow: number
   /** Its own paint: `q` is the place on the part, m; it may change `c` (colour), `h` (height, m) and `ro` (roughness). */
   paint?: string
+  /** Moves the place its paint reads along x and z, m, so two parts of one shape don't come out alike. */
+  shift?: number
+  /** Makes the material of its paint, when that isn't the ordinary one here (lavawalker/crust.ts). */
+  make?: () => THREE.Material
   /** Functions its paint calls. */
   pars?: string
 }
@@ -114,6 +118,8 @@ function sewn(parts: readonly { mesh: THREE.Mesh; at: THREE.Matrix4 }[]): THREE.
       const o = (c + i) * 3
       p.fromBufferAttribute(P, i)
       p.toArray(place, o)
+      place[o]! += stuff.shift ?? 0
+      place[o + 2]! += stuff.shift ?? 0
       p.applyMatrix4(at).toArray(pos, o)
       n.fromBufferAttribute(N, i).applyMatrix3(turn).normalize().toArray(nor, o)
       if (C) col.set([C.getX(i), C.getY(i), C.getZ(i)], o)
@@ -162,7 +168,10 @@ export function fused(made: THREE.Group): THREE.Group {
     const key = stuff.paint ?? ''
     by.set(key, [...(by.get(key) ?? []), { mesh, at: mesh.matrixWorld.clone() }])
   })
-  for (const [paint, parts] of by) out.add(new THREE.Mesh(sewn(parts), paint ? paintedMaterial(paint, (parts[0]!.mesh.userData.stuff as Stuff).pars) : plainMaterial()))
+  for (const [paint, parts] of by) {
+    const { make, pars } = parts[0]!.mesh.userData.stuff as Stuff
+    out.add(new THREE.Mesh(sewn(parts), make?.() ?? (paint ? paintedMaterial(paint, pars) : plainMaterial())))
+  }
   for (const m of whole) {
     const at = m.matrixWorld.clone()
     out.add(m)

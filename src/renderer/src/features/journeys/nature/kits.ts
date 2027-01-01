@@ -1,9 +1,11 @@
-import type { Cover, CountryHour, CountryLook, RoadPath } from '@core/nature'
+import type { Cover, CountryHour, CountryLook, Part, RoadPath } from '@core/nature'
 import type * as THREE from 'three'
 import { bristlefernKit } from './bristlefern/kit'
+import { cindermawKit } from './cindermaw/kit'
 import type { CountryUniforms } from './country-shaders'
 import { everestKit } from './everest/kit'
 import type { GroundUniforms } from './ground-material'
+import { rustbackKit } from './rustback'
 import type { SkyUniforms } from './sky-and-water'
 
 // What a country draws its own way. One without a kit is drawn as the Tuskhorn
@@ -30,12 +32,22 @@ export interface ExtrasFrame {
   /** Stops under Reduce Motion. */
   seconds: number
   amount: number
+  /** The light everything's asked for in. */
+  hour: CountryHour
 }
 
 /** What else there is: the sea, smoke, animals. Placed in the country's metres (x east, y up, z south). */
 export interface Extras {
   readonly group: THREE.Group
-  update: (f: ExtrasFrame) => void
+  /** Returns how much of it is still on its way, if it has to wait for any. */
+  update: (f: ExtrasFrame) => number | void
+  /** The file its pieces are built from has come (countries.ts `builds`); then each piece it asked for. */
+  file?: (file: Uint8Array) => void
+  got?: (id: string, part: Part, hour: CountryHour) => void
+  /** Pictures of its own to take before the frame, seen from `camera`. */
+  takePictures?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void
+  /** How much the ground lights the riders from below, on top of the country's own light: 0 to 1, and in what colour. */
+  uplight?: () => { much: number; colour: THREE.Color }
   /** The light changed. `plain` is false under the shop's weather and its moon, when the sky's `look` isn't what's up. */
   lit: (look: CountryLook, plain: boolean) => void
   /** A climber has hold of the rope here (m east and north), lifted this far from where it hangs; null for nobody. */
@@ -52,6 +64,8 @@ export interface KitContext {
   groundAt: (x: number, y: number) => number | null
   /** What's seen in the lakes is on this layer too. */
   mirrored: number
+  /** Asks for a piece of the country's own scenery by name. */
+  ask: (id: string) => void
 }
 
 export interface CountryKit {
@@ -69,4 +83,6 @@ export interface CountryKit {
 export const KITS: Readonly<Record<string, () => CountryKit>> = {
   'bristlefern-coast': bristlefernKit,
   everest: everestKit,
+  'rustback-canyon': rustbackKit,
+  'cindermaw-island': cindermawKit,
 }

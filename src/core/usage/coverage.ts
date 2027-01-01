@@ -22,6 +22,7 @@ export const FEATURES: Readonly<Record<string, Counted>> = {
   calendar: 'screens',
   community: 'screens',
   devices: ['ride.start'],
+  finds: ['ride.find'],
   fitness: 'screens',
   fuel: ['fuel.log'],
   garmin: 'database',

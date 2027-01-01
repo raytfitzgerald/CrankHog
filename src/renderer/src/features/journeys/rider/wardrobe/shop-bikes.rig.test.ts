@@ -3,6 +3,7 @@ import type * as Loader from 'three/addons/loaders/GLTFLoader.js'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { BRAND } from '@core/pixel-road/palettes'
 import { canStand, hasWheels, resolveLook, SHOP_FRAMES, type Look, type Outfit } from '@core/wardrobe'
+import { WormStance } from '../../nature/rustback/worm-stance'
 import { RiderRig, type RiderMotion } from '../rider-rig'
 import { Extras3D, extraIds } from './extras-3d/frame'
 import { ITEMS } from './extras-3d/items'
@@ -278,6 +279,31 @@ describe('the shop’s bikes in 3D', () => {
     expect(spread(held.map((y) => y[0]!))).toBeLessThan(1e-3)
   }, 30_000)
 
+  it('sends horses and the snowmobile under the sand for a ride on the giant worm, and lays a bike along its back', async () => {
+    for (const f of ['road', 'horse', 'warhog', 'chariot', 'hoarfrost']) {
+      const rig = await rigFor(f)
+      const under = f !== 'road'
+      expect(rig.cantLie, f).toBe(under)
+      const stance = new WormStance()
+      const on = (k: number) => {
+        at(rig, 0)
+        stance.pose(rig, k, 0.016, 2)
+        return rig.bikeGroup
+      }
+      const half = on(0.5)
+      expect(half.visible, f).toBe(true)
+      if (under) expect(half.position.y, f).toBeLessThan(-1)
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(half.quaternion).y
+      if (under) expect(up, f).toBeGreaterThan(0.99)
+      else expect(up, f).toBeLessThan(0.9)
+      expect(on(1).visible, f).toBe(!under)
+      // set down again, as they were
+      const after = on(0)
+      expect(after.visible, f).toBe(true)
+      expect(after.position.length(), f).toBeLessThan(0.15)
+    }
+  }, 30_000)
+
   it('floats the hoverboard over the road, bobbing slowly, and holds it under Reduce Motion', async () => {
     const rig = await rigFor('hover')
     const ys: number[] = []
@@ -343,6 +369,39 @@ describe('the shop’s bikes in 3D', () => {
     }
   }, 60_000)
 
+  it('throws the lava rocket’s drops from its nozzle, leaning through a bend on a climb', async () => {
+    const rig = await rigFor('road')
+    const extras = new Extras3D(rig)
+    extras.wear(look('road', { bits: 'bits.lava-rocket' }))
+    const was = [rig.root.position.clone(), rig.root.rotation.clone()] as const
+    rig.root.rotation.order = 'YXZ'
+    // round a bend of 25 m, a couple of metres a frame
+    for (let i = 0; i < 24; i++) {
+      const a = i * 0.08
+      rig.root.position.set(Math.sin(a) * 25 - 25, i * 0.15, Math.cos(a) * 25)
+      rig.root.rotation.set(-0.07, a + Math.PI / 2, 0.2)
+      extras.update(0.1, { speedMps: 8, effort: 1.4, gradePct: 7, moving: true, still: false, overFtp: true })
+    }
+    extras.group.updateMatrixWorld(true)
+    rig.root.updateMatrixWorld(true)
+    let nozzle: THREE.Vector3 | null = null
+    rig.root.traverse((o) => {
+      if (((o as THREE.Mesh).material as THREE.ShaderMaterial | undefined)?.uniforms?.burn) nozzle = o.getWorldPosition(new THREE.Vector3())
+    })
+    let near = Infinity
+    const p = new THREE.Vector3()
+    extras.group.traverse((o) => {
+      const pts = o as THREE.Points
+      if (!pts.isPoints) return
+      const [pos, col] = [pts.geometry.getAttribute('position'), pts.geometry.getAttribute('pcolor')]
+      for (let i = 0; i < pos.count; i++) if (col.getW(i) > 0.9) near = Math.min(near, p.fromBufferAttribute(pos, i).applyMatrix4(pts.matrixWorld).distanceTo(nozzle!))
+    })
+    expect(near).toBeLessThan(0.08)
+    extras.dispose()
+    rig.root.position.copy(was[0])
+    rig.root.rotation.copy(was[1])
+  }, 60_000)
+
   it('burns nothing in or near the rickshaw’s cab in 3D, whatever fire the rider wears, and lays every trail behind it', async () => {
     const rig = await rigFor('rickshaw')
     // the cab, its hood and Sir Loin, in the rider's own frame
@@ -365,7 +424,7 @@ describe('the shop’s bikes in 3D', () => {
       })
       return n
     }
-    for (const id of ['back.jetpack', 'back.greatsword', 'pet.dragon', 'pet.elder', 'pet.phoenix']) {
+    for (const id of ['bits.lava-rocket', 'back.jetpack', 'back.greatsword', 'pet.dragon', 'pet.elder', 'pet.phoenix']) {
       const [slot] = id.split('.') as [keyof Outfit]
       const l = look('rickshaw', { [slot]: id })
       const extras = new Extras3D(rig)

@@ -10,7 +10,7 @@ import type { Sprite } from '../sprites'
 import { sleeveColour } from '../sprites-wardrobe'
 import { bodyMap, COSTUME_PROPS } from './costume'
 import { layOver, type Pen } from './pen'
-import { BACKS, BITS, FACES, FOAM_ELBOW, HATS, markerMustache, WHEELS } from './rider'
+import { BACKS, BITS, FACES, FOAM_ELBOW, HATS, lavaRocket, markerMustache, WHEELS } from './rider'
 import { HATCH_S, HIP, SHOULDER, STAND_BACK, STAND_HEAD, STAND_HIP, STAND_SHOULDER, type Moment } from './shared'
 import { AURAS, followersOfRidingPet, hatching, PETS, TRAILS } from './world'
 import { bikeExtras, bikeHasExtras, trailShift } from './bikes'
@@ -126,7 +126,8 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, moment: Momen
     pen.use('front')
     pen.line(SHOULDER[0], SHOULDER[1], FOAM_ELBOW[0], FOAM_ELBOW[1], sleeveColour(look), 2)
   }
-  if (bits.kind !== 'none') BITS[bits.kind](pen, m, bits.grow ?? 0)
+  if (bits.kind === 'lava-rocket') lavaRocket(pen, m, look.bike.frame)
+  else if (bits.kind !== 'none') BITS[bits.kind](pen, m, bits.grow ?? 0)
   bikeExtras(pen, look, m)
   pen.attach()
   pen.attach(head[0], head[1])

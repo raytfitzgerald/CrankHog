@@ -6,7 +6,7 @@ import { BANNER, CROWN_ART, CROWN_WORDS, crownBanner, crownWords, fedOf, PET_FUL
 
 const migration = readFileSync(new URL('../../../supabase/migrations/20261224100000_hogbucks_pet_growth.sql', import.meta.url), 'utf8')
 /** The list as it is now: each new pet's migration writes it again. */
-const petList = readFileSync(new URL('../../../supabase/migrations/20270104000000_orca_pet.sql', import.meta.url), 'utf8')
+const petList = readFileSync(new URL('../../../supabase/migrations/20270105000000_sandworm_pet.sql', import.meta.url), 'utf8')
 const fn = (name: string): string => {
   const at = migration.indexOf(`function public.${name}(`)
   return migration.slice(at, migration.indexOf('end $$;', at))

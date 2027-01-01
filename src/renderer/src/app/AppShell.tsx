@@ -18,6 +18,7 @@ import { UpdateReadyLink } from '../features/updates/UpdatesField'
 import { CommunityUpdateGate } from '../features/updates/UpdateGate'
 import { WhatsNewDialog } from '../features/whats-new/WhatsNewDialog'
 import { useGlobalHotkeys } from './hotkeys'
+import { FindAnnouncement } from '../features/finds/FindAnnouncement'
 import { FuelAlarm } from '../features/fuel/FuelAlarm'
 import { ToastHost } from './ToastHost'
 import { GearChip } from '../features/ride/GearChip'
@@ -113,6 +114,7 @@ export function AppShell() {
       </main>
       <MobileTabBar town={town} />
       <ChooserDialog />
+      <FindAnnouncement />
       <FuelAlarm />
       <ToastHost />
       <GearChip />

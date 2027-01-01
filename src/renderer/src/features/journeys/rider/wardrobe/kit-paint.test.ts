@@ -153,8 +153,8 @@ describe('the jersey shader', () => {
     const jerseys = CATALOG.filter((i) => i.slot === 'jersey').map((i) => i.look as JerseyLook)
     const patterns = new Map(jerseys.map((j) => [j.pattern, j]))
     // the kit's patterns, the minutes ladder's five costumes, the shop's eleven and its three riders, and
-    // the mountaineer's jacket, the summit suit and Hoarfrost's snow camo
-    expect(patterns.size).toBe(35)
+    // the mountaineer's jacket, the summit suit, the desert's water suit, the lava suit and Hoarfrost's snow camo
+    expect(patterns.size).toBe(37)
     // a fixed scatter over the jersey: the torso, and out along both arms
     let seed = 7
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647

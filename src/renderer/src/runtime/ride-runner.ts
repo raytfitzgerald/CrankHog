@@ -36,11 +36,14 @@ import { endRoadDrop, wantsRoad } from '../journeys/road'
 import { dropMoments } from '../moments/store'
 import { saveMoments } from '../moments/save'
 import { bridge } from '../platform/bridge'
+import { clearFinds, findsStore } from '../finds/finds'
 import { dismissFuelAlarm, pushToast, rideStore, showFuelAlarm } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { track } from '../usage/track'
 import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
+import { trackLavaWalk } from './lava-walk'
+import { watchSandwalk } from './sandwalk'
 import { gameRideFinished, gameRideOver, gameRideStarted, gameRideThrown } from '@game/runtime'
 
 /** The note that this browser can't keep the screen on goes up once a page load. */
@@ -87,6 +90,9 @@ export class RideRunner {
   private journey: RideJourney | null = null
   /** Watches the ride for its extras (journey stretch, bridges, climbs, Sir Loin's race) until it finishes. */
   private extras: RideExtrasTracker | null = null
+  private offSandwalk: (() => void) | null = null
+  /** Stops watching for the ride over the lava (runtime/lava-walk.ts). */
+  private stopLava: (() => void) | null = null
   private offTick: (() => void) | null = null
   private offSession: (() => void) | null = null
   private lastPublish = 0
@@ -177,6 +183,7 @@ export class RideRunner {
     this.session = session
     this.journey = journey
     this.mission = opts.mission ?? null
+    clearFinds(this.deps.simulated)
     this.remoteShifted = false
     this.flatCourse = !journey && !(plan instanceof RoutePlan) && roadPrefs.gps ? (flatCourseForBuild(roadPrefs.flatCourse, isNative())?.id ?? null) : null
     gameRideStarted()
@@ -189,6 +196,9 @@ export class RideRunner {
       console.warn('crankhog: ride extras not tracked', e)
       this.extras = null
     }
+    this.offSandwalk?.()
+    this.offSandwalk = watchSandwalk({ journey, movingS: () => session.movingSeconds })
+    if (journey && !journey.scenery) this.stopLava = trackLavaWalk({ ftpW: athlete.ftpW, movingS: () => session.movingSeconds })
     // the map and 3D views show the journey, or a route ride's own road (positions from the route ride itself)
     const journeyCourse = journey?.course ?? (opts.plan instanceof RoutePlan ? routeViewCourse(opts.plan.route) : null)
     // and a ride with neither still has a road in 3D: its demo route's, or its flat course's (view-course.ts)
@@ -352,6 +362,7 @@ export class RideRunner {
         workoutName: plan?.kind === 'workout' || plan?.kind === 'ftp-test' ? plan.name : undefined,
         workoutJson: plan?.workoutJson,
         ...(extras ? { extras } : {}),
+        ...(findsStore.getState().ride.length > 0 ? { finds: findsStore.getState().ride } : {}),
         ...(this.mission ? { lapLabels: [...this.mission.lapLabels], mission: { id: this.mission.id, complete: this.mission.complete() } } : {}),
       })
       await recordTestOnRide(session.rideId)
@@ -386,6 +397,7 @@ export class RideRunner {
       this.session = null
       this.journey = null
       this.mission = null
+      clearFinds()
       releaseFriendGhost(session.rideId, { keep: tooShort })
       void bridge().invoke('power.keepAwake', { on: false })
     }
@@ -404,6 +416,7 @@ export class RideRunner {
     this.session = null
     this.journey = null
     this.mission = null
+    clearFinds()
     releaseFriendGhost(session.rideId)
     rideStore.setState({ active: false, rideId: null, snapshot: null, metrics: null, ...ENDED })
     void bridge().invoke('power.keepAwake', { on: false })
@@ -477,6 +490,8 @@ export class RideRunner {
   private stopExtras(): RideExtras | undefined {
     const tracker = this.extras
     this.extras = null
+    this.stopLava?.()
+    this.stopLava = null
     try {
       return tracker?.stop()
     } catch (e) {
@@ -488,7 +503,8 @@ export class RideRunner {
   private detach(): void {
     this.offTick?.()
     this.offSession?.()
-    this.offTick = this.offSession = null
+    this.offSandwalk?.()
+    this.offTick = this.offSession = this.offSandwalk = null
     this.stopExtras()
     // ↑/↓ out of Road was for that ride: the next free ride on a journey starts as the rider last picked
     endRoadDrop()

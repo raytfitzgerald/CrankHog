@@ -6,7 +6,11 @@
 import * as THREE from 'three'
 import { SUMMIT } from '@core/wardrobe'
 import type { Item3 } from './frame'
+import { lavaRocket } from './lava-rocket'
 import { PET_ITEMS } from './pets'
+import { CHEST_AT } from '../desert'
+import { CLOAK_PINS, cloak } from '../desert/cloak'
+import { wearCanister } from '../lavawalker'
 import { wearRifle } from '../hoarfrost'
 import { hoseWay, MASK_PORT, Surface, wearPack } from '../mountaineer'
 import { prayerFlags } from './prayer-flags'
@@ -295,6 +299,42 @@ export const ITEMS: Record<string, Item3> = {
         retaper(tube, way)
       },
     }
+  } },
+  'back.desert': { build(k) {
+    // the sand cloak: cloth hanging from pins on the shoulders (desert/cloak.ts)
+    if (!k.rest) return { objs: [] }
+    const up = k.rest.chest.y - CHEST_AT
+    // the other body's shoulders are narrower
+    const wide = k.rig.sex === 'female' ? 0.88 : 1
+    const pins = CLOAK_PINS.map(([x, y, z]) => {
+      const pin = new THREE.Object3D()
+      pin.position.set(x * wide, y + up, z * wide).sub(k.rest!.chest)
+      k.back.add(pin)
+      return pin
+    })
+    const cape = cloak(k.rig.root, pins, (name) => k.rig.bone(name))
+    return {
+      objs: [cape.mesh],
+      update: (_, dt) => {
+        cape.light = k.rig.lightCloth
+        cape.step(dt, k.ride.speedMps, k.ride.still)
+      },
+      // held still it hangs steady, but keeps to the shoulders
+      pose: () => {
+        if (k.ride.still) cape.step(1 / 60, k.ride.speedMps, true)
+      },
+      dispose: () => pins.forEach((p) => p.removeFromParent()),
+    }
+  } },
+  'back.lavawalker': { build(k) {
+    // the Lavawalker's canister of live lava, its hoses and straps (lavawalker/canister.ts)
+    if (!k.rest) return { objs: [] }
+    const worn = wearCanister(new Surface(k.rest.body, k.rest.at), k.rest.chest.y)
+    for (const { made } of worn) {
+      made.position.sub(k.rest.chest)
+      k.back.add(made)
+    }
+    return { objs: worn.map((w) => w.made) }
   } },
   'back.hoarfrost': { build(k) {
     // the snow sniper's rifle, slung across the back, its sling round the chest (hoarfrost/)
@@ -834,6 +874,7 @@ export const ITEMS: Record<string, Item3> = {
       },
     }
   } },
+  'bits.lava-rocket': { build: lavaRocket },
   'bits.pirate': { build(k) {
     const tex = canvasTex(256, 160, (g) => {
       g.fillStyle = '#16171b'; g.fillRect(0, 0, 256, 160)

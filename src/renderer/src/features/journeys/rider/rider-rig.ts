@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderFemaleUrl from './rider-female.glb?url'
 import riderUrl from './rider.glb?url'
-import { canStand, isRider, NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
+import { canStand, gallops, isRider, NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
 import type { Emote } from '@core/avatar/animate'
 import { waveLift, waveSwing, type Gesture } from '@core/hogbucks/moments'
 import { disposeTree } from './dispose'
@@ -15,6 +15,8 @@ import { HANG, buildPonytail } from './wardrobe/hair'
 import { prepareMount } from './wardrobe/extras-3d/pets/pour'
 import type { Cape } from './wardrobe/spartan/cape'
 import { wearSpartan } from './wardrobe/spartan'
+import { wearDesert } from './wardrobe/desert'
+import { wearLavawalker } from './wardrobe/lavawalker'
 import { wearHoarfrost } from './wardrobe/hoarfrost'
 import { wearMountaineer } from './wardrobe/mountaineer'
 import { PROPELLER, buildHelmet } from './wardrobe/helmets'
@@ -201,7 +203,7 @@ const HELMET_UP = { up: 0.012, back: 13 }
 /** From the ankle forward to the ball of the foot on the body the shoes were made for (rider.glb), m. */
 const ANKLE_TO_BALL = 0.12
 /** Helmets that aren't pushed up to show the face: they're made to sit where they are. */
-const CLOSE_FIT: ReadonlySet<Look['helmet']['shape']> = new Set(['crested', 'alpine', 'ghillie'])
+const CLOSE_FIT: ReadonlySet<Look['helmet']['shape']> = new Set(['crested', 'alpine', 'desert', 'crust', 'ghillie'])
 /** Helmets with a chin strap, seen up close. */
 const STRAPPED: ReadonlySet<Look['helmet']['shape']> = new Set(['road', 'aero', 'visor', 'mtb'])
 
@@ -376,6 +378,10 @@ export class RiderRig {
   private bar = new THREE.Vector3()
   /** The bike's frame, for its bars: on bullhorns (track, TT) there are no drops, so the hands stay on the hoods; on a flat bar, on the grips. */
   private frame: BikeLook['frame'] = 'road'
+  /** Whether it can't be laid on its side and strapped down: what's alive (a horse, a war hog, the chariot's pair), and the snowmobile, which its skis would hold up. */
+  get cantLie(): boolean {
+    return gallops(this.frame) || this.frame === 'snowmobile'
+  }
   /** Which body this is. */
   sex: Sex = 'male'
   /** The bike and everything on it (not the shadow): the avatar stands it beside the rider. */
@@ -555,8 +561,8 @@ export class RiderRig {
       rig.root.add(strap)
       head.attach(strap)
     }
-    // eyewear in front of the eyes
-    if (wear.eyewear.shape !== 'none') {
+    // eyewear in front of the eyes, but not under the Lavawalker's visor
+    if (wear.eyewear.shape !== 'none' && (bare || wear.helmet.shape !== 'crust')) {
       const glasses = buildEyewear(wear.eyewear)
       glasses.position.set(0, eyes.y, eyes.z)
       rig.root.add(glasses)
@@ -564,7 +570,7 @@ export class RiderRig {
     }
     // her ponytail, out from under the back of the helmet (none on a bald or hairless head)
     // (nor out of a closed helm)
-    if (sex === 'female' && bare !== 'bald' && !hairless && (bare || (wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'ghillie'))) {
+    if (sex === 'female' && bare !== 'bald' && !hairless && (bare || (wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'desert' && wear.helmet.shape !== 'crust' && wear.helmet.shape !== 'ghillie'))) {
       const tie = new THREE.Vector3(0, eyes.y - TIE_BELOW_EYES, 0)
       tie.z = backOfHead(skinned, tie.y) - 0.006
       const tail = buildPonytail(wear.body.hair)
@@ -585,7 +591,7 @@ export class RiderRig {
       bone(piece.bone).attach(piece.mesh)
     }
 
-    for (const { bone: on, made } of [...wearMountaineer(wear, skinned, bone), ...wearHoarfrost(wear, skinned, bone)]) {
+    for (const { bone: on, made } of [...wearMountaineer(wear, skinned, bone), ...wearHoarfrost(wear, skinned, bone), ...wearDesert(wear, skinned, bone, !!bare), ...wearLavawalker(wear, skinned, bone)]) {
       rig.root.add(made)
       bone(on).attach(made)
     }
@@ -970,6 +976,8 @@ export class RiderRig {
   /** The Spartan's cape, a cloth of its own; `calm` (Reduce Motion) lets it hang with nothing fluttering. */
   cape: Cape | null = null
   private calm = false
+  /** On a device that can't keep up: any cloth on the back takes one step a frame at most (Cape.light). */
+  lightCloth = false
 
   /** Whether the helmet is worn up off the brow already (HELMET_UP: shades, or up close). */
   helmetLifted = false
@@ -977,6 +985,12 @@ export class RiderRig {
   /** The helmet worn (null for none, or a worn head), for the wardrobe's extras to sit over. */
   get helmetObject(): THREE.Object3D | null {
     return this.helmet
+  }
+
+  /** The top of what's on the head, for a hat to sit on: the helmet, or the desert's hood, which is cut to the head (wardrobe/desert). */
+  get crownY(): number {
+    const top = this.helmet ? new THREE.Box3().setFromObject(this.helmet).max.y : -Infinity
+    return Number.isFinite(top) ? top : this.headTop + 0.02
   }
 
   /** The wheels, rear then front, in the bike's frame. */

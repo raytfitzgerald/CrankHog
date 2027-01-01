@@ -4,9 +4,11 @@
 import './posters.css'
 import bristlefernWide from './stills/bristlefern-coast-wide.jpg'
 import bristlefern from './stills/bristlefern-coast.jpg'
+import cindermawWide from './stills/cindermaw-island-wide.jpg'
 import cindermaw from './stills/cindermaw-island.jpg'
 import everestWide from './stills/everest-wide.jpg'
 import everest from './stills/everest.jpg'
+import rustbackWide from './stills/rustback-canyon-wide.jpg'
 import rustback from './stills/rustback-canyon.jpg'
 import tuskhornWide from './stills/tuskhorn-loop-wide.jpg'
 import tuskhorn from './stills/tuskhorn-loop.jpg'
@@ -53,6 +55,20 @@ export const POSTERS: Readonly<Record<string, RoutePoster>> = {
     wide: bristlefernWide,
     lettering: { family: '"Nature Bristlefern"', fill: 'linear-gradient(#f4ffd9 30%, #b5dc7a)', size: '19cqw', largeSize: '10cqw', lineHeight: 1 },
   },
+  'rustback-canyon': {
+    words: 'Striped walls, stone arches and a rim of buttes',
+    country: 'Red rock desert',
+    still: rustback,
+    wide: rustbackWide,
+    lettering: { family: '"Nature Rustback"', fill: 'linear-gradient(#fff3d6 30%, #f6bd72)', size: '17.2cqw', largeSize: '8cqw', lineHeight: 1.05 },
+  },
+  'cindermaw-island': {
+    words: 'Black sand, jungle and a smoking crater',
+    country: 'Tropical volcano',
+    still: cindermaw,
+    wide: cindermawWide,
+    lettering: { family: '"Nature Cindermaw"', fill: 'linear-gradient(#ffe08a 15%, #ff8a2b 60%, #e8401c)', size: '14.4cqw', largeSize: '7.5cqw', lineHeight: 1.12 },
+  },
   everest: {
     words: 'Roped up, from Base Camp to the top of the world',
     country: 'The Himalaya',
@@ -62,22 +78,5 @@ export const POSTERS: Readonly<Record<string, RoutePoster>> = {
   },
 }
 
-/** The routes to come, whose names and countries Jackson picked. */
-export const COMING: readonly (Poster & { id: string; name: string })[] = [
-  {
-    id: 'rustback-canyon',
-    name: 'Rustback Canyon',
-    words: 'Striped walls, stone arches and a rim of buttes',
-    country: 'Red rock desert',
-    still: rustback,
-    lettering: { family: '"Nature Rustback"', fill: 'linear-gradient(#fff3d6 30%, #f6bd72)', size: '17.2cqw', largeSize: '8cqw', lineHeight: 1.05 },
-  },
-  {
-    id: 'cindermaw-island',
-    name: 'Cindermaw Island',
-    words: 'Black sand, jungle and a smoking crater',
-    country: 'Tropical volcano',
-    still: cindermaw,
-    lettering: { family: '"Nature Cindermaw"', fill: 'linear-gradient(#ffe08a 15%, #ff8a2b 60%, #e8401c)', size: '14.4cqw', largeSize: '7.5cqw', lineHeight: 1.12 },
-  },
-]
+/** Routes still to be built, named and pictured beside the rest. None for now. */
+export const COMING: readonly (Poster & { id: string; name: string })[] = []

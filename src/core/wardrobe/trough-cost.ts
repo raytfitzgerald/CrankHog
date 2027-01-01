@@ -78,6 +78,7 @@ export function troughCost(u: Unlock): number {
       return u.to === 'summit' ? 180 : 300
     case 'secret':
     case 'mission':
+    case 'find':
       return Infinity
     case 'bought':
       return u.price

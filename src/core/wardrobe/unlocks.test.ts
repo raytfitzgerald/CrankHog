@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LAVAWALKER_KIT } from './lavawalker'
 import { computeUnlocks, newlyUnlocked, wornOutfit, type UnlockInput, type UnlockRide } from './unlocks'
 import { CATALOG } from './catalog'
 import { DEFAULT_OUTFIT } from './outfit'
@@ -52,6 +53,25 @@ describe('computeUnlocks', () => {
     expect(open([loop(100_000)])).toEqual(outfit)
   })
 
+  it('opens the lava rocket, and nothing else, at 100 km on Cindermaw Island', () => {
+    const earned = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'cindermaw-island').map((i) => i.id)
+    expect(earned).toEqual(['bits.lava-rocket'])
+    const lap = (m: number, over: Partial<UnlockRide> = {}) => ride({ course: { id: 'cindermaw-island', m }, ...over })
+    const open = (rides: UnlockRide[]) => computeUnlocks(input({ rides })).unlocked.has('bits.lava-rocket')
+    const short = [lap(36_700), lap(63_000), lap(90_000, { simulated: true }), ride({ course: { id: 'tuskhorn-loop', m: 90_000 } })]
+    expect(open(short)).toBe(false)
+    expect(open([...short, lap(400)])).toBe(true)
+  })
+
+  it('opens the Lavawalker for riding over the lava on a real ride, however far they’ve ridden there', () => {
+    const outfit = CATALOG.filter((i) => i.unlock.kind === 'find' && i.unlock.id === 'lavawalk').map((i) => i.id)
+    expect(outfit.sort()).toEqual(Object.values(LAVAWALKER_KIT).sort())
+    const on = (over: Partial<UnlockRide>) => ride({ course: { id: 'cindermaw-island', m: 200_000 }, ...over })
+    const open = (rides: UnlockRide[]) => outfit.filter((id) => computeUnlocks(input({ rides })).unlocked.has(id))
+    expect(open([on({}), on({ finds: ['lavawalk'], simulated: true })])).toEqual([])
+    expect(open([on({ finds: ['lavawalk'] })])).toEqual(outfit)
+  })
+
   it('opens the orca at 100 km on Bristlefern Coast, never by riding the other nature route', () => {
     const earned = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'bristlefern-coast').map((i) => i.id)
     expect(earned).toEqual(['pet.orca'])
@@ -59,6 +79,24 @@ describe('computeUnlocks', () => {
     const open = (rides: UnlockRide[]) => computeUnlocks(input({ rides })).unlocked.has('pet.orca')
     expect(open([on('bristlefern-coast', 73_000), on('tuskhorn-loop', 100_000)])).toBe(false)
     expect(open([on('bristlefern-coast', 73_000), on('bristlefern-coast', 27_000)])).toBe(true)
+  })
+
+  it('opens the sandworm at 100 km in Rustback Canyon, never by riding the other nature route', () => {
+    const earned = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'rustback-canyon').map((i) => i.id)
+    expect(earned).toEqual(['pet.sandworm'])
+    const open = (...rides: UnlockRide[]) => computeUnlocks(input({ rides })).unlocked.has('pet.sandworm')
+    expect(open(ride({ course: { id: 'tuskhorn-loop', m: 300_000 } }))).toBe(false)
+    expect(open(ride({ course: { id: 'rustback-canyon', m: 99_000 } }))).toBe(false)
+    expect(open(ride({ course: { id: 'rustback-canyon', m: 60_000 } }), ride({ course: { id: 'rustback-canyon', m: 40_000 } }))).toBe(true)
+  })
+
+  it('opens the desert outfit from the sandwalk alone, on a real ride, however far is ridden there', () => {
+    const outfit = CATALOG.filter((i) => i.unlock.kind === 'find' && i.unlock.id === 'sandwalk').map((i) => i.id)
+    expect(outfit.sort()).toEqual(['back.desert', 'eyewear.desert', 'helmet.desert', 'jersey.desert', 'pants.desert'])
+    const open = (over: Partial<UnlockRide>) => outfit.filter((id) => computeUnlocks(input({ rides: [ride(over)] })).unlocked.has(id))
+    expect(open({ course: { id: 'rustback-canyon', m: 400_000 } })).toEqual([])
+    expect(open({ finds: ['sandwalk'], simulated: true })).toEqual([])
+    expect(open({ finds: ['sandwalk'] })).toEqual(outfit)
   })
 
   it('opens only the free items for a new rider', () => {

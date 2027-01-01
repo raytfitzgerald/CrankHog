@@ -9,12 +9,14 @@ import { ghost } from './ghost'
 import { orca } from './orca'
 import type { Pet } from './pet'
 import { phoenix } from './phoenix'
+import { sandworm } from './sandworm'
 import { shark } from './shark'
 import { ufo } from './ufo'
 
 export const MAKERS = {
   'pet.shark': shark,
   'pet.croc': croc,
+  'pet.sandworm': sandworm,
   'pet.pigeon': pigeon,
   'pet.dog': dog,
   'pet.crab': crab,
