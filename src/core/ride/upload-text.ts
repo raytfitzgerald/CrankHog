@@ -79,6 +79,8 @@ export function uploadDescription(o: { text: string; stats: readonly Description
  * the journey ("Free ride · Tour de France, day 3"); a workout or an FTP test
  * keeps its own name, and its journey goes in the description only (with Journey ticked).
  */
-export function rideName(o: { name: string; kind: RideKind; journeyTitle?: string }): string {
+export function rideName(o: { name: string; kind: RideKind; journeyTitle?: string; climb?: boolean }): string {
+  // a mountain climbed is that, not a morning ride on one
+  if (o.climb && o.kind === 'free' && o.journeyTitle) return o.journeyTitle
   return o.kind === 'free' && o.journeyTitle ? `${o.name} · ${o.journeyTitle}` : o.name
 }

@@ -49,6 +49,8 @@ export interface ClimbTick {
   trainerGradePct: number
   /** The ride's moving time at the top, s, once it's been reached. */
   summitS: number | null
+  /** At the effort of the last few minutes, how long to the top, s, to the nearest minute. Null on the way down, and until there's an effort to go by. */
+  toTopS: number | null
   /** What's left of the stop at the top, s: 0 anywhere else. */
   restS: number
   /** The ride's moving time back where it began, s, once it's over. */

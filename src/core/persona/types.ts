@@ -248,6 +248,7 @@ export const DATA_KEYS = {
   journeyName: 'Journey name, e.g. "Paris → Rome".',
   kmDone: 'Journey distance done at the milestone, km.',
   kmLeft: 'Journey distance left after the milestone, km.',
+  climb: 'On a mountain climbed on foot: start, up, top or down (place is then the landmark just reached, or last passed).',
   erg: 'Whether ERG mode is on.',
   // Derived by the engine when their inputs are present.
   deficitW: 'Derived: targetW − power (only rendered when positive).',

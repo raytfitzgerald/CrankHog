@@ -16,7 +16,44 @@ function useClimb() {
   const at = sampleAt(course.route.profile, tick.positionM)
   const next = course.milestones.find((m) => m.atM > tick.positionM + 1) ?? null
   const height = (m: number) => Math.round(displayElevation(m, units)).toLocaleString('en-US')
-  return { course, tick, at, next, up: next ? sampleAt(course.route.profile, next.atM).ele - at.ele : 0, height, unit: elevationUnit(units) }
+  const top = course.summit.atM
+  const down = tick.positionM > top
+  return { course, tick, at, next, toTopS: tick.climb?.toTopS ?? null, left: down ? Math.max(0, at.ele - course.route.profile.at(-1)!.ele) : null, up: next ? sampleAt(course.route.profile, next.atM).ele - at.ele : 0, height, unit: elevationUnit(units) }
+}
+
+/** "48 min", "2 h 10 min". */
+function about(s: number): string {
+  const min = Math.max(1, Math.round(s / 60))
+  const h = Math.floor(min / 60)
+  return h === 0 ? `${min} min` : min % 60 === 0 ? `${h} h` : `${h} h ${min % 60} min`
+}
+
+/** How long to the top at this effort on the way up; on the way down, how much height is left. */
+function howFar(c: NonNullable<ReturnType<typeof useClimb>>): string | null {
+  if (c.left !== null) return c.left > 0.5 ? `${c.height(c.left)} ${c.unit} left to go down` : null
+  return c.toTopS === null ? null : `Summit in about ${about(c.toTopS)} at this effort`
+}
+
+/** Under the ride screen's own picture: how high, how steep, how much air, and how far there is to go, as the full window's card has it. */
+export function ClimbFacts() {
+  const c = useClimb()
+  if (!c) return null
+  const far = howFar(c)
+  return (
+    <div className="tabular mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-xs text-ink-dim" data-testid="climb-facts">
+      <span className="font-display text-2xl font-bold leading-none text-ink">
+        {c.height(c.at.ele)} <span className="text-sm font-semibold text-ink-dim">{c.unit}</span>
+      </span>
+      <span>{formatGrade(c.at.gradePct)} slope</span>
+      <span>{oxygenPct(c.at.ele)} % of the oxygen at sea level</span>
+      {c.next && (
+        <span>
+          Next: <b className="text-ink">{c.next.name}</b>, {c.height(Math.abs(c.up))} {c.unit} {c.up >= 0 ? 'up' : 'down'}
+        </span>
+      )}
+      {far && <span>{far}</span>}
+    </div>
+  )
 }
 
 /** The same on one line, for a narrow window: how high, and what's next. */
@@ -30,6 +67,7 @@ export function ClimbStrip({ className }: { className?: string }) {
         {height(c.at.ele)} {unit}
       </b>
       {next && ` · ${next.name}, ${height(Math.abs(up))} ${unit} ${up >= 0 ? 'up' : 'down'}`}
+      {c.left !== null && c.left > 0 && next?.kind !== 'finish' ? ` · ${height(c.left)} ${unit} left` : c.toTopS !== null && next?.kind !== 'summit' ? ` · top in ${about(c.toTopS)}` : ''}
     </p>
   )
 }
@@ -78,6 +116,11 @@ export function ClimbCard({ className }: { className?: string }) {
       {next && (
         <p className="tabular text-[11px] text-ink-dim" data-testid="climb-next">
           Next: <span className="font-semibold text-ink">{next.name}</span>, {height(Math.abs(up))} {unit} {up >= 0 ? 'up' : 'down'}
+        </p>
+      )}
+      {howFar(climb) && (
+        <p className="tabular text-[11px] leading-snug text-ink-dim" data-testid="climb-far">
+          {howFar(climb)}
         </p>
       )}
     </div>

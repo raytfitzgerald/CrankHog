@@ -38,8 +38,9 @@ import { DEFAULT_BIKE, powerForSpeed, stepSpeed, type BikeParams } from '../phys
 import { FlatRoadLayer } from '../ride/flat-road'
 import type { ErgOffDesired, PlanInput, PlanTick } from '../ride/plan'
 import { sampleAt } from '../routes/lookup'
+import { displayElevation, distanceUnit, elevationUnit, type UnitSystem } from '../units'
 import { isLoop, type JourneyCourse, type Milestone } from './course'
-import { climbRate, climbSpeed, isExpedition, stepClimb, SUMMIT_REST_S, trainerGrade } from './expedition'
+import { climbRate, climbSpeed, isExpedition, stepClimb, SUMMIT_REST_S, timeToTopS, trainerGrade } from './expedition'
 import type { JourneyTick, MilestoneEvent } from './types'
 
 export interface JourneyRider {
@@ -66,12 +67,21 @@ export interface JourneyLayerOptions {
    * The dot follows the ride's distance along the road.
    */
   scenery?: boolean
+  /** The rider's units, for what a milestone says on the screen. Default metric. */
+  units?: UnitSystem
 }
 
 /** Moving time standing still this long (a pause) means the dot has stopped. */
 const STOPPED_AFTER_MS = 1500
 /** After a power reading, none for this long and a wheel still turning means the meter is gone, not a coast. */
 const POWER_GONE_MS = 60_000
+/** On a mountain: the effort the time to the top goes by is this long a look back, s, shown once there's this much of it, and above this. */
+const EFFORT_OVER_S = 180
+const EFFORT_LEAST_S = 30
+const EFFORT_LEAST_WKG = 0.3
+const TO_TOP_EVERY_S = 5
+/** Two heights for one named spot, up and down, no further apart than this are the same one. */
+const SAME_SPOT_M = 3
 /** A wheel turning at least this fast (about 7 km/h) after that minute is being pedalled. */
 const WHEEL_TURNING_MPS = 2
 
@@ -115,6 +125,10 @@ export class JourneyLayer implements PlanLayer {
   private summitS: number | null = null
   private finishS: number | null = null
   private restS = 0
+  /** The climber's W/kg of late, and for how long it's been kept. */
+  private effort = { wkg: 0, s: 0 }
+  /** The time to the top, worked out now and then. */
+  private toTop: { at: number; s: number | null } = { at: -Infinity, s: null }
   /** Scenery: what the ride records is a flat road's. */
   private readonly flat: FlatRoadLayer | null
 
@@ -172,6 +186,25 @@ export class JourneyLayer implements PlanLayer {
     if (this.finishS === null && startM + this.rideM >= course.lengthM) this.finishS = t
   }
 
+  /** How long to the top at the effort of late, worked out every few seconds and to the minute, so it doesn't flicker. */
+  private timeToTop(t: number): number | null {
+    if (this.climb === null || this.summitS !== null || this.effort.s < EFFORT_LEAST_S) return null
+    if (t - this.toTop.at >= TO_TOP_EVERY_S) {
+      const s = this.effort.wkg < EFFORT_LEAST_WKG ? null : timeToTopS(this.opts.course, this.climb, this.opts.startM + this.rideM, this.effort.wkg)
+      this.toTop = { at: t, s: s === null ? null : Math.max(60, Math.round(s / 60) * 60) }
+    }
+    return this.toTop.s
+  }
+
+  /** A mark's height: the one on the way up again on the way down, where the same spot's height comes a metre apart. */
+  private markHeight(m: { name: string; atM: number }): number {
+    const ele = (atM: number) => Math.round(sampleAt(this.opts.course.route.profile, atM).ele)
+    const here = ele(m.atM)
+    const first = this.opts.course.milestones.find((o) => o.name === m.name)
+    const there = first ? ele(first.atM) : here
+    return Math.abs(there - here) <= SAME_SPOT_M ? there : here
+  }
+
   tick(input: PlanInput, base: PlanTick): PlanTick {
     const { course, terrain } = this.opts
     const t = input.movingS
@@ -196,6 +229,9 @@ export class JourneyLayer implements PlanLayer {
       } else if (this.climb !== null) {
         const watts = power ?? (wheelOnly ? powerForSpeed(wheel, 0, this.bike) : 0)
         const at = this.opts.startM + this.rideM
+        // a long look back once there is one: a quiet minute doesn't put the top hours away
+        const over = Math.min(EFFORT_OVER_S, this.effort.s + dt)
+        this.effort = { wkg: this.effort.wkg + (watts / this.bike.riderKg - this.effort.wkg) * Math.min(1, dt / over), s: over }
         this.restS = Math.max(0, this.restS - dt)
         const stop = at >= course.lengthM || this.restS > 0
         this.speedMps = stop ? 0 : stepClimb(this.speedMps, climbSpeed(course, this.climb, at, watts / this.bike.riderKg), Math.min(dt, 2))
@@ -244,7 +280,7 @@ export class JourneyLayer implements PlanLayer {
         kmDone: Math.round(atM / 1000),
         kmLeft: Math.max(0, Math.round((course.lengthM - atM) / 1000)),
         ...(this.loop ? { loop: true } : {}),
-        ...(course.summit ? { climb: { ele: Math.round(sampleAt(course.route.profile, atM).ele), down: atM > course.summit.atM } } : {}),
+        ...(course.summit ? { climb: { ele: this.markHeight({ name: nextMs.name, atM }), down: atM > course.summit.atM } } : {}),
       }
     }
     const upcoming = this.milestoneAt(this.passed)
@@ -270,10 +306,10 @@ export class JourneyLayer implements PlanLayer {
       speedMps: this.speedMps,
       finished,
       next: upcoming && !reversed ? { name: upcoming.name, kind: upcoming.kind, inM: Math.max(0, upcoming.atM - reachedM) } : null,
-      ...(this.climb === null ? {} : { climb: { trainerGradePct: trainerGrade(gradePct), summitS: this.summitS, restS: this.restS, finishS: this.finishS } }),
+      ...(this.climb === null ? {} : { climb: { trainerGradePct: trainerGrade(gradePct), summitS: this.summitS, toTopS: this.timeToTop(t), restS: this.restS, finishS: this.finishS } }),
     }
 
-    const cue = base.cue ?? (milestone ? milestoneCue(milestone) : null)
+    const cue = base.cue ?? (milestone ? milestoneCue(milestone, this.opts.units) : null)
     // just for the view: the ride is the flat road's, with nothing of where in it
     if (flat) return { ...flat, cue, journey, milestone }
     const road: ErgOffDesired = { mode: 'sim', gradePct: journey.climb?.trainerGradePct ?? gradePct }
@@ -296,24 +332,29 @@ export class JourneyLayer implements PlanLayer {
   }
 }
 
-export function milestoneCue(m: MilestoneEvent): string {
+const KM_PER_MILE = 1.609344
+
+export function milestoneCue(m: MilestoneEvent, units: UnitSystem = 'metric'): string {
   if (m.climb) {
-    const high = `${m.climb.ele.toLocaleString('en-US')} m (${Math.round(m.climb.ele / 0.3048).toLocaleString('en-US')} ft)`
+    const high = `${Math.round(displayElevation(m.climb.ele, units)).toLocaleString('en-US')} ${elevationUnit(units)}`
     if (m.kind === 'summit') return `The top of ${m.journeyName}, ${high}. Halfway: now get back down.`
     if (m.kind === 'finish') return `${m.name}: up ${m.journeyName} and back down, in one ride.`
     return `${m.name} · ${high}${m.climb.down ? ', on the way down' : ''}.`
   }
-  if (m.loop) return m.kind === 'finish' ? `Once round the ${m.journeyName}. The road goes on.` : `${m.kind === 'summit' ? `Top of ${m.name}` : m.name} · ${m.kmLeft} km to the end of the lap.`
+  const far = (km: number) => `${Math.round(units === 'imperial' ? km / KM_PER_MILE : km)}`
+  const unit = distanceUnit(units)
+  const done = `${far(m.kmDone)} ${unit}`
+  if (m.loop) return m.kind === 'finish' ? `Once round the ${m.journeyName}. The road goes on.` : `${m.kind === 'summit' ? `Top of ${m.name}` : m.name} · ${far(m.kmLeft)} ${unit} to the end of the lap.`
   switch (m.kind) {
     case 'finish':
-      return `${m.name}: you made it. ${m.kmDone} km of ${m.journeyName}.`
+      return `${m.name}: you made it. ${done} of ${m.journeyName}.`
     case 'halfway':
-      return `Halfway: ${m.kmDone} km done, ${m.kmLeft} to go.`
+      return `Halfway: ${done} done, ${far(m.kmLeft)} to go.`
     case 'border':
-      return `Welcome to ${m.name} · ${m.kmDone} km in.`
+      return `Welcome to ${m.name} · ${done} in.`
     case 'summit':
-      return `Top of ${m.name} · ${m.kmDone} km in.`
+      return `Top of ${m.name} · ${done} in.`
     default:
-      return `${m.name} · ${m.kmDone} km in, ${m.kmLeft} to go.`
+      return `${m.name} · ${done} in, ${far(m.kmLeft)} to go.`
   }
 }

@@ -32,19 +32,19 @@ afterEach(() => {
 
 describe('ClimbMoment', () => {
   it('is there only while the climber stands at the top', () => {
-    at({ trainerGradePct: 0, summitS: null, restS: 0, finishS: null })
+    at({ trainerGradePct: 0, summitS: null, toTopS: null, restS: 0, finishS: null })
     const { container, rerender } = render(<ClimbMoment />)
     expect(container.innerHTML).toBe('')
-    at({ trainerGradePct: 0, summitS: 10_800, restS: 20, finishS: null })
+    at({ trainerGradePct: 0, summitS: 10_800, toTopS: null, restS: 20, finishS: null })
     rerender(<ClimbMoment />)
     expect(screen.getByTestId('climb-summit').textContent).toMatch(/The top of Everest.*8,849 m, 3:00:00 from Base Camp.*summit suit is yours once you save/)
-    at({ trainerGradePct: 0, summitS: 10_800, restS: 0, finishS: null })
+    at({ trainerGradePct: 0, summitS: 10_800, toTopS: null, restS: 0, finishS: null })
     rerender(<ClimbMoment />)
     expect(container.innerHTML).toBe('')
   })
 
   it('back at base camp, offers to finish', () => {
-    at({ trainerGradePct: 0, summitS: 10_800, restS: 0, finishS: 14_400 })
+    at({ trainerGradePct: 0, summitS: 10_800, toTopS: null, restS: 0, finishS: 14_400 })
     render(<ClimbMoment />)
     expect(screen.getByTestId('climb-finished').textContent).toMatch(/4:00:00, the top at 3:00:00.*Prayer flags/)
     fireEvent.click(screen.getByTestId('climb-save'))
@@ -53,7 +53,7 @@ describe('ClimbMoment', () => {
 
   it('promises nothing a simulated ride won’t open, or the rider has', () => {
     liveStore.setState({ simulated: true })
-    at({ trainerGradePct: 0, summitS: 10_800, restS: 9, finishS: null })
+    at({ trainerGradePct: 0, summitS: 10_800, toTopS: null, restS: 9, finishS: null })
     render(<ClimbMoment />)
     expect(screen.getByTestId('climb-summit').textContent).not.toMatch(/suit/)
     cleanup()

@@ -11,6 +11,12 @@ import { cn } from '../ui/cn'
 const SHOW_MS = 8000
 /** A wave stays up a little longer: there's a wave back to give. */
 const WAVE_MS = 14_000
+/**
+ * Over a ride in the full window (ExpandedRide sets these): above its numbers, which run nearly to the corner, and on a
+ * narrow one up in the sky under its words, where there's nothing to read and nobody riding.
+ */
+const FULL_RIDE =
+  'in-data-full-ride:max-xl:bottom-[calc(var(--ride-numbers,0px)+1.5rem)] in-data-full-ride:max-sm:bottom-auto in-data-full-ride:max-sm:top-[calc(var(--ride-sky,8rem)+0.5rem)] in-data-full-ride:max-sm:w-[calc(100%-2rem)]'
 const ICONS = { pr: Trophy, fuel: CupSoda, info: Info, wave: Hand, hogbucks: PiggyBank } as const
 
 /** Bottom-right stack of toasts (PRs, fueling, friends' waves), over the full-window ride too. */
@@ -18,7 +24,10 @@ export function ToastHost() {
   const toasts = useRide((s) => s.toasts)
   return (
     // sideways on a phone, clear of the Dynamic Island and the home bar (on the Mac the insets are 0, so 1rem as ever)
-    <div className="pointer-events-none fixed bottom-4 right-[max(1rem,env(safe-area-inset-right))] z-[70] flex w-80 flex-col gap-2 md:bottom-[max(1rem,env(safe-area-inset-bottom))]" aria-live="polite" role="status">
+    <div className={cn(
+        'pointer-events-none fixed bottom-4 right-[max(1rem,env(safe-area-inset-right))] z-[70] flex w-80 flex-col gap-2 max-md:bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-[max(1rem,env(safe-area-inset-bottom))]',
+        FULL_RIDE,
+      )} aria-live="polite" role="status">
       {toasts.map((t) => (t.wave ? <WaveCard key={t.id} toast={t} /> : <ToastCard key={t.id} toast={t} />))}
     </div>
   )

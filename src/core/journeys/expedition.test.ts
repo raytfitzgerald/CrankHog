@@ -54,7 +54,7 @@ describe('Everest', () => {
     const on = layer.tick({ now: (t + 9) * 1000, movingS: t + 9, power: 300, cadence: 90, speed: 9 } as never, { desired: null } as never)
     expect(on.journey!.rideM).toBeCloseTo(everest.lengthM, 3)
     expect(on.speed).toBe(0)
-    expect(cues).toContain('The top of Everest, 8,849 m (29,032 ft). Halfway: now get back down.')
+    expect(cues).toContain('The top of Everest, 8,849 m. Halfway: now get back down.')
     expect(cues.at(-1)).toBe('Base Camp: up Everest and back down, in one ride.')
   })
 
@@ -69,6 +69,21 @@ describe('Everest', () => {
     const later = on(SUMMIT_REST_S + 60).journey!
     expect(later.positionM).toBeGreaterThan(TOP + 20)
     expect(later.climb).toMatchObject({ summitS: t, restS: 0 })
+  })
+
+  it('says how long to the top at the effort of the last few minutes', () => {
+    const { last } = climb(2, TOP / 2)
+    const left = (last.journey!.climb!.toTopS ?? 0) / 60
+    expect(left).toBeGreaterThan(60)
+    // and it's right: a ride on at the same effort gets there then
+    expect(Math.abs(left - (climb(2, TOP).t - climb(2, TOP / 2).t) / 60)).toBeLessThanOrEqual(2)
+    expect(climb(2, TOP).last.journey!.climb!.toTopS).toBeNull()
+  })
+
+  it('has one height for a camp, going up and coming down', () => {
+    const { cues } = climb(3, everest.lengthM)
+    const camp = cues.filter((c) => c.startsWith('Camp 2')).map((c) => /[\d,]+ m/.exec(c)?.[0])
+    expect(camp).toEqual(['6,451 m', '6,451 m'])
   })
 
   it('comes down quicker on more power, but never at a run', () => {

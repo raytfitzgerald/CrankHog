@@ -29,7 +29,18 @@ describe('ClimbCard', () => {
     rerender(<ClimbCard />)
     expect(screen.getByTestId('climb-altitude').textContent).toContain('8,849 m')
     expect(screen.getByText(/Air has 3\d % of the oxygen/)).toBeTruthy()
-    expect(screen.getByTestId('climb-next').textContent).toMatch(/South Summit, 105 m down/)
+    expect(screen.getByTestId('climb-next').textContent).toMatch(/Hillary Step, 69 m down/)
+  })
+
+  it('says how far there is to go: time on the way up, height on the way down', () => {
+    at(6000)
+    const plan = rideStore.getState().plan!
+    rideStore.setState({ plan: { ...plan, journey: { ...plan.journey!, climb: { trainerGradePct: 0, summitS: null, toTopS: 7800, restS: 0, finishS: null } } } })
+    const { rerender } = render(<ClimbCard />)
+    expect(screen.getByTestId('climb-far').textContent).toBe('Summit in about 2 h 10 min at this effort')
+    at(everest.summit!.atM + 200)
+    rerender(<ClimbCard />)
+    expect(screen.getByTestId('climb-far').textContent).toMatch(/^3,\d{3} m left to go down$/)
   })
 
   it('is nothing on a road', () => {

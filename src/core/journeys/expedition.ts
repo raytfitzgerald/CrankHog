@@ -22,6 +22,8 @@ const DOWN_POWER = 0.6
 const DOWN_MOST_MPS = 5.5
 /** The climber gathers and loses speed over about this long, s: power comes in bursts, steps don't. */
 const EASE_S = 3
+/** How finely the way left to the top is added up, m. */
+const TOP_STEP_M = 50
 /** Slower than this is standing still. */
 const STILL_MPS = 0.02
 /** The stop at the top, s of riding: time to look round before the way down. */
@@ -57,6 +59,19 @@ export function climbSpeed(course: JourneyCourse, rate: number, atM: number, wkg
   const { gradePct } = sampleAt(course.route.profile, atM)
   const down = atM > (course.summit?.atM ?? Infinity) && gradePct < DOWN_PCT
   return down ? Math.min(DOWN_MOST_MPS, DOWN_MPS * Math.min(wkg, wkg ** DOWN_POWER)) : (rate * wkg) / cost(slopeOf(gradePct))
+}
+
+/** How long from `atM` to the top at a steady `wkg`, s. Null past the top, or standing still. */
+export function timeToTopS(course: JourneyCourse, rate: number, atM: number, wkg: number): number | null {
+  const top = course.summit?.atM ?? 0
+  if (atM >= top || !(wkg > 0)) return null
+  const pts = course.route.profile
+  let all = 0
+  for (let m = atM; m < top; m += TOP_STEP_M) {
+    const to = Math.min(top, m + TOP_STEP_M)
+    all += cost(slopeOf(sampleAt(pts, (m + to) / 2).gradePct)) * (to - m)
+  }
+  return all / (rate * wkg)
 }
 
 export function stepClimb(was: number, to: number, dtS: number): number {

@@ -119,6 +119,7 @@ export async function prepareRideJourney(o: { plan?: RidePlan; athlete: AthleteS
       rider: { riderKg: o.athlete.weightKg, bikeKg: t.bikeKg, cda: t.cda, crr: t.crr },
       gps: prefs.gps && !scenery,
       scenery,
+      units: settingsStore.getState().units,
     })
     return { layer, course: r.course, journey: r.journey, scenery }
   } catch {

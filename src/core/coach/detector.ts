@@ -256,6 +256,8 @@ export class TriggerDetector {
   private effortBaseS = 0
   private effortMinute = 0
   private rescueAt = -Infinity
+  /** On a mountain climbed on foot, the last landmark passed. */
+  private mountainMark: { place: string; climb: 'up' | 'down' | 'top' } | null = null
   private lastBanterAt = -Infinity
   private readonly lastSent = new Map<CoachTrigger, number>()
 
@@ -893,7 +895,8 @@ export class TriggerDetector {
     const cur = this.seg
     if (cur && (cur.seg.hard || now - cur.startedAt < R.banterQuietAfterStartS * 1000 || this.nearHardStart(t))) return
     this.lastBanterAt = now
-    this.push(out, now, 'idle_banter', { elapsedS: round(t.movingS), power: round(t.power3s), cadence: round(t.cadence3s), targetW: round(t.targetW), ...this.segData() })
+    const mark = this.mountainMark
+    this.push(out, now, 'idle_banter', { ...(t.plan.journey?.climb ? { climb: mark?.climb ?? 'start', ...(mark ? { place: mark.place } : {}) } : {}), elapsedS: round(t.movingS), power: round(t.power3s), cadence: round(t.cadence3s), targetW: round(t.targetW), ...this.segData() })
   }
 
   /** Is there still real work left in the plan (so stopping now is a bail)? */
@@ -954,7 +957,9 @@ export class TriggerDetector {
   private trackMilestone(t: DetectorTick, out: CoachContext[]): void {
     const m = t.plan.milestone
     if (!m) return
-    this.push(out, t.now, 'journey_milestone', { place: m.name, milestoneKind: m.kind, journeyName: m.journeyName, kmDone: m.kmDone, kmLeft: m.kmLeft })
+    const climb = m.climb ? (m.kind === 'summit' ? 'top' : m.climb.down ? 'down' : 'up') : null
+    if (climb) this.mountainMark = { place: m.name, climb }
+    this.push(out, t.now, 'journey_milestone', { place: m.name, milestoneKind: m.kind, journeyName: m.journeyName, kmDone: m.kmDone, kmLeft: m.kmLeft, ...(climb ? { climb } : {}) })
   }
 
   private push(out: CoachContext[], now: number, trigger: CoachTrigger, data: CoachData): void {

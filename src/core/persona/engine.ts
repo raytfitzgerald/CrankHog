@@ -17,8 +17,9 @@
 // A null result means "not now". Persistent conditions (under_target,
 // reminders) should simply be sent again on later ticks.
 import { detectProfanity, languageAllowed, violatesGuardrails, type ProfanityLevel } from './guardrails'
+import { MOUNTAIN } from './mountain'
 import { PROFESSIONAL } from './packs/professional'
-import { buildFacts, isHardKind, renderTemplate, toSpeech, type Facts } from './template'
+import { buildFacts, isHardKind, renderTemplate, toSpeech, type Facts, type FactValue } from './template'
 import {
   PRIORITY,
   toProfanity,
@@ -57,6 +58,7 @@ export const ENGINE_TIMING = {
 } as const
 
 export const DEFAULT_MEMORY_SIZE = 40
+const KM_PER_MILE = 1.609344
 
 /** On Unhinged, a strong-profanity line is this many times likelier than a clean one of equal fit. */
 export const UNHINGED_PROFANITY_BOOST = 8
@@ -173,6 +175,9 @@ function indexPack(pack: PersonaPack): PackIndex {
 }
 
 const PROFESSIONAL_INDEX = indexPack(PROFESSIONAL)
+const MOUNTAIN_INDEX = indexPack(MOUNTAIN)
+/** On a mountain climbed on foot, how often a quiet moment gets a line about the place rather than one of the coach's own. */
+const MOUNTAIN_BANTER = 0.65
 
 interface Candidate {
   line: CoachLineTemplate
@@ -203,6 +208,8 @@ export interface CoachEngineOptions {
   perTriggerCooldownMs?: number
   /** Per-trigger overrides, merged over DEFAULT_TRIGGER_COOLDOWNS_MS (segment_start: hard starts only). */
   triggerCooldownMs?: Partial<Record<CoachTrigger, number>>
+  /** The rider's units, for the distances in a line. Default metric. */
+  units?: 'metric' | 'imperial'
   /** How many recent lines are not repeated. Default 40. */
   memorySize?: number
   /** Say the persona's own supportive distress lines instead of Professional's. Default false. */
@@ -218,6 +225,7 @@ export class CoachEngine {
   private readonly perTriggerCooldownMs: number
   private readonly triggerCooldowns: Partial<Record<CoachTrigger, number>>
   private readonly memorySize: number
+  private readonly units: 'metric' | 'imperial'
   private readonly distressInCharacter: boolean
 
   private lastNow: number | undefined
@@ -245,6 +253,7 @@ export class CoachEngine {
     this.perTriggerCooldownMs = Math.max(0, opts.perTriggerCooldownMs ?? ENGINE_TIMING.defaultPerTriggerCooldownMs)
     this.triggerCooldowns = { ...DEFAULT_TRIGGER_COOLDOWNS_MS, ...opts.triggerCooldownMs }
     this.memorySize = Math.max(0, Math.floor(opts.memorySize ?? DEFAULT_MEMORY_SIZE))
+    this.units = opts.units ?? 'metric'
     this.distressInCharacter = opts.distressInCharacter ?? false
   }
 
@@ -270,8 +279,15 @@ export class CoachEngine {
     const key = cooldownKey(ctx.trigger, facts)
     if (!this.maySpeak(ctx, priority, key)) return null
 
-    let chosen: Candidate | null
-    if (this.isSupportive(now)) {
+    const supportive = this.isSupportive(now)
+    // on a mountain climbed on foot the coach talks about that: its landmarks always, never towns and kilometres
+    const speaker = (supportive ? PROFESSIONAL_INDEX : this.personaIndex).pack.meta.id
+    const landmark = facts.climb !== undefined && ctx.trigger === 'journey_milestone'
+    const onMountain = landmark || (facts.climb !== undefined && ctx.trigger === 'idle_banter' && this.rng() < MOUNTAIN_BANTER)
+    let chosen: Candidate | null = onMountain ? this.choose(MOUNTAIN_INDEX, ctx.trigger, facts, false, speaker) : null
+    if (chosen || landmark) {
+      // said, or a landmark with no line of its own: better nothing than a town's
+    } else if (supportive) {
       chosen = this.choose(PROFESSIONAL_INDEX, ctx.trigger, facts)
     } else {
       chosen = this.choose(this.personaIndex, ctx.trigger, facts)
@@ -448,9 +464,9 @@ export class CoachEngine {
   }
 
   /** The best eligible line of a pack for this moment, or null if there is none. */
-  private choose(index: PackIndex, trigger: CoachTrigger, facts: Facts, anySpice = false): Candidate | null {
+  private choose(index: PackIndex, trigger: CoachTrigger, facts: Facts, anySpice = false, saidBy = index.pack.meta.id): Candidate | null {
     const spice: Spice = anySpice || index.ignoresSpice ? 5 : this.spice
-    const packId = index.pack.meta.id
+    const packId = saidBy
     const candidates: Candidate[] = []
     for (const line of index.byTrigger.get(trigger) ?? []) {
       if (line.profanity === true && this.profanity === 'clean') continue
@@ -458,7 +474,7 @@ export class CoachEngine {
       const lineSpice: Spice = swear === 'mild' && !line.id.startsWith('ai.') ? (Math.min(line.spice, MILD_LINE_SPICE) as Spice) : line.spice
       if (lineSpice > spice) continue
       if (line.criteria && !line.criteria.every((c) => criterionHolds(c, facts))) continue
-      const text = renderTemplate(line.text, facts)
+      const text = this.renderLine(line.text, facts)
       if (text === null) continue
       // Nothing that tells the rider to hurt themselves, whoever wrote the line
       // and whatever the setting; below Unhinged the words must fit the setting too.
@@ -482,6 +498,13 @@ export class CoachEngine {
     let oldest = candidates[0]!
     for (const c of candidates) if (this.lastUse(c) < this.lastUse(oldest)) oldest = c
     return oldest
+  }
+
+  /** A line with its facts in, in the rider's units: the lines are written in kilometres, a journey's only distances. */
+  private renderLine(text: string, facts: Facts): string | null {
+    if (this.units === 'metric' || !/\bkm\b|\{km(Done|Left)\}/.test(text)) return renderTemplate(text, facts)
+    const miles = (v: FactValue | undefined) => (typeof v === 'number' ? Math.round(v / KM_PER_MILE) : v)
+    return renderTemplate(text.replace(/\bkm\b/g, 'miles'), { ...facts, kmDone: miles(facts.kmDone), kmLeft: miles(facts.kmLeft) })?.replace(/\b1 miles\b/g, '1 mile') ?? null
   }
 
   private lastUse(c: Candidate): number {

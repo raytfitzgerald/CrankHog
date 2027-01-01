@@ -230,7 +230,9 @@ export class RideRunner {
       // the reminders can be changed mid-ride
       const { fueling: prefs, units } = settingsStore.getState()
       fueling.prefs = prefs
-      const due = fueling.due(session.movingSeconds)
+      // nobody's told to eat over the top of the mountain: it comes as they start down
+      const atTop = (session.liveTick?.journey?.climb?.restS ?? 0) > 0
+      const due = atTop ? [] : fueling.due(session.movingSeconds)
       const flash = prefs.enabled && prefs.flash
       const safety = this.deps.safetyMoment?.() ?? false
       const up = rideStore.getState().fuelAlarm
@@ -297,6 +299,8 @@ export class RideRunner {
     if (this.mission && MISSION_LOCKED.has(cmd.type)) return
     if (cmd.type === 'rescue') rideStore.setState({ rescue: null })
     this.session?.command(cmd)
+    // the ride's own screens say nothing of a lap
+    if (cmd.type === 'lap' && (this.session?.snapshot().state === 'riding' || this.session?.snapshot().state === 'paused')) pushToast({ tone: 'info', title: 'Lap marked', holdMs: 2500 })
     if (this.session) rideStore.setState({ snapshot: this.session.snapshot(), plan: this.session.liveTick })
   }
 
@@ -351,7 +355,7 @@ export class RideRunner {
       const rj = this.journey ? await finishRideJourney(this.journey, { rideId: session.rideId, endedAt, simulated: session.options.simulated }).catch(() => null) : null
       const saved = await saveFinishedRide({
         rideId: session.rideId,
-        name: rideName({ name: plan?.finalName?.() ?? session.options.name, kind: session.kind, ...(rj ? { journeyTitle: rj.title } : {}) }),
+        name: rideName({ name: plan?.finalName?.() ?? session.options.name, kind: session.kind, ...(rj ? { journeyTitle: rj.title, climb: this.journey?.course.summit !== undefined } : {}) }),
         ...(rj ? { descriptionExtra: rj.description } : {}),
         kind: session.kind,
         simulated: session.options.simulated,

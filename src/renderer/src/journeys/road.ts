@@ -32,6 +32,7 @@ export const endRoadDrop = () => {
 }
 /** Whether a free ride on a journey rides in Road (asked by the free ride's plan every tick). */
 export const wantsRoad = (): boolean => riding(freeRideRoadStore.getState())
+export const useRoadDropped = (): boolean => useStore(freeRideRoadStore, (s) => s.dropped)
 export const useWantsRoad = (): boolean => useStore(freeRideRoadStore, riding)
 
 /** Whether the next ride, not started yet, goes on a journey it really rides: Journeys on, and somewhere chosen. */

@@ -152,7 +152,9 @@ STONES = [
     (5, "Yellow Band", "place"), (6, "Geneva Spur", "place"), (7, "South Col", "place"), (8, "The Balcony", "place"), (9, "South Summit", "place"), (10, "Hillary Step", "place"),
 ]
 # how far along the slope these two start
-BETWEEN = {"Western Cwm": 3600, "Lhotse Face": 7350}
+BETWEEN = {"Western Cwm": 2800, "Lhotse Face": 7350}
+# going down, what has a top and a foot is reached from the top: [name on the way down, how far along the way up that is]
+DOWNS = [("Hillary Step", None), ("South Summit", None), ("The Balcony", None), ("South Col", None), ("Geneva Spur", 10420), ("Yellow Band", 9800), ("Camp 3", None), ("Western Cwm", 7350), ("Camp 2", None), ("Camp 1", None), ("Khumbu Icefall", 2640), ("Foot of the icefall", None)]
 
 
 def write_road(folder):
@@ -175,7 +177,9 @@ def write_road(folder):
         "summit": {"m": round(float(top), 2), "ele": TOP_M},
     }
     ups = [{"m": round(float(BETWEEN[n] if k is None else at[marks[k]]), 1), "name": n, "kind": kind} for k, n, kind in STONES]
-    downs = [{**s, "m": round(float(2 * top - s["m"]), 1)} for s in reversed(ups) if s["name"] in ("South Summit", "South Col", "Camp 3", "Camp 2", "Camp 1", "Khumbu Icefall")]
+    was = {s["name"]: s["m"] for s in ups}
+    was["Foot of the icefall"] = was["Khumbu Icefall"]
+    downs = [{"m": round(float(2 * top - (was[n] if m is None else m)), 2), "name": n, "kind": "place"} for n, m in DOWNS]
     stones = [*ups, {"m": round(float(top), 2), "name": "The summit", "kind": "summit"}, *downs, {"m": round(float(2 * top), 2), "name": "Base Camp", "kind": "finish"}]
     line = encode(np.c_[np.r_[lat, lat[-2::-1]], np.r_[lon, lon[-2::-1]]], 1e6)
     write = lambda f, v, **o: open(os.path.join(DATA, f), "w").write(json.dumps(v, ensure_ascii=False, **o))
