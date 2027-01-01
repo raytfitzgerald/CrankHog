@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { ownRig, type Look } from '@core/wardrobe'
+import { ownShape, type Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
 import { RiderRig } from '../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, prepareExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
@@ -106,7 +106,7 @@ export function riderStills<V extends StillView>(look: Look, views: readonly V[]
  * stands back far enough to get them all in. The wardrobe's own bikes keep the views as they are.
  */
 export function shopFraming(look: Look, rig: RiderRig): ((view: (typeof VIEWS)[StillView]) => { pos: THREE.Vector3; target: THREE.Vector3 }) | null {
-  if (!ownRig(look.bike.frame)) return null
+  if (!ownShape(look.bike.frame)) return null
   const box = new THREE.Box3().setFromObject(rig.root)
   const size = box.getSize(new THREE.Vector3())
   const mid = box.getCenter(new THREE.Vector3())

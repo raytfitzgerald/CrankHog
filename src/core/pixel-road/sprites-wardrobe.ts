@@ -35,8 +35,6 @@ const shadeOf = shade
 const STEEL = hex('#c9ccd1')
 const RIM = hex('#3b4252')
 const DISC = hex('#2a2f3c')
-/** The Roman set's red, wherever a piece doesn't name its own. */
-const ROMAN_RED = '#a8212b'
 
 const lerp = (a: Vec, b: Vec, t: number): Vec => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 
@@ -153,43 +151,6 @@ export function lugs(pen: Pen, b: BikeLook, joints: readonly Vec[]): void {
     const [X, Y] = pen.P(x, y)
     pen.body.dot(X, Y, hex(b.trim))
   }
-}
-
-/** The chariot round the back wheel (axle at (-11, -7)): bronze sides, a red rail, a scrolled front, a scythe off the hub. */
-export function chariot(pen: Pen, b: BikeLook): void {
-  const bronze = hex(b.trim)
-  const red = hex(b.spokes ?? ROMAN_RED)
-  fill(
-    pen,
-    [
-      [-19, -8],
-      [-19, -13],
-      [-16, -16],
-      [-10, -17],
-      [-4, -17],
-      [-4, -8],
-    ],
-    bronze,
-  )
-  pen.L([-4, -17], [-2, -20], bronze, 2)
-  pen.L([-17, -15], [-5, -16], red, 1)
-  pen.L([-11, -7], [-21, -8], STEEL, 1)
-  pen.L([-21, -8], [-23, -11], STEEL, 1)
-}
-
-/** The horse's head up on the stem, looking down the road, with a red mane. */
-export function horse(pen: Pen, b: BikeLook): void {
-  const bronze = hex(b.trim)
-  pen.L([10, -19], [13, -26], bronze, 2)
-  pen.L([13, -26], [17, -23], bronze, 2)
-  pen.L([12, -28], [13, -27], bronze, 1)
-  pen.L([9, -21], [11, -27], hex(b.spokes ?? ROMAN_RED), 1)
-}
-
-/** The horse's eye, after the outline so it stays sharp. */
-export function horseEye(pen: Pen): void {
-  const [X, Y] = pen.P(15, -25)
-  pen.body.dot(X, Y, NIGHT)
 }
 
 // ---------- the rider ----------

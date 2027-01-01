@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { AvatarClock, EMOTE_MS, type ArmPose, type AvatarFocus, type Emote, type Pose } from '@core/avatar/animate'
 import type { CoachFace } from '@core/avatar/coaches'
-import { ownRig, petSize, type Look } from '@core/wardrobe'
+import { ownShape, petSize, type Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, prepareExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
@@ -65,12 +65,14 @@ const STAND_AZIMUTH = deg(16)
 const RIDE_AZIMUTH = deg(-48)
 /** How much of the picture's height the ground and the top of the helmet leave, as shares from the bottom and top. */
 const STAND_FRAME = { ground: 0.1, top: 0.08, height: 1.86, width: 1.95 }
-const RIDE_FRAME = { ground: 0.14, top: 0.12, height: 1.62, width: 2.0 }
+const RIDE_FRAME = { ground: 0.14, top: 0.12, height: 1.62, width: 2.0, cz: 0.08 }
+/** Whether something out ahead of the rider pulls them (the chariot's horses), so a picture round the rider would cut it in half. */
+const pulled = (rig: RiderRig): boolean => rig.contacts[1] > 1.5
 /** A riding frame round a shop bike and its rider, as they sit on it (`up`, m, for a hop over the top). */
 function shopRideFrame(rig: RiderRig, up: number): typeof RIDE_FRAME {
   const box = new THREE.Box3().setFromObject(rig.root)
   const size = box.getSize(new THREE.Vector3())
-  return { ...RIDE_FRAME, height: Math.max(RIDE_FRAME.height, box.max.y + up + 0.06), width: Math.max(RIDE_FRAME.width, size.z * 1.12) }
+  return { ...RIDE_FRAME, height: Math.max(RIDE_FRAME.height, box.max.y + up + 0.06), width: Math.max(RIDE_FRAME.width, size.z * 1.12), cz: pulled(rig) ? box.getCenter(new THREE.Vector3()).z : RIDE_FRAME.cz }
 }
 /** The pedalling on show: a steady 85 rpm at an easy pace, wheels turning, going nowhere. */
 const RIDING = { cadence: 85, speedMps: 8.3, standing: false, grip: 'hoods' as const, effort: 0.65 }
@@ -640,7 +642,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     const b = rig.bikeGroup
     // coasting to a stop leaves the cranks level, as a bike is parked (the body is stood up again after)
     mountBike(rig)
-    for (let i = 0; i < 3; i++) rig.update(1, { cadence: 0, speedMps: 0, standing: false, grip: 'hoods', effort: 0 })
+    for (let i = 0; i < 3; i++) rig.update(1, { cadence: 0, speedMps: 0, standing: false, grip: 'hoods', effort: 0, parked: true })
     b.quaternion.identity()
     scene.attach(b)
     b.quaternion.setFromAxisAngle(Y, STAND_AZIMUTH - Math.PI / 2)
@@ -769,14 +771,14 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   /** The camera for standing (0) or riding (1), and between, closed in on the aim by `zoom` (standing only). */
   const place = (t: number) => {
     const k = smooth(Math.min(1, Math.max(0, t)))
-    const view = (az: number, f: typeof STAND_FRAME, cx: number, cz: number) => {
+    const view = (az: number, f: Omit<typeof RIDE_FRAME, 'cz'>, cx: number, cz: number) => {
       const d = fitDistance(FOV, camera.aspect, f.height / (1 - f.ground - f.top), f.width)
       // look at the height that puts the ground and the helmet where the frame wants them
       const y = (f.height * (0.5 - f.ground)) / (1 - f.ground - f.top)
       return { pos: new THREE.Vector3(cx + Math.sin(az) * d, y + 0.25, cz + Math.cos(az) * d), at: new THREE.Vector3(cx, y, cz) }
     }
-    // the whole fit, or round the rider and the bike behind them when that's the part
-    const bt = smooth(bikeT)
+    // the whole fit, or round the rider and the bike behind them when that's the part (or has horses)
+    const bt = figure && pulled(figure.rig) ? 1 : smooth(bikeT)
     const stand = bt > 0 ? { ...STAND_FRAME, width: STAND_FRAME.width + (bikeFit.width - STAND_FRAME.width) * bt } : STAND_FRAME
     const a = view(STAND_AZIMUTH + swivel + behind, stand, -0.42 + (bikeFit.cx + 0.42) * bt, -0.1)
     if (zoom > 0.001 && aimSize > 0) {
@@ -787,7 +789,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       a.pos.lerp(close.pos, z)
       a.at.lerp(close.at, z)
     }
-    const b = view(RIDE_AZIMUTH + swivel, rideFrame, 0, 0.08)
+    const b = view(RIDE_AZIMUTH + swivel, rideFrame, 0, rideFrame.cz)
     camera.position.copy(a.pos.lerp(b.pos, k))
     camera.lookAt(a.at.lerp(b.at, k))
   }
@@ -890,7 +892,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     }
     // riding, the picture takes in a shop bike's rider wherever it seats them (high over a penny-farthing's wheel, a
     // tandem's length, the BMX's hop); the wardrobe's own bikes keep the frame as it was
-    rideFrame = ownRig(wear.bike.frame) ? shopRideFrame(rig, wear.bike.frame === 'bmx' ? 0.2 : 0) : RIDE_FRAME
+    rideFrame = ownShape(wear.bike.frame) ? shopRideFrame(rig, wear.bike.frame === 'bmx' ? 0.2 : 0) : RIDE_FRAME
     if (coach) dressCoach(rig, coach, wear)
     const next = new Figure(rig, wear, coach)
     // the pet stands beside them (pet-3d.ts); trails and auras stay on the road

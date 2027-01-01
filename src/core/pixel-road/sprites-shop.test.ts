@@ -18,8 +18,8 @@ const drawn = (pen: Pen): number => LAYERS.reduce((n, l) => n + pen.layers[l].re
 const bottom = (s: Sprite): number => s.box.y1
 
 describe('the shop’s bikes on the Pixel Road', () => {
-  it('draws its own frame for every shop bike but the gold-plated and rocket bikes, which are road bikes, and for Hoarfrost’s snowmobile', () => {
-    expect(Object.keys(SHOP_SPRITES).sort()).toEqual([...SHOP_FRAMES.filter((f) => f !== 'gold' && f !== 'rocket'), 'snowmobile'].sort())
+  it('draws its own frame for every shop bike but the gold-plated and rocket bikes, which are road bikes, and for the war chariot and Hoarfrost’s snowmobile', () => {
+    expect(Object.keys(SHOP_SPRITES).sort()).toEqual(['chariot', ...SHOP_FRAMES.filter((f) => f !== 'gold' && f !== 'rocket'), 'snowmobile'].sort())
   })
 
   it('stands every one on the road, in every pedal frame, as the road bike does', () => {
@@ -27,7 +27,7 @@ describe('the shop’s bikes on the Pixel Road', () => {
     // climb's road behind it)
     const road = bottom(sprite(look('road')))
     expect(road).toBe(0)
-    for (const f of SHOP_FRAMES)
+    for (const f of [...SHOP_FRAMES, 'chariot'])
       for (let frame = 0; frame < PEDAL_FRAMES; frame++)
         for (const spoke of [0, 1, 2]) {
           const b = bottom(sprite(look(f), { frame, spoke }))

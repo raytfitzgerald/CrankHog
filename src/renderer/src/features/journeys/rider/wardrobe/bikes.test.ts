@@ -7,8 +7,8 @@ const FRAMES: BikeLook['frame'][] = ['road', 'steel', 'aero', 'track', 'tt', 'gr
 const bar = new THREE.Vector3(0, 1, 0.5)
 
 describe('the bars', () => {
-  it('has drops on every bike but the bullhorned track and TT bikes and the flat-barred mountain bike', () => {
-    expect(FRAMES.filter((f) => !hasDrops(f))).toEqual(['track', 'tt', 'mtb'])
+  it('has drops on every bike but the bullhorned track and TT bikes, the flat-barred mountain bike and the chariot, which has reins', () => {
+    expect(FRAMES.filter((f) => !hasDrops(f))).toEqual(['track', 'tt', 'chariot', 'mtb'])
     expect(dropsGrip('track', 1, bar)).toBeNull()
     expect(dropsGrip('tt', -1, bar)).toBeNull()
     expect(dropsGrip('mtb', 1, bar)).toBeNull()

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CheckCircle2, Copy, ExternalLink, FolderOpen, X } from 'lucide-react'
 import { kcalShown } from '@core/metrics/energy'
 import { uploadSkipText } from '@core/ride/upload-policy'
@@ -7,6 +7,7 @@ import { JourneyFinishCard, SavedJourneyLine } from '../journeys/JourneyCards'
 import { bridge } from '../../platform/bridge'
 import { rideStore, useRide } from '../../stores/ride'
 import { Button } from '../../ui/Button'
+import { FailsQuietly } from '../../ui/FailsQuietly'
 import { formatDuration } from '../../ui/format'
 import { RideLevelsLine } from '../progression/RideLevels'
 import { useUpload } from '../history/use-upload'
@@ -15,9 +16,10 @@ import { HogbucksLine } from '../hogbucks/HogbucksLine'
 import { GameRideLine } from '@game/ui'
 import { WhoWatched } from '../watch/WhoWatched'
 import { SendMomentToCrew } from '../community/crew/SendMomentToCrew'
+import { PostCrankClarity } from './clarity/PostCrankClarity'
 import { GARMIN_IMPORT_URL } from '@core/support/garmin-import'
 
-/** Shown after a ride is saved: the headline numbers and what happened to the file. */
+/** The finish screen, shown after a ride is saved: the rider on the couch, the headline numbers and what happened to the file. */
 export function SavedRideCard() {
   const saved = useRide((s) => s.lastSaved)
   const error = useRide((s) => s.error)
@@ -35,78 +37,81 @@ export function SavedRideCard() {
   const s = saved.summary
   const kcal = kcalShown(s.kj, s.avgPower !== null)
   return (
-    <div className="rounded-2xl border border-good/40 bg-good/5 px-5 py-4" data-testid="saved-ride">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-2 font-semibold">
-          <CheckCircle2 className="size-4 text-good" /> Saved “{s.name}”{s.recovered ? ' (recovered)' : ''}
+    <div className="overflow-hidden rounded-2xl border border-line bg-panel" data-testid="saved-ride">
+      <div className="flex items-start justify-between gap-4 px-5 py-3">
+        <div className="flex min-w-0 items-center gap-2 font-semibold">
+          <CheckCircle2 className="size-4 shrink-0 text-good" /> Saved “{s.name}”{s.recovered ? ' (recovered)' : ''}
         </div>
         <Button size="iconSm" variant="ghost" aria-label="Dismiss" onClick={() => rideStore.setState({ lastSaved: null })}>
           <X className="size-4" />
         </Button>
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-dim">
-        <span>
-          <b className="text-ink">{formatDuration(s.movingS)}</b> moving
-        </span>
-        {s.np !== null && (
-          <span>
-            NP <b className="text-ink">{s.np} W</b>
-          </span>
-        )}
-        {s.tss !== null && (
-          <span>
-            TSS <b className="text-ink">{Math.round(s.tss)}</b>
-          </span>
-        )}
-        <span>
-          <b className="text-ink">{Math.round(s.kj)}</b> kJ
+      <FailsQuietly onFail={() => {}}>
+        <PostCrankClarity key={s.id} ride={s} />
+      </FailsQuietly>
+      <dl className="flex flex-wrap gap-x-10 gap-y-3 border-b border-line px-5 py-4">
+        <Stat label="Moving" value={formatDuration(s.movingS)} />
+        {s.np !== null && <Stat label="NP" value={s.np} unit="W" />}
+        {s.tss !== null && <Stat label="TSS" value={Math.round(s.tss)} />}
+        <Stat label="Work" value={Math.round(s.kj).toLocaleString()} unit="kJ">
           {kcal !== null && (
-            <span data-testid="saved-ride-kcal" title="An estimate: about 1 kcal for each kJ of work">
-              {' · '}
-              <b className="text-ink">{kcal}</b> kcal
+            <span className="ml-2 text-sm font-normal text-ink-dim" data-testid="saved-ride-kcal" title="An estimate: about 1 kcal for each kJ of work">
+              {kcal} kcal
             </span>
           )}
-        </span>
-        {s.avgHr !== null && (
-          <span>
-            HR <b className="text-ink">{s.avgHr}</b> avg
-          </span>
+        </Stat>
+        {s.avgHr !== null && <Stat label="Heart rate" value={s.avgHr} unit="avg" />}
+      </dl>
+      <div className="px-5 pb-4 pt-3">
+        {s.simulated && <p className="text-sm text-accent">Simulated: not uploaded or counted in fitness or levels.</p>}
+        {!s.simulated && <RideLevelsLine rideId={s.id} />}
+        {!s.simulated && <WardrobeUnlocksLine rideId={s.id} />}
+        {!s.simulated && <HogbucksLine rideId={s.id} />}
+        {!s.simulated && <GameRideLine rideId={s.id} />}
+        <WhoWatched rideId={s.id} />
+        {saved.journey && <SavedJourneyLine j={saved.journey} />}
+        {uploadSkipText(saved.stravaSkip) && (
+          <p className="mt-2 text-sm text-ink-dim" data-testid="strava-skip">
+            {uploadSkipText(saved.stravaSkip)}
+          </p>
         )}
-        {s.simulated && <span className="text-accent">Simulated: not uploaded or counted in fitness or levels.</span>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {saved.fitPath && (
+            <Button size="sm" onClick={() => void bridge().invoke('files.reveal', { path: saved.fitPath! })}>
+              {/* the web and iPhone apps save (or share) the file, labelled as on the ride's page; the Mac shows it in Finder */}
+              <FolderOpen className="size-3.5" /> {__CRANKHOG_WEB__ ? 'FIT file' : 'Show FIT file'}
+            </Button>
+          )}
+          {/* beside the file it's for: Garmin takes no uploads from apps, so the rider imports the FIT file on Garmin Connect's page */}
+          {saved.fitPath && !s.simulated && (
+            <Button size="sm" onClick={() => void bridge().invoke('files.openUrl', { url: GARMIN_IMPORT_URL })}>
+              <ExternalLink className="size-3.5" /> Garmin Connect import
+            </Button>
+          )}
+          {!saved.uploads.includes('strava') && !s.simulated && (
+            <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.strava.com/upload/select' })}>
+              <ExternalLink className="size-3.5" /> Upload to Strava manually
+            </Button>
+          )}
+          {saved.uploads.length > 0 && <span className="self-center text-xs text-ink-dim">Queued for {saved.uploads.join(' + ')} upload.</span>}
+        </div>
+        {saved.finishedJourney && <JourneyFinishCard journey={saved.finishedJourney} />}
+        {saved.moments && saved.moments.length > 0 && <Moments rideId={s.id} moments={saved.moments} />}
       </div>
-      {!s.simulated && <RideLevelsLine rideId={s.id} />}
-      {!s.simulated && <WardrobeUnlocksLine rideId={s.id} />}
-      {!s.simulated && <HogbucksLine rideId={s.id} />}
-      {!s.simulated && <GameRideLine rideId={s.id} />}
-      <WhoWatched rideId={s.id} />
-      {saved.journey && <SavedJourneyLine j={saved.journey} />}
-      {uploadSkipText(saved.stravaSkip) && (
-        <p className="mt-2 text-sm text-ink-dim" data-testid="strava-skip">
-          {uploadSkipText(saved.stravaSkip)}
-        </p>
-      )}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {saved.fitPath && (
-          <Button size="sm" onClick={() => void bridge().invoke('files.reveal', { path: saved.fitPath! })}>
-            {/* the web and iPhone apps save (or share) the file, labelled as on the ride's page; the Mac shows it in Finder */}
-            <FolderOpen className="size-3.5" /> {__CRANKHOG_WEB__ ? 'FIT file' : 'Show FIT file'}
-          </Button>
-        )}
-        {/* beside the file it's for: Garmin takes no uploads from apps, so the rider imports the FIT file on Garmin Connect's page */}
-        {saved.fitPath && !s.simulated && (
-          <Button size="sm" onClick={() => void bridge().invoke('files.openUrl', { url: GARMIN_IMPORT_URL })}>
-            <ExternalLink className="size-3.5" /> Garmin Connect import
-          </Button>
-        )}
-        {!saved.uploads.includes('strava') && !s.simulated && (
-          <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.strava.com/upload/select' })}>
-            <ExternalLink className="size-3.5" /> Upload to Strava manually
-          </Button>
-        )}
-        {saved.uploads.length > 0 && <span className="self-center text-xs text-ink-dim">Queued for {saved.uploads.join(' + ')} upload.</span>}
-      </div>
-      {saved.finishedJourney && <JourneyFinishCard journey={saved.finishedJourney} />}
-      {saved.moments && saved.moments.length > 0 && <Moments rideId={s.id} moments={saved.moments} />}
+    </div>
+  )
+}
+
+/** One of the ride's headline numbers. */
+function Stat({ label, value, unit, children }: { label: string; value: string | number; unit?: string; children?: ReactNode }) {
+  return (
+    <div>
+      <dt className="eyebrow text-ink-faint">{label}</dt>
+      <dd className="mt-0.5 font-display text-3xl font-semibold leading-tight tabular">
+        {value}
+        {unit && <span className="ml-1 text-base text-ink-dim">{unit}</span>}
+        {children}
+      </dd>
     </div>
   )
 }

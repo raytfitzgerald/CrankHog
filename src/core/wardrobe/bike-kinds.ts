@@ -26,20 +26,21 @@ export const SHOP_FRAMES: readonly ShopFrame[] = [
   'warhog',
 ]
 
+/** The Spartan war chariot: not the shop's, but no road bike either. Two horses pull it and the rider stands in it. */
+const CHARIOT: Frame = 'chariot'
+
 export const isShopFrame = (f: Frame): f is ShopFrame => (SHOP_FRAMES as readonly string[]).includes(f)
 
-/**
- * Bikes that are a machine of their own, drawn and ridden their own way, rather than one of the wardrobe's diamond
- * frames: the shop's, and Operation Hoarfrost's snowmobile.
- */
-export const ownRig = (f: Frame): boolean => f === 'snowmobile' || (isShopFrame(f) && f !== 'gold')
+/** Whether it's a shape of its own, longer, taller or lower than a road bike, so a picture of it has to be framed for it. */
+export const ownShape = (f: Frame): boolean => f === CHARIOT || f === 'snowmobile' || (isShopFrame(f) && f !== 'gold')
 
 /**
  * Whether the rider can get out of the saddle on it: not lying back, sitting in a trolley, an office chair, a bathtub or
  * on a trike or a mower, perched over a penny-farthing's hub or a unicycle's, astride a horse or a war hog, floating on
- * a hoverboard's seat, astride a snowmobile, or on a beach cruiser or a rickshaw, which nobody stands up on. The rocket bike is a road bike.
+ * a hoverboard's seat, astride a snowmobile, or on a beach cruiser or a rickshaw, which nobody stands up on. Nor on the chariot, whose rider
+ * is on their feet already. The rocket bike is a road bike.
  */
-const SEATED_ONLY: ReadonlySet<Frame> = new Set(['penny', 'recumbent', 'unicycle', 'cart', 'bigwheel', 'cruiser', 'chair', 'mower', 'horse', 'hover', 'tub', 'rickshaw', 'warhog', 'snowmobile'])
+const SEATED_ONLY: ReadonlySet<Frame> = new Set(['penny', 'recumbent', 'unicycle', 'cart', 'bigwheel', 'cruiser', 'chair', 'mower', 'horse', 'hover', 'tub', 'rickshaw', 'warhog', CHARIOT, 'snowmobile'])
 export const canStand = (f: Frame): boolean => !SEATED_ONLY.has(f)
 
 /** Bikes with somewhere for a pet to ride: the tandem's back seat, the cruiser's basket. */
@@ -75,8 +76,8 @@ export const carriesSirLoin = (f: Frame): boolean => f === 'rickshaw'
 /** The extras that are nothing but fire: left off a fire-free bike altogether. */
 export const FIRE_ONLY: readonly string[] = ['trail.flames', 'wheels.flames']
 
-/** Bikes that gallop rather than roll: a stride for every turn of the cranks. */
-export const gallops = (f: Frame): boolean => f === 'horse' || f === 'warhog'
+/** What's ridden at a gallop, a stride for every turn of the cranks: the mounts, and the chariot's pair. */
+export const gallops = (f: Frame): boolean => f === 'horse' || f === 'warhog' || f === CHARIOT
 
 /** Bikes whose front wheel the cranks turn directly: once round for every pedal stroke. */
 export const directDrive = (f: Frame): boolean => f === 'penny' || f === 'unicycle' || f === 'bigwheel'

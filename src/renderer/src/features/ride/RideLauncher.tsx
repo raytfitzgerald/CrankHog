@@ -25,8 +25,7 @@ import { WorkoutDetailDialog } from '../workouts/WorkoutDetailDialog'
 import { startWorkout } from '../workouts/start'
 import { ClimbChoice } from '../devices/ClimbChoice'
 import { RouteCard } from '../journeys/RouteCard'
-import { FtpResultCard } from './FtpResultCard'
-import { SavedRideCard } from './SavedRideCard'
+import { FinishedRide } from './FinishedRide'
 import { setDemoMode } from '../../platform/demo'
 import { getRuntime } from '../../runtime/composition'
 import { chooseRide, type RideChoice } from './setup'
@@ -57,10 +56,9 @@ export function RideLauncher({ choice }: { choice: RideChoice | null }) {
   if (update) {
     return (
       <div className="mx-auto max-w-5xl px-4 md:px-8 pb-12" data-testid="ride-launcher">
+        <FinishedRide />
         <PageHeader title="What are we riding?" subtitle="Pick a kind of ride once CrankHog is up to date." />
         <div className="mb-4 space-y-3">
-          <FtpResultCard />
-          <SavedRideCard />
           <UpdateGate what="ride" update={update} />
         </div>
       </div>
@@ -68,6 +66,7 @@ export function RideLauncher({ choice }: { choice: RideChoice | null }) {
   }
   return (
     <div className="mx-auto max-w-5xl px-4 md:px-8 pb-12" data-testid="ride-launcher">
+      <FinishedRide />
       <PageHeader
         title={current ? current.title : 'What are we riding?'}
         subtitle={current ? current.text : 'Pick a kind of ride. You can set it up on the next step.'}
@@ -80,8 +79,6 @@ export function RideLauncher({ choice }: { choice: RideChoice | null }) {
         }
       />
       <div className="mb-4 space-y-3">
-        <FtpResultCard />
-        <SavedRideCard />
         <Readiness />
         <RideWithFriendsLine />
       </div>
