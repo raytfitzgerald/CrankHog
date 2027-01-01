@@ -62,7 +62,7 @@ export function landServer(reply: (r: LandReply, handOver: ArrayBuffer[]) => voi
       else if (!land || !country || !shade || !colours) return
       else if (ask.type === 'tile') {
         const tile = buildTile(land, ask.key)
-        reply({ type: 'tile', id: ask.id, tile }, [tile.position.buffer, tile.normal.buffer, tile.about.buffer] as ArrayBuffer[])
+        reply({ type: 'tile', id: ask.id, tile }, [tile.position.buffer, tile.normal.buffer, tile.about.buffer, ...(tile.index ? [tile.index.buffer] : [])] as ArrayBuffer[])
       } else if (ask.type === 'part') {
         const part = build?.(ask.id, lookAt(country, hour)) ?? null
         reply({ type: 'part', id: ask.id, hour, part }, part ? [part.pos.buffer, part.nor.buffer, part.along.buffer, part.about.buffer, part.index.buffer] : [])

@@ -63,6 +63,7 @@ const ROUTE_NAME: Record<Extract<Unlock, { kind: 'route' }>['courseId'], string>
   'tuskhorn-loop': 'on the Tuskhorn Loop',
   'rustback-canyon': 'in Rustback Canyon',
   'bristlefern-coast': 'on Bristlefern Coast',
+  'cindermaw-island': 'on Cindermaw Island',
 }
 
 const goal = (kind: 'distance' | 'time' | 'climb'): number => challengesFor('2000-01').find((c) => c.kind === kind)!.goal

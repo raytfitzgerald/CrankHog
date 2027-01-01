@@ -41,6 +41,7 @@ import { addPhotoLayers, regionalPhotosCover } from './photos'
 import { addMadeGround, MADE_STYLE, madeTerrainTiles } from './made-ground'
 import { CountryScene } from './nature/country-scene'
 import { rideHour } from './nature/ride-hour'
+import { LavaRide } from './nature/cindermaw/lava-ride'
 import { WormRide } from './nature/rustback/worm-ride'
 import { dropCustomLayers, removeMap } from './remove-map'
 import { carvedTerrainTiles } from './terrain'
@@ -1069,6 +1070,8 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
 
     // Rustback Canyon's giant worm: while it carries the rider, where they're drawn instead of on the road
     const worm = land && nature && !watchedRef.current ? WormRide.for(nature.country.courseId, nature.path, (x, y) => land.scene.groundAt(x, y), () => reducedNow.current) : null
+    // Cindermaw Island's way over the lava: while the rider's on it, where they're drawn instead of on the road
+    const lava = land && nature ? LavaRide.for(nature.country.courseId, nature.path, (x, y) => land.scene.groundAt(x, y)) : null
 
     // the rider: heading, lean, speed and grade, all smoothed so nothing snaps at a bend in the line
     const shown = { m: null as number | null }
@@ -1171,7 +1174,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       const m = shown.m
 
       // the rider, on their line across the road, turning and leaning smoothly
-      const off = nature && !watchedRef.current && dir > 0 ? (worm?.step(m - lead, dt) ?? null) : null
+      const off = nature && !watchedRef.current && dir > 0 ? (worm?.step(m - lead, dt) ?? lava?.step(m - lead, now, dt) ?? null) : null
       const way = off ? (off.heading * 180) / Math.PI : roadHeading(m, dir)
       rider.heading ??= damped(way)
       const before = rider.heading.value
@@ -1183,10 +1186,11 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       const height = (at: number, p: LonLat) => (nature ? pathAt(nature.path, at - lead).z : bridgeAt(course.bridges, at) ? deckAt(at) : ground(p))
       // set down at that height as it is, rather than on the map's ground
       const set = (at: number) => bare || !!bridgeAt(course.bridges, at)
-      const ele = off ? Math.max(off.z, height(m, here)) : height(m, here)
+      // (the worm rides the road's own ups and downs; the way over the lava has its own)
+      const ele = lava && off ? off.z : off ? Math.max(off.z, height(m, here)) : height(m, here)
       const ahead = height(m + dir * 4, roadAt(m + dir * 4))
       const behind = height(m - dir * 4, roadAt(m - dir * 4))
-      const slope = off ? Math.max(-0.35, Math.min(0.35, (ahead - behind) / 8 + off.grade)) : (ahead - behind) / 8
+      const slope = off ? Math.max(-0.35, Math.min(0.35, (lava ? 0 : (ahead - behind) / 8) + off.grade)) : (ahead - behind) / 8
       rider.grade += (slope * 100 - rider.grade) * Math.min(1, dt * 4)
       const live = watchedRef.current ? watchedRef.current.live() : liveStore.getState()
       const ftp = ftpRef.current
@@ -1261,22 +1265,24 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
           const spot = friendSpot3d(k++, FRIEND_RIGHT_M, FRIEND_LEFT_M)
           const on = worm?.others(spot.alongM, spot.sideM)
           const fm = m + dir * (on?.alongM ?? spot.alongM)
-          const p = along(roadAt(fm), heading + 90, RIDER_LINE_M + (on?.sideM ?? spot.sideM))
+          // they keep to the road while the rider's off over the lava
+          const theirWay = lava && off ? roadHeading(fm, dir) : heading
+          const p = along(roadAt(fm), theirWay + 90, RIDER_LINE_M + (on?.sideM ?? spot.sideM))
           const rolling = !g.paused && g.watts !== 0
           friends.push({
             id: g.userId,
             look,
             kit: kitOf(look),
-            placed: { lon: p[0], lat: p[1], ele: height(fm, p) + (on?.up ?? 0), heading, gradePct: rider.grade, speedMps: speed, cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: set(fm) },
+            placed: { lon: p[0], lat: p[1], ele: height(fm, p) + (on?.up ?? 0), heading: theirWay, gradePct: rider.grade, speedMps: speed, cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: set(fm) },
           })
         }
       }
       riders.set({ rider: placed, coach, friends, atM: m, dir, moments, waveStyle })
       if (!watchedRef.current) markPrivate(box.current, privateNow.current || viewPrivate({ packs: null, ownRoute: false, friends: friends.length, silly: sillyNow.course }))
       const own = wardrobeStore.getState().look
-      const wearing = watchedRef.current?.look ?? worm?.look(own) ?? own
+      const wearing = watchedRef.current?.look ?? worm?.look(own) ?? lava?.look(own) ?? own
       if (wearing !== wornLook) {
-        const suited = !!worm && wearing === worm.suited
+        const suited = (!!worm && wearing === worm.suited) || (!!lava && wearing === lava.suited)
         wornLook = wearing
         riders.setLook(wearing, suited || inSuit ? kitOf(wearing) : undefined)
         inSuit = suited
@@ -1361,7 +1367,8 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         // the country is what there is to see: level with the road ahead and up at the mountains, unless the rider looks
         // down at themselves
         const up = Math.max(0, 1 - Math.abs(orbit.pitch) / 25) * (1 - 0.7 * rides)
-        const rise = damp(cam.rise, Math.max(-6, Math.min(4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
+        // (off over the lava and down a steep drop, further down, or the rider goes out of the bottom of the picture)
+        const rise = damp(cam.rise, lava && off ? Math.max(-15, Math.min(0, off.grade * COUNTRY_LOOK_M)) : Math.max(-6, Math.min(4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
         const gaze = dc ? look : along(along(focus, yaw, mix(1.5, COUNTRY_LOOK_M, up)), yaw + 90, mix(0, COUNTRY_SIDE_M, up))
         const from = dc ? eye : along(eye, yaw + 90, COUNTRY_SIDE_M)
         const { view } = land

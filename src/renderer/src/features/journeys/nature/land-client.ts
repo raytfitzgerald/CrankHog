@@ -1,6 +1,7 @@
 import type { CountryHour, RoadPath } from '@core/nature'
 import { landServer, type LandAsk, type LandReply } from './land-server'
 import bristlefernUrl from './bristlefern-coast.land?url'
+import cindermawUrl from './cindermaw-island.land?url'
 import rustbackUrl from './rustback-canyon.land?url'
 import rustbackRockUrl from './rustback-canyon.rock?url'
 import tuskhornUrl from './tuskhorn-loop.land?url'
@@ -8,7 +9,7 @@ import tuskhornUrl from './tuskhorn-loop.land?url'
 // Where the page asks for a country's ground: the worker that works it out, and
 // the file it's worked out from.
 
-const FILES: Readonly<Record<string, string>> = { 'tuskhorn-loop': tuskhornUrl, 'bristlefern-coast': bristlefernUrl, 'rustback-canyon': rustbackUrl }
+const FILES: Readonly<Record<string, string>> = { 'tuskhorn-loop': tuskhornUrl, 'bristlefern-coast': bristlefernUrl, 'rustback-canyon': rustbackUrl, 'cindermaw-island': cindermawUrl }
 /** What a country's own scenery is built from, for one that has any. */
 const ROCKS: Readonly<Record<string, string>> = { 'rustback-canyon': rustbackRockUrl }
 

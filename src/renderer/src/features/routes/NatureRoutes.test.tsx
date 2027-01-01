@@ -39,13 +39,15 @@ describe('the nature routes on the Routes page', () => {
     for (const words of ['39.9 km a lap', '367 m of climbing', 'Red rock desert']) expect(within(canyon).getByText(words)).toBeTruthy()
     for (const words of ['36.7 km a lap', '505 m of climbing', 'Rainforest and sea cliffs']) expect(within(coast).getByText(words)).toBeTruthy()
     for (const words of ['Tuskhorn Loop', '46.6 km a lap', '927 m of climbing', 'Snowy mountains']) expect(within(card).getByText(words)).toBeTruthy()
+    const island = cards.find((c) => within(c).queryByText('Cindermaw Island'))!
+    for (const words of ['36.7 km a lap', '821 m of climbing', 'Tropical volcano']) expect(within(island).getByText(words)).toBeTruthy()
     fireEvent.click(card)
     expect(screen.getByTestId('nature-route-detail')).toBeTruthy()
   })
 
-  it('shows the routes to come, which can’t be opened', () => {
+  it('shows any routes to come, which can’t be opened', () => {
     render(<NatureRoutes onNotice={() => {}} />)
-    const soon = screen.getAllByTestId('nature-route-soon')
+    const soon = screen.queryAllByTestId('nature-route-soon')
     expect(soon).toHaveLength(COMING.length)
     for (const c of soon) {
       expect(within(c).getByText('Coming soon')).toBeTruthy()

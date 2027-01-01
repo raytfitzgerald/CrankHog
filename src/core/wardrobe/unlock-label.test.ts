@@ -27,6 +27,7 @@ describe('unlockLabel', () => {
     expect(unlockLabel({ kind: 'route', courseId: 'bristlefern-coast', km: 100 }, 'metric')).toBe('Ride 100 km in total on Bristlefern Coast')
     expect(unlockLabel({ kind: 'route', courseId: 'tuskhorn-loop', km: 100 }, 'imperial')).toBe('Ride 63 mi in total on the Tuskhorn Loop')
     expect(unlockLabel({ kind: 'route', courseId: 'rustback-canyon', km: 100 }, 'metric')).toBe('Ride 100 km in total in Rustback Canyon')
+    expect(unlockLabel({ kind: 'route', courseId: 'cindermaw-island', km: 100 }, 'metric')).toBe('Ride 100 km in total on Cindermaw Island')
     expect(progressLabel({ kind: 'route', courseId: 'tuskhorn-loop', km: 100 }, { value: 46.7, target: 100 }, 'metric')).toBe('46 of 100 km')
   })
 

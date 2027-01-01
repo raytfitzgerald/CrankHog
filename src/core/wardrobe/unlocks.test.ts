@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LAVAWALKER_KIT } from './lavawalker'
 import { computeUnlocks, newlyUnlocked, wornOutfit, type UnlockInput, type UnlockRide } from './unlocks'
 import { CATALOG } from './catalog'
 import { DEFAULT_OUTFIT } from './outfit'
@@ -43,6 +44,25 @@ describe('computeUnlocks', () => {
     expect(computeUnlocks(input({ rides: short })).progress['jersey.mountaineer']).toEqual({ value: 99.6, target: 100 })
     expect(open([...short, loop(400)])).toEqual(outfit)
     expect(open([loop(100_000)])).toEqual(outfit)
+  })
+
+  it('opens the lava rocket, and nothing else, at 100 km on Cindermaw Island', () => {
+    const earned = CATALOG.filter((i) => i.unlock.kind === 'route' && i.unlock.courseId === 'cindermaw-island').map((i) => i.id)
+    expect(earned).toEqual(['bits.lava-rocket'])
+    const lap = (m: number, over: Partial<UnlockRide> = {}) => ride({ course: { id: 'cindermaw-island', m }, ...over })
+    const open = (rides: UnlockRide[]) => computeUnlocks(input({ rides })).unlocked.has('bits.lava-rocket')
+    const short = [lap(36_700), lap(63_000), lap(90_000, { simulated: true }), ride({ course: { id: 'tuskhorn-loop', m: 90_000 } })]
+    expect(open(short)).toBe(false)
+    expect(open([...short, lap(400)])).toBe(true)
+  })
+
+  it('opens the Lavawalker for riding over the lava on a real ride, however far they’ve ridden there', () => {
+    const outfit = CATALOG.filter((i) => i.unlock.kind === 'find' && i.unlock.id === 'lavawalk').map((i) => i.id)
+    expect(outfit.sort()).toEqual(Object.values(LAVAWALKER_KIT).sort())
+    const on = (over: Partial<UnlockRide>) => ride({ course: { id: 'cindermaw-island', m: 200_000 }, ...over })
+    const open = (rides: UnlockRide[]) => outfit.filter((id) => computeUnlocks(input({ rides })).unlocked.has(id))
+    expect(open([on({}), on({ finds: ['lavawalk'], simulated: true })])).toEqual([])
+    expect(open([on({ finds: ['lavawalk'] })])).toEqual(outfit)
   })
 
   it('opens the orca at 100 km on Bristlefern Coast, never by riding the other nature route', () => {

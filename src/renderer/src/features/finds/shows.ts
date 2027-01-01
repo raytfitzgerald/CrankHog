@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { FindId } from '@core/ride/finds'
 import type { Outfit } from '@core/wardrobe'
 import type { HeldStage } from '../avatar/avatar-3d'
+import { LAVAWALK } from './lavawalk'
 import { SANDWALKER } from './sandwalker'
 
 /** How a find is announced (FindAnnouncement.tsx): what the rider poses in, and how. */
@@ -19,4 +20,5 @@ export interface FindShow {
 /** Each find's announcement, one line each, kept in a file of its own beside this one. */
 export const FIND_SHOWS: Partial<Record<FindId, FindShow>> = {
   sandwalk: SANDWALKER,
+  lavawalk: LAVAWALK,
 }

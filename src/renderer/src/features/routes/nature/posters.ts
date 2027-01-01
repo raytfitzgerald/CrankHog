@@ -4,6 +4,7 @@
 import './posters.css'
 import bristlefernWide from './stills/bristlefern-coast-wide.jpg'
 import bristlefern from './stills/bristlefern-coast.jpg'
+import cindermawWide from './stills/cindermaw-island-wide.jpg'
 import cindermaw from './stills/cindermaw-island.jpg'
 import rustbackWide from './stills/rustback-canyon-wide.jpg'
 import rustback from './stills/rustback-canyon.jpg'
@@ -57,16 +58,14 @@ export const POSTERS: Readonly<Record<string, RoutePoster>> = {
     wide: rustbackWide,
     lettering: { family: '"Nature Rustback"', fill: 'linear-gradient(#fff3d6 30%, #f6bd72)', size: '17.2cqw', largeSize: '8cqw', lineHeight: 1.05 },
   },
-}
-
-/** The route to come, whose name and country Jackson picked. */
-export const COMING: readonly (Poster & { id: string; name: string })[] = [
-  {
-    id: 'cindermaw-island',
-    name: 'Cindermaw Island',
+  'cindermaw-island': {
     words: 'Black sand, jungle and a smoking crater',
     country: 'Tropical volcano',
     still: cindermaw,
+    wide: cindermawWide,
     lettering: { family: '"Nature Cindermaw"', fill: 'linear-gradient(#ffe08a 15%, #ff8a2b 60%, #e8401c)', size: '14.4cqw', largeSize: '7.5cqw', lineHeight: 1.12 },
   },
-]
+}
+
+/** Routes still to be built, named and pictured beside the rest. None for now. */
+export const COMING: readonly (Poster & { id: string; name: string })[] = []

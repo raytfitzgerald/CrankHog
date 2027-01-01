@@ -3,10 +3,13 @@ import { BELLY, BONE, COSTUME_PATTERNS, darken, GLOVES, HIDE, HIDE_DARK, HOOF, s
 import { leanBody } from './lean'
 import { DESERT_CREASES, DESERT_PAINT, DESERT_PARS, suitLegsOff, suitTopOff } from './desert/cloth'
 import { ALPINE_CREASES, ALPINE_PAINT, ALPINE_PARS, jacketOff, trousersOff } from './mountaineer/cloth'
+import { CRUST_HEIGHT, CRUST_LIGHT, CRUST_PAINT, CRUST_PARS, crustLegsOff, crustTopOff } from './lavawalker/cloth'
+import { glowing } from './lavawalker/crust'
 import { isSpartan, spartanBody, type Spartan } from './spartan'
 import { furrow } from './spartan/body'
 import { tailor, type Piece } from './tailor'
 import { COACH_COSTUME_GLSL, COSTUME_LEGS, LONG_SLEEVES, SHOP_COSTUME_GLSL } from './costume-paints'
+import { trueEye } from './extras-3d/pets/surface'
 
 // Paints the rider's body in a look. The model has no texture coordinates, so
 // each vertex gets its kit region from the bone that moves it most and its
@@ -22,9 +25,9 @@ import { COACH_COSTUME_GLSL, COSTUME_LEGS, LONG_SLEEVES, SHOP_COSTUME_GLSL } fro
 export type Region = 'jersey' | 'shorts' | 'skin' | 'gloves' | 'shoes' | 'socks'
 
 /** How high up the calf each pattern's pants come down to, m (bibs stop at the knee). */
-const CALF_PANTS: Record<PantsLook['pattern'], number> = { bibs: 9, panel: 9, tights: 0.11, warmers: 0.36, knickers: 0.44, greaves: 9, baggies: 0.45, jeans: 0.13, alpine: 0.11, desert: 0.11 }
+const CALF_PANTS: Record<PantsLook['pattern'], number> = { bibs: 9, panel: 9, tights: 0.11, warmers: 0.36, knickers: 0.44, greaves: 9, baggies: 0.45, jeans: 0.13, alpine: 0.11, desert: 0.11, crust: 0.11 }
 /** Where the socks reach up to, m. */
-const SOCKS_TOP: Record<PantsLook['pattern'], number> = { bibs: 0.2, panel: 0.2, tights: 0.2, warmers: 0.2, knickers: 0.44, greaves: 0.13, baggies: 0.22, jeans: 0.2, alpine: 0.2, desert: 0.2 }
+const SOCKS_TOP: Record<PantsLook['pattern'], number> = { bibs: 0.2, panel: 0.2, tights: 0.2, warmers: 0.2, knickers: 0.44, greaves: 0.13, baggies: 0.22, jeans: 0.2, alpine: 0.2, desert: 0.2, crust: 0.2 }
 /** How deep the jeans' rolled cuff is, m up from their hem. */
 export const CUFF_M = 0.045
 
@@ -245,11 +248,12 @@ export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: Jerse
     case 'clav':
     case 'fade':
       return smoothstep(FADE[0], FADE[1], p.y)
-    // the skeleton's suit and the hog's hide are their own paints, all over the body (SUITS), and so are the shell jacket's (mountaineer/cloth.ts) and the water suit's (desert/cloth.ts)
+    // the skeleton's suit and the hog's hide are their own paints, all over the body (SUITS), and so are the shell jacket's (mountaineer/cloth.ts) and the water suit's (desert/cloth.ts) and the lava suit's (lavawalker/cloth.ts)
     case 'skeleton':
     case 'hog-rider':
     case 'alpine':
     case 'desert':
+    case 'crust':
       return 0
     case 'checker': {
       const across = arm ? Math.floor(roundSleeve(p) * SLEEVE_CHECKS) + Math.floor((Math.abs(p.x) - ARM_X) / CHECK_M) : Math.floor(p.x / CHECK_M + 0.5) + Math.floor(p.y / CHECK_M)
@@ -325,6 +329,7 @@ const PATTERN_ID: Record<JerseyLook['pattern'], number> = {
   skeleton: 0,
   'hog-rider': 0,
   alpine: 0,
+  crust: 0,
   clav: 10,
   desert: 0,
 }
@@ -554,7 +559,7 @@ export const PART = { skin: 0, jersey: 1, shorts: 2, socks: 3, gloves: 4, shoes:
 /** Costumes that are the rider's own skin, or show it: painted on, never stood off the body. */
 const PAINTED_ON: ReadonlySet<JerseyLook['pattern']> = new Set(['muscles', 'lifeguard', 'toga'])
 /** Patterns that aren't a cycling jersey: no zip, pockets or seams. */
-const NOT_LYCRA: ReadonlySet<JerseyLook['pattern']> = new Set([...COSTUME_PATTERNS, 'cuirass', 'skeleton', 'hog-rider', 'alpine', 'desert'])
+const NOT_LYCRA: ReadonlySet<JerseyLook['pattern']> = new Set([...COSTUME_PATTERNS, 'cuirass', 'skeleton', 'hog-rider', 'alpine', 'desert', 'crust'])
 
 /** Where the arm ends its parts out from the middle, m, in the paint's frame: the elbow and the wrist. */
 export interface Arm {
@@ -575,8 +580,10 @@ const UNDER = 0.03
 /** The collar's height, m: higher at the nape, dipping at the throat. */
 const collar = (p: { z: number }) => 1.527 + smoothstep(-0.02, 0.06, -p.z) * 0.034 - smoothstep(0, 0.07, p.z) * 0.022
 
+/** Trousers that come with boots of their own. */
+const HIGH_BOOTS: ReadonlySet<PantsLook['pattern']> = new Set(['alpine', 'desert', 'crust'])
 /** Whether the look goes in cycling shoes (rider-rig.ts puts them on), rather than sandals, mountain boots or hooves. */
-export const wearsShoes = (look: Look): boolean => look.pants.pattern !== 'greaves' && look.pants.pattern !== 'alpine' && look.pants.pattern !== 'desert' && !SUITS[look.jersey.pattern]?.shoes
+export const wearsShoes = (look: Look): boolean => look.pants.pattern !== 'greaves' && !HIGH_BOOTS.has(look.pants.pattern) && !SUITS[look.jersey.pattern]?.shoes
 
 /** The pieces of a look's kit, inside their hems, and the skin that shows between them. */
 function piecesOf(look: Look, arm: Arm, pal: Record<Region, THREE.Color>, trim: THREE.Color, skinColour: (corner: number) => THREE.Color): Piece[] {
@@ -588,7 +595,7 @@ function piecesOf(look: Look, arm: Arm, pal: Record<Region, THREE.Color>, trim: 
   const bareHands = pants.pattern === 'greaves'
   // the breastplate is a plate over bare skin (spartan/), so there's no jersey, and the skin runs on up under it
   const plated = pattern === 'cuirass'
-  const cuff = plated ? 0.16 : pattern === 'alpine' || pattern === 'desert' || (shop !== null && LONG_SLEEVES.has(shop)) ? arm.wrist - 0.008 : painted ? arm.elbow : ARM_X + (arm.elbow - ARM_X) * 0.8
+  const cuff = plated ? 0.16 : pattern === 'alpine' || pattern === 'desert' || pattern === 'crust' || (shop !== null && LONG_SLEEVES.has(shop)) ? arm.wrist - 0.008 : painted ? arm.elbow : ARM_X + (arm.elbow - ARM_X) * 0.8
   const legHem = legs ? 0.12 : LEG_HEM[pants.pattern]
   const sockTop = bareHands ? 0 : Math.max(SOCKS_TOP[pants.pattern], legHem < 0.25 ? 0.22 : 0)
   const loose = pants.pattern === 'baggies' ? 0.013 : pants.pattern === 'jeans' ? 0.008 : 0.0045
@@ -608,7 +615,7 @@ function piecesOf(look: Look, arm: Arm, pal: Record<Region, THREE.Color>, trim: 
     out.push({
       from: painted ? 'skin' : 'drape',
       hems: [(p) => cuff - ax(p), (p) => (ax(p) > 0.17 ? 1 : collar(p) - p.y), (p) => p.y - JERSEY_HEM],
-      off: (d, p) => (painted ? 0.001 : 0.0065 + 0.004 * (1 - smoothstep(0, 0.12, d)) + (pattern === 'alpine' ? jacketOff(p) : pattern === 'desert' ? suitTopOff(p) : 0)),
+      off: (d, p) => (painted ? 0.001 : 0.0065 + 0.004 * (1 - smoothstep(0, 0.12, d)) + (pattern === 'alpine' ? jacketOff(p) : pattern === 'desert' ? suitTopOff(p) : pattern === 'crust' ? crustTopOff(p) : 0)),
       lip: painted ? 0 : 0.006,
       part: PART.jersey,
       jersey: true,
@@ -619,7 +626,7 @@ function piecesOf(look: Look, arm: Arm, pal: Record<Region, THREE.Color>, trim: 
     from: 'skin',
     hems: [(p) => SHORTS_TOP - p.y, (p) => p.y - legHem, (p) => 0.3 - ax(p), ...extra],
     // drawn in under the jersey
-    off: (_, p) => loose - (loose + 0.008) * smoothstep(0.95, 0.985, p.y) + (pants.pattern === 'alpine' ? trousersOff(p) : pants.pattern === 'desert' ? suitLegsOff(p) : 0) * (1 - smoothstep(0.95, 0.985, p.y)),
+    off: (_, p) => loose - (loose + 0.008) * smoothstep(0.95, 0.985, p.y) + (pants.pattern === 'alpine' ? trousersOff(p) : pants.pattern === 'desert' ? suitLegsOff(p) : pants.pattern === 'crust' ? crustLegsOff(p) : 0) * (1 - smoothstep(0.95, 0.985, p.y)),
     lip,
     part: PART.shorts,
     jersey: legs,
@@ -628,7 +635,7 @@ function piecesOf(look: Look, arm: Arm, pal: Record<Region, THREE.Color>, trim: 
   const trimmed = pants.pattern === 'panel' || pants.pattern === 'jeans'
   out.push(leg(pal.shorts, trimmed ? [(p) => -side(p)] : [], 0.004))
   if (trimmed) out.push(leg(trim, [side], 0.004))
-  if (!bareHands) out.push({ from: 'skin', hems: [(p) => sockTop - p.y, ...(wearsShoes(look) || pants.pattern === 'alpine' || pants.pattern === 'desert' ? [(p: { y: number }) => p.y - SHOE_TOP] : [])], off: () => 0.0032, lip: 0.003, part: PART.socks, jersey: false, colour: flat(pal.socks) })
+  if (!bareHands) out.push({ from: 'skin', hems: [(p) => sockTop - p.y, ...(wearsShoes(look) || HIGH_BOOTS.has(pants.pattern) ? [(p: { y: number }) => p.y - SHOE_TOP] : [])], off: () => 0.0032, lip: 0.003, part: PART.socks, jersey: false, colour: flat(pal.socks) })
   if (!bareHands) out.push({ from: 'skin', hems: [(p) => ax(p) - arm.wrist], off: () => 0.0022, lip: 0.002, part: PART.gloves, jersey: false, colour: flat(pal.gloves) })
   return out
 }
@@ -786,7 +793,11 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
   const [shell, climb] = [look.jersey.pattern === 'alpine', pants.pattern === 'alpine']
   // and so are the desert suit's top and legs
   const [suitTop, suitLegs] = [look.jersey.pattern === 'desert', pants.pattern === 'desert']
-  const creases = `${shell || climb ? ALPINE_CREASES : ''}${suitTop || suitLegs ? DESERT_CREASES : ''}`
+  // and the Lavawalker's crust the same way, its cracks glowing
+  const [crustTop, crustLegs] = [look.jersey.pattern === 'crust', pants.pattern === 'crust']
+  const crusted = crustTop || crustLegs
+  const heat = crusted ? glowing(mat) : null
+  const creases = `${shell || climb ? ALPINE_CREASES : ''}${suitTop || suitLegs ? DESERT_CREASES : ''}${crusted ? CRUST_HEIGHT : ''}`
   const eyes = opts.eyes ? toReference(opts.eyes, 'Head', frame) : { x: 0, y: 99, z: 0 }
   const uniforms = {
     uKit: { value: palette(look.jersey, skin) },
@@ -795,17 +806,18 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
     uKitHair: { value: new THREE.Color(look.body.hair) },
   }
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms)
+    Object.assign(shader.uniforms, uniforms, heat ? { lavaHeat: heat } : {})
+    if (crusted) trueEye(shader)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 rest;\nattribute float kitJersey;\nattribute vec2 kitCloth;\nvarying vec3 vRest;\nvarying float vKitJersey;\nvarying vec2 vKitCloth;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = rest;\nvKitJersey = kitJersey;\nvKitCloth = kitCloth;')
     const pars = 'varying vec3 vRest;\nvarying float vKitJersey;\n'
-    const paint = suit ? `${pars}varying vec2 vKitCloth;\n${suit.glsl}` : `${dressed ? `${pars}${costumeGlsl(dressed, skin)}` : GLSL}\n${CLOTH_PARS}${shell || climb ? ALPINE_PARS : ''}${suitTop || suitLegs ? DESERT_PARS : ''}`
+    const paint = suit ? `${pars}varying vec2 vKitCloth;\n${suit.glsl}` : `${dressed ? `${pars}${costumeGlsl(dressed, skin)}` : GLSL}\n${CLOTH_PARS}${shell || climb ? ALPINE_PARS : ''}${suitTop || suitLegs ? DESERT_PARS : ''}${crusted ? CRUST_PARS : ''}`
     const call = suit ? suit.call : dressed ? 'costume(vRest)' : 'kitColour(vRest)'
-    const defines = `${lycra ? '#define KIT_LYCRA\n' : ''}${shell ? '#define KIT_SHELL\n' : ''}${climb ? '#define KIT_CLIMB\n' : ''}${suitTop ? '#define KIT_SUIT_TOP\n' : ''}${suitLegs ? '#define KIT_SUIT_LEGS\n' : ''}`
+    const defines = `${lycra ? '#define KIT_LYCRA\n' : ''}${shell ? '#define KIT_SHELL\n' : ''}${climb ? '#define KIT_CLIMB\n' : ''}${suitTop ? '#define KIT_SUIT_TOP\n' : ''}${suitLegs ? '#define KIT_SUIT_LEGS\n' : ''}${crustTop ? '#define KIT_CRUST_TOP\n' : ''}${crustLegs ? '#define KIT_CRUST_LEGS\n' : ''}`
     let f = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${defines}${paint}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${call};\n${suit ? '' : CLOTH_PAINT}${!suit && (shell || climb) ? ALPINE_PAINT : ''}${!suit && (suitTop || suitLegs) ? DESERT_PAINT : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${call};\n${suit ? '' : CLOTH_PAINT}${!suit && (shell || climb) ? ALPINE_PAINT : ''}${!suit && (suitTop || suitLegs) ? DESERT_PAINT : ''}${!suit && crusted ? CRUST_PAINT : ''}`)
     if (suit?.flat) f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (vKitJersey > 0.5) totalEmissiveRadiance += diffuseColor.rgb * ${suit.flat.toFixed(2)};`)
     if (!suit)
       f = f
@@ -813,10 +825,11 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${CLOTH_NORMAL.replace('normal = kitBump', `${creases}  normal = kitBump`)}`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CLOTH_GLARE}`)
         .replace('#include <opaque_fragment>', `${CLOTH_RIM}\n#include <opaque_fragment>`)
+    if (!suit && crusted) f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${CRUST_LIGHT}`)
     shader.fragmentShader = f
   }
   const key = suit ? `crankhog-kit-${look.jersey.pattern}` : dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' || dressed === 'toga' || dressed === 'guard' ? `-${skin}` : ''}` : 'crankhog-kit-jersey'
-  mat.customProgramCacheKey = () => `${key}${shell ? '-shell' : ''}${climb ? '-climb' : ''}${suitTop ? '-suittop' : ''}${suitLegs ? '-suitlegs' : ''}`
+  mat.customProgramCacheKey = () => `${key}${shell ? '-shell' : ''}${climb ? '-climb' : ''}${suitTop ? '-suittop' : ''}${suitLegs ? '-suitlegs' : ''}${crustTop ? '-crust-top' : ''}${crustLegs ? '-crust-legs' : ''}`
   mesh.geometry = g
   mesh.material = mat
   mesh.frustumCulled = false

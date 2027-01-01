@@ -4,6 +4,7 @@
 // in renderer/src/journeys/data and its land in features/journeys/nature.
 
 import { BRISTLEFERN } from './bristlefern'
+import { CINDERMAW } from './cindermaw'
 import type { Land } from './land'
 import type { Grower } from './plants'
 import { RUSTBACK } from './rustback/country'
@@ -105,6 +106,8 @@ export interface Country {
    * file has there. `near` is by the roadside, where the smallest are worked out too; `roadM` is how far off the road is.
    */
   shape?: (x: number, y: number, z: number, near: boolean, land: Land, roadM: number) => number
+  /** Broken rock on top of all that, metres, right up to the road's verge. */
+  rock?: (x: number, y: number, z: number) => number
   /** What covers the ground, a picture its own shaders read: four numbers to a place, 0 to 255, given its height. */
   cover?: (x: number, y: number, z: number, land: Land) => readonly [number, number, number, number]
   /** What grows there and where, in place of plants.ts's own spruces and shrubs. */
@@ -219,7 +222,7 @@ const TUSKHORN: Country = {
   },
 }
 
-export const COUNTRIES: readonly Country[] = [TUSKHORN, BRISTLEFERN, RUSTBACK]
+export const COUNTRIES: readonly Country[] = [TUSKHORN, BRISTLEFERN, RUSTBACK, CINDERMAW]
 
 export const countryOf = (courseId: string): Country | null => COUNTRIES.find((c) => c.courseId === courseId) ?? null
 

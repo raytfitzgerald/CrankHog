@@ -2,8 +2,8 @@
 // face and the back, bits on the bike and the wheels. Drawn on the seated
 // skeleton the mockups were approved on (compose.ts moves them for a rider
 // standing on the pedals), each reacting to the ride where its card says so.
-import { DESERT, MOUNTAINEER as M } from '../../wardrobe'
-import type { BackKind, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
+import { DESERT, LAVAWALKER as L, lavaHeat, lavaRocketBurn, MOUNTAINEER as M } from '../../wardrobe'
+import type { BackKind, BikeLook, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
 import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
 import { ART, BACK_N, BACK_U, BEANIE, BEANIE_ROWS, C, CUP, DUCK, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
 
@@ -433,6 +433,26 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     g.line(...at(12.4, 5.4), ...at(12.6, 8.4), M.steel, 1)
     g.line(...at(12.6, 8.4), ...at(11.6, 10.4), M.steel, 1)
   },
+  lavawalker(g, m) {
+    // the canister of live lava side on, brass at both ends and a hose to the hood: brighter with the effort
+    const at = (i: number, h: number): Vec => {
+      const b = backAt(-0.02 + (i / 12) * 1.05, 1.6)
+      return [b[0] + BACK_N[0] * h, b[1] + BACK_N[1] * h]
+    }
+    const hot = m.preview || m.effort === null ? 1 : lavaHeat(m.effort)
+    g.use('front')
+    g.poly([at(0, 0), at(12, 0), at(12, 2), at(0, 2)], L.crust)
+    g.poly([at(1, 2), at(11, 2), at(11, 6.4), at(1, 6.4)], hot > 1.1 ? L.core : L.glow)
+    g.poly([at(-0.4, 1.4), at(1.6, 1.4), at(1.6, 7), at(-0.4, 7)], L.strap)
+    g.poly([at(10.4, 1.4), at(12.4, 1.4), at(12.4, 7), at(10.4, 7)], L.strap)
+    g.line(...at(12.6, 4), ...at(15, 1.4), L.strap, 2)
+    g.use('fx')
+    // its crust, in slow plates that roll over, and the brass
+    const t = m.still ? 0 : Math.floor(m.t / 14)
+    for (let i = 2; i < 11; i++) for (let h = 2; h < 6; h++) if (mhash(i * 3 + t, h * 7) < (hot > 1.1 ? 0.18 : 0.34)) g.dot(...at(i, h + 0.5), hot > 1.1 ? L.glow : '#7c1f08')
+    for (const i of [1.8, 10.2]) g.line(...at(i, 2), ...at(i, 6.6), L.brass, 1)
+    g.line(...at(2, 4.2), ...at(10, 4.2), L.strap, 1)
+  },
   shield(g) {
     // the Spartan's round shield edge on: a shallow bronze bowl, its rim against the back, the red lambda just in sight
     const at = (i: number, h: number): Vec => {
@@ -673,6 +693,70 @@ function foamFinger(g: Pen, m: Moment): void {
   g.dot(...P(len + 3, -1), FOAM.print)
 }
 
+type Frame = BikeLook['frame']
+/** Where the lava rocket's middle is: over the back wheel, and on the shop's stranger bikes behind whatever's there. */
+const LAVA_ROCKET: Vec = [-18, -20]
+const LAVA_ROCKET_ON: Readonly<Partial<Record<Frame, Vec>>> = {
+  penny: [-17, -16],
+  tandem: [-31, -20],
+  bmx: [-15, -17],
+  recumbent: [-19, -14],
+  unicycle: [-13, -22],
+  cart: [-20, -12],
+  chair: [-20, -15],
+  bigwheel: [-20, -12],
+  mower: [-24, -16],
+  horse: [-20, -25],
+  hover: [-15, -14],
+  rocket: [-19, -25],
+  tub: [-24, -16],
+  rickshaw: [-30, -20],
+  warhog: [-21, -24],
+  chariot: [-34, -11],
+}
+/** Back wheels its struts reach down to. */
+const LAVA_STRUTS: Readonly<Partial<Record<Frame, Vec | null>>> = { penny: [-14, -4], tandem: [-25, -7], bmx: [-9, -5], recumbent: null, unicycle: null, cart: null, chair: null, bigwheel: null, mower: null, horse: null, hover: null, rocket: null, tub: null, rickshaw: null, warhog: null, chariot: null }
+const lavaInk = (q: number): string => (q < 0.18 ? '#ffd27a' : q < 0.45 ? '#ff9a2e' : q < 0.75 ? '#f4661a' : '#c23a12')
+
+/** The lava rocket on its struts over the back wheel: its exhaust follows the watts, and over FTP it throws lava. */
+export function lavaRocket(g: Pen, m: Moment, frame: Frame = 'road'): void {
+  const over = overFtp(m)
+  const burn = lavaRocketBurn(m.effort, over)
+  const [x, y] = LAVA_ROCKET_ON[frame] ?? LAVA_ROCKET
+  const hub = LAVA_STRUTS[frame] === undefined ? REAR : LAVA_STRUTS[frame]
+  g.use('front')
+  if (hub) g.line(hub[0], hub[1], x + 2, y + 3, '#77747a', 1)
+  // the lava turning over behind the glass, slowly; out near Sir Loin, who is never cooked
+  const turn = m.still ? 0 : Math.floor(m.t / 9) % 2
+  const [hot, warm] = m.noFire ? [L.crustLit, L.crust] : [L.core, L.glow]
+  g.art(
+    ART.lavaRocket,
+    { k: L.crust, f: L.crustDark, m: '#5d5a5c', b: L.gold, c: m.noFire ? L.crustDark : L.glow, y: turn ? warm : hot, o: turn ? hot : warm, h: m.noFire ? L.crustDark : L.core },
+    x, y, 8, 4,
+  )
+  if (m.noFire) return
+  const [nx, ny] = [x - 8, y]
+  const len = Math.round(2 + 17 * burn) + (m.still ? 0 : [0, 1, 0, -1][m.t % 4]!)
+  g.use('backfx')
+  for (let i = 0; i <= len; i++) {
+    const q = i / Math.max(1, len)
+    // widest a little way out, then drawn to a point
+    const half = (0.9 + 1.7 * burn) * Math.min(1, 0.6 + q * 2) * (1 - q) ** 0.7 + 0.2
+    for (let dy = -Math.ceil(half); dy <= Math.ceil(half); dy++) if (Math.abs(dy) <= half + 0.2) g.soft(nx - i, ny + dy, lavaInk(q), (1 - q * 0.4) * (1 - Math.abs(dy) / (half + 2.2)))
+  }
+  g.glow(nx - 1, ny, 2.5 + 2.5 * burn, L.core, 0.4)
+  if (!over || m.still || !(m.moving || m.preview)) return
+  // lava thrown back, cooling as it falls to the road
+  g.world()
+  for (let i = 0; i < 7; i++) {
+    const age = ((m.t + i * 3.4) % 22) / 22
+    const X = Math.round(nx - 6 - age * (14 + 10 * mhash(i, 3)))
+    const Y = Math.min(-g.ground(X) - 1, Math.round(ny - 5 * age * mhash(i, 8) + 30 * age * age))
+    g.soft(X, Y, lavaInk(0.3 + age * 0.7), 1 - age * 0.4)
+  }
+  g.attach()
+}
+
 export const BITS: Readonly<Record<Exclude<BitsKind, 'none'>, Draw>> = {
   'foam-finger': foamFinger,
   plate67(g) {
@@ -772,6 +856,7 @@ export const BITS: Readonly<Record<Exclude<BitsKind, 'none'>, Draw>> = {
       g.art(ART.note, { c: cols[k]! }, -20 - age * 1.4, -24 - age * 0.9 + Math.round(Math.sin(age * 0.6)), 1, 4)
     }
   },
+  'lava-rocket': (g, m) => lavaRocket(g, m),
   pirate(g, m) {
     g.use('fx')
     g.line(-7, -19, -12, -60, '#c9ccd1', 1)

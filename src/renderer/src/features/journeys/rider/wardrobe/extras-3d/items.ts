@@ -5,9 +5,11 @@
 // 2026); the costumes are jersey paints (kit-paint.ts).
 import * as THREE from 'three'
 import type { Item3 } from './frame'
+import { lavaRocket } from './lava-rocket'
 import { PET_ITEMS } from './pets'
 import { CHEST_AT } from '../desert'
 import { CLOAK_PINS, cloak } from '../desert/cloak'
+import { wearCanister } from '../lavawalker'
 import { Surface, wearPack } from '../mountaineer'
 import { SHIELD_REACH, spartanShield } from '../spartan/shield'
 import { back, helmetUp, box, C, canvasTex, crPoint, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
@@ -289,6 +291,16 @@ export const ITEMS: Record<string, Item3> = {
       },
       dispose: () => pins.forEach((p) => p.removeFromParent()),
     }
+  } },
+  'back.lavawalker': { build(k) {
+    // the Lavawalker's canister of live lava, its hoses and straps (lavawalker/canister.ts)
+    if (!k.rest) return { objs: [] }
+    const worn = wearCanister(new Surface(k.rest.body, k.rest.at), k.rest.chest.y)
+    for (const { made } of worn) {
+      made.position.sub(k.rest.chest)
+      k.back.add(made)
+    }
+    return { objs: worn.map((w) => w.made) }
   } },
   'back.shield': { build(k) {
     // the Spartan's round shield, its rim just off his back and its face to the road behind, over the breastplate's cape
@@ -817,6 +829,7 @@ export const ITEMS: Record<string, Item3> = {
       },
     }
   } },
+  'bits.lava-rocket': { build: lavaRocket },
   'bits.pirate': { build(k) {
     const tex = canvasTex(256, 160, (g) => {
       g.fillStyle = '#16171b'; g.fillRect(0, 0, 256, 160)

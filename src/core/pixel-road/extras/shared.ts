@@ -150,6 +150,8 @@ export const ART = {
   catFlat: ['.........', 'oo...oo..', '.ooooo...', '.okook...', '.oonoo..t', '..ooo..t.', 'bbbbbbbbb', 'bwbwbwbwb', 'bbbbbbbbb', '.bwbwbwb.'],
   boombox: ['...kkkkk...', '..k.....k..', 'kkkkkkkkkkk', 'kgggkkkgggk', 'kgkgkrkgkgk', 'kgggkkkgggk', 'kkkkkkkkkkk'],
   note: ['.cc', '.c.', '.c.', 'cc.', 'cc.'],
+  // the lava rocket: basalt fins and a hot nozzle, the chamber's glass between its brass rings, and the nose
+  lavaRocket: ['.f..............', '.ff.............', '..ffkkbyoybkk...', '.mkckkbooybckkk.', 'hmkkckbyooykkkck', '.mkkckboyybkkkk.', '..ffkkbooybck...', '.ff.............', '.f..............'],
   // the brainrot set's (a secret: core/rot/trigger.ts): a shark in three trainers, a crocodile that is also a bomber
   // (its propellers turning), and a cappuccino with a saucer
   shark: [

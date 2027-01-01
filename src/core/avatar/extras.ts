@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { BELLY, BONE, COACH_INK, darken, DESERT, HIDE, HIDE_DARK, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
+import { BELLY, BONE, COACH_INK, darken, DESERT, HIDE, HIDE_DARK, LAVAWALKER, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import { SHIELD } from '../pixel-road/extras/rider'
@@ -122,6 +122,30 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
         a.line(x - d * 3, U(61), x + d * 4, U(62), steel, 2)
         a.line(x + d * 4, U(62), x + d * 9, U(57), steel, 1)
       }
+      return
+    }
+    case 'lavawalker': {
+      // the canister: from behind its glass of lava between brass rings, the hammer one side and the samples the other;
+      // from the front, the hoses and what shows past the shoulders
+      const [dark, brass, glow, core] = [P(LAVAWALKER.strap), P(LAVAWALKER.brass), P(LAVAWALKER.glow), P(LAVAWALKER.core)]
+      a.rect(cx - 13, U(53), 27, 29, P(LAVAWALKER.crust))
+      for (const d of [-1, 1]) {
+        a.line(cx + d * 5, U(56), cx + d * 12, U(61), dark, 3)
+        a.line(cx + d * 12, U(61), cx + d * 9, U(66), dark, 3)
+      }
+      a.line(cx - s * 14, U(28), cx - s * 15, U(56), P(LAVAWALKER.wood), 2)
+      a.rect(cx - s * 15 - 4, U(59), 9, 3, P(LAVAWALKER.steel))
+      if (!back) return
+      a.rect(cx - 7, U(56), 15, 33, dark)
+      a.rect(cx - 6, U(51), 13, 23, glow)
+      for (let y = 0; y < 23; y++) for (let x = 0; x < 13; x++) {
+        const n = mhash(Math.floor((x + (y >> 2)) / 3), Math.floor(y / 3) + 4)
+        if (n < 0.3) a.dot(cx - 6 + x, U(51) + y, P('#7c1f08'))
+        else if (n > 0.72) a.dot(cx - 6 + x, U(51) + y, core)
+      }
+      for (const y of [52, 28]) a.rect(cx - 8, U(y), 17, 2, brass)
+      a.rect(cx, U(50), 1, 21, dark)
+      for (const [i, c] of (['#5a2c14', '#74421e'] as const).entries()) a.rect(cx + s * (11 + i * 3), U(44 - i * 2), 2, 14, P(c))
       return
     }
     case 'shield': {

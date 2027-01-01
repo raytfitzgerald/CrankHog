@@ -1,6 +1,7 @@
 import type { Cover, CountryHour, CountryLook, Part, RoadPath } from '@core/nature'
 import type * as THREE from 'three'
 import { bristlefernKit } from './bristlefern/kit'
+import { cindermawKit } from './cindermaw/kit'
 import type { CountryUniforms } from './country-shaders'
 import type { GroundUniforms } from './ground-material'
 import { rustbackKit } from './rustback'
@@ -44,6 +45,8 @@ export interface Extras {
   got?: (id: string, part: Part, hour: CountryHour) => void
   /** Pictures of its own to take before the frame, seen from `camera`. */
   takePictures?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void
+  /** How much the ground lights the riders from below, on top of the country's own light: 0 to 1, and in what colour. */
+  uplight?: () => { much: number; colour: THREE.Color }
   /** The light changed. `plain` is false under the shop's weather and its moon, when the sky's `look` isn't what's up. */
   lit: (look: CountryLook, plain: boolean) => void
   dispose: () => void
@@ -77,4 +80,5 @@ export interface CountryKit {
 export const KITS: Readonly<Record<string, () => CountryKit>> = {
   'bristlefern-coast': bristlefernKit,
   'rustback-canyon': rustbackKit,
+  'cindermaw-island': cindermawKit,
 }
