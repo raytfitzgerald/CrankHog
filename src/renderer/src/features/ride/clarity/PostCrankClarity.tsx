@@ -17,14 +17,16 @@ import type { CouchPlan, CouchScene } from './couch-scene'
 
 const NOBODY: Readonly<Record<string, Look>> = {}
 
-/** How many rides came before this one, and when the same day's first started; null while it's looked up. */
+/** How many rides came before this one, and when the same day's first started; null while it's looked up. Real rides go by
+ *  real ones alone, so a simulated one never moves their lines on. */
 function useRidesBefore(s: RideSummary): { before: number; firstTodayAt: number | null } | null {
   const found = useLiveQuery(async () => {
     const day = new Date(s.startedAt).setHours(0, 0, 0, 0)
+    const alike = (r: RideSummary) => r.simulated === s.simulated
     try {
       const [before, today] = await Promise.all([
-        db().rides.where('startedAt').below(s.startedAt).count(),
-        db().rides.where('startedAt').between(day, s.startedAt, true, false).filter((r) => r.simulated === s.simulated).first(),
+        db().rides.where('startedAt').below(s.startedAt).filter(alike).count(),
+        db().rides.where('startedAt').between(day, s.startedAt, true, false).filter(alike).first(),
       ])
       return { before, firstTodayAt: today?.startedAt ?? null }
     } catch {
