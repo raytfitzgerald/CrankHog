@@ -7,8 +7,10 @@
 //
 // Coordinates: art px, y down. The feet stand on row `g`; heights up the
 // body are counted from there (`o`, up).
-import { CLAV_HAIR, GLOVES, HIDE_DARK, HOOF, LONG_SLEEVES, MOUNTAINEER, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
+import { CLAV_HAIR, GLOVES, HIDE_DARK, HOARFROST_KIT, HOOF, LONG_SLEEVES, MOUNTAINEER, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
+import { mhash } from '../pixel-road/extras/pen'
+import { snowCamo } from '../pixel-road/snow-camo'
 import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
 import { bikeLift, bikePhase, drawExtras, layOver, Pen, previewMoment, wearsExtras } from '../pixel-road/extras'
@@ -138,6 +140,14 @@ export function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin
       // the chest pockets' zips, slanting out
       return o > 35 && o < 42 && Math.abs(Math.abs(x) - (4 + (42 - o) * 0.3)) < 0.5 ? t[0]! : base
     }
+    case 'snowcamo': {
+      // the smock: camo all over, a dark webbing rig across the chest with its pouches, a drawn-in waist
+      if (!arm && o >= 33 && o < 35) return hex(HOARFROST_KIT.slate)
+      if (!arm && !back && o >= 28 && o < 33 && Math.abs(x) > 1 && Math.abs(x) < 7) return Math.abs(x) === 4 || o === 31 ? hex(HOARFROST_KIT.slate) : hex(HOARFROST_KIT.web)
+      if (!arm && o > 35 && Math.abs(Math.abs(x) - 6) < 0.6) return hex(HOARFROST_KIT.slate)
+      const c = snowCamo(x * 0.8, o * 0.8)
+      return c ? hex(c) : base
+    }
     case 'stripes':
       return X % 3 === 0 ? t[0]! : base
     case 'chevron':
@@ -162,7 +172,7 @@ export function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin
 }
 
 /** Where the pants stop and the skin, socks and shoes take over, up the leg (o from the ground). */
-export function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
+export function legAt(p: PantsLook, o: number, skin: Pixel, x = 0): Pixel {
   const base = hex(p.base)
   const socks = hex(p.socks)
   if (o <= 3) return p.pattern === 'greaves' ? skin : p.shoes ? hex(p.shoes) : SHOE
@@ -172,6 +182,13 @@ export function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
     case 'alpine':
       // climbing trousers with their knee panels, down into tall mountain boots
       return o >= 12 ? (o >= 14 && o < 19 ? hex(p.trim) : base) : o === 11 ? hex(p.trim) : o === 4 ? hex(MOUNTAINEER.rand) : socks
+    case 'snowcamo': {
+      // snow trousers in camo, bloused over tall padded boots, each with two straps
+      if (o < 12) return o === 7 || o === 10 ? hex(HOARFROST_KIT.twig) : socks
+      if (o === 12) return hex(p.trim)
+      const c = snowCamo(x * 0.8 + 9, o * 0.8)
+      return c ? hex(c) : base
+    }
     case 'warmers':
       return o >= 11 ? base : o >= 8 ? skin : socks
     case 'knickers':
@@ -265,7 +282,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
     )
   }
   const { hx, hy } = headAt(pose, g)
-  if (female && !back && !bobble && !rider && (!coach || coachHasHair(coach))) {
+  if (female && !back && !bobble && !rider && (coach || look.helmet.shape !== 'ghillie') && (!coach || coachHasHair(coach))) {
     // the ponytail out the back of the helmet, swinging behind the head
     const s = pose.swing
     body.line(hx + 8, hy - 6, hx + 13 + s, hy + 1, hair, 4)
@@ -274,7 +291,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
   }
 
   // ---- legs, feet first
-  const legW = p.pattern === 'baggies' ? 7 : 5
+  const legW = p.pattern === 'baggies' || p.pattern === 'snowcamo' ? 7 : 5
   for (const side of [-1, 1] as const) {
     const lx = cx - pose.sway + side * 4
     // mid-step, that foot is up off the ground
@@ -283,9 +300,10 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
     for (let o = 0; o <= 24; o++) {
       // the hog's legs are its hide down to the trotters
       const c = hog && o <= 3 ? hex(HOOF) : legAt(p, o, skin)
-      const w = o <= 3 ? 6 : o > 11 || p.pattern !== 'baggies' ? legW : 5
+      const w = o <= 3 ? 6 : o > 11 || (p.pattern !== 'baggies' && p.pattern !== 'snowcamo') ? legW : p.pattern === 'snowcamo' ? 6 : 5
       const x0 = o <= 3 ? (side < 0 ? lx - 4 : lx - 1) : lx - Math.floor(w / 2)
       body.rect(x0, g - o - up, w, 1, c)
+      if (p.pattern === 'snowcamo') for (let i = 0; i < w; i++) body.dot(x0 + i, g - o - up, legAt(p, o, skin, side * 6 + i))
       // each leg's right-hand edge a shade darker, lit from the left
       body.dot(x0 + w - 1, g - o - up, shade(c, 0.18))
     }
@@ -401,7 +419,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
   else {
     // the hog's ears flop out from under the helmet
     if (rider === 'hog-rider') hogEars(body, hx, hy, skin)
-    helmetShape(body, look.helmet, hx, hy, hair, back, pose)
+    helmetShape(body, look.helmet, hx, hy, hair, skin, back, pose)
     // the minutes ladder's hat over the helmet (or a shop costume's own headgear), and a beard under the chin
     drawHatExtra(body, look, hx, hy)
     if (shop) drawCostumeHat(body, look, hx, hy, back, pose)
@@ -470,7 +488,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
       arms.line(el[0] + (hand[0] - el[0]) * 0.3, el[1] + (hand[1] - el[1]) * 0.3, el[0] + (hand[0] - el[0]) * 0.75, el[1] + (hand[1] - el[1]) * 0.75, hex(j.base), 3)
     } else {
       // the short sleeve, in the jersey's pattern (a shop costume's long sleeve, to the wrist)
-      const long = j.pattern === 'alpine' || (shop !== null && LONG_SLEEVES.has(shop))
+      const long = j.pattern === 'alpine' || j.pattern === 'snowcamo' || (shop !== null && LONG_SLEEVES.has(shop))
       const sx = long ? hand[0] : sh[0] + (el[0] - sh[0]) * 0.5
       const sy = long ? hand[1] : sh[1] + (el[1] - sh[1]) * 0.5
       if (long) arms.line(el[0], el[1], sx, sy, WHITE, 3)
@@ -702,7 +720,7 @@ function face(body: Art, look: Look, pose: Pose, hx: number, hy: number): void {
 }
 
 /** The helmet's outline shape: everything that changes the silhouette (the plume, a peak, the propeller), before the outline. */
-function helmetShape(body: Art, h: HelmetLook, hx: number, hy: number, hair: Pixel, back: boolean, pose: Pose): void {
+function helmetShape(body: Art, h: HelmetLook, hx: number, hy: number, hair: Pixel, skin: Pixel, back: boolean, pose: Pose): void {
   const shell = hex(h.shell)
   const trim = hex(h.trim)
   const under = (rim: number) => (_x: number, y: number) => y <= rim
@@ -743,6 +761,25 @@ function helmetShape(body: Art, h: HelmetLook, hx: number, hy: number, hair: Pix
           trim,
         )
       break
+    case 'ghillie': {
+      // a deep hood, open round the eyes, rags standing out of it every way and lying over the shoulders
+      const open = (x: number, y: number) => back || Math.hypot((x - hx) / 9.5, (y - hy - 1) / 9) > 1
+      body.poly([[hx - 9, hy + 6], [hx + 9, hy + 6], [hx + 15, hy + 15], [hx - 15, hy + 15]], shell)
+      body.ellipse(hx, hy - 2, 13.5, 14, shell)
+      for (let k = 0; k < 19; k++) {
+        const a = Math.PI * (-1.16 + (k / 18) * 1.32)
+        const r = 15.5 + mhash(k, 31) * 3.5
+        body.line(hx + Math.cos(a) * 11, hy - 2 + Math.sin(a) * 11, hx + Math.cos(a) * r, hy - 1 + Math.sin(a) * r + 1.5, shell, 2)
+      }
+      for (let i = -15; i <= 15; i += 2) body.rect(hx + i, hy + 14, 2, 1 + Math.round(mhash(i + 60, 7) * 4), shell)
+      if (!back) {
+        // the opening in its own shadow, the face again inside it, and the mask
+        body.ellipse(hx, hy + 1, 10, 9.5, hex(HOARFROST_KIT.twig))
+        body.ellipse(hx, hy + 1, 9, 8.5, skin, (x, y) => !open(x, y))
+        body.ellipse(hx, hy + 5, 8, 6, trim, (_x, y) => y >= hy + 2)
+      }
+      break
+    }
     case 'propeller': {
       body.ellipse(hx, hy - 6, 12, 9.5, shell, under(hy - 5))
       body.rect(hx - 1, hy - 18, 3, 2, trim)
@@ -833,6 +870,19 @@ function helmetDetails(body: Art, h: HelmetLook, hx: number, hy: number, back: b
       }
       shine()
       return
+    case 'ghillie':
+      // the rags: camo over the hood, a scatter of slate and straw, and the mask's knit over the nose and mouth
+      for (let y = hy - 20; y <= hy + 20; y++)
+        for (let x = hx - 19; x <= hx + 19; x++) {
+          if (body.get(x, y) !== shell >>> 0) continue
+          const c = snowCamo((x - hx) * 0.85 + 4, (y - hy) * 0.7)
+          const k = mhash(x - hx + 70, y - hy + 50)
+          if (c) body.dot(x, y, hex(c))
+          else if (k < 0.1) body.dot(x, y, hex(k < 0.06 ? HOARFROST_KIT.shade : HOARFROST_KIT.straw))
+        }
+      if (!back)
+        for (let y = hy + 3; y <= hy + 11; y++) for (let x = hx - 7; x <= hx + 7; x++) if (Math.hypot((x - hx) / 8, (y - hy - 5) / 7) <= 1) body.dot(x, y, (x + y) % 3 === 0 ? shade(trim, 0.2) : trim)
+      return
     case 'crested':
       body.rect(hx - 12, hy - 5, 25, 1, trim)
       body.dot(hx - 6, hy - 12, hex('#e8c374'))
@@ -884,6 +934,16 @@ function eyewear(body: Art, e: EyewearLook, hx: number, hy: number): void {
       body.line(hx - 4, ey + 1, hx, ey - 3, light(lens, 0.55))
       return
     }
+    case 'snow':
+      // white snow goggles: one wide blue mirror, paler toward the sky, notched over the nose
+      body.rect(hx - 10, ey - 4, 21, 8, frame)
+      for (let y = 0; y < 6; y++) {
+        const c = y < 2 ? light(lens, 0.4) : y < 4 ? lens : shade(lens, 0.3)
+        body.rect(hx - 9, ey - 3 + y, 19, 1, c)
+      }
+      body.rect(hx - 1, ey + 2, 3, 2, frame)
+      body.line(hx - 6, ey + 1, hx - 3, ey - 2, light(lens, 0.8))
+      return
     case 'shield':
       body.rect(hx - 11, ey - 2, 23, 1, frame)
       body.rect(hx - 11, ey - 1, 23, 4, lens)

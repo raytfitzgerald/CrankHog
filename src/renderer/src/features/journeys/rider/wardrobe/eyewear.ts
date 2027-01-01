@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { EyewearLook } from '@core/wardrobe'
+import { buildSnowGoggles } from './hoarfrost/goggles'
 import { buildGoggles } from './mountaineer'
 
 // Eyewear in each shape, built round the middle of the eyes at the front of
@@ -76,6 +77,8 @@ export function buildEyewear(e: EyewearLook): THREE.Group {
     }
     case 'alpine':
       return buildGoggles()
+    case 'snow':
+      return buildSnowGoggles()
     case 'shield': {
       // one tall lens from temple to temple, a thin bar along its top
       const [r, ahead, half, h] = [0.102, 0.024, 1.1, 0.05]

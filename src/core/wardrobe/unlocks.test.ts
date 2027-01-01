@@ -22,7 +22,7 @@ const free = CATALOG.filter((i) => i.unlock.kind === 'free').map((i) => i.id)
 
 describe('computeUnlocks', () => {
   it('opens the Hoarfrost kit with a real ride of the mission to its end, and never a simulated one', () => {
-    const kit = ['helmet.hoarfrost', 'jersey.hoarfrost', 'pants.hoarfrost', 'bike.hoarfrost']
+    const kit = ['helmet.hoarfrost', 'jersey.hoarfrost', 'pants.hoarfrost', 'bike.hoarfrost', 'eyewear.hoarfrost', 'back.hoarfrost']
     const none = computeUnlocks(input({ rides: [ride()] }))
     for (const id of kit) expect(none.unlocked.has(id)).toBe(false)
     expect(none.progress['helmet.hoarfrost']).toBeUndefined()

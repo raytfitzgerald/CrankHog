@@ -1,6 +1,7 @@
 import { EARLY_COLOURS } from './colours'
 import { COSTUME_INK } from './costumes'
 import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopCostume, type ShopFrame, type Slot } from './look'
+import { HOARFROST_KIT } from './hoarfrost'
 import { MOUNTAINEER } from './mountaineer'
 import { BELLY, BONE, DEEP, HIDE, HIDE_DARK, SUIT } from './riders'
 import type { Unlock } from './unlock'
@@ -44,8 +45,6 @@ const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
 /** 100 km on the Tuskhorn Loop, over as many rides as it takes (Jackson's call, December 2026). */
 const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
 const BRISTLEFERN: Unlock = { kind: 'route', courseId: 'bristlefern-coast', km: 100 }
-const SNOW = '#eef2f5'
-const ICE_GREY = '#8d98a3'
 const BRONZE = '#b8862b'
 const ROMAN_RED = '#a8212b'
 const GOLD = '#d4a72c'
@@ -78,10 +77,10 @@ const helmets: WardrobeItem<'helmet'>[] = [
   item('helmet', 'aero-gold', 'Aero, gold', { shape: 'aero', shell: GOLD, trim: '#1b1d22' }, { kind: 'hours', hours: 250 }),
   item('helmet', 'visor-gold', 'Track visor, gold', { shape: 'visor', shell: '#1b1d22', trim: GOLD }, achievement('wkg-4.5')),
   item('helmet', 'chrome', 'Chrome', { shape: 'road', shell: CHROME, trim: '#3a3d44' }, { kind: 'rides', count: 250 }),
-  // a full-face bronze helm with an eye slot and nose guard, and a tall plume front to back
-  // Operation Hoarfrost's kit: snow white, ice grey, for the north face
-  item('helmet', 'hoarfrost', 'Hoarfrost helmet', { shape: 'mtb', shell: SNOW, trim: ICE_GREY }, HOARFROST),
+  // Operation Hoarfrost's: a snow sniper's outfit, white camo and rags
+  item('helmet', 'hoarfrost', 'Ghillie hood', { shape: 'ghillie', shell: HOARFROST_KIT.snow, trim: HOARFROST_KIT.knit }, HOARFROST),
   item('helmet', 'mountaineer', 'Climbing helmet', { shape: 'alpine', shell: MOUNTAINEER.shell, trim: MOUNTAINEER.ember }, TUSKHORN),
+  // a full-face bronze helm with an eye slot and nose guard, and a tall plume front to back
   item('helmet', 'crested', 'Centurion helm', { shape: 'crested', shell: BRONZE, trim: '#7a5a1e', crest: ROMAN_RED }, SPQR),
 ]
 
@@ -105,8 +104,7 @@ const jerseys: WardrobeItem<'jersey'>[] = [
   item('jersey', 'checker', 'Chequered', { pattern: 'checker', base: '#f2f2ee', trim: ['#1b1d22'] }, { kind: 'journeys', count: 5 }),
   item('jersey', 'flames', 'Flames', { pattern: 'flames', base: '#1b1d22', trim: ['#d7263d', '#f2c230'] }, achievement('kj-1000')),
   item('jersey', 'gold', 'Gold', { pattern: 'band', base: GOLD, trim: ['#1b1d22'] }, { kind: 'distance', km: 10_000 }),
-  // white with grey blotches, as snow camo
-  item('jersey', 'hoarfrost', 'Snow camo', { pattern: 'dots', base: SNOW, trim: [ICE_GREY] }, HOARFROST),
+  item('jersey', 'hoarfrost', 'Snow camo smock', { pattern: 'snowcamo', base: HOARFROST_KIT.snow, trim: [HOARFROST_KIT.shade, HOARFROST_KIT.twig] }, HOARFROST),
   item('jersey', 'mountaineer', 'Shell jacket', { pattern: 'alpine', base: MOUNTAINEER.ember, trim: [MOUNTAINEER.coal, MOUNTAINEER.line] }, TUSKHORN),
   // trims: the sculpting's shadow, then its shine
   item('jersey', 'cuirass', 'Breastplate and cape', { pattern: 'cuirass', base: BRONZE, trim: ['#7a5a1e', '#e8c374'], cape: ROMAN_RED }, SPQR),
@@ -125,7 +123,7 @@ const pants: WardrobeItem<'pants'>[] = [
   item('pants', 'tweed', 'Tweed knickers', { pattern: 'knickers', base: '#6e6a60', trim: '#d7263d', socks: '#1f9d55' }, { kind: 'distance', km: 3000 }),
   item('pants', 'panel-gold', 'Side panel, gold', { pattern: 'panel', base: '#17191e', trim: GOLD, socks: '#f1f1ee' }, { kind: 'hours', hours: 150 }),
   item('pants', 'tights-navy', 'Tights, navy', { pattern: 'tights', base: '#1b2a4a', trim: '#3a3d44', socks: '#1b2a4a' }, { kind: 'distance', km: 4000 }),
-  item('pants', 'hoarfrost', 'Hoarfrost bibs', { pattern: 'bibs', base: SNOW, trim: ICE_GREY, socks: SNOW }, HOARFROST),
+  item('pants', 'hoarfrost', 'Snow trousers and boots', { pattern: 'snowcamo', base: HOARFROST_KIT.snow, trim: HOARFROST_KIT.shade, socks: HOARFROST_KIT.snow, shoes: HOARFROST_KIT.rubber }, HOARFROST),
   item('pants', 'mountaineer', 'Climbing trousers and boots', { pattern: 'alpine', base: MOUNTAINEER.slate, trim: MOUNTAINEER.panel, socks: MOUNTAINEER.boot, shoes: MOUNTAINEER.rubber }, TUSKHORN),
   // a red tunic under bronze shin guards, and leather sandal straps
   item('pants', 'greaves', 'Leg armour', { pattern: 'greaves', base: ROMAN_RED, trim: BRONZE, socks: '#6b3f22' }, SPQR),
@@ -144,8 +142,8 @@ const bikes: WardrobeItem<'bike'>[] = [
   item('bike', 'mtb', 'Mountain bike', { frame: 'mtb', colour: '#ec7a1c', trim: '#1b1d22', wheels: 'spoked' }, { kind: 'climb', m: 10_000 }),
   item('bike', 'track-gold', 'Track, gold', { frame: 'track', colour: GOLD, trim: '#1b1d22', wheels: 'deep' }, { kind: 'journeys', count: 10 }),
   item('bike', 'chrome', 'Chrome', { frame: 'road', colour: CHROME, trim: '#1b1d22', wheels: 'deep' }, { kind: 'distance', km: 20_000 }),
-  // a mountain bike, all in white: the fatbike off the sled
-  item('bike', 'hoarfrost', 'White fatbike', { frame: 'mtb', colour: SNOW, trim: ICE_GREY, wheels: 'spoked' }, HOARFROST),
+  // the snowmobile from the escape (hoarfrost/snowmobile.ts in 3D)
+  item('bike', 'hoarfrost', 'Snowmobile', { frame: 'snowmobile', colour: HOARFROST_KIT.snow, trim: HOARFROST_KIT.shade, wheels: 'spoked' }, HOARFROST),
   item('bike', 'chariot', 'War chariot', { frame: 'chariot', colour: '#3a2414', trim: BRONZE, wheels: 'spoked', spokes: ROMAN_RED }, SPQR),
 ]
 
@@ -157,6 +155,7 @@ const eyewear: WardrobeItem<'eyewear'>[] = [
   item('eyewear', 'goggles', 'Racing goggles', { shape: 'goggles', frame: '#6b3f22', lens: '#7fb3c8' }, { kind: 'hours', hours: 75 }),
   item('eyewear', 'mirror-gold', 'Mirrored, gold', { shape: 'wrap', frame: '#1b1d22', lens: GOLD }, { kind: 'hours', hours: 100 }),
   item('eyewear', 'shield', 'Shield', { shape: 'shield', frame: '#f2f2ee', lens: '#ec7a1c' }, achievement('two-hours')),
+  item('eyewear', 'hoarfrost', 'Whiteout goggles', { shape: 'snow', frame: HOARFROST_KIT.frame, lens: HOARFROST_KIT.lens }, HOARFROST),
   item('eyewear', 'mountaineer', 'Glacier goggles', { shape: 'alpine', frame: MOUNTAINEER.panel, lens: MOUNTAINEER.lens }, TUSKHORN),
 ]
 
@@ -302,6 +301,11 @@ const mountainExtras: AnyItem[] = [
   { ...item('back', 'mountaineer', 'Summit pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
 ]
 
+// The snow sniper's rifle, earned in Operation Hoarfrost with the rest of the outfit.
+const hoarfrostExtras: AnyItem[] = [
+  { ...item('back', 'hoarfrost', 'Long rifle', { kind: 'hoarfrost' }, HOARFROST), blurb: 'Wrapped in white tape and slung across your back. You never fired it, which is why it went so well.' },
+]
+
 // The orca, earned on Bristlefern Coast.
 const coastExtras: AnyItem[] = [
   { ...item('pet', 'orca', 'Orca', { kind: 'orca' }, BRISTLEFERN), blurb: 'Followed you off the coast and never went back. It blows when you go over FTP, and leaps when it feels like it.' },
@@ -426,7 +430,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...romanExtras, ...mountainExtras, ...coastExtras, ...brainrot,
+  ...romanExtras, ...mountainExtras, ...hoarfrostExtras, ...coastExtras, ...brainrot,
   ...shop,
 ]
 

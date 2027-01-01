@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { AvatarClock, EMOTE_MS, type ArmPose, type AvatarFocus, type Emote, type Pose } from '@core/avatar/animate'
 import type { CoachFace } from '@core/avatar/coaches'
-import { isShopFrame, petSize, type Look } from '@core/wardrobe'
+import { ownRig, petSize, type Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, prepareExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
@@ -890,7 +890,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     }
     // riding, the picture takes in a shop bike's rider wherever it seats them (high over a penny-farthing's wheel, a
     // tandem's length, the BMX's hop); the wardrobe's own bikes keep the frame as it was
-    rideFrame = isShopFrame(wear.bike.frame) && wear.bike.frame !== 'gold' ? shopRideFrame(rig, wear.bike.frame === 'bmx' ? 0.2 : 0) : RIDE_FRAME
+    rideFrame = ownRig(wear.bike.frame) ? shopRideFrame(rig, wear.bike.frame === 'bmx' ? 0.2 : 0) : RIDE_FRAME
     if (coach) dressCoach(rig, coach, wear)
     const next = new Figure(rig, wear, coach)
     // the pet stands beside them (pet-3d.ts); trails and auras stay on the road

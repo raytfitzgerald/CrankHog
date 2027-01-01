@@ -11,12 +11,13 @@
 // Everything here is a function declaration: sprites.ts and sprites-shop.ts
 // read this module while it's still loading, and only hoisted functions are
 // there for them at that point.
-import type { BikeLook } from '../wardrobe'
+import { HOARFROST_KIT, type BikeLook } from '../wardrobe'
 import { hex, mix, type Pixel } from './color'
 import { BRAND } from './palettes'
 import { Canvas } from './sprite-parts'
 import { hogFace, hogHead, hogKit, PEDAL_FRAMES, SPOKE_FRAMES } from './sprites'
 import { crankFront, tools, type ShopSprite, type ShopSpriteCtx, type Skeleton } from './sprites-shop'
+import { snowCamo } from './snow-camo'
 import * as Wd from './sprites-wardrobe'
 
 type Vec = readonly [number, number]
@@ -123,6 +124,9 @@ export function moreSkeleton(frame: BikeLook['frame'], _standing: boolean, pedal
       const r = gallopRise(pedal)
       return { hip: [-3, -23 - r], shoulder: [1, -34 - r], head: [4, -38 - r] }
     }
+    case 'snowmobile':
+      // astride the long seat, leaning a little into the bars
+      return { hip: [-6, -18], shoulder: [-2, -29], head: [1, -33] }
     default:
       return null
   }
@@ -877,9 +881,92 @@ function rickshaw(c: ShopSpriteCtx): Skeleton {
   return { ...sk, details: (b) => hogFace(b, X, Y) }
 }
 
+// ---------------- Operation Hoarfrost's snowmobile ----------------
+
+/** Earned on the mission, never sold: skis, a rubber track whose lugs run with the road, and boots planted on the running board. */
+function snowmobile(c: ShopSpriteCtx): Skeleton {
+  const t = tools(c)
+  const { key, K, look } = c
+  const sk = moreSkeleton('snowmobile', false, key.frame)!
+  const rubber = ink(HOARFROST_KIT.rubber)
+  const dark = ink('#323a41')
+  const steel = STEEL()
+  const snow = K.frame
+  /** A panel in the camo, its pattern fixed to the machine. */
+  const panel = (pts: readonly Vec[]): void => {
+    t.fill(pts, snow)
+    const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])]
+    for (let y = Math.min(...ys) + 1; y < Math.max(...ys); y++)
+      for (let x = Math.min(...xs) + 1; x < Math.max(...xs); x++) {
+        const at = snowCamo(x * 0.8 + 30, y * 0.9)
+        // (only inside: even and odd edges crossed to its left)
+        if (at && pts.reduce((n, [x0, y0], i) => {
+          const [x1, y1] = pts[(i + 1) % pts.length]!
+          return (y0 <= y && y < y1) || (y1 <= y && y < y0) ? n + (x0 + ((y - y0) / (y1 - y0)) * (x1 - x0) < x ? 1 : 0) : n
+        }, 0) % 2) t.D([x, y], ink(at))
+      }
+  }
+  // the far ski, in shade behind
+  t.path([[9, -4], [20, -4], [22, -6]], dark, 1)
+  // the track: round the back idler, along the road and up to the driver, its lugs moving with the spokes
+  const TRACK: Vec[] = [[-20, -7], [-22, -4], [-20, -2], [-3, -2], [3, -7]]
+  t.fill(TRACK, mix(rubber, NIGHT(), 0.35))
+  t.path([...TRACK, TRACK[0]!], rubber, 2)
+  for (let x = -20 + ((SPOKE_FRAMES - key.spoke) / SPOKE_FRAMES) * 4; x < -2; x += 4) t.D([Math.round(x), -1], ink(HOARFROST_KIT.slate))
+  for (const x of [-18, -12, -6]) {
+    t.D([x, -4], steel)
+    t.D([x + 1, -4], steel)
+    t.D([x, -5], steel)
+  }
+  // the tunnel over it, its camo top, the rack with the bedroll, the tail lamp and the snow flap
+  t.fill([[-22, -11], [6, -11], [6, -7], [-20, -7]], dark)
+  t.L([-22, -12], [2, -12], snow, 2)
+  t.L([-23, -9], [-24, -4], rubber, 1)
+  t.L([-23, -14], [-16, -14], dark, 1)
+  panel([[-22, -18], [-18, -18], [-17, -16], [-18, -14], [-22, -14], [-23, -16]])
+  t.L([-20, -18], [-20, -14], ink(HOARFROST_KIT.slate), 1)
+  t.L([-24, -12], [-24, -11], ink('#d23a2f'), 1)
+  // the long seat, stepped up behind
+  t.fill([[-15, -16], [-9, -16], [-7, -15], [3, -15], [4, -12], [-15, -12]], ink('#22272c'))
+  // the rider's far side, behind the cowl
+  const BOARD: Vec = [2, -6]
+  t.leg(sk.hip, [BOARD[0] + 1, BOARD[1] - 1], true)
+  // the cowl, its dark belly, a vent and the lamp
+  t.fill([[5, -12], [8, -12], [20, -9], [18, -5], [6, -5]], dark)
+  panel([[8, -9], [7, -14], [9, -20], [13, -19], [19, -14], [21, -11], [20, -9]])
+  t.L([8, -12], [12, -12], dark, 1)
+  t.L([8, -14], [13, -14], dark, 1)
+  t.L([17, -14], [19, -12], dark, 2)
+  t.D([19, -13], ink('#fff6d8'))
+  t.D([20, -12], ink('#fff6d8'))
+  // the screen, and the bars behind it
+  t.L([12, -20], [8, -26], ink('#7fa3bd'), 1)
+  t.L([11, -20], [8, -25], ink('#4f6d84'), 1)
+  t.L([6, -20], [4, -24], DARK(), 1)
+  // the near ski on its strut and spring
+  t.L([12, -9], [14, -4], steel, 1)
+  t.D([12, -7], snow)
+  t.D([13, -6], snow)
+  t.path([[7, -1], [20, -1], [23, -3], [24, -5]], ink(HOARFROST_KIT.shade), 1)
+  t.L([12, -2], [16, -2], dark, 1)
+  Wd.cape(t.pen, look.jersey, sk.shoulder)
+  t.torso(sk.hip, sk.shoulder, new Canvas())
+  // the running board and the boot on it
+  t.L([-10, -6], [7, -6], dark, 1)
+  // (a dark edge round the leg first: white trousers on a white cowl run together)
+  const near: Vec = [BOARD[0], BOARD[1] - 1]
+  const knee = kneeOf(sk.hip, near, 10, 10, false)
+  t.path([[sk.hip[0] + 1, sk.hip[1]], knee, near], NIGHT(), 5)
+  t.leg(sk.hip, near, false)
+  Wd.tunic(t.pen, look.pants, sk.hip)
+  t.L([3, -24], [6, -24], rubber, 2)
+  t.arm(sk.shoulder, [4, -24])
+  return sk
+}
+
 /** The second shelf's bikes that draw their own frame (the rocket bike is a road bike, drawn as one, with its rocket). */
 export function moreShopSprites(): Partial<Record<BikeLook['frame'], ShopSprite>> {
-  return { chair, mower, horse, hover, tub, rickshaw, warhog }
+  return { chair, mower, horse, hover, tub, rickshaw, warhog, snowmobile }
 }
 
 /**
@@ -904,6 +991,7 @@ export function moreWheelSpots(): Partial<Record<BikeLook['frame'], readonly { a
       { at: [19, -7], r: 7 },
     ],
     warhog: [],
+    snowmobile: [],
   }
 }
 
@@ -918,5 +1006,6 @@ export function moreShopLamps(): Partial<Record<BikeLook['frame'], { front: Vec 
     tub: { front: [11, -19], rear: [-18, -19] },
     rickshaw: { front: [17, -23], rear: [-24, -19] },
     warhog: { front: null, rear: [-8, -24] },
+    snowmobile: { front: [20, -12], rear: [-24, -12] },
   }
 }

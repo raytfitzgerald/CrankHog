@@ -160,7 +160,7 @@ export function goldGlint(g: Pen, m: Moment): void {
 
 /**
  * How far back a trail starts on a bike longer than the road bike, px: behind the tandem's back wheel, the rickshaw's
- * cab (no trail ever goes under Sir Loin), the horse's tail and the war hog's, the recumbent's back wheel.
+ * cab (no trail ever goes under Sir Loin), the horse's tail and the war hog's, the snowmobile's flap, the recumbent's back wheel.
  */
 export function trailShift(frame: Frame): number {
   switch (frame) {
@@ -169,6 +169,7 @@ export function trailShift(frame: Frame): number {
     case 'rickshaw':
       return -12
     case 'horse':
+    case 'snowmobile':
       return -8
     case 'warhog':
       return -6
@@ -182,7 +183,7 @@ export function trailShift(frame: Frame): number {
 // ---------------- the second shelf's effects ----------------
 
 /** The shop bikes with something drawn round the sprite: a glint, a glow and shadow, a flame, clippings and a stripe, bubbles. */
-export const bikeHasExtras = (frame: Frame): boolean => frame === 'gold' || frame === 'hover' || frame === 'rocket' || frame === 'mower' || frame === 'tub'
+export const bikeHasExtras = (frame: Frame): boolean => frame === 'gold' || frame === 'hover' || frame === 'rocket' || frame === 'mower' || frame === 'tub' || frame === 'snowmobile'
 
 /** The road's y (rider space) at x behind or ahead of the rider. */
 const floor = (g: Pen, x: number): number => -g.ground(x)
@@ -249,6 +250,21 @@ function mowerFx(g: Pen, m: Moment): void {
   g.attach()
 }
 
+/** Snow thrown up behind the snowmobile's track, and the two lines it leaves on the road. */
+function snowmobileFx(g: Pen, m: Moment): void {
+  if (m.still || !(m.moving || m.preview)) return
+  g.world()
+  g.use('backfx')
+  for (let x = -22; x > -80; x--) g.soft(x, floor(g, x), '#dfe8ee', Math.min(1, (x + 80) / 40) * 0.6)
+  for (let i = 0; i < 22; i++) {
+    const age = (m.t * 1.5 + i * (20 / 22)) % 20
+    const x = -21 - age * 1.5 - mhash(i, 2) * 4
+    const y = Math.min(floor(g, x), -1 - Math.sin((age / 20) * Math.PI) * (3 + mhash(i, 3) * 8))
+    g.soft(x, y, i % 3 ? '#f4f7f9' : '#cfdae2', 0.95 - age / 26)
+  }
+  g.attach()
+}
+
 /** Bubbles off the bathtub, drifting up and back over the road. */
 function tubFx(g: Pen, m: Moment): void {
   if (m.still) return
@@ -295,6 +311,8 @@ export function bikeExtras(g: Pen, look: { bike: BikeLook }, m: Moment): void {
       return mowerFx(g, m)
     case 'tub':
       return tubFx(g, m)
+    case 'snowmobile':
+      return snowmobileFx(g, m)
     case 'hover':
       return hoverFx(g, m, look.bike.trim)
     default:
