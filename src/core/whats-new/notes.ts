@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.30.0',
+    title: 'Post crank clarity: your character on the couch after every ride.',
+    points: [
+      'The finish screen shows you slumped on a couch in your own outfit, your bike by the wall and your pet asleep on the rug.',
+      'One deadpan line fits the ride you had, then the numbers. Friends who rode along share the couch.',
+      'The finish screen now sits at the top of the Ride page, with everything the saved ride card had.',
+    ],
+  },
+  {
     version: '2.29.0',
     title: 'Bristlefern Coast: a second nature route, rainforest and sea cliffs with two old castles.',
     points: [
