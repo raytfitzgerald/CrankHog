@@ -375,7 +375,7 @@ const PLAIN = resolveLook({}, '#2456c9')
 export const petOnly = (look: Look): Look => ({ ...PLAIN, pet: look.pet })
 
 /** What can be seen of a group, in its own frame: hidden props (a trick's stick, its words) left out. */
-function seenBox(root: THREE.Object3D, out: THREE.Box3): THREE.Box3 {
+export function seenBox(root: THREE.Object3D, out: THREE.Box3): THREE.Box3 {
   out.makeEmpty()
   root.updateMatrixWorld(true)
   const part = new THREE.Box3()

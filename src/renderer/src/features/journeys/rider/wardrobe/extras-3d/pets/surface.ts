@@ -294,6 +294,9 @@ export function eye(at: P3, r: number, dir: P3, o: EyeOptions = {}): THREE.Group
   const g = new THREE.Group()
   g.add(ball, spark)
   g.position.set(...at)
+  // for the lid that shuts it (curl.ts)
+  g.name = 'eye'
+  g.userData = { r, dir }
   return g
 }
 

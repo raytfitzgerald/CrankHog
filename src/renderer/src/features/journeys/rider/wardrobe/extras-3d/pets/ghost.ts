@@ -80,21 +80,26 @@ export function ghost(): Pet {
   for (const s of [1, -1]) {
     const e = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), blk)
     e.scale.set(0.025, 0.041, 0.014)
+    e.name = 'ghost-eye'
     e.position.set(s * 0.053, 0.198, 0.133)
     e.rotation.set(-0.2, s * 0.38, s * -0.08)
     face.add(e)
     const h = new THREE.Mesh(new THREE.SphereGeometry(0.0068, 12, 8), glow)
+    h.name = 'ghost-spark'
     h.position.set(s * 0.053 + 0.009, 0.216, 0.147)
     face.add(h)
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 8, 6), glow)
+    b.name = 'ghost-spark'
     b.position.set(s * 0.053 - 0.007, 0.183, 0.1475)
     face.add(b)
   }
   const mo = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), blk)
+  mo.name = 'ghost-mouth'
   mo.scale.set(0.021, 0.026, 0.012)
   mo.position.set(0, 0.123, 0.143)
   face.add(mo)
   const to = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), phys('#7d2f4a', { roughness: 0.3, transparent: true }))
+  to.name = 'ghost-spark'
   to.scale.set(0.0135, 0.0095, 0.006)
   to.position.set(0, 0.109, 0.1515)
   face.add(to)
@@ -122,6 +127,7 @@ export function ghost(): Pet {
       })(),
     )
     q.position.set(s * 0.13, 0.08, 0.035)
+    q.name = s > 0 ? 'ghost-arm-l' : 'ghost-arm-r'
     q.renderOrder = 2
     q.castShadow = true
     g.add(q)
