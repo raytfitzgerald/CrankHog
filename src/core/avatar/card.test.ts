@@ -66,4 +66,13 @@ describe('the avatar friends get', () => {
     expect(phone.jersey).toEqual(resolveLook(DEFAULT_OUTFIT, '#1e59cd').jersey)
     expect(phone.hat.kind).toBe('duck')
   })
+
+  it('leaves Hoarfrost’s rifle off on the iPhone, and the rest of the outfit on', () => {
+    const card = avatarCard({ ...DEFAULT_OUTFIT, helmet: 'helmet.hoarfrost', bike: 'bike.hoarfrost', back: 'back.hoarfrost' }, { sex: 'male', skin: 'peach', hair: 'dark-brown' })
+    expect(cardLook(card, '#1e59cd').back.kind).toBe('hoarfrost')
+    const phone = cardLook(card, '#1e59cd', { phone: true })
+    expect(phone.back.kind).toBe('none')
+    expect(phone.helmet.shape).toBe('ghillie')
+    expect(phone.bike.frame).toBe('snowmobile')
+  })
 })

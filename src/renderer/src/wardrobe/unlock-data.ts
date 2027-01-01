@@ -19,6 +19,8 @@ export interface UnlockData {
   otherMinutes?: number
   /** Wardrobe items bought with Hogbucks. */
   bought?: ReadonlySet<string>
+  /** The iPhone build, which leaves some items out (the catalogue's `noPhone`). */
+  phone?: boolean
 }
 
 /** The ride that took a finished journey to its end: the first to reach it, or the one that ended when it finished. */
@@ -56,6 +58,7 @@ export function unlockInput(data: UnlockData, withoutRideId?: string): UnlockInp
     secrets: data.secrets,
     otherMinutes: data.otherMinutes ?? 0,
     ...(data.bought ? { bought: data.bought } : {}),
+    ...(data.phone ? { phone: true } : {}),
   }
 }
 

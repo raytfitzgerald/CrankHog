@@ -358,6 +358,24 @@ describe('the Locker and the Trough', () => {
     expect(everything()).toContain('jersey.clav')
   })
 
+  it('lists Hoarfrost’s rifle once earned, in the Locker and the Trough, but never on the iPhone', () => {
+    cloud.status = { available: true, signedIn: true }
+    hogbucksStore.setState({ ...EMPTY, me })
+    const rides = [{ id: 'm', startedAt: 0, movingS: 172, distanceM: 1000, climbM: 0, kind: 'workout', simulated: false, utcOffsetMin: 0, mission: 'hoarfrost' }]
+    const listed = (phone: boolean): boolean[] => {
+      wardrobeStore.setState({ unlocks: computeUnlocks({ rides, achievements: new Set(), journeysFinished: 0, secrets: [], phone }) })
+      nav.slot = 'back'
+      return [<LockerView key="l" part="back" onPart={() => undefined} />, <TroughPage key="t" />].map((page) => {
+        const { unmount } = render(page)
+        const there = document.querySelector('[data-item="back.hoarfrost"]') !== null
+        unmount()
+        return there
+      })
+    }
+    expect(listed(false)).toEqual([true, true])
+    expect(listed(true)).toEqual([false, false])
+  })
+
   it('tags the egg with the long ride it hatches on once its minutes are in', () => {
     cloud.status = { available: true, signedIn: true }
     hogbucksStore.setState({ ...EMPTY, me })

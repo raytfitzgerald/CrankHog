@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { trueEye } from '../extras-3d/pets/surface'
 
 // How the mountaineer's things are made: shapes lofted, strapped and tubed in code, built as an ordinary tree of small
 // meshes, then sewn together (`fused`) so a whole pack is three or four draws. Plain parts share one material and carry
@@ -13,14 +14,17 @@ export const vec3 = (p: P3): THREE.Vector3 => vec(p[0], p[1], p[2])
 export interface Stuff {
   colour: string
   rough: number
+  /** How metal it is, 0 to 1; below 0 for cloth strips, lit the same from both sides by the normals they're given. */
   metal: number
   /** Light of its own, 0 for none. */
   glow: number
   /** Its own paint: `q` is the place on the part, m; it may change `c` (colour), `h` (height, m) and `ro` (roughness). */
   paint?: string
+  /** Functions its paint calls. */
+  pars?: string
 }
 export const plain = (colour: string, rough = 0.8, metal = 0, glow = 0): Stuff => ({ colour, rough, metal, glow })
-export const painted = (colour: string, rough: number, paint: string): Stuff => ({ colour, rough, metal: 0, glow: 0, paint })
+export const painted = (colour: string, rough: number, paint: string, pars?: string): Stuff => ({ colour, rough, metal: 0, glow: 0, paint, pars })
 
 const NOISE = /* glsl */ `
 float hh(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -48,24 +52,27 @@ function plainMaterial(): THREE.Material {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFinish;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vFinish.x;')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vFinish.y;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(0.0, vFinish.y);')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vFinish.y < 0.0) normal *= faceDirection;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vFinish.z;')
+    trueEye(s)
   }
   m.customProgramCacheKey = () => 'crankhog-mountaineer-plain'
   return m
 }
-function paintedMaterial(paint: string): THREE.Material {
+function paintedMaterial(paint: string, pars = ''): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 finish;\nattribute vec3 place;\nvarying vec3 vFinish;\nvarying vec3 vPlace;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish;\nvPlace = place;')
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vFinish;\nvarying vec3 vPlace;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vFinish;\nvarying vec3 vPlace;\n${NOISE}${pars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat partH = 0.0; float partRo = vFinish.x;\n{ vec3 q = vPlace; vec3 c = diffuseColor.rgb; float h = 0.0; float ro = partRo;\n${paint}\ndiffuseColor.rgb = c; partH = h; partRo = ro; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = partRo;')
       // bumps finer than a pixel only shimmer, so they fade out
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = leaned(normal, -vViewPosition, partH * (1.0 - smoothstep(0.004, 0.012, length(fwidth(vPlace)))));')
+    trueEye(s)
   }
   m.customProgramCacheKey = () => `crankhog-mountaineer-${paint}`
   return m
@@ -155,7 +162,7 @@ export function fused(made: THREE.Group): THREE.Group {
     const key = stuff.paint ?? ''
     by.set(key, [...(by.get(key) ?? []), { mesh, at: mesh.matrixWorld.clone() }])
   })
-  for (const [paint, parts] of by) out.add(new THREE.Mesh(sewn(parts), paint ? paintedMaterial(paint) : plainMaterial()))
+  for (const [paint, parts] of by) out.add(new THREE.Mesh(sewn(parts), paint ? paintedMaterial(paint, (parts[0]!.mesh.userData.stuff as Stuff).pars) : plainMaterial()))
   for (const m of whole) {
     const at = m.matrixWorld.clone()
     out.add(m)

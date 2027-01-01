@@ -22,7 +22,7 @@ const free = CATALOG.filter((i) => i.unlock.kind === 'free').map((i) => i.id)
 
 describe('computeUnlocks', () => {
   it('opens the Hoarfrost kit with a real ride of the mission to its end, and never a simulated one', () => {
-    const kit = ['helmet.hoarfrost', 'jersey.hoarfrost', 'pants.hoarfrost', 'bike.hoarfrost']
+    const kit = ['helmet.hoarfrost', 'jersey.hoarfrost', 'pants.hoarfrost', 'bike.hoarfrost', 'eyewear.hoarfrost', 'back.hoarfrost']
     const none = computeUnlocks(input({ rides: [ride()] }))
     for (const id of kit) expect(none.unlocked.has(id)).toBe(false)
     expect(none.progress['helmet.hoarfrost']).toBeUndefined()
@@ -30,6 +30,13 @@ describe('computeUnlocks', () => {
     expect(sim.unlocked.has('bike.hoarfrost')).toBe(false)
     const done = computeUnlocks(input({ rides: [ride({ mission: 'hoarfrost' })] }))
     for (const id of kit) expect(done.unlocked.has(id)).toBe(true)
+  })
+
+  it('never opens the Hoarfrost rifle on the iPhone, so one worn on the Mac comes off there and the rest stays on', () => {
+    const phone = computeUnlocks(input({ rides: [ride({ mission: 'hoarfrost' })], phone: true }))
+    const worn = wornOutfit({ helmet: 'helmet.hoarfrost', bike: 'bike.hoarfrost', back: 'back.hoarfrost' }, phone.unlocked)
+    expect([worn.helmet, worn.bike, worn.back]).toEqual(['helmet.hoarfrost', 'bike.hoarfrost', 'back.none'])
+    expect(CATALOG.filter((i) => i.noPhone).map((i) => i.id)).toEqual(['back.hoarfrost'])
   })
 
   it('opens the mountaineer’s outfit at 100 km on the Tuskhorn Loop, over as many real rides as it takes', () => {

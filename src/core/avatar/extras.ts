@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { BELLY, BONE, COACH_INK, darken, HIDE, HIDE_DARK, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
+import { BELLY, BONE, COACH_INK, darken, HIDE, HIDE_DARK, HOARFROST_KIT, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import { SHIELD } from '../pixel-road/extras/rider'
@@ -121,6 +121,22 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
         if (back) a.line(x, U(26), x, U(33), web, 2)
         a.line(x - d * 3, U(61), x + d * 4, U(62), steel, 2)
         a.line(x + d * 4, U(62), x + d * 9, U(57), steel, 1)
+      }
+      return
+    }
+    case 'hoarfrost': {
+      // the long rifle on its sling: the muzzle over one shoulder, the stock out under the other hip, in white tape
+      const [x0, y0, x1, y1] = [cx - s * 16, U(18), cx + s * 23, U(70)]
+      const on = (f: number): [number, number] => [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f]
+      a.line(...on(0), ...on(0.22), P(HOARFROST_KIT.snow), 5)
+      a.line(...on(0.2), ...on(0.7), P(HOARFROST_KIT.snow), 3)
+      a.line(...on(0.7), ...on(0.94), P(HOARFROST_KIT.slate), 2)
+      a.line(...on(0.92), ...on(1), P(HOARFROST_KIT.twig), 3)
+      for (const f of [0.08, 0.34, 0.48, 0.62, 0.78, 0.86]) a.rect(Math.round(on(f)[0]) - 1, Math.round(on(f)[1]), 3, 1, P(f > 0.7 ? HOARFROST_KIT.snow : HOARFROST_KIT.slate))
+      if (back) {
+        // the scope along the top of it
+        const [p, q] = [on(0.36), on(0.56)]
+        a.line(p[0] - 3 * s, p[1] - 2, q[0] - 3 * s, q[1] - 2, P(HOARFROST_KIT.twig), 3)
       }
       return
     }
