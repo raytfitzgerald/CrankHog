@@ -1,7 +1,9 @@
 import { EARLY_COLOURS } from './colours'
 import { COSTUME_INK } from './costumes'
 import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopCostume, type ShopFrame, type Slot } from './look'
+import { DESERT } from './desert'
 import { HOARFROST_KIT } from './hoarfrost'
+import { LAVAWALKER } from './lavawalker'
 import { MOUNTAINEER } from './mountaineer'
 import { BELLY, BONE, DEEP, HIDE, HIDE_DARK, SUIT } from './riders'
 import type { Unlock } from './unlock'
@@ -46,7 +48,15 @@ const MOG: Unlock = { kind: 'secret', id: 'mog' }
 const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
 /** 100 km on the Tuskhorn Loop, over as many rides as it takes (Jackson's call, December 2026). */
 const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
+/** The sandworm pet: 100 km in all in Rustback Canyon (the desert outfit is found there, not earned). */
+const RUSTBACK: Unlock = { kind: 'route', courseId: 'rustback-canyon', km: 100 }
+/** The lava rocket: earned by riding 100 km in all on Cindermaw Island (the Lavawalker is found there, not earned). */
+const CINDERMAW: Unlock = { kind: 'route', courseId: 'cindermaw-island', km: 100 }
+/** Found by riding over the lava on Cindermaw Island (core/nature/lava-walk.ts). */
+const LAVAWALK: Unlock = { kind: 'find', id: 'lavawalk' }
 const BRISTLEFERN: Unlock = { kind: 'route', courseId: 'bristlefern-coast', km: 100 }
+/** The dunes of Rustback Canyon crossed on uneven legs (Jackson's call, December 2026): hidden until it's done. */
+const SANDWALK: Unlock = { kind: 'find', id: 'sandwalk' }
 const BRONZE = '#b8862b'
 const ROMAN_RED = '#a8212b'
 const GOLD = '#d4a72c'
@@ -82,6 +92,8 @@ const helmets: WardrobeItem<'helmet'>[] = [
   // Operation Hoarfrost's: a snow sniper's outfit, white camo and rags
   item('helmet', 'hoarfrost', 'Ghillie hood', { shape: 'ghillie', shell: HOARFROST_KIT.snow, trim: HOARFROST_KIT.knit }, HOARFROST),
   item('helmet', 'mountaineer', 'Climbing helmet', { shape: 'alpine', shell: MOUNTAINEER.shell, trim: MOUNTAINEER.ember }, TUSKHORN),
+  item('helmet', 'desert', 'Desert hood and wrap', { shape: 'desert', shell: DESERT.sand, trim: DESERT.linen }, SANDWALK),
+  item('helmet', 'lavawalker', 'Crater hood', { shape: 'crust', shell: LAVAWALKER.crust, trim: LAVAWALKER.gold }, LAVAWALK),
   // a full-face bronze helm with an eye slot and nose guard, and a tall plume front to back
   item('helmet', 'crested', 'Centurion helm', { shape: 'crested', shell: BRONZE, trim: '#7a5a1e', crest: ROMAN_RED }, SPQR),
 ]
@@ -108,6 +120,8 @@ const jerseys: WardrobeItem<'jersey'>[] = [
   item('jersey', 'gold', 'Gold', { pattern: 'band', base: GOLD, trim: ['#1b1d22'] }, { kind: 'distance', km: 10_000 }),
   item('jersey', 'hoarfrost', 'Snow camo smock', { pattern: 'snowcamo', base: HOARFROST_KIT.snow, trim: [HOARFROST_KIT.shade, HOARFROST_KIT.twig] }, HOARFROST),
   item('jersey', 'mountaineer', 'Shell jacket', { pattern: 'alpine', base: MOUNTAINEER.ember, trim: [MOUNTAINEER.coal, MOUNTAINEER.line] }, TUSKHORN),
+  item('jersey', 'desert', 'Water suit', { pattern: 'desert', base: DESERT.suit, trim: [DESERT.linen, DESERT.sand] }, SANDWALK),
+  item('jersey', 'lavawalker', 'Lavawalker suit', { pattern: 'crust', base: LAVAWALKER.crust, trim: [LAVAWALKER.glow, LAVAWALKER.quilt] }, LAVAWALK),
   // trims: the sculpting's shadow, then its shine
   item('jersey', 'cuirass', 'Breastplate and cape', { pattern: 'cuirass', base: BRONZE, trim: ['#7a5a1e', '#e8c374'], cape: ROMAN_RED }, SPQR),
 ]
@@ -127,6 +141,8 @@ const pants: WardrobeItem<'pants'>[] = [
   item('pants', 'tights-navy', 'Tights, navy', { pattern: 'tights', base: '#1b2a4a', trim: '#3a3d44', socks: '#1b2a4a' }, { kind: 'distance', km: 4000 }),
   item('pants', 'hoarfrost', 'Snow trousers and boots', { pattern: 'snowcamo', base: HOARFROST_KIT.snow, trim: HOARFROST_KIT.shade, socks: HOARFROST_KIT.snow, shoes: HOARFROST_KIT.rubber }, HOARFROST),
   item('pants', 'mountaineer', 'Climbing trousers and boots', { pattern: 'alpine', base: MOUNTAINEER.slate, trim: MOUNTAINEER.panel, socks: MOUNTAINEER.boot, shoes: MOUNTAINEER.rubber }, TUSKHORN),
+  item('pants', 'desert', 'Suit trousers and hide boots', { pattern: 'desert', base: DESERT.suit, trim: DESERT.hide, socks: DESERT.linen, shoes: DESERT.boot }, SANDWALK),
+  item('pants', 'lavawalker', 'Lavawalker trousers and boots', { pattern: 'crust', base: LAVAWALKER.crust, trim: LAVAWALKER.glow, socks: LAVAWALKER.crustDark, shoes: LAVAWALKER.strap }, LAVAWALK),
   // a red tunic under bronze shin guards, and leather sandal straps
   item('pants', 'greaves', 'Leg armour', { pattern: 'greaves', base: ROMAN_RED, trim: BRONZE, socks: '#6b3f22' }, SPQR),
 ]
@@ -159,6 +175,7 @@ const eyewear: WardrobeItem<'eyewear'>[] = [
   item('eyewear', 'shield', 'Shield', { shape: 'shield', frame: '#f2f2ee', lens: '#ec7a1c' }, achievement('two-hours')),
   item('eyewear', 'hoarfrost', 'Whiteout goggles', { shape: 'snow', frame: HOARFROST_KIT.frame, lens: HOARFROST_KIT.lens }, HOARFROST),
   item('eyewear', 'mountaineer', 'Glacier goggles', { shape: 'alpine', frame: MOUNTAINEER.panel, lens: MOUNTAINEER.lens }, TUSKHORN),
+  item('eyewear', 'desert', 'Blue visor', { shape: 'desert', frame: DESERT.dark, lens: DESERT.lensBlue }, SANDWALK),
 ]
 
 // ---------- the minutes ladder ----------
@@ -298,9 +315,25 @@ const romanExtras: AnyItem[] = [
   { ...item('back', 'shield', 'Round shield', { kind: 'shield' }, SPQR), blurb: 'Bronze, dented, and slung across your back. Come home with it or on it.' },
 ]
 
-// The mountaineer's pack, earned on the Tuskhorn Loop with the rest of the outfit.
+// The mountaineer's pack and the desert cloak, each earned on its nature route with the rest of the outfit.
 const mountainExtras: AnyItem[] = [
   { ...item('back', 'mountaineer', 'Summit pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
+  { ...item('back', 'desert', 'Sand cloak', { kind: 'desert' }, SANDWALK), blurb: 'Long, sand coloured and torn at the hem. Keeps the sun off and the grit out, and streams behind you on the way down.' },
+]
+
+// The sandworm, earned in Rustback Canyon.
+const canyonExtras: AnyItem[] = [
+  { ...item('pet', 'sandworm', 'Sandworm', { kind: 'sandworm' }, RUSTBACK), blurb: 'A small one, plated like the canyon it came out of. It brings its own sand and leaves some everywhere.' },
+]
+
+// The Lavawalker's canister, found on Cindermaw Island with the rest of the outfit.
+const lavaExtras: AnyItem[] = [
+  { ...item('back', 'lavawalker', 'Lava canister', { kind: 'lavawalker' }, LAVAWALK), blurb: 'A few litres of the lava lake, still going. It runs hotter when you do.' },
+]
+
+// The rocket on the back of the bike, for 100 km on Cindermaw Island. For looks: it never makes anyone faster.
+const rocketExtras: AnyItem[] = [
+  { ...item('bits', 'lava-rocket', 'Lava rocket', { kind: 'lava-rocket' }, CINDERMAW), blurb: 'Cooled lava outside, live lava behind the glass. It idles while you cruise and lights up over FTP. Adds no speed at all.' },
 ]
 
 // The snow sniper's rifle, earned in Operation Hoarfrost with the rest of the outfit. Not on the iPhone (Ray's call).
@@ -432,7 +465,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...romanExtras, ...mountainExtras, ...hoarfrostExtras, ...coastExtras, ...brainrot,
+  ...romanExtras, ...mountainExtras, ...hoarfrostExtras, ...coastExtras, ...canyonExtras, ...lavaExtras, ...rocketExtras, ...brainrot,
   ...shop,
 ]
 

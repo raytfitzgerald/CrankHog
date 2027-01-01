@@ -58,10 +58,12 @@ const SOLO: Record<Extract<Unlock, { kind: 'solo' }>['id'], (u: UnitSystem) => s
   'streak-7': () => 'Ride 7 days in a row',
 }
 
-/** The courses an item is earned on, as they're named in a sentence. */
+/** Where an item is earned, after "in total": the courses as they're named in the route chooser. */
 const ROUTE_NAME: Record<Extract<Unlock, { kind: 'route' }>['courseId'], string> = {
-  'tuskhorn-loop': 'the Tuskhorn Loop',
-  'bristlefern-coast': 'Bristlefern Coast',
+  'tuskhorn-loop': 'on the Tuskhorn Loop',
+  'rustback-canyon': 'in Rustback Canyon',
+  'bristlefern-coast': 'on Bristlefern Coast',
+  'cindermaw-island': 'on Cindermaw Island',
 }
 
 const goal = (kind: 'distance' | 'time' | 'climb'): number => challengesFor('2000-01').find((c) => c.kind === kind)!.goal
@@ -94,9 +96,10 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
       return SOLO[rule.id](units)
     case 'secret':
     case 'mission':
+    case 'find':
       return 'Hidden'
     case 'route':
-      return `Ride ${km(rule.km, units)} in total on ${ROUTE_NAME[rule.courseId]}`
+      return `Ride ${km(rule.km, units)} in total ${ROUTE_NAME[rule.courseId]}`
     case 'bought':
       return `In the shop for ${group(rule.price)} Hogbucks`
   }

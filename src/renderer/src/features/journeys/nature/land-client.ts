@@ -1,12 +1,17 @@
 import type { CountryHour, RoadPath } from '@core/nature'
 import { landServer, type LandAsk, type LandReply } from './land-server'
 import bristlefernUrl from './bristlefern-coast.land?url'
+import cindermawUrl from './cindermaw-island.land?url'
+import rustbackUrl from './rustback-canyon.land?url'
+import rustbackRockUrl from './rustback-canyon.rock?url'
 import tuskhornUrl from './tuskhorn-loop.land?url'
 
 // Where the page asks for a country's ground: the worker that works it out, and
 // the file it's worked out from.
 
-const FILES: Readonly<Record<string, string>> = { 'tuskhorn-loop': tuskhornUrl, 'bristlefern-coast': bristlefernUrl }
+const FILES: Readonly<Record<string, string>> = { 'tuskhorn-loop': tuskhornUrl, 'bristlefern-coast': bristlefernUrl, 'rustback-canyon': rustbackUrl, 'cindermaw-island': cindermawUrl }
+/** What a country's own scenery is built from, for one that has any. */
+const ROCKS: Readonly<Record<string, string>> = { 'rustback-canyon': rustbackRockUrl }
 
 async function unzipped(url: string): Promise<Uint8Array<ArrayBuffer>> {
   const got = await fetch(url)
@@ -23,11 +28,13 @@ export interface LandClient {
 }
 
 /** Loads a country and answers `heard` from then on. Rejects when its file can't be had. */
-export async function openLand(courseId: string, road: RoadPath, hour: CountryHour, heard: (r: LandReply) => void): Promise<LandClient> {
+export async function openLand(courseId: string, road: RoadPath, hour: CountryHour, heard: (r: LandReply) => void, gotRock: (file: Uint8Array) => void = () => {}): Promise<LandClient> {
   const url = FILES[courseId]
   if (!url) throw new Error(`No land for ${courseId}`)
-  const file = await unzipped(url)
-  const load: LandAsk = { type: 'load', courseId, file, road, hour }
+  const rockUrl = ROCKS[courseId]
+  const [file, rock] = await Promise.all([unzipped(url), rockUrl ? unzipped(rockUrl) : undefined])
+  if (rock) gotRock(rock)
+  const load: LandAsk = { type: 'load', courseId, file, rock, road, hour }
   let open = true
   const say = (r: LandReply) => {
     if (open) heard(r)

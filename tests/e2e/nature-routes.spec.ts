@@ -9,6 +9,10 @@ const ROUTES = [
   { id: 'tuskhorn-loop', name: 'Tuskhorn Loop', lapM: 46_633, atM: 20_500, lap: '46.6 km a lap', progress: 'You’ve ridden 1.4 laps. Your next ride carries on 20.5 km into the lap.' },
   // in the old city, below Fernhallow castle
   { id: 'bristlefern-coast', name: 'Bristlefern Coast', lapM: 36_709, atM: 31_200, lap: '36.7 km a lap', progress: 'You’ve ridden 1.8 laps. Your next ride carries on 31.2 km into the lap.' },
+  // just before the arch
+  { id: 'rustback-canyon', name: 'Rustback Canyon', lapM: 39_949, atM: 6_500, lap: '39.9 km a lap', progress: 'You’ve ridden 1.2 laps. Your next ride carries on 6.5 km into the lap.' },
+  // inside the crater, beside the lava lake
+  { id: 'cindermaw-island', name: 'Cindermaw Island', lapM: 36_688, atM: 20_100, lap: '36.7 km a lap', progress: 'You’ve ridden 1.5 laps. Your next ride carries on 20.1 km into the lap.' },
 ] as const
 type Route = (typeof ROUTES)[number]
 
@@ -54,7 +58,7 @@ for (const route of ROUTES) test(`${route.name} is ridden from the Routes page, 
   const card = page.getByTestId('nature-route-card').filter({ hasText: route.name })
   await expect(card).toContainText(route.lap)
   await expect(card).toContainText('Last ridden')
-  await expect(page.getByTestId('nature-route-soon')).toHaveCount(2)
+  await expect(page.getByTestId('nature-route-soon')).toHaveCount(0)
   await card.click()
   await expect(page.getByTestId('nature-route-progress')).toHaveText(route.progress)
   outside.length = 0

@@ -212,6 +212,7 @@ const PET_NATIVE: Record<string, readonly [number, number, number]> = {
   'pet.shark': [0.1, 0, -1.8],
   'pet.croc': [0.9, 1.6, -1.2],
   'pet.orca': [-1.4, 1.9, 0.45],
+  'pet.sandworm': [-1.42, 0, 0.25],
 }
 /** Each pet's size beside the avatar (pet-3d.ts BESIDE's s): the banner's riders are the avatar's size. */
 const PET_SCALE: Record<string, number> = {
@@ -232,6 +233,7 @@ const PET_SCALE: Record<string, number> = {
   'pet.shark': 0.9,
   'pet.croc': 0.45,
   'pet.orca': 0.6,
+  'pet.sandworm': 0.7,
 }
 /** How far behind the riders' back row a pet keeps, m, past its own reach toward them. */
 const PET_CLEAR = 0.12
@@ -294,7 +296,7 @@ function wearBannerBits(rig: RiderRig, colour: string): BannerBits {
   rig.posed(() => {
     rig.toRest()
     // on top of the helmet (or the head, with none), a touch into it so it sits
-    const top = rig.helmetObject ? new THREE.Box3().setFromObject(rig.helmetObject).max.y : rig.headTop
+    const top = rig.helmetObject ? rig.crownY : rig.headTop
     crown.position.set(rig.headCentre.x, top - 0.008, rig.headCentre.z)
     // the chest, from the body's own shape: how wide and deep it is round the upper spine
     const spine = rig.bone('spine_03')

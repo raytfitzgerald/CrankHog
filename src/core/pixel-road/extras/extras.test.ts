@@ -75,6 +75,22 @@ describe("the wardrobe's extras on the Pixel Road", () => {
     expect(drawn(pen)).toBe(0)
   })
 
+  it('burns harder over FTP from the lava rocket, holds still under Reduce Motion, and is out near Sir Loin', () => {
+    const at = (m: Moment, bike = DEFAULT_OUTFIT.bike) => {
+      const pen = new Pen()
+      drawExtras(pen, look({ bits: 'bits.lava-rocket', bike }), SEATED, m)
+      return pen
+    }
+    const easy = drawn(at(riding({ effort: 0.5, overFtp: false })))
+    const hard = drawn(at(riding({ effort: 1.1, overFtp: true })))
+    expect(hard).toBeGreaterThan(easy + 10)
+    const still = (t: number) => pixels(at(riding({ still: true, t, step: t, overFtp: true })))
+    expect(still(3)).toBe(still(41))
+    // on the rickshaw it's the same cold rocket whatever the legs do
+    const cab = (over: Partial<Moment>) => pixels(at(riding({ noFire: true, ...over }), 'bike.rickshaw'))
+    expect(cab({ effort: 1.3, overFtp: true })).toBe(cab({ effort: 0.2, overFtp: false }))
+  })
+
   it('keeps a walking pet still while the rider stands still, and walks it at the rider’s pace', () => {
     const l = look({ pet: 'pet.dog' })
     const at = (m: Moment) => {

@@ -5,7 +5,7 @@
 // rider rolls, and never under Reduce Motion.
 import type { AuraKind, PetKind, TrailKind } from '../../wardrobe'
 import { bez, fade, mhash, type Pen, type Vec } from './pen'
-import { ART, C, CROC, DRAGON, ELDER, HATCH_S, ORCA, SHARK, dragon, overFtp, tinyText, wing, type Moment } from './shared'
+import { ART, C, CROC, DRAGON, ELDER, HATCH_S, ORCA, SANDWORM, SHARK, dragon, overFtp, tinyText, wing, type Moment } from './shared'
 import { fitFlyer, markDragon, markPhoenix, PET_MARK, petArt, petGrow } from './pet-acts'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
@@ -234,6 +234,12 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
       const up = 11 * Math.sin((age / 14) * 2.2)
       g.soft(PET_MARK.hx + ((mhash(i, 4) - 0.5) * age * 0.7 - age * 0.35) * k, PET_MARK.hy - 1 - up * k, i % 3 ? '#e6f2f8' : C.white, 0.95 - age / 16)
     }
+  },
+  sandworm(g, m) {
+    // it swims in the road beside you, the sand it came in with going along too
+    const x = -34
+    g.use('front')
+    petArt(g, ART.sandworm[m.still ? 0 : Math.floor(m.t / 5) % 2]!, SANDWORM, x, floor(g, x), 13, 13)
   },
   pigeon(g, m) {
     const x = -32

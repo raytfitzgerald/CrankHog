@@ -34,6 +34,7 @@ const NATIVE: Record<string, readonly [number, number, number]> = {
   'pet.shark': [0.1, 0, -1.8],
   'pet.croc': [0.9, 1.6, -1.2],
   'pet.orca': [-1.4, 1.9, 0.45],
+  'pet.sandworm': [-1.42, 0, 0.25],
 }
 
 /** Beside the standing avatar. */
@@ -55,6 +56,7 @@ const BESIDE: Record<string, Spot> = {
   'pet.shark': { at: [0.46, 0, 0.36], s: 0.9, ry: -0.6 },
   'pet.croc': { at: [-0.9, 1.5, -0.6], s: 0.45, ry: 0.9 },
   'pet.orca': { at: [-0.88, 1.42, -0.4], s: 0.6, ry: 0.9 },
+  'pet.sandworm': { at: [0.62, 0, 0.1], s: 0.7, ry: -0.6 },
 }
 
 const UP = new THREE.Vector3(0, 1, 0)

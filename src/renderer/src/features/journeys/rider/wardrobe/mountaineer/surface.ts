@@ -13,6 +13,25 @@ export class Surface {
     for (let i = 0; i < pos.count; i++) p.fromBufferAttribute(pos, i).applyMatrix4(at).toArray(this.at, i * 3)
   }
 
+  /** Every point of it, x, y and z after each other, m. */
+  get points(): Float32Array {
+    return this.at
+  }
+
+  /** The crown of the head, m up. */
+  top(): number {
+    let y = 0
+    for (let i = 1; i < this.at.length; i += 3) y = Math.max(y, this.at[i]!)
+    return y
+  }
+
+  /** The top of the body at `x`, `z`, as long as it's lower than `under`: 0 past its edge, m up. */
+  over(x: number, z: number, under: number): number {
+    let y = 0
+    for (let i = 0; i < this.at.length; i += 3) if (Math.abs(this.at[i]! - x) < 0.018 && Math.abs(this.at[i + 2]! - z) < 0.018 && this.at[i + 1]! < under) y = Math.max(y, this.at[i + 1]!)
+    return y
+  }
+
   /** How far forward (`way` 1) or back (-1) it comes at `x`, `y`: a z, m. */
   reach(x: number, y: number, way: 1 | -1): number {
     let [far, r] = [-Infinity, 0.02]

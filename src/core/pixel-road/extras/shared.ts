@@ -150,6 +150,8 @@ export const ART = {
   catFlat: ['.........', 'oo...oo..', '.ooooo...', '.okook...', '.oonoo..t', '..ooo..t.', 'bbbbbbbbb', 'bwbwbwbwb', 'bbbbbbbbb', '.bwbwbwb.'],
   boombox: ['...kkkkk...', '..k.....k..', 'kkkkkkkkkkk', 'kgggkkkgggk', 'kgkgkrkgkgk', 'kgggkkkgggk', 'kkkkkkkkkkk'],
   note: ['.cc', '.c.', '.c.', 'cc.', 'cc.'],
+  // the lava rocket: basalt fins and a hot nozzle, the chamber's glass between its brass rings, and the nose
+  lavaRocket: ['.f..............', '.ff.............', '..ffkkbyoybkk...', '.mkckkbooybckkk.', 'hmkkckbyooykkkck', '.mkkckboyybkkkk.', '..ffkkbooybck...', '.ff.............', '.f..............'],
   // the brainrot set's (a secret: core/rot/trigger.ts): a shark in three trainers, a crocodile that is also a bomber
   // (its propellers turning), and a cappuccino with a saucer
   shark: [
@@ -164,6 +166,11 @@ export const ART = {
   orca: [
     ['.............b.............', '............bb.............', '...........bbb.............', 'b.........hbbbbhhhh........', 'bb.....hhhggbbbbbbbbbb.....', '.bbhhhbbbgggbbbbbbbwwkbb...', '..bbbbbbbbbbbbbbbbbbwbbbbb.', '.bb...bbbwwbbbwwwwbwwwwwww.', 'b......wwwwwwbbbwwwwwwww...', '.............bbb...........', '............bb.............'],
     ['.............b.............', '............bb.............', '...........bbb.............', '..........hbbbbhhhh........', '.......hhhggbbbbbbbbbb.....', '...hhhbbbgggbbbbbbbwwkbb...', '.bbbbbbbbbbbbbbbbbbbwbbbbb.', 'bbb...bbbwwbbbwwwwbwwwwwww.', 'bb.....wwwwwwbbbwwwwwwww...', '.b...........bbb...........', '..............bb...........'],
+    ],
+  // earned in Rustback Canyon: a sandworm up out of the sand it carries along, its mouth open
+  sandworm: [
+    ['..........................pp.', '.........................ppt.', '...................drrrrcpty.', '.................oodrrrdktky.', '.................ooodrddkktyp', '................ddoodrddktky.', '................rrddoddrcpty.', '................rrrrr.d..ppt.', '...............ccooor.....pp.', '........orrr...ccccco........', '......ccorrrd.ldddcc.........', '...l.dcccrrrdorrrrrd.l.......', '.ddd.ddccrrdoooddrrr.........', 'lsslsslscdoslsslsslss........'],
+    ['.........................pp..', '.........................pt..', '...................drrdrcpty.', '.................oodrrddktky.', '.................ooodrddkktyp', '................ddoodrddktky.', '................rdddoddrcpty.', '................rrrrddd..pt..', '...............coorrr....pp..', '.......oorrr.l.ccccoo........', '......coorrrr..ddcccl........', '..l..cccorrdd.rrrrdd.........', '.rrr.ddccrdoooddrrrr..l......', 'sslsslssddolsslsslssl........'],
   ],
   cup: ['....fff....', '..bfffffb..', '.hwwwwwwwd.', 'h.wwwwwwwd.', 'h.wwwwwwwd.', '.hwwwwwwd..', '...wwwwd...', '.sssssssss.', '..ddddddd..'],
   // the Hogbucks shop's rubber duck, facing down the road (its head the first four rows, which rock furthest)
@@ -190,6 +197,8 @@ export const SHARK = { b: '#3f7fd9', l: '#dfe9f2', k: '#1b1d22', w: '#f4f4f0', g
 export const CROC = { f: '#5d6b3a', o: '#6b7a3e', m: '#8a94a8', g: '#3f8f3a', k: '#1b1d22', w: '#f4f4f0', r: '#7a1f2e', e: '#3a3d44', n: '#5b616b', p: '#c9ccd1' } as const
 /** The orca: black with a sheen along its back, white, and the grey saddle behind its fin. */
 export const ORCA = { b: '#1d2533', h: '#46566e', w: '#f2f4f2', g: '#8b97a1', k: '#0b0e14' } as const
+/** The sandworm, in the canyon's stripes: rust, red, cream, its dark side, its petals and throat, its crystal teeth, and the sand. */
+export const SANDWORM = { r: '#8e3b1f', o: '#a8522c', c: '#d9a877', d: '#5a2415', p: '#d98f58', t: '#5b160b', y: '#ffc45a', k: '#2a0803', s: '#c98350', l: '#eebd83' } as const
 export const CUP = { f: '#f3e3c6', b: '#8a5a33', w: '#f4f4f0', h: '#e2e4e8', d: '#c9d1dc', s: '#e2e4e8' } as const
 
 /** A strap across the back, `s` up it. */

@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { BELLY, BONE, COACH_INK, darken, HIDE, HIDE_DARK, HOARFROST_KIT, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
+import { BELLY, BONE, COACH_INK, darken, DESERT, HIDE, HIDE_DARK, HOARFROST_KIT, LAVAWALKER, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import { SHIELD } from '../pixel-road/extras/rider'
@@ -124,6 +124,30 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
       }
       return
     }
+    case 'lavawalker': {
+      // the canister: from behind its glass of lava between brass rings, the hammer one side and the samples the other;
+      // from the front, the hoses and what shows past the shoulders
+      const [dark, brass, glow, core] = [P(LAVAWALKER.strap), P(LAVAWALKER.brass), P(LAVAWALKER.glow), P(LAVAWALKER.core)]
+      a.rect(cx - 13, U(53), 27, 29, P(LAVAWALKER.crust))
+      for (const d of [-1, 1]) {
+        a.line(cx + d * 5, U(56), cx + d * 12, U(61), dark, 3)
+        a.line(cx + d * 12, U(61), cx + d * 9, U(66), dark, 3)
+      }
+      a.line(cx - s * 14, U(28), cx - s * 15, U(56), P(LAVAWALKER.wood), 2)
+      a.rect(cx - s * 15 - 4, U(59), 9, 3, P(LAVAWALKER.steel))
+      if (!back) return
+      a.rect(cx - 7, U(56), 15, 33, dark)
+      a.rect(cx - 6, U(51), 13, 23, glow)
+      for (let y = 0; y < 23; y++) for (let x = 0; x < 13; x++) {
+        const n = mhash(Math.floor((x + (y >> 2)) / 3), Math.floor(y / 3) + 4)
+        if (n < 0.3) a.dot(cx - 6 + x, U(51) + y, P('#7c1f08'))
+        else if (n > 0.72) a.dot(cx - 6 + x, U(51) + y, core)
+      }
+      for (const y of [52, 28]) a.rect(cx - 8, U(y), 17, 2, brass)
+      a.rect(cx, U(50), 1, 21, dark)
+      for (const [i, c] of (['#5a2c14', '#74421e'] as const).entries()) a.rect(cx + s * (11 + i * 3), U(44 - i * 2), 2, 14, P(c))
+      return
+    }
     case 'hoarfrost': {
       // the long rifle on its sling: the muzzle over one shoulder, the stock out under the other hip, in white tape
       const [x0, y0, x1, y1] = [cx - s * 16, U(18), cx + s * 23, U(70)]
@@ -211,6 +235,29 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
         ],
         back ? P('#c8102e') : P('#8f0b20'),
       )
+      return
+    }
+    case 'desert': {
+      // to the ankle, torn at the hem, a dark band woven in above it
+      const w = Math.sin(t * 0.6) * 1.2
+      const [near, far] = back ? [DESERT.sand, DESERT.sandDark] : [DESERT.sandDark, darken(DESERT.sandDark, 0.78)]
+      a.poly(
+        [
+          [cx - 11, U(47)],
+          [cx + 11, U(47)],
+          [cx + 16 + w, U(5)],
+          [cx + 12 + w, U(8)],
+          [cx + 8, U(3)],
+          [cx + 3, U(7)],
+          [cx - 2 + w, U(3)],
+          [cx - 7, U(7)],
+          [cx - 11, U(4)],
+          [cx - 16, U(6)],
+        ],
+        P(near),
+      )
+      a.line(cx - 15, U(13), cx + 15 + w, U(13), P(DESERT.pouch), 2)
+      if (back) for (const x of [-8, -2, 5]) a.line(cx + x * 0.7, U(45), cx + x * 1.4, U(16), P(far), 1)
       return
     }
     case 'jetpack':

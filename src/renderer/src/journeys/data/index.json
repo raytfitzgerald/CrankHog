@@ -270,5 +270,27 @@
   "lengthM": 36709,
   "gainM": 505,
   "loop": true
+ },
+ {
+  "id": "rustback-canyon",
+  "name": "Rustback Canyon",
+  "kind": "nature",
+  "blurb": "A red rock desert that isn’t on any map: a river between striped walls, an arch over the road, a slot just wide enough, then a rim with buttes to the horizon. No buildings, no end: lap after lap.",
+  "start": "Cottonwood Bottom",
+  "end": "Cottonwood Bottom",
+  "lengthM": 39949,
+  "gainM": 367,
+  "loop": true
+ },
+ {
+  "id": "cindermaw-island",
+  "name": "Cindermaw Island",
+  "kind": "nature",
+  "blurb": "A lap of a volcano that isn’t on any map: black sand, jungle and falls, then over the rim and down beside a lava lake, and home across the old flows. No buildings, no end.",
+  "start": "The black sand bay",
+  "end": "The black sand bay",
+  "lengthM": 36688,
+  "gainM": 821,
+  "loop": true
  }
 ]

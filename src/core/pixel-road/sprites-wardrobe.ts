@@ -6,7 +6,7 @@
 // Everything is in the rider's own space (x forward, y up the screen negative,
 // the road contact at 0) through `pen.P`, which tilts it with the road, except
 // the helmet, which is drawn round the head's pixel like the head itself.
-import { BONE, COACH_INK, COSTUME_PATTERNS, darken, HIDE, HIDE_DARK, HOOF, LONG_SLEEVES, riderOf, shopCostume, SNOUT, SNOUT_DISC, SUIT, TUSK, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
+import { BONE, COACH_INK, COSTUME_PATTERNS, darken, DESERT, HIDE, HIDE_DARK, HOOF, LAVAWALKER, LONG_SLEEVES, riderOf, shopCostume, SNOUT, SNOUT_DISC, SUIT, TUSK, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
 import { CLAV_ROAD } from './clav-head'
 import { HOARFROST_KIT } from '../wardrobe/hoarfrost'
 import { mhash } from './extras/pen'
@@ -224,6 +224,15 @@ export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoul
       case 'alpine':
         // the shell jacket: charcoal sweeping up the flank under a yellow line, ember above it
         return u < 0.34 + across * 0.05 ? trim[0]! : u < 0.34 + across * 0.05 + 1.2 / len ? (trim[1] ?? null) : null
+      case 'desert':
+        // the water suit: the cowl's sand round the shoulders, quilting seams running round and down it, the belt
+        if (u > 0.84) return trim[1] ?? null
+        if (u < 0.09) return hex(DESERT.hide)
+        return Math.floor(along) % 4 === 1 || Math.abs(across - 0.6) < 0.5 ? hex(DESERT.seam) : null
+      case 'crust':
+        // cooled lava: cracks between the plates, one hot pixel in a few of them, and quilting at the waist
+        if (u < 0.12) return hex(LAVAWALKER.quilt)
+        return lavaPixel(x, y)
       case 'snowcamo': {
         // the smock: snow camo that keeps its place on the body, and the chest rig's dark strap round the ribs
         if (u > 0.5 && u < 0.5 + 1.1 / len) return hex(HOARFROST_KIT.slate)
@@ -249,6 +258,13 @@ export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoul
       const c = at(vx * d[0] + vy * d[1], vx * n[0] + vy * n[1], x, y)
       if (c !== null) body.dot(x, y, c)
     }
+}
+
+/** The lava suit's cracks at a pixel, or null for its rock: they stay where they are on the sprite. */
+const lavaPixel = (x: number, y: number): Pixel | null => {
+  const crack = mod(x + 2 * y, 7) === 0 || mod(2 * x - y, 9) === 0
+  if (crack && mhash(x + 3, y + 5) < 0.62) return hex(mhash(x, y + 11) < 0.3 ? LAVAWALKER.core : LAVAWALKER.glow)
+  return mhash(x + 9, y) < 0.22 ? hex(LAVAWALKER.crustLit) : mhash(x, y + 2) < 0.2 ? hex(LAVAWALKER.crustDark) : null
 }
 
 /** The arm: the sleeve, or a bare arm with a bronze bracer under a cuirass (or the skeleton's bones, the hog's foreleg). */
@@ -279,6 +295,19 @@ export function arm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: Vec
   }
   // the shell jacket's sleeve goes on to the glove, charcoal from the elbow
   if (j.pattern === 'alpine') return pen.L(elbow, lerp(elbow, hand, 0.9), hex(j.trim[0]!))
+  if (j.pattern === 'desert') {
+    // linen wound round the forearm, a cord over it
+    pen.L(elbow, lerp(elbow, hand, 0.9), hex(j.trim[0]!))
+    const [X, Y] = pen.P(...lerp(elbow, hand, 0.45))
+    return pen.body.dot(X, Y, hex(DESERT.hide))
+  }
+  // the lava suit's goes to the glove too, with a hot crack across the forearm
+  if (j.pattern === 'crust') {
+    pen.L(elbow, lerp(elbow, hand, 0.9), hex(LAVAWALKER.crustLit))
+    const [X, Y] = pen.P(...lerp(elbow, hand, 0.5))
+    pen.body.dot(X, Y, hex(LAVAWALKER.glow))
+    return
+  }
   if (j.pattern === 'snowcamo') {
     // the smock's sleeve, to the dark glove, a patch of shadow on each half
     pen.L(elbow, lerp(elbow, hand, 0.85), kit.jersey)
@@ -305,7 +334,7 @@ export function farArm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: 
   }
   const bare = j.pattern === 'cuirass' || j.pattern === 'skeleton'
   pen.L(shoulder, elbow, bare ? kit.skinFar : kit.jerseyShade)
-  pen.L(elbow, hand, j.pattern === 'alpine' ? shade(j.trim[0]!) : j.pattern === 'snowcamo' ? kit.jerseyShade : kit.skinFar)
+  pen.L(elbow, hand, j.pattern === 'alpine' || j.pattern === 'desert' ? shade(j.trim[0]!) : j.pattern === 'crust' ? shade(j.base) : j.pattern === 'snowcamo' ? kit.jerseyShade : kit.skinFar)
 }
 
 /**
@@ -378,13 +407,24 @@ export function leg(pen: Pen, p: PantsLook, kit: Kit, at: LegAt): void {
     L(hip, knee, shorts, 3)
     if (p.pattern === 'panel') L(lerp(hip, knee, 0.1), lerp(hip, knee, 0.9), tone(p.trim), 1)
     // a shop costume's knickers (socks in the trim's colour) cover the shin, as mountain boots do: no skin peeks out between the two
-    L(knee, pedal, p.pattern === 'alpine' || (p.pattern === 'knickers' && p.trim === p.socks) ? tone(p.socks) : skin, 2)
-    const cover = p.pattern === 'tights' ? 0.85 : p.pattern === 'alpine' ? 0.5 : p.pattern === 'warmers' ? 0.5 : p.pattern === 'knickers' ? 0.3 : 0
+    L(knee, pedal, p.pattern === 'alpine' || p.pattern === 'desert' || p.pattern === 'crust' || (p.pattern === 'knickers' && p.trim === p.socks) ? tone(p.socks) : skin, 2)
+    const cover = p.pattern === 'tights' ? 0.85 : p.pattern === 'alpine' || p.pattern === 'crust' ? 0.5 : p.pattern === 'desert' ? 0.25 : p.pattern === 'warmers' ? 0.5 : p.pattern === 'knickers' ? 0.3 : 0
     if (cover) L(knee, lerp(knee, pedal, cover), shorts, 2)
+    if (p.pattern === 'crust') {
+      // the boot up the shin, and a hot crack at the thigh, the knee and the shin
+      L(lerp(knee, pedal, 0.5), pedal, tone(p.socks), 3)
+      for (const [a, b, k] of [[hip, knee, 0.55], [hip, knee, 0.95], [knee, pedal, 0.45]] as const) L(lerp(a, b, k), lerp(a, b, k + 0.1), tone(p.trim), 1)
+    }
     if (p.pattern === 'alpine') {
       // the knee panel, and tall yellow boots under it
       L(lerp(hip, knee, 0.86), lerp(knee, pedal, 0.14), tone(p.trim), 2)
       L(lerp(knee, pedal, 0.5), pedal, tone(p.socks), 3)
+    }
+    if (p.pattern === 'desert') {
+      // the wraps' cord, and the soft boot
+      const [X, Y] = pen.P(...lerp(knee, pedal, 0.5))
+      pen.body.dot(X, Y, tone(p.trim))
+      L(lerp(knee, pedal, 0.76), pedal, tone(p.shoes ?? DESERT.boot), 3)
     }
     if (p.pattern === 'knickers') {
       L(lerp(knee, pedal, 0.3), pedal, tone(p.socks), 2)
@@ -642,18 +682,29 @@ export function hair(body: Canvas, b: BodyLook, X: number, Y: number): void {
   const c = hex(b.hair)
   for (const [dx, dy] of PONYTAIL) body.dot(X + dx, Y + dy, c)
 }
+/** The desert hood's rows from the crown down: where each starts from the head's middle, and how wide it is. */
+const HOOD = [[-4, 6], [-6, 10], [-7, 12], [-6, 8], [-5, 6], [-5, 6], [-5, 5], [-5, 5], [-5, 5]] as const
 /** The strips of rag down the hood's nape: how far back from the head each hangs, and how long it is. */
 const RAGS = [[-8, 4], [-7, 6], [-6, 5], [-5, 7], [-4, 6], [-3, 7], [-2, 5], [-1, 6], [0, 4]] as const
 const PONYTAIL = [[-5, -1], [-5, 0], [-6, 0], [-6, 1], [-7, 1]] as const
 
 /**
- * A cotton cap or a beanie, drawn in place of the helmet's dome: snug on the head, no brim. Returns false for a
+ * A cotton cap, a beanie or the desert hood, drawn in place of the helmet's dome: snug on the head, no brim. Returns false for a
  * helmet, whose dome sprites.ts draws as it always has.
  */
 export function dome(body: Canvas, h: HelmetLook, X: number, Y: number): boolean {
-  if (h.shape !== 'cap' && h.shape !== 'propeller') return false
+  if (h.shape !== 'cap' && h.shape !== 'propeller' && h.shape !== 'desert') return false
   const shell = hex(h.shell)
   const trim = hex(h.trim)
+  if (h.shape === 'desert') {
+    // over the crown and down the back of the neck, open at the face, its tip falling back behind
+    HOOD.forEach(([x, w], i) => body.rect(X + x, Y - 5 + i, w, 1, shell))
+    // the fold behind the opening, and the shade at the nape
+    const fold = shade(h.shell)
+    for (const [dx, dy] of [[1, -3], [0, -2], [0, -1], [0, 0], [-1, 1], [-1, 2]] as const) body.dot(X + dx, Y + dy, fold)
+    body.rect(X - 5, Y + 3, 3, 1, fold)
+    return true
+  }
   // half widths from the crown down to the band, a pixel proud of the head where the helmet stands two off it
   const rows = h.shape === 'cap' ? [2, 3, 4, 4] : [2, 3, 4, 4, 4]
   rows.forEach((w, i) => body.rect(X - w, Y - rows.length + i, 2 * w + 1, 1, shell))
@@ -709,6 +760,12 @@ export function helmet(body: Canvas, h: HelmetLook, X: number, Y: number, spin =
     body.rect(X - 6, Y - 3, 2, 1, shell)
     body.rect(X - 8, Y - 1, 2, 1, shell)
   }
+  if (h.shape === 'crust') {
+    // the hood comes down round the whole head to the shoulders, with a low crest of blocks along the top
+    body.disc(X, Y, 4.2, shell)
+    body.rect(X - 4, Y + 3, 7, 2, shell)
+    for (const [dx, dy, w] of [[-5, -4, 2], [-3, -5, 6], [-3, -6, 4], [-6, -1, 2]] as const) body.rect(X + dx, Y + dy, w, 1, shell)
+  }
   if (h.shape === 'crested') {
     // the bowl comes down over the face, a guard flares at the nape, and a plume stands front to back over the top
     body.disc(X, Y, 4.2, shell)
@@ -749,10 +806,25 @@ export function helmetDetails(body: Canvas, h: HelmetLook, X: number, Y: number,
     case 'mtb':
     case 'propeller':
       return eye()
+    case 'desert':
+      // linen over the nose and mouth, the tube from the nose going back under the hood
+      body.rect(X, Y + 1, 5, 2, trim)
+      body.rect(X, Y + 3, 4, 1, shade(h.trim))
+      body.dot(X + 4, Y + 1, hex(DESERT.hose))
+      body.dot(X + 3, Y + 2, hex(DESERT.hose))
+      return eye()
     case 'visor':
       if (style !== 'human') face(body, X, Y, style)
       if (e) eyewear(body, e, X, Y)
       body.rect(X + 1, Y - 1, 4, 2, trim)
+      return
+    case 'crust':
+      // the gold visor from the temple to the front, the fire mirrored low in it, and cracks over the rock
+      body.rect(X, Y - 2, 5, 4, trim)
+      body.rect(X + 1, Y - 2, 3, 1, mix(trim, hex(BRAND.board), 0.45))
+      body.rect(X + 1, Y + 1, 4, 1, hex(LAVAWALKER.glow))
+      for (const [dx, dy] of [[-3, -3], [-2, -2], [-3, 1], [-1, 3]] as const) body.dot(X + dx, Y + dy, hex(LAVAWALKER.glow))
+      body.dot(X - 1, Y - 4, hex(LAVAWALKER.core))
       return
     case 'alpine':
       // two stripes along the shell, and a headlamp over the brow
@@ -815,6 +887,13 @@ export function eyewear(body: Canvas, e: EyewearLook, X: number, Y: number): voi
       body.rect(X + 1, Y - 1, 5, 3, lens)
       body.rect(X + 1, Y + 2, 4, 1, frame)
       body.rect(X + 3, Y - 1, 2, 1, mix(lens, hex(BRAND.board), 0.55))
+      return
+    case 'desert':
+      // a slim visor, dark round the edge, the sky in its glass
+      body.rect(X - 1, Y, 2, 1, frame)
+      body.rect(X + 1, Y - 1, 4, 1, frame)
+      body.rect(X + 1, Y, 4, 1, lens)
+      body.dot(X + 3, Y, mix(lens, hex(BRAND.board), 0.6))
       return
     case 'snow':
       // white snow goggles: a dark strap back round the head, a blue mirror with its glint

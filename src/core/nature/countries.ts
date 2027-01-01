@@ -4,8 +4,10 @@
 // in renderer/src/journeys/data and its land in features/journeys/nature.
 
 import { BRISTLEFERN } from './bristlefern'
+import { CINDERMAW } from './cindermaw'
 import type { Land } from './land'
 import type { Grower } from './plants'
+import { RUSTBACK } from './rustback/country'
 
 export interface Lake {
   name: string
@@ -70,6 +72,19 @@ export interface LowSun {
   softM: number
 }
 
+/** A piece of a country's own scenery: metres from `at` (x east, y north, z up), and what its shader wants to know of each point. */
+export interface Part {
+  at: [number, number, number]
+  pos: Float32Array<ArrayBuffer>
+  /** Which way it faces, -127 to 127, four to a point. */
+  nor: Int8Array<ArrayBuffer>
+  along: Float32Array<ArrayBuffer>
+  about: Uint8Array<ArrayBuffer>
+  index: Uint32Array<ArrayBuffer>
+}
+/** Builds a piece by name, lit for the hour in `look`; null when there's no such piece. */
+export type Builder = (id: string, look: CountryLook) => Part | null
+
 export interface Country {
   courseId: string
   /** Where its middle is put on the globe: open sea, far from any road. */
@@ -88,13 +103,17 @@ export interface Country {
   sunset: CountryLook
   /**
    * The shapes too small for its height file, for a country that isn't crags and meadows: the ground's height given what the
-   * file has there. `near` is by the roadside, where the smallest are worked out too.
+   * file has there. `near` is by the roadside, where the smallest are worked out too; `roadM` is how far off the road is.
    */
-  shape?: (x: number, y: number, z: number, near: boolean, land: Land) => number
+  shape?: (x: number, y: number, z: number, near: boolean, land: Land, roadM: number) => number
+  /** Broken rock on top of all that, metres, right up to the road's verge. */
+  rock?: (x: number, y: number, z: number) => number
   /** What covers the ground, a picture its own shaders read: four numbers to a place, 0 to 255, given its height. */
   cover?: (x: number, y: number, z: number, land: Land) => readonly [number, number, number, number]
   /** What grows there and where, in place of plants.ts's own spruces and shrubs. */
   grows?: Grower
+  /** Shapes a height file can't hold (a wall that hangs over), built in the worker from a file of its own (land-client.ts `ROCKS`). */
+  builds?: (file: Uint8Array, land: Land) => Builder
   /** How far a cutting or a bank goes up or down beside the road at the most, m (90). */
   vergeM?: number
   /** Within this of the road, no crag stands over it where the height file falls away, so a cliff's edge never hides what's below. */
@@ -203,7 +222,7 @@ const TUSKHORN: Country = {
   },
 }
 
-export const COUNTRIES: readonly Country[] = [TUSKHORN, BRISTLEFERN]
+export const COUNTRIES: readonly Country[] = [TUSKHORN, BRISTLEFERN, RUSTBACK, CINDERMAW]
 
 export const countryOf = (courseId: string): Country | null => COUNTRIES.find((c) => c.courseId === courseId) ?? null
 

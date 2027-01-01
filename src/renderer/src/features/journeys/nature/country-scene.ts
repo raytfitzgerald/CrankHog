@@ -94,6 +94,10 @@ export class CountryScene {
   private closed = false
   private readonly place = new THREE.Vector3()
   private readonly tint = new THREE.Color()
+  /** The light from below, warmed where what's underfoot glows (Extras.uplight), and its own colour. */
+  private hemi: THREE.HemisphereLight | null = null
+  private readonly below = new THREE.Color()
+  private warmed = false
 
   constructor(
     readonly country: Country,
@@ -112,7 +116,7 @@ export class CountryScene {
     this.groundMirror = ground(this.u, this.groundU, true)
     this.road = this.kit.road?.(this.u, this.skyU) ?? roadMaterial(this.u)
     this.group.matrixAutoUpdate = false
-    const context: KitContext = { u: this.u, sky: this.skyU, groundAt: (x, y) => this.groundAt(x, y), mirrored: MIRRORED }
+    const context: KitContext = { path, u: this.u, sky: this.skyU, groundAt: (x, y) => this.groundAt(x, y), mirrored: MIRRORED, ask: (id) => this.client?.ask({ type: 'part', id }) }
     const grow = (kind: string, i: number, j: number) => this.client?.ask({ type: 'plant', id: `${kind}/${i}/${j}`, kind, i, j })
     this.plants = this.kit.plants?.(context, grow) ?? new CountryPlants(this.u, grow, MIRRORED)
     this.extras = this.kit.extras?.(context) ?? null
@@ -127,7 +131,7 @@ export class CountryScene {
     this.group.add(this.roadGroup, this.plants.group)
     if (this.extras) this.group.add(this.extras.group)
     this.setLight('day')
-    openLand(country.courseId, path, this.asked, (r) => this.heard(r))
+    openLand(country.courseId, path, this.asked, (r) => this.heard(r), (file) => this.closed || this.extras?.file?.(file))
       .then((c) => {
         if (this.closed) return c.close()
         this.client = c
@@ -214,6 +218,9 @@ export class CountryScene {
       this.u.hollows.value = this.hollows(r.shade)
       this.setLight(this.light)
       this.stale = true
+    } else if (r.type === 'part') {
+      if (r.part) this.extras?.got?.(r.id, r.part, r.hour)
+      this.stale = true
     } else if (r.type === 'cover') this.kit.covered?.(r.cover)
     else if (r.type === 'plant') {
       const [kind, i, j] = r.id.split('/') as [string, string, string]
@@ -225,7 +232,7 @@ export class CountryScene {
       if (!s) return
       const t = r.tile
       const g = new THREE.BufferGeometry()
-      g.setIndex(this.index)
+      g.setIndex(t.index ? new THREE.BufferAttribute(t.index, 1) : this.index)
       g.setAttribute('position', new THREE.BufferAttribute(t.position, 3))
       g.setAttribute('normal', new THREE.BufferAttribute(t.normal, 4, true))
       g.setAttribute('about', new THREE.BufferAttribute(t.about, 4))
@@ -255,6 +262,7 @@ export class CountryScene {
   /** The light a road pack asks for; returns the lights for the riders' scene. */
   setLight(k: CountryLight): CountryLights {
     this.light = k
+    this.warmed = false
     // the shop's own light comes first; under its weather and its moon the sun is where it is by day
     const hour = k === 'golden' ? 'golden' : k === 'day' || k === 'meteors' ? this.hour : 'day'
     if (hour !== this.asked) {
@@ -426,13 +434,20 @@ export class CountryScene {
     if (!this.client || !this.shade) return
     const x = eye.x / s + a.x
     const y = a.y - eye.z
-    this.extras?.update({ x, y, z: eye.y + anchor.ele, seconds: o.seconds, amount: o.amount })
+    const coming = this.extras?.update({ x, y, z: eye.y + anchor.ele, seconds: o.seconds, amount: o.amount, hour: this.hourHere }) || 0
+    const under = this.extras?.uplight?.()
+    if (this.hemi && under && (under.much > 0.01 || this.warmed)) {
+      // the country's own first time round, to go back to
+      if (!this.warmed) this.below.copy(this.hemi.groundColor)
+      this.warmed = under.much > 0.01
+      this.hemi.groundColor.copy(this.below).lerp(under.colour, under.much)
+    }
     if (this.stale || Math.hypot(x - this.at.x, y - this.at.y) > 3) {
       this.stale = false
       this.at = { x, y }
       const missing = this.choose(x, y)
       const growing = this.plants.update(x, y, o.amount, this.hourHere)
-      const more = missing > 0 || growing > 0
+      const more = missing > 0 || growing > 0 || coming > 0
       if (more) this.stale = true
       const enough = !more || (performance.now() - this.begun > SETTLE_BY_MS && !!this.squares.get(tileId({ level: 0, i: 0, j: 0 }))?.mesh)
       if (enough && !this.settled && u.noise.value) {
@@ -447,6 +462,7 @@ export class CountryScene {
   /** The tree's picture and the lakes' mirror, taken before the frame itself. `through` is the frame's own projection. */
   takePictures(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, mirrors: boolean): void {
     this.plants.takePictures(renderer)
+    this.extras?.takePictures?.(renderer, scene, camera)
     this.water.mirrored.value = 0
     if (!mirrors || !this.settled) return
     const { u } = this
@@ -520,7 +536,10 @@ export class CountryScene {
 
   /** The lights of the riders' scene, seen in the lakes too. */
   shareLights(...lights: THREE.Light[]): void {
-    for (const l of lights) l.layers.enable(MIRRORED)
+    for (const l of lights) {
+      l.layers.enable(MIRRORED)
+      if (l instanceof THREE.HemisphereLight) this.hemi = l
+    }
   }
 
   dispose(): void {

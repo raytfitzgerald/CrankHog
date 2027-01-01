@@ -59,6 +59,9 @@ export function decodeLand(bytes: Uint8Array, cells: number, cellM: number): Flo
   return out
 }
 
+/** Broken rock starts this far from the middle of the road. */
+const ROCK_FROM_M = 5.5
+
 /** How finely the ground is worked out: 0 far off, 1 near, 2 at the roadside. */
 export type Detail = 0 | 1 | 2
 
@@ -322,9 +325,9 @@ export class Land {
 
   /** The ground's height. `out` is told how far the road and the nearest lake are. */
   height(x: number, y: number, detail: Detail, out?: { road: number; lake: number }): number {
-    const wild = detail > 0 ? this.wild(x, y, detail) : this.coarse(x, y)
-    const lake = this.lakeNear(x, y)
     const road = this.roadNear(x, y)
+    const wild = detail > 0 ? this.wild(x, y, detail, road.d) : this.coarse(x, y)
+    const lake = this.lakeNear(x, y)
     if (out) {
       out.road = road.d
       out.lake = lake.d
@@ -358,13 +361,14 @@ export class Land {
         if (z > open) z = open + (z - open) * smooth(this.country.lipM * 0.6, this.country.lipM, road.d)
       }
     }
+    if (this.country.rock && detail > 0 && road.d > ROCK_FROM_M) z += this.country.rock(x, y, z) * smooth(ROCK_FROM_M, ROCK_FROM_M + 11, road.d)
     return z
   }
 
-  private wild(x: number, y: number, detail: Detail): number {
+  private wild(x: number, y: number, detail: Detail, roadM: number): number {
     const { shape } = this.country
     let z = this.round(x, y)
-    if (shape) return shape(x, y, z, detail > 1, this)
+    if (shape) return shape(x, y, z, detail > 1, this, roadM)
     const rough = this.rough(x, y)
     if (rough > 0.004) z += rough * crags(x, y, CRAG_FROM, detail > 1 ? 8 : 6)
     z += (noise(x / 38, y / 38) - 0.5) * 5 * (1 - rough) + (noise(x / 11, y / 11) - 0.5) * 1.1

@@ -77,6 +77,9 @@ export function buildEyewear(e: EyewearLook): THREE.Group {
     }
     case 'alpine':
       return buildGoggles()
+    // the desert visor is cut to the head it's on (desert/)
+    case 'desert':
+      return g
     case 'snow':
       return buildSnowGoggles()
     case 'shield': {

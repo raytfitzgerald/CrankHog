@@ -24,12 +24,12 @@ export interface SharePrefs {
 export const DEFAULT_SHARE: SharePrefs = { details: true, charts: true, heartRate: true, ftpWeight: true, notes: true }
 
 /** A ride's page as a friend gets it. */
-export type SharedRide = Omit<RideSummary, 'id' | 'fit' | 'uploads' | 'workoutJson' | 'recovered' | 'createdAt' | 'updatedAt' | 'simulated'>
+export type SharedRide = Omit<RideSummary, 'id' | 'fit' | 'uploads' | 'workoutJson' | 'recovered' | 'createdAt' | 'updatedAt' | 'simulated' | 'finds'>
 
 export function sharedRide(ride: RideSummary, p: SharePrefs): SharedRide | null {
   if (!p.details) return null
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { id, fit, uploads, workoutJson, recovered, createdAt, updatedAt, simulated, ...rest } = ride
+  const { id, fit, uploads, workoutJson, recovered, createdAt, updatedAt, simulated, finds, ...rest } = ride
   let r: SharedRide = { ...rest, ...(ride.imported ? { imported: { fileName: '', ...(ride.imported.device ? { device: ride.imported.device } : {}) } } : {}) }
   r = { ...r, name: cleanText(r.name) }
   // friends see the time in each zone, never that the max behind it came from the rider's WHOOP (no page of theirs says

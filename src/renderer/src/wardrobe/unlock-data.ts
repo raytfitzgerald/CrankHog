@@ -52,6 +52,7 @@ export function unlockInput(data: UnlockData, withoutRideId?: string): UnlockInp
       utcOffsetMin: offsetAt(r.startedAt),
       ...(r.extras?.journey ? { course: { id: r.extras.journey.courseId, m: r.extras.journey.toM - r.extras.journey.fromM } } : {}),
       ...(r.mission?.complete ? { mission: r.mission.id } : {}),
+      ...(r.finds ? { finds: r.finds } : {}),
     })),
     achievements: new Set(achievements.filter((a) => a.unlockedAt !== null).map((a) => a.id)),
     journeysFinished: data.journeysFinishedBy.filter(notIt).length,
