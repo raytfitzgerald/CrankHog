@@ -724,8 +724,8 @@ export function riderLayer(
       })
       .catch((e: unknown) => console.error('[riders] the rider could not be got ready', e))
   }
-  /** Each frame until the spare is ready: its shaders made without waiting for them, then a frame with it in. */
-  const readySpare = () => {
+  /** Each frame until the spare is ready: its shaders made without waiting for them, then a frame with it in, then its cloth hung. */
+  const readySpare = (at: Placed) => {
     const s = spare
     if (!s || !rider || !renderer || s.is === 'ready' || s.is === 'making') return
     if (s.is === 'built') {
@@ -745,7 +745,12 @@ export function riderLayer(
     s.rig.root.traverse((o) => {
       if ((o as THREE.Light).isLight) o.visible = !once
     })
-    if (!once) for (const o of s.held) o.removeFromParent()
+    if (once) return
+    for (const o of s.held) o.removeFromParent()
+    // in the saddle as the rider is: a cloak settles for a tenth of a second or more the first time, and would again in
+    // another pose (spartan/cape.ts)
+    place(s.rig, { ...at, pose: undefined }, 0)
+    s.extras?.update(0, { speedMps: at.speedMps, effort: at.effort, gradePct: at.gradePct, moving: at.speedMps > 0.2, still: reducedMotion() })
   }
   /** The rider changes places with the spare, if that's who they're to be. */
   const swapSpare = (look: Look): boolean => {
@@ -1421,7 +1426,7 @@ export function riderLayer(
       const list = frame.moments ?? []
       const momentsAt = Date.now()
       const still = reducedMotion()
-      readySpare()
+      readySpare(r)
       if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture: riderGesture(list, momentsAt, frame.waveStyle ?? null), still } })
       moments.update({ list, now: momentsAt, dt, still, speedMps: r.speedMps, rider, coach, cadence: r.cadence })
       riderExtras?.drawMustache(mustacheDrawn(list, momentsAt, still))
