@@ -18,6 +18,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.31.1',
+    title: 'Smoother 3D starts.',
+    points: ['The 3D view no longer stalls for a moment while it builds some riders.'],
+  },
+  {
     version: '2.31.0',
     title: 'Operation Hoarfrost has a new reward: an arctic outfit and a snowmobile.',
     points: [
