@@ -1,15 +1,40 @@
 // Bombardiro: a crocodile with a bomber's wings and engines.
 import * as THREE from 'three'
-import { RGB, TAU, lerp, mix3, noise, ss, type P3 } from './math'
+import { RGB, TAU, clamp, lerp, mix3, noise, ss, type P3 } from './math'
 import { Part } from './part'
 import { canvas } from './plume'
-import { crownAt, Rig, type Def } from './rig'
+import { crownAt, Rig, type Bind, type Def } from './rig'
 import { Sculpt } from './sculpt'
 import { eye, hide, phys } from './surface'
 import type { Pet } from './pet'
 
+const TAIL: [string, number][] = [
+  ['root', -0.12],
+  ['t0', -0.25],
+  ['t1', -0.39],
+  ['t2', -0.52],
+]
+/** Its tail bends when it curls up to sleep (curl.ts); in the air it's as stiff as a bomber's. */
+const tail = ([, , z]: P3): Bind => {
+  for (let i = 1; i < TAIL.length; i++) {
+    const [[a, za], [b, zb]] = [TAIL[i - 1]!, TAIL[i]!]
+    if (z < zb && i < TAIL.length - 1) continue
+    const u = clamp((za - z) / (za - zb))
+    return u <= 0 ? [[a, 1]] : u >= 1 ? [[b, 1]] : [[a, 1 - u], [b, u]]
+  }
+  return [['root', 1]]
+}
+
+/** Its wings hinge outside the engines, as a carrier's planes' do, to fold up while it sleeps; the tail's own go with the tail. */
+const wings = (p: P3): Bind => {
+  if (p[2] < -0.3) return tail(p)
+  const u = clamp((Math.abs(p[0]) - 0.365) / 0.03)
+  const w = p[0] > 0 ? 'wl' : 'wr'
+  return u <= 0 ? [['root', 1]] : u >= 1 ? [[w, 1]] : [['root', 1 - u], [w, u]]
+}
+
 export function croc(): Pet {
-  const d: Def = { root: [null, 0, 0, 0], head: ['root', 0, 0.02, 0.3], jaw: ['head', 0, -0.012, 0.36] },
+  const d: Def = { root: [null, 0, 0, 0], head: ['root', 0, 0.02, 0.3], jaw: ['head', 0, -0.012, 0.36], t0: ['root', 0, 0.005, -0.18], t1: ['t0', 0, 0.012, -0.32], t2: ['t1', 0, 0.032, -0.46], wl: ['root', 0.38, 0.055, 0], wr: ['root', -0.38, 0.055, 0] },
     rig = new Rig(d),
     S = new Sculpt(0.03, '#5d6b33', 'root')
   S.loft(
@@ -43,6 +68,7 @@ export function croc(): Pet {
       [0.1, 0.104],
       [0.36, 0.08],
     ],
+    { bind: tail },
   )
   const o = { bone: 'head', col: '#3f7f34' }
   S.ell([0, 0.01, 0.39], [0.092, 0.078, 0.09], { ...o, k: 0.05 })
@@ -136,7 +162,7 @@ export function croc(): Pet {
     }
   const wing = (st: { le: P3; te: P3; t: number }[], n: P3) => {
     const k = W.n
-    W.fin(st, n, () => [0, 0, 0], 'root', 40, 26)
+    W.fin(st, n, () => [0, 0, 0], wings, 40, 26)
     for (let i = k; i < W.n; i++) {
       const c = W.nor[i * 3 + 1]! < -0.3 && Math.abs(n[1]) > 0.5 ? sky : wc(W.pos.slice(i * 3, i * 3 + 3) as P3)
       W.col.splice(i * 3, 3, ...c)
@@ -318,7 +344,7 @@ export function croc(): Pet {
     )
     b.rotation.set(-Math.PI / 2, 0.06 * s, 0)
     b.position.set(s * 0.5, 0.0655, 0.012)
-    rig.hang('root', b)
+    rig.hang(s > 0 ? 'wl' : 'wr', b)
   }
   const out = new THREE.Group()
   out.add(rig.root)

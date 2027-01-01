@@ -60,6 +60,7 @@ export {
   directDrive,
   flameAt,
   gallops,
+  ownShape,
   hasWheels,
   HOP,
   hopAt,

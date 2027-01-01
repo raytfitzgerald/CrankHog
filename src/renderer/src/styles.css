@@ -465,3 +465,45 @@ html[data-unseen] *::before,
 html[data-unseen] *::after {
   animation-play-state: paused !important;
 }
+
+/* The finish screen's room (features/ride/clarity/, BRAND.md's exceptions): a night-blue room in both themes, so the
+   words over it keep one set of colours, white and Côte d'Azur on night. */
+.clarity {
+  background: #16233d;
+}
+.clarity-title {
+  color: #fff;
+  font-size: clamp(3.5rem, 21cqw, 5.5rem);
+  font-variation-settings: "wdth" 75;
+  letter-spacing: -0.01em;
+  line-height: 0.84;
+}
+.clarity-line {
+  color: var(--color-azure);
+  font-size: 1.7rem;
+  line-height: 1.12;
+}
+.clarity-off {
+  color: #bdccde;
+  font-size: 1rem;
+}
+@container (min-width: 42rem) {
+  .clarity-title {
+    font-size: 9.2cqw;
+  }
+  .clarity-line {
+    font-size: clamp(1.5rem, 2.95cqw, 2rem);
+  }
+  .clarity-words[data-plain] {
+    position: static;
+    width: 100%;
+  }
+  /* the wall behind the words, a little darker */
+  .clarity-picture::after {
+    background: linear-gradient(90deg, rgb(12 20 40 / 0.55), rgb(12 20 40 / 0.3) 34%, rgb(12 20 40 / 0) 52%);
+    content: "";
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+  }
+}

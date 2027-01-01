@@ -688,9 +688,10 @@ const LAVA_ROCKET_ON: Readonly<Partial<Record<Frame, Vec>>> = {
   tub: [-24, -16],
   rickshaw: [-30, -20],
   warhog: [-21, -24],
+  chariot: [-34, -11],
 }
 /** Back wheels its struts reach down to. */
-const LAVA_STRUTS: Readonly<Partial<Record<Frame, Vec | null>>> = { penny: [-14, -4], tandem: [-25, -7], bmx: [-9, -5], recumbent: null, unicycle: null, cart: null, chair: null, bigwheel: null, mower: null, horse: null, hover: null, rocket: null, tub: null, rickshaw: null, warhog: null }
+const LAVA_STRUTS: Readonly<Partial<Record<Frame, Vec | null>>> = { penny: [-14, -4], tandem: [-25, -7], bmx: [-9, -5], recumbent: null, unicycle: null, cart: null, chair: null, bigwheel: null, mower: null, horse: null, hover: null, rocket: null, tub: null, rickshaw: null, warhog: null, chariot: null }
 const lavaInk = (q: number): string => (q < 0.18 ? '#ffd27a' : q < 0.45 ? '#ff9a2e' : q < 0.75 ? '#f4661a' : '#c23a12')
 
 /** The lava rocket on its struts over the back wheel: its exhaust follows the watts, and over FTP it throws lava. */

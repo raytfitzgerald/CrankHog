@@ -14,6 +14,7 @@
 import type { BikeLook } from '../wardrobe'
 import { hex, mix, type Pixel } from './color'
 import { BRAND } from './palettes'
+import { chariotSkeleton, chariotSprite } from './sprites-chariot'
 import { Canvas } from './sprite-parts'
 import { hogFace, hogHead, hogKit, PEDAL_FRAMES, SPOKE_FRAMES } from './sprites'
 import { crankFront, tools, type ShopSprite, type ShopSpriteCtx, type Skeleton } from './sprites-shop'
@@ -64,15 +65,20 @@ function kneeOf(hip: Vec, foot: Vec, l1: number, l2: number, back: boolean): Vec
  * on the ground for three of the eight. A four-beat gallop, a stride to every turn of the cranks, with a hoof always
  * down (so the mount never leaves the road the way the bikes never do).
  */
-function landsOn(leg: 'farHind' | 'nearHind' | 'farFore' | 'nearFore'): number {
+export function landsOn(leg: 'farHind' | 'nearHind' | 'farFore' | 'nearFore'): number {
   return { farHind: 0, nearHind: 2, farFore: 4, nearFore: 6 }[leg]
 }
 
 /** A mane's, a tail's or a banner's flutter, by frame. */
 const FLUTTER = [0, -1, 0, 1] as const
 
+/** The same by the sprite's phase (0 hanging still, 1 to 4 streaming), strand `i` a step on from the one before. */
+export function flutter(phase: number, i: number): number {
+  return phase ? FLUTTER[(phase - 1 + i) % 4]! : 0
+}
+
 /** How far a mount's body rises on pedal frame `f`, px: up a pixel on the frames only one hoof carries it. */
-function gallopRise(f: number): number {
+export function gallopRise(f: number): number {
   return f % 2
 }
 
@@ -86,7 +92,7 @@ function hoofAt(joint: Vec, lands: number, f: number, reach: number, lift: numbe
 }
 
 /** A mount's leg on frame `f`: thigh, shank and hoof (a hind leg's hock bends back). */
-function mountLeg(t: Tools, joint: Vec, lands: number, f: number, o: { l1: number; l2: number; reach: number; lift: number; back: boolean; col: Pixel; hoof: Pixel; th: [number, number] }): void {
+export function mountLeg(t: Tools, joint: Vec, lands: number, f: number, o: { l1: number; l2: number; reach: number; lift: number; back: boolean; col: Pixel; hoof: Pixel; th: [number, number] }): void {
   const hoof = hoofAt(joint, lands, f, o.reach, o.lift)
   const knee = kneeOf(joint, hoof, o.l1, o.l2, o.back)
   t.L(joint, knee, o.col, o.th[0])
@@ -123,6 +129,8 @@ export function moreSkeleton(frame: BikeLook['frame'], _standing: boolean, pedal
       const r = gallopRise(pedal)
       return { hip: [-3, -23 - r], shoulder: [1, -34 - r], head: [4, -38 - r] }
     }
+    case 'chariot':
+      return chariotSkeleton()
     default:
       return null
   }
@@ -877,9 +885,14 @@ function rickshaw(c: ShopSpriteCtx): Skeleton {
   return { ...sk, details: (b) => hogFace(b, X, Y) }
 }
 
+/** The Spartan war chariot's near wheel (sprites-chariot.ts): its axle and its radius, px. */
+export function chariotWheel(): { at: Vec; r: number } {
+  return { at: [-16, -9], r: 8 }
+}
+
 /** The second shelf's bikes that draw their own frame (the rocket bike is a road bike, drawn as one, with its rocket). */
 export function moreShopSprites(): Partial<Record<BikeLook['frame'], ShopSprite>> {
-  return { chair, mower, horse, hover, tub, rickshaw, warhog }
+  return { chair, mower, horse, hover, tub, rickshaw, warhog, chariot: (c) => chariotSprite(c) }
 }
 
 /**
@@ -904,6 +917,7 @@ export function moreWheelSpots(): Partial<Record<BikeLook['frame'], readonly { a
       { at: [19, -7], r: 7 },
     ],
     warhog: [],
+    chariot: [chariotWheel()],
   }
 }
 
@@ -918,5 +932,6 @@ export function moreShopLamps(): Partial<Record<BikeLook['frame'], { front: Vec 
     tub: { front: [11, -19], rear: [-18, -19] },
     rickshaw: { front: [17, -23], rear: [-24, -19] },
     warhog: { front: null, rear: [-8, -24] },
+    chariot: { front: null, rear: [-27, -14] },
   }
 }
