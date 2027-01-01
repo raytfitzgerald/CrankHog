@@ -118,6 +118,9 @@ const COUNTRY_LOOK_UP_M = 3
 const CLIMB_DIST_M = 4.3
 const CLIMB_RISE_M = 22
 const CLIMB_GAZE = 0.48
+// on the way down the slope behind lifts the camera well over them, so it looks down after them
+const CLIMB_DROP_M = 40
+const CLIMB_DOWN_GAZE = 0.85
 /** The camera comes down by this at most on the steepest snow, so the sky stays over it and the climber stays whole, m. */
 const CLIMB_STOOP_M = 1.5
 /** Friends climbing the same rope: the first this far ahead, and each this far past the one before, m. */
@@ -1347,7 +1350,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         // the country is what there is to see: level with the road ahead and up at the mountains, unless the rider looks
         // down at themselves
         const up = Math.max(0, 1 - Math.abs(orbit.pitch) / 25)
-        const rise = damp(cam.rise, Math.max(onFoot ? -CLIMB_RISE_M : -6, Math.min(onFoot ? CLIMB_RISE_M : 4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
+        const rise = damp(cam.rise, Math.max(onFoot ? -CLIMB_DROP_M : -6, Math.min(onFoot ? CLIMB_RISE_M : 4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
         const gaze = dc ? look : along(along(focus, yaw, mix(1.5, COUNTRY_LOOK_M, up)), yaw + 90, mix(0, COUNTRY_SIDE_M, up))
         const from = dc ? eye : along(eye, yaw + 90, COUNTRY_SIDE_M)
         const { view } = land
@@ -1358,7 +1361,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         view.eye.ele = Math.max(eyeAlt - stoop, ground(from) + CAM_CLEAR_M) - shake
         view.look.lon = gaze[0]
         view.look.lat = gaze[1]
-        view.look.ele = (dc ? lookAlt : ele + mix(CAM_FOCUS_UP_M, COUNTRY_LOOK_UP_M + rise * (onFoot ? CLIMB_GAZE : 0.7), up)) - shake
+        view.look.ele = (dc ? lookAlt : ele + mix(CAM_FOCUS_UP_M, COUNTRY_LOOK_UP_M + rise * (onFoot ? (rise < 0 ? CLIMB_DOWN_GAZE : CLIMB_GAZE) : 0.7), up)) - shake
         view.lens = lens
         placedOnce = true
         // drawn now, not asked for: the map would draw it on the next display frame, after this loop had already come
