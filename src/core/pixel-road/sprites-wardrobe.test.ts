@@ -152,8 +152,8 @@ describe('the rider in the newer things to wear', () => {
       // the rest is the outline round it
       for (const d of diff) expect([hex(blonde) >>> 0, NIGHT], at).toContain(d.now)
     }
-    // and under every helmet some of it shows
-    for (const h of itemsFor('helmet')) expect(count(dressed(bodied({ sex: 'female', hair: blonde }, { helmet: h.id })), hex(blonde)), h.id).toBeGreaterThanOrEqual(2)
+    // and under every helmet some of it shows, but the ghillie hood, which goes down over the neck
+    for (const h of itemsFor('helmet').filter((i) => i.id !== 'helmet.hoarfrost')) expect(count(dressed(bodied({ sex: 'female', hair: blonde }, { helmet: h.id })), hex(blonde)), h.id).toBeGreaterThanOrEqual(2)
   })
 
   it('draws a male rider no hair, whatever its colour', () => {

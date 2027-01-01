@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { trueEye } from '../extras-3d/pets/surface'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { SUMMIT } from '@core/wardrobe'
 import { ember } from './colours'
@@ -18,11 +19,25 @@ function onLens(u: number, y: number, out = 0): THREE.Vector3 {
   return vec(Math.sin(u) * r * 0.96, y, Math.cos(u) * r * 1.02 - CURVE + 0.032 - 0.1 * y - 0.012 * Math.max(0, Math.abs(u) - 0.9))
 }
 
+/** Sky over a line of peaks, in fire colours: sets `seen` from `az` (round) and `el` (up). `dim` changes the colours. */
+const peaks = (dim = '') => /* glsl */ `
+  float peak = 0.05 + 0.17 * (1.0 - zig(az * 1.05 + 0.18)) * (0.6 + 0.4 * zig(az * 0.37)) + 0.045 * (1.0 - zig(az * 3.3 + 0.4)) + 0.018 * (1.0 - zig(az * 9.7));
+  vec3 sky = mix(vec3(1.25, 0.50, 0.05), vec3(0.85, 0.10, 0.008), smoothstep(-0.05, 0.34, el));
+  sky = mix(sky, vec3(0.045, 0.045, 0.22), smoothstep(0.30, 0.72, el));
+  vec3 hill = mix(vec3(0.055, 0.018, 0.03), vec3(1.1, 0.62, 0.28), smoothstep(-0.075, -0.01, el - peak) * step(0.5, zig(az * 6.1 + el * 3.0)));
+  vec3 below = mix(vec3(0.16, 0.05, 0.02), vec3(0.03, 0.012, 0.015), smoothstep(0.0, -0.5, el));
+  ${dim}
+  float px = fwidth(el - peak) + 1e-4;
+  vec3 seen = mix(below, mix(hill, sky, smoothstep(-px, px, el - peak)), smoothstep(-0.03, 0.03, el));`
+const PEAKS = peaks()
+/** The same in the summit suit's dark glass, all but black. */
+const DARK_PEAKS = peaks('sky = vec3(dot(sky, vec3(0.3, 0.5, 0.2))) * vec3(0.5, 0.62, 0.8); hill *= vec3(0.25, 0.35, 0.5); below = vec3(0.01);')
+
 /**
  * The mirror: what's in front of the rider in fire colours, sky over a line of peaks. It's worked out from the way the
  * light bounces, in the head's own frame, as the map's camera has no world to give.
  */
-function mirror(dark: boolean): THREE.Material {
+export function mirror(name = 'lens', shows = PEAKS, edge: readonly number[] = [0.1, 0.12, 0.2]): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ color: '#000000', roughness: 0.12, side: THREE.DoubleSide })
   m.onBeforeCompile = (s) => {
     const ways = 'varying vec3 vRight;\nvarying vec3 vUpward;\nvarying vec3 vAhead;'
@@ -38,23 +53,17 @@ function mirror(dark: boolean): THREE.Material {
   vec3 off = reflect(look, normal);
   vec3 r = vec3(dot(off, normalize(vRight)), dot(off, normalize(vUpward)), dot(off, normalize(vAhead)));
   float az = atan(r.x, r.z), el = r.y;
-  float peak = 0.05 + 0.17 * (1.0 - zig(az * 1.05 + 0.18)) * (0.6 + 0.4 * zig(az * 0.37)) + 0.045 * (1.0 - zig(az * 3.3 + 0.4)) + 0.018 * (1.0 - zig(az * 9.7));
-  vec3 sky = mix(vec3(1.25, 0.50, 0.05), vec3(0.85, 0.10, 0.008), smoothstep(-0.05, 0.34, el));
-  sky = mix(sky, vec3(0.045, 0.045, 0.22), smoothstep(0.30, 0.72, el));
-  vec3 hill = mix(vec3(0.055, 0.018, 0.03), vec3(1.1, 0.62, 0.28), smoothstep(-0.075, -0.01, el - peak) * step(0.5, zig(az * 6.1 + el * 3.0)));
-  vec3 below = mix(vec3(0.16, 0.05, 0.02), vec3(0.03, 0.012, 0.015), smoothstep(0.0, -0.5, el));
-  ${dark ? 'sky = vec3(dot(sky, vec3(0.3, 0.5, 0.2))) * vec3(0.5, 0.62, 0.8); hill *= vec3(0.25, 0.35, 0.5); below = vec3(0.01);' : ''}
-  float px = fwidth(el - peak) + 1e-4;
-  vec3 seen = mix(below, mix(hill, sky, smoothstep(-px, px, el - peak)), smoothstep(-0.03, 0.03, el));
+${shows}
   // as bright as the day is, so it goes dark at night
   float day = clamp(dot(irradiance, vec3(0.3333)) * 0.9, 0.05, 1.0);
   float rim = pow(1.0 - abs(dot(look, normal)), 3.0);
-  outgoingLight = outgoingLight * 0.8 + day * (seen * 0.62 + rim * vec3(0.10, 0.12, 0.2));
+  outgoingLight = outgoingLight * 0.8 + day * (seen * 0.62 + rim * vec3(${edge.map((n) => n.toFixed(2)).join(', ')}));
 }
 #include <opaque_fragment>`,
       )
+    trueEye(s)
   }
-  m.customProgramCacheKey = () => `crankhog-mountaineer-lens${dark ? '-dark' : ''}`
+  m.customProgramCacheKey = () => `crankhog-mountaineer-${name}`
   return m
 }
 
@@ -87,7 +96,7 @@ export function buildGoggles(oxygen = false): THREE.Group {
   const g = new THREE.Group()
   const frame = plain('#101216', 0.38, 0.1)
   const rings = steps(0, 1, 8).map((k) => steps(-HALF, HALF, 40).map((u) => onLens(u, bottom(u) + (top(u) - bottom(u)) * k, 0.0045 * Math.sin(k * Math.PI))))
-  g.add(new THREE.Mesh(loft(rings, false, false), mirror(oxygen)))
+  g.add(new THREE.Mesh(loft(rings, false, false), oxygen ? mirror('lens-dark', DARK_PEAKS) : mirror()))
   const edge = (y: (u: number) => number, a: number, b: number): P3[] => steps(a, b, 28).map((u) => onLens(u, y(u), 0.001).toArray() as [number, number, number])
   add(g, tube([...edge(top, -HALF, HALF), ...edge(bottom, HALF, -HALF)], 0.0042, 110, 6, true), frame)
   add(g, tube(edge((u) => top(u) + 0.004, -0.95, 0.95), 0.0034, 40, 6), ember(0.45))

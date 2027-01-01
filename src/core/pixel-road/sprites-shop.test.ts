@@ -18,8 +18,8 @@ const drawn = (pen: Pen): number => LAYERS.reduce((n, l) => n + pen.layers[l].re
 const bottom = (s: Sprite): number => s.box.y1
 
 describe('the shop’s bikes on the Pixel Road', () => {
-  it('draws its own frame for every shop bike but the gold-plated and rocket bikes, which are road bikes, and for the war chariot', () => {
-    expect(Object.keys(SHOP_SPRITES).sort()).toEqual(['chariot', ...SHOP_FRAMES.filter((f) => f !== 'gold' && f !== 'rocket')].sort())
+  it('draws its own frame for every shop bike but the gold-plated and rocket bikes, which are road bikes, and for the war chariot and Hoarfrost’s snowmobile', () => {
+    expect(Object.keys(SHOP_SPRITES).sort()).toEqual(['chariot', ...SHOP_FRAMES.filter((f) => f !== 'gold' && f !== 'rocket'), 'snowmobile'].sort())
   })
 
   it('stands every one on the road, in every pedal frame, as the road bike does', () => {
@@ -35,6 +35,19 @@ describe('the shop’s bikes on the Pixel Road', () => {
           if (f === 'hover') expect(b, `${f} frame ${frame}`).toBe(-4)
           else expect(b, `${f} frame ${frame}`).toBe(road)
         }
+  })
+
+  it('runs the snowmobile on the road inside the art, its track moving and its rider’s boots still', () => {
+    const l = look('hoarfrost')
+    for (let tilt = -TILT_MAX; tilt <= TILT_MAX; tilt++) {
+      const { box } = sprite(l, { tilt })
+      expect(box.x0, `tilt ${tilt}`).toBeGreaterThan(-OX)
+      expect(box.x1, `tilt ${tilt}`).toBeLessThan(W - OX - 1)
+    }
+    expect(bottom(sprite(l))).toBe(bottom(sprite(look('road'))))
+    expect(sprite(l, { spoke: 1 }).px).not.toEqual(sprite(l, { spoke: 0 }).px)
+    expect(sprite(l, { frame: 5 }).px).toEqual(sprite(l, { frame: 1 }).px)
+    expect(canStand('snowmobile')).toBe(false)
   })
 
   it('keeps every bike inside the sprite’s art, its outline and all, at every tilt and phase', () => {

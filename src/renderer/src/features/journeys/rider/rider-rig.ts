@@ -14,6 +14,7 @@ import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
 import type { Cape } from './wardrobe/spartan/cape'
 import { wearSpartan } from './wardrobe/spartan'
+import { wearHoarfrost } from './wardrobe/hoarfrost'
 import { wearMountaineer } from './wardrobe/mountaineer'
 import { PROPELLER, buildHelmet } from './wardrobe/helmets'
 import { goldMaterial, type Posture, type ShopBuilt, type ShopFit, type ShopRig, type ShopState } from './wardrobe/shop-bikes'
@@ -198,6 +199,8 @@ export interface RigOptions {
 const HELMET_UP = { up: 0.012, back: 13 }
 /** From the ankle forward to the ball of the foot on the body the shoes were made for (rider.glb), m. */
 const ANKLE_TO_BALL = 0.12
+/** Helmets that aren't pushed up to show the face: they're made to sit where they are. */
+const CLOSE_FIT: ReadonlySet<Look['helmet']['shape']> = new Set(['crested', 'alpine', 'ghillie'])
 /** Helmets with a chin strap, seen up close. */
 const STRAPPED: ReadonlySet<Look['helmet']['shape']> = new Set(['road', 'aero', 'visor', 'mtb'])
 
@@ -512,7 +515,7 @@ export class RiderRig {
     // the shop's riders have no hair of their own: a skull, a hog, a photo head (core/wardrobe/riders.ts)
     const hairless = bare === 'none' || isRider(wear.jersey)
     const hair = hairless ? null : { colour: wear.body.hair, eyes, long: sex === 'female', bald: bare === 'bald' }
-    const spartan = paintLook(skinned, wear, wear.body.skin, { frame: paintFrame(landmarks), hair, eyes })
+    const spartan = paintLook(skinned, wear, wear.body.skin, { frame: paintFrame(landmarks), hair, eyes, masked: !bare })
 
     // the shoes, over the feet
     if (wearsShoes(wear))
@@ -534,7 +537,7 @@ export class RiderRig {
     if (!bare) {
       const helmet = buildHelmet(wear.helmet)
       helmet.position.copy(rig.headCentre)
-      if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'alpine') {
+      if ((opts.closeUp || wear.eyewear.shape !== 'none') && !CLOSE_FIT.has(wear.helmet.shape)) {
         helmet.position.y += HELMET_UP.up
         helmet.rotation.x = -deg(HELMET_UP.back)
         rig.helmetLifted = true
@@ -558,7 +561,7 @@ export class RiderRig {
     }
     // her ponytail, out from under the back of the helmet (none on a bald or hairless head)
     // (nor out of a closed helm)
-    if (sex === 'female' && bare !== 'bald' && !hairless && (bare || wear.helmet.shape !== 'crested')) {
+    if (sex === 'female' && bare !== 'bald' && !hairless && (bare || (wear.helmet.shape !== 'crested' && wear.helmet.shape !== 'ghillie'))) {
       const tie = new THREE.Vector3(0, eyes.y - TIE_BELOW_EYES, 0)
       tie.z = backOfHead(skinned, tie.y) - 0.006
       const tail = buildPonytail(wear.body.hair)
@@ -579,7 +582,7 @@ export class RiderRig {
       bone(piece.bone).attach(piece.mesh)
     }
 
-    for (const { bone: on, made } of wearMountaineer(wear, skinned, bone)) {
+    for (const { bone: on, made } of [...wearMountaineer(wear, skinned, bone), ...wearHoarfrost(wear, skinned, bone)]) {
       rig.root.add(made)
       bone(on).attach(made)
     }

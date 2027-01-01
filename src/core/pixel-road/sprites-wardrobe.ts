@@ -8,7 +8,9 @@
 // the helmet, which is drawn round the head's pixel like the head itself.
 import { BONE, COACH_INK, COSTUME_PATTERNS, darken, HIDE, HIDE_DARK, HOOF, LONG_SLEEVES, riderOf, shopCostume, SNOUT, SNOUT_DISC, SUIT, TUSK, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern, SUMMIT } from '../wardrobe'
 import { CLAV_ROAD } from './clav-head'
+import { HOARFROST_KIT } from '../wardrobe/hoarfrost'
 import { mhash } from './extras/pen'
+import { snowCamo } from './snow-camo'
 import { shopCostumeColour } from './costumes-shop'
 import { hex, mix, type Pixel } from './color'
 import { bayer, mod } from './noise'
@@ -225,6 +227,12 @@ export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoul
       case 'down':
         // the summit suit: orange over the shoulders, a stitched seam between each ring of down
         return u > 0.8 ? trim[0]! : Math.round(u * len) % 3 === 0 ? (trim[1] ?? null) : null
+      case 'snowcamo': {
+        // the smock: snow camo that keeps its place on the body, and the chest rig's dark strap round the ribs
+        if (u > 0.5 && u < 0.5 + 1.1 / len) return hex(HOARFROST_KIT.slate)
+        const c = snowCamo(along, across * 1.6)
+        return c ? hex(c) : null
+      }
       case 'hog-rider':
         // the hog's hide: a darker stripe down its back, its belly paler, and bristles all over the rest
         if (across < -1.2) return trim[0] ?? null
@@ -284,6 +292,13 @@ export function arm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: Vec
     }
     return
   }
+  if (j.pattern === 'snowcamo') {
+    // the smock's sleeve, to the dark glove, a patch of shadow on each half
+    pen.L(elbow, lerp(elbow, hand, 0.85), kit.jersey)
+    pen.L(lerp(shoulder, elbow, 0.5), lerp(shoulder, elbow, 0.8), hex(j.trim[0]!))
+    pen.L(lerp(elbow, hand, 0.35), lerp(elbow, hand, 0.55), hex(j.trim[0]!))
+    return
+  }
   pen.L(elbow, hand, kit.skin)
   if (bare) pen.L(lerp(elbow, hand, 0.25), lerp(elbow, hand, 0.8), hex(j.base))
 }
@@ -303,7 +318,7 @@ export function farArm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: 
   }
   const bare = j.pattern === 'cuirass' || j.pattern === 'skeleton'
   pen.L(shoulder, elbow, bare ? kit.skinFar : kit.jerseyShade)
-  pen.L(elbow, hand, j.pattern === 'alpine' ? shade(j.trim[0]!) : j.pattern === 'down' ? kit.jerseyShade : kit.skinFar)
+  pen.L(elbow, hand, j.pattern === 'alpine' ? shade(j.trim[0]!) : j.pattern === 'down' ? kit.jerseyShade : j.pattern === 'snowcamo' ? kit.jerseyShade : kit.skinFar)
 }
 
 /**
@@ -365,6 +380,14 @@ export function leg(pen: Pen, p: PantsLook, kit: Kit, at: LegAt): void {
     for (const [a, b, t] of [[hip, knee, 0.4], [hip, knee, 0.75], [knee, pedal, 0.1]] as const) L(lerp(a, b, t), lerp(a, b, t + 0.02), tone(SUMMIT.seam), 2)
     L(lerp(knee, pedal, 0.5), lerp(knee, pedal, 0.75), tone(p.trim), 3)
     L(lerp(knee, pedal, 0.78), pedal, tone(p.socks), 3)
+  } else if (p.pattern === 'snowcamo') {
+    // loose snow trousers, patched with shadow, tucked into tall padded boots with a strap round them
+    L(hip, knee, shorts, 4)
+    L(knee, lerp(knee, pedal, 0.5), shorts, 3)
+    L(lerp(hip, knee, 0.3), lerp(hip, knee, 0.5), tone(p.trim), 2)
+    L(lerp(hip, knee, 0.85), lerp(knee, pedal, 0.1), tone(HOARFROST_KIT.slate), 2)
+    L(lerp(knee, pedal, 0.5), pedal, tone(p.socks), 4)
+    L(lerp(knee, pedal, 0.62), lerp(knee, pedal, 0.66), tone(HOARFROST_KIT.twig), 3)
   } else if (p.pattern === 'jeans') {
     // denim to the ankle, the cuff rolled up thick over a strip of sock
     L(hip, knee, shorts, 3)
@@ -639,6 +662,8 @@ export function hair(body: Canvas, b: BodyLook, X: number, Y: number): void {
   const c = hex(b.hair)
   for (const [dx, dy] of PONYTAIL) body.dot(X + dx, Y + dy, c)
 }
+/** The strips of rag down the hood's nape: how far back from the head each hangs, and how long it is. */
+const RAGS = [[-8, 4], [-7, 6], [-6, 5], [-5, 7], [-4, 6], [-3, 7], [-2, 5], [-1, 6], [0, 4]] as const
 const PONYTAIL = [[-5, -1], [-5, 0], [-6, 0], [-6, 1], [-7, 1]] as const
 
 /**
@@ -674,6 +699,14 @@ export function helmet(body: Canvas, h: HelmetLook, X: number, Y: number, spin =
     body.rect(X + 1, Y - 3, 4, 1, trim)
     body.rect(X + 5, Y - 2, 3, 1, trim)
     body.rect(X - 5, Y, 2, 1, shell)
+  }
+  if (h.shape === 'ghillie') {
+    // the hood: deep over the brow, down the nape onto the shoulders in ragged strips, and the knitted mask in it
+    body.disc(X - 0.6, Y - 0.6, 5.2, shell)
+    body.rect(X + 1, Y - 1, 5, 2, hex(HOARFROST_KIT.twig))
+    body.rect(X + 1, Y + 1, 4, 4, hex(h.trim))
+    for (const [x, len] of RAGS) body.rect(X + x, Y + 1, 1, len, x % 3 ? shell : hex(HOARFROST_KIT.shade))
+    for (const [dx, dy] of [[-4, -6], [-1, -7], [3, -6], [-7, -2], [-6, -4]] as const) body.dot(X + dx, Y + dy, shell)
   }
   if (h.shape === 'propeller') {
     // a button and stalk on the crown, and two blades seen from just above, a third of a half turn each frame
@@ -747,6 +780,14 @@ export function helmetDetails(body: Canvas, h: HelmetLook, X: number, Y: number,
       body.rect(X + 2, Y - 3, 2, 2, NIGHT)
       body.dot(X + 3, Y - 3, hex('#ffe9a8'))
       return eye()
+    case 'ghillie':
+      // rags of shadow and straw over the hood, and the eye in its dark opening
+      for (const [dx, dy] of [[-4, -3], [-3, -3], [-3, -2], [0, -4], [1, -4], [-5, 1], [-5, 2], [-2, 2], [-2, 1], [-6, 4]] as const) body.dot(X + dx, Y + dy, hex(HOARFROST_KIT.shade))
+      for (const [dx, dy] of [[-1, -5], [-4, 0], [-3, 0], [2, -4], [-3, 5], [-1, -2]] as const) body.dot(X + dx, Y + dy, hex(HOARFROST_KIT.slate))
+      for (const [dx, dy] of [[-5, -2], [-1, 3]] as const) body.dot(X + dx, Y + dy, hex(HOARFROST_KIT.straw))
+      if (e && e.shape !== 'none') eyewear(body, e, X, Y)
+      else body.rect(X + 2, Y, 2, 1, kit.skin)
+      return
     case 'crested':
       // the eye slot, the opening down the face beside the nose guard, a glint on the bowl
       body.rect(X + 1, Y - 1, 4, 1, NIGHT)
@@ -801,6 +842,14 @@ export function eyewear(body: Canvas, e: EyewearLook, X: number, Y: number): voi
         body.dot(X + 5, Y + 3, hex(SUMMIT.hose))
         body.rect(X + 2, Y + 5, 2, 2, hex(SUMMIT.hose))
       }
+      return
+    case 'snow':
+      // white snow goggles: a dark strap back round the head, a blue mirror with its glint
+      body.rect(X - 4, Y, 5, 1, hex(HOARFROST_KIT.twig))
+      body.rect(X, Y - 2, 6, 1, frame)
+      body.rect(X, Y - 1, 1, 3, frame)
+      body.rect(X + 1, Y - 1, 5, 3, lens)
+      body.rect(X + 3, Y - 1, 2, 1, mix(lens, hex(BRAND.board), 0.6))
       return
     case 'goggles':
       // a strap round the helmet to a round cup over the eye, its glass in the middle

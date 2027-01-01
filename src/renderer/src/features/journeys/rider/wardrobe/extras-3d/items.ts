@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { SUMMIT } from '@core/wardrobe'
 import type { Item3 } from './frame'
 import { PET_ITEMS } from './pets'
+import { wearRifle } from '../hoarfrost'
 import { hoseWay, MASK_PORT, Surface, wearPack } from '../mountaineer'
 import { prayerFlags } from './prayer-flags'
 import { SHIELD_REACH, spartanShield } from '../spartan/shield'
@@ -294,6 +295,16 @@ export const ITEMS: Record<string, Item3> = {
         retaper(tube, way)
       },
     }
+  } },
+  'back.hoarfrost': { build(k) {
+    // the snow sniper's rifle, slung across the back, its sling round the chest (hoarfrost/)
+    if (!k.rest) return { objs: [] }
+    const worn = wearRifle(new Surface(k.rest.body, k.rest.at), k.rest.chest.y)
+    for (const { made } of worn) {
+      made.position.sub(k.rest.chest)
+      k.back.add(made)
+    }
+    return { objs: worn.map((w) => w.made) }
   } },
   'back.shield': { build(k) {
     // the Spartan's round shield, its rim just off his back and its face to the road behind, over the breastplate's cape

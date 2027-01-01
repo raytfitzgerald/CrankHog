@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { buildHood } from './hoarfrost/hood'
 import { buildClimbingHelmet } from './mountaineer'
 import { spartanHelm } from './spartan/helm'
 import type { HelmetLook } from '@core/wardrobe'
@@ -211,6 +212,8 @@ export function buildHelmet(h: HelmetLook): THREE.Group {
     }
     case 'alpine':
       return buildClimbingHelmet(h)
+    case 'ghillie':
+      return buildHood()
     case 'crested':
       g.add(spartanHelm())
       break
