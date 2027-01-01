@@ -35,6 +35,11 @@ export class WormStance {
   private made: { shaft: THREE.BufferGeometry; hook: THREE.BufferGeometry; wrap: THREE.BufferGeometry; wood: THREE.Material; bone: THREE.Material; cloth: THREE.Material } | null = null
   private forS = 0
 
+  /** The hooks as they'll be, for getting them ready to be drawn. */
+  hooks(): THREE.Object3D[] {
+    return [this.hook()]
+  }
+
   /** `on` 0 to 1: from the bike to its back. `over`: how far off the road they are, m. */
   pose(rig: RiderRig, on: number, dt: number, over: number): void {
     if (rig.shadow) rig.shadow.visible = over < 0.25

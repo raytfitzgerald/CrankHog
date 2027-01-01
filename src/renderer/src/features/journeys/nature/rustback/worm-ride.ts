@@ -1,4 +1,5 @@
 import type { RoadPath } from '@core/nature'
+import type * as THREE from 'three'
 import { DESERT_KIT, type Look } from '@core/wardrobe'
 import { alreadyFound, findsStore } from '../../../../finds/finds'
 import { sandwalkNow } from '../../../../finds/sandwalk-now'
@@ -35,6 +36,7 @@ export class WormRide {
   private lastM: number | null = null
   private missed = false
   private suit: { from: Look; on: Look } | null = null
+  private made: { from: Look; on: Look } | null = null
   private readonly stance = new WormStance()
 
   constructor(
@@ -110,12 +112,22 @@ export class WormRide {
       this.suit = null
       return own
     }
-    if (this.suit?.from !== own) {
+    this.suit = this.dress(own)
+    return this.suit.on
+  }
+
+  private dress(own: Look): { from: Look; on: Look } {
+    if (this.made?.from !== own) {
       const w = wardrobeStore.getState()
       const outfit = { ...w.worn, hat: 'hat.none', face: 'face.none', ...DESERT_KIT }
-      this.suit = { from: own, on: dressedLook(outfit, w.body, w.unlocks.minutes, w.dressing) }
+      this.made = { from: own, on: dressedLook(outfit, w.body, w.unlocks.minutes, w.dressing) }
     }
-    return this.suit.on
+    return this.made
+  }
+
+  /** What the rider will wear on its back and hold, to be got ready before they're there. */
+  ready(own: Look): { look: Look; held: THREE.Object3D[] } {
+    return { look: this.dress(own).on, held: this.stance.hooks() }
   }
 
   dispose(): void {

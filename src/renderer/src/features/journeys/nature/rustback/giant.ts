@@ -89,6 +89,8 @@ export class GiantScene {
   private readonly moves: GiantMoves
   private made: Made | null = null
   private asked = false
+  /** Its shaders are made on the side, then it's drawn once too small to see, before it's ever there. */
+  private shaders: 'none' | 'making' | 'made' | 'drawn' = 'none'
   private closed = false
   private last: number | null = null
   /** When the sand was last laid, and where the rider was if it had them. */
@@ -118,6 +120,8 @@ export class GiantScene {
     if (!first && dt <= 0 && this.stood < 4) return
     if (sandwalkNow.state === 'away' && !this.group.visible) return
     if (!this.made) return this.make(f.amount < 0.5)
+    if (this.shaders === 'made') return this.drawOnce(this.made, f)
+    if (this.shaders !== 'drawn') return
     const { carry } = wormNow
     if (carry) return this.carries(this.made, f, carry, dt)
     const m = this.alongRoad(f.x, f.y)
@@ -136,6 +140,21 @@ export class GiantScene {
     wormNow.clear = !this.moves.shown
     this.throwSand(this.made, f, there, dt === 0)
     this.group.visible = there || this.holes.some((h) => f.seconds - h.until < HANGS_S)
+  }
+
+  /** Before the frame it could first be in. */
+  getReady(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+    if (!this.made || this.shaders !== 'none') return
+    this.shaders = 'making'
+    const made = () => void (this.shaders = 'made')
+    renderer.compileAsync(this.group, camera, scene).then(made, made)
+  }
+
+  private drawOnce({ root }: Made, f: ExtrasFrame): void {
+    this.shaders = 'drawn'
+    root.position.set(f.x, f.z, -f.y)
+    root.scale.setScalar(1e-5)
+    this.group.visible = root.visible = true
   }
 
   /** It has the rider (worm-ride.ts, which says where it is), until it goes under ahead of them. */
@@ -233,7 +252,10 @@ export class GiantScene {
     heap.frustumCulled = false
     heap.receiveShadow = true
     const root = new THREE.Group()
-    for (const o of w.rig.root.children) o.castShadow = o.receiveShadow = true
+    for (const o of w.rig.root.children) {
+      o.castShadow = o.receiveShadow = true
+      o.frustumCulled = false
+    }
     root.add(w.rig.root, heap)
     const spray = new Particles(GRAINS + DUST, false)
     return { worm: w, at: vectors(BONES), way, lie, edge, clock, mounds, root, spray, trash: [...Object.values(skins), sand, spray.obj.geometry, spray.obj.material as THREE.Material, sheet, ...w.rig.root.children.flatMap((o) => (o instanceof THREE.SkinnedMesh ? [o.geometry as THREE.BufferGeometry, o.skeleton as { dispose: () => void }] : []))] }

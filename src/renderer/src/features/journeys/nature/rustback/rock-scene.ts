@@ -2,6 +2,7 @@ import type { CountryHour, CountryLook, Part } from '@core/nature'
 import { ARCH, decodeRock, partsOf, ROCK_LEVELS, riverPieces, type Rock } from '@core/nature/rustback'
 import * as THREE from 'three'
 import type { Extras, ExtrasFrame, KitContext } from '../kits'
+import { drawEarly } from './draw-early'
 import { riverMaterial } from './river'
 import { wallMaterial, type Strata } from './strata'
 
@@ -58,6 +59,8 @@ export class RockScene implements Extras {
   private at = { x: Infinity, y: Infinity }
   private stale = true
   private waiting = 1
+  private readonly early: THREE.Mesh[]
+  private readonly drawn: () => void
 
   constructor(
     private readonly c: KitContext,
@@ -65,6 +68,12 @@ export class RockScene implements Extras {
   ) {
     this.material = wallMaterial(c.u, strata)
     this.water = riverMaterial(c.u, c.sky, strata, this.seconds)
+    const speck: Part = { at: [0, 0, 0], pos: new Float32Array(3), nor: new Int8Array(3), along: new Float32Array(1), about: new Uint8Array(4), index: new Uint32Array(3) }
+    this.early = [this.material, this.water].map((m) => this.meshOf(speck, m))
+    this.early[0]!.castShadow = true
+    this.early[0]!.customDepthMaterial = this.thrower
+    this.group.add(...this.early)
+    this.drawn = drawEarly(this.early)
   }
 
   file(file: Uint8Array): void {
@@ -158,6 +167,7 @@ export class RockScene implements Extras {
   }
 
   update(f: ExtrasFrame): number {
+    this.drawn()
     this.seconds.value = f.seconds
     if (f.hour !== this.hour) {
       this.hour = f.hour
@@ -251,6 +261,7 @@ export class RockScene implements Extras {
   }
 
   dispose(): void {
+    for (const m of this.early) this.drop(m)
     for (const s of this.stretches) for (const m of s.mesh) this.drop(m)
     for (const b of this.batches) this.drop(b.mesh)
     for (const r of this.rivers) this.drop(r.mesh)

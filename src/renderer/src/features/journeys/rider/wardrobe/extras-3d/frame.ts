@@ -453,6 +453,11 @@ export class Extras3D {
     this.petActs.apply(id ? this.petAct : null, still, (id && this.built.get(id)?.head) || null, follows, this.petMost)
   }
 
+  /** Put on after being kept aside a while: the road behind starts from where they are now. */
+  forgetRoad(): void {
+    this.road.forget()
+  }
+
   /**
    * The scene the rider is placed in moved its origin (the map's anchor moved on): `move` takes a point from the old
    * frame to the new, so the road they've ridden, which the trails follow, moves with it.

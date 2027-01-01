@@ -5,6 +5,7 @@ import { COUNTRY_PLACE, countryMaterial, type CountryUniforms } from '../country
 import type { Extras, ExtrasFrame, KitContext } from '../kits'
 import { beast, type BeastShape } from './beast-shapes'
 import type { Sculpted } from './beast-worker'
+import { drawEarly } from './draw-early'
 import { HerdMoves, KIND, type Beast } from './herd-moves'
 
 // Draws the canyon's animals: every one of a kind in one draw, its legs, neck
@@ -73,6 +74,7 @@ export class HerdScene implements Extras {
   private last: { x: number; y: number; seconds: number } | null = null
   private speed = 0
   private closed = false
+  private readonly early: () => void
   private readonly u: CountryUniforms
   private readonly trash: { dispose: () => void }[] = []
   private readonly tints = new Map<string, readonly [THREE.Color, THREE.Color]>()
@@ -82,6 +84,11 @@ export class HerdScene implements Extras {
     private readonly bounce: { value: THREE.Color },
   ) {
     this.u = c.u
+    // every kind's shaders are the same two
+    const speck: BeastShape = { pos: new Float32Array(3), nor: new Int8Array(3), col: new Uint8Array(3), bend: new Uint8Array(4), index: new Uint32Array(3), joints: new Array<number>(14).fill(0) }
+    const [mesh] = this.meshOf(speck, 1, this.hide(speck.joints), true)
+    mesh.geometry.instanceCount = 1
+    this.early = drawEarly([mesh])
   }
 
   /** Sculpts a kind in the background, or here, plainly, where there can be no worker. */
@@ -112,7 +119,14 @@ export class HerdScene implements Extras {
 
   private add({ kind, near, far }: Sculpted): void {
     if (this.closed) return
-    const [fy, fz, ky, kz, by, bz, hy, hz, ny, nz, ty, tz, ry, rz] = near.joints as [number, number, number, number, number, number, number, number, number, number, number, number, number, number]
+    const hide = this.hide(near.joints)
+    const most = this.countOf(kind)
+    const [a, b] = [near, far].map((shape) => this.meshOf(shape, most, hide, kind !== 'condor')) as [ReturnType<HerdScene['meshOf']>, ReturnType<HerdScene['meshOf']>]
+    this.shown.set(kind, { meshes: [a[0], b[0]], buffers: [a[1], b[1]] })
+  }
+
+  private hide(at: readonly number[]): { material: THREE.Material; dark: THREE.Material } {
+    const [fy, fz, ky, kz, by, bz, hy, hz, ny, nz, ty, tz, ry, rz] = at as [number, number, number, number, number, number, number, number, number, number, number, number, number, number]
     const joints = {
       jFront: { value: new THREE.Vector4(fy, fz, ky, kz) },
       jBack: { value: new THREE.Vector4(by, bz, hy, hz) },
@@ -142,32 +156,31 @@ export class HerdScene implements Extras {
         .replace('#include <common>', `#include <common>\n${POSED}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\nvec3 objectNormal=vec3(0.,1.,0.);${PLACED}`)
     }
-    const most = this.countOf(kind)
-    const make = (shape: BeastShape) => {
-      const g = new THREE.InstancedBufferGeometry()
-      g.setAttribute('position', new THREE.BufferAttribute(shape.pos, 3))
-      g.setAttribute('normal', new THREE.BufferAttribute(shape.nor, 3, true))
-      g.setAttribute('aCol', new THREE.BufferAttribute(shape.col, 3, true))
-      g.setAttribute('bend', new THREE.BufferAttribute(shape.bend, 4))
-      g.setIndex(new THREE.BufferAttribute(shape.index, 1))
-      const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(most * STRIDE), STRIDE)
-      buffer.setUsage(THREE.DynamicDrawUsage)
-      ;(['aAt', 'aGait', 'aHead'] as const).forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4)))
-      g.setAttribute('aCoat', new THREE.InterleavedBufferAttribute(buffer, 3, 12))
-      g.setAttribute('aMane', new THREE.InterleavedBufferAttribute(buffer, 3, 15))
-      g.instanceCount = 0
-      const mesh = new THREE.Mesh(g, material)
-      mesh.customDepthMaterial = dark
-      mesh.castShadow = mesh.receiveShadow = kind !== 'condor'
-      mesh.frustumCulled = false
-      mesh.layers.enable(this.c.mirrored)
-      this.group.add(mesh)
-      this.trash.push(g)
-      return [mesh, buffer] as const
-    }
-    const [a, b] = [make(near), make(far)]
-    this.shown.set(kind, { meshes: [a[0], b[0]], buffers: [a[1], b[1]] })
     this.trash.push(material, dark)
+    return { material, dark }
+  }
+
+  private meshOf(shape: BeastShape, most: number, { material, dark }: { material: THREE.Material; dark: THREE.Material }, shadow: boolean) {
+    const g = new THREE.InstancedBufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(shape.pos, 3))
+    g.setAttribute('normal', new THREE.BufferAttribute(shape.nor, 3, true))
+    g.setAttribute('aCol', new THREE.BufferAttribute(shape.col, 3, true))
+    g.setAttribute('bend', new THREE.BufferAttribute(shape.bend, 4))
+    g.setIndex(new THREE.BufferAttribute(shape.index, 1))
+    const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(most * STRIDE), STRIDE)
+    buffer.setUsage(THREE.DynamicDrawUsage)
+    ;(['aAt', 'aGait', 'aHead'] as const).forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4)))
+    g.setAttribute('aCoat', new THREE.InterleavedBufferAttribute(buffer, 3, 12))
+    g.setAttribute('aMane', new THREE.InterleavedBufferAttribute(buffer, 3, 15))
+    g.instanceCount = 0
+    const mesh = new THREE.Mesh(g, material)
+    mesh.customDepthMaterial = dark
+    mesh.castShadow = mesh.receiveShadow = shadow
+    mesh.frustumCulled = false
+    mesh.layers.enable(this.c.mirrored)
+    this.group.add(mesh)
+    this.trash.push(g)
+    return [mesh, buffer] as const
   }
 
   /** The most there could ever be of a kind at once, whatever the hour. */
@@ -190,6 +203,7 @@ export class HerdScene implements Extras {
   }
 
   update(f: ExtrasFrame): number {
+    this.early()
     if (f.hour !== this.hour) {
       this.hour = f.hour
       this.herds = herdsAt(f.hour).map((h) => new HerdMoves(h))

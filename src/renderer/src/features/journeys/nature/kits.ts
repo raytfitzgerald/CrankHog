@@ -43,7 +43,7 @@ export interface Extras {
   file?: (file: Uint8Array) => void
   got?: (id: string, part: Part, hour: CountryHour) => void
   /** Pictures of its own to take before the frame, seen from `camera`. */
-  takePictures?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) => void
+  takePictures?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void
   /** The light changed. `plain` is false under the shop's weather and its moon, when the sky's `look` isn't what's up. */
   lit: (look: CountryLook, plain: boolean) => void
   dispose: () => void

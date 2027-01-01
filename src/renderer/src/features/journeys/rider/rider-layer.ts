@@ -104,6 +104,18 @@ export type RiderLayerPacks = () => { packs: RoadPacks; names: readonly string[]
  */
 export type RiderLayerSilly = () => { petAct: PetAct | null; course: SillyCourse | null } | null
 
+/** A rider built ahead of being needed. Its shaders are made on the side, then it's drawn once, too small to see, for what's only made then. */
+interface Spare {
+  look: Look
+  rig: RiderRig
+  extras: Extras3D | null
+  /** What they'll hold, only there to have its shaders made too. */
+  held: THREE.Object3D[]
+  is: 'built' | 'making' | 'made' | 'drawn' | 'ready'
+}
+/** How big one is drawn that once, as a share of its size: a couple of millimetres. */
+const UNSEEN = 0.001
+
 /** A friend riding at the same time (Ride with friends), in their own look, where they ride beside the rider. */
 export interface FriendOnRoad {
   id: string
@@ -349,6 +361,9 @@ export function riderLayer(
   }
   // the rider's wardrobe extras (a hat, a pet, a trail), when they wear any
   let riderExtras: Extras3D | null = null
+  // the rider in clothes they're about to be in, built and its shaders made ahead so changing into them doesn't stop the
+  // ride (getReady); and once they've changed, the one they were, ready for changing back
+  let spare: Spare | null = null
   // what they wear now: a mustache can be drawn on mid-ride (a friend's prank), and shaved off
   let riderLook = kits.look
   // what friends watching set off on the road, and where the rider was on the canvas as last drawn
@@ -678,6 +693,80 @@ export function riderLayer(
     // what they wear hangs on the rider or follows them: both again
     if (riderExtras) shadows(riderExtras.group)
     shadows(rider.root)
+  }
+  const hideSpare = (s: Spare) => {
+    s.rig.root.visible = false
+    if (s.extras) s.extras.group.visible = false
+  }
+  const dropSpare = () => {
+    spare?.extras?.dispose()
+    spare?.extras?.group.removeFromParent()
+    spare?.rig.dispose()
+    spare = null
+  }
+  let spareTicket = 0
+  const getReady = (kit: Kit, look: Look, held: THREE.Object3D[]) => {
+    const ticket = ++spareTicket
+    dropSpare()
+    Promise.all([RiderRig.create(kit, look), prepareExtras(look)])
+      .then(([rig]) => {
+        if (removed || ticket !== spareTicket) return rig.dispose()
+        const extras = needsExtras(look) ? new Extras3D(rig) : null
+        extras?.wear(look)
+        rig.root.add(...held)
+        for (const o of [rig.root, extras?.group]) {
+          if (!o) continue
+          shadows(o)
+          scene.add(o)
+        }
+        spare = { look, rig, extras, held, is: 'built' }
+        hideSpare(spare)
+      })
+      .catch((e: unknown) => console.error('[riders] the rider could not be got ready', e))
+  }
+  /** Each frame until the spare is ready: its shaders made without waiting for them, then a frame with it in. */
+  const readySpare = () => {
+    const s = spare
+    if (!s || !rider || !renderer || s.is === 'ready' || s.is === 'making') return
+    if (s.is === 'built') {
+      s.is = 'making'
+      const made = () => {
+        if (s.is === 'making') s.is = 'made'
+      }
+      Promise.all([s.rig.root, s.extras?.group].map((o) => o && renderer!.compileAsync(o, camera, scene))).then(made, made)
+      return
+    }
+    const once = s.is === 'made'
+    s.is = once ? 'drawn' : 'ready'
+    s.rig.root.visible = once
+    s.rig.root.scale.setScalar(once ? UNSEEN : 1)
+    s.rig.root.position.copy(rider.root.position)
+    // one light more, for a frame, would have every shader in the scene made again
+    s.rig.root.traverse((o) => {
+      if ((o as THREE.Light).isLight) o.visible = !once
+    })
+    if (!once) for (const o of s.held) o.removeFromParent()
+  }
+  /** The rider changes places with the spare, if that's who they're to be. */
+  const swapSpare = (look: Look): boolean => {
+    if (!rider || spare?.look !== look) return false
+    const next = spare
+    const was: Spare = { look: riderLook ?? look, rig: rider, extras: riderExtras, held: [], is: 'ready' }
+    riderTicket++
+    for (const o of next.held) o.removeFromParent()
+    next.rig.root.visible = was.rig.root.visible
+    next.rig.root.scale.setScalar(1)
+    next.rig.root.position.copy(was.rig.root.position)
+    next.rig.root.quaternion.copy(was.rig.root.quaternion)
+    rider = next.rig
+    riderExtras = next.extras
+    if (riderExtras) {
+      riderExtras.group.visible = true
+      riderExtras.forgetRoad()
+    }
+    hideSpare(was)
+    spare = was
+    return true
   }
   let coachFace: PhotoHead | null = null
   // the newest coach asked for wins: a swap (a friend's prank) and its end can come while one is still being built
@@ -1272,6 +1361,7 @@ export function riderLayer(
       statues3d?.dispose()
       statues3d = null
       moments.dispose()
+      dropSpare()
       rider?.dispose()
       coach?.dispose()
       rider = coach = null
@@ -1331,6 +1421,7 @@ export function riderLayer(
       const list = frame.moments ?? []
       const momentsAt = Date.now()
       const still = reducedMotion()
+      readySpare()
       if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture: riderGesture(list, momentsAt, frame.waveStyle ?? null), still } })
       moments.update({ list, now: momentsAt, dt, still, speedMps: r.speedMps, rider, coach, cadence: r.cadence })
       riderExtras?.drawMustache(mustacheDrawn(list, momentsAt, still))
@@ -1554,10 +1645,14 @@ export function riderLayer(
     /** The rider now wears `look` (a mustache drawn on mid-ride, or shaved off): only the extras change. */
     /** `kit` too when their clothes have changed as well as what they carry: the rider is built again for those. */
     setLook(look: Look, kit?: Kit) {
+      const swapped = !!kit && swapSpare(look)
       riderLook = look
+      if (swapped) return
       if (kit) buildRider(kit, look)
       else wearExtras()
     },
+    /** They're going to wear `look` later in the ride, `held` in their hands: built now, so setLook has nothing to wait for. */
+    getReady,
     /** Another coach rides in place of the one riding (a friend's coach swap, and its end): only the coach is built again. */
     swapCoach(kit: Kit, look?: Look, heads: { personaId: string; heads: readonly ToonHead[] } | null = null) {
       buildCoach(kit, look, heads)

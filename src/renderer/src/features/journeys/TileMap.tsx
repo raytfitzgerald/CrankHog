@@ -1033,6 +1033,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
     // map's own sky was last set to
     let wornLook = built.look
     let inSuit = false
+    let readyFrom: Look | null = null
     let skyFog = 0
     // the way in: from wherever the camera is (the journey overview, say) down to behind the rider. Its eye comes
     // down through the heights evenly (by ratio, so the last metres don't rush), and its gaze settles on the rider
@@ -1278,6 +1279,12 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         wornLook = wearing
         riders.setLook(wearing, suited || inSuit ? kitOf(wearing) : undefined)
         inSuit = suited
+      }
+      // what the giant worm's rider wears takes a moment to make: made ahead, under the cover as the view opens
+      if (worm && own !== readyFrom && !inSuit) {
+        readyFrom = own
+        const { look, held } = worm.ready(own)
+        riders.getReady(kitOf(look), look, held)
       }
       // a coach swap starting or running out (theirs too, on a friend's ride being watched): only the coach is built again
       {

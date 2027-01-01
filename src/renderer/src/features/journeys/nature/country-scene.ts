@@ -450,6 +450,7 @@ export class CountryScene {
   /** The tree's picture and the lakes' mirror, taken before the frame itself. `through` is the frame's own projection. */
   takePictures(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, mirrors: boolean): void {
     this.plants.takePictures(renderer)
+    this.extras?.takePictures?.(renderer, scene, camera)
     this.water.mirrored.value = 0
     if (!mirrors || !this.settled) return
     const { u } = this

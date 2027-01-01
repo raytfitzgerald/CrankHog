@@ -18,6 +18,7 @@ function all(rock: RockScene, herds: HerdScene, giant: GiantScene): Extras {
     },
     file: (file) => rock.file(file),
     got: (id, part, hour) => rock.got(id, part, hour),
+    takePictures: (renderer, scene, camera) => giant.getReady(renderer, scene, camera),
     lit: (look, plain) => rock.lit(look, plain),
     dispose: () => {
       rock.dispose()
