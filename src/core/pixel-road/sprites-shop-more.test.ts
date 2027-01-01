@@ -25,6 +25,8 @@ function extras(l: Look, m: Moment): { n: number; inks: Set<number> } {
   return { n: LAYERS.reduce((n, k) => n + pen.layers[k].reduce((c, p) => c + (p >>> 24 ? 1 : 0), 0), 0), inks: pen.inks }
 }
 const SECOND = ['chair', 'mower', 'horse', 'hover', 'rocket', 'tub', 'rickshaw', 'warhog'] as const
+/** And the Roman set's chariot, which is ridden like them but never sold. */
+const RIDDEN = [...SECOND, 'chariot'] as const
 /** A road up a steady climb to a crest at 200 m and down the other side. */
 const crest = (m: number): number => (m < 190 ? 5 : m < 210 ? 5 - (m - 190) * 0.5 : -5)
 
@@ -43,12 +45,18 @@ describe('the shop’s second shelf of bikes on the Pixel Road', () => {
       }
       expect(drawn.size, f).toBe(PEDAL_FRAMES)
     }
+    // the chariot's pair gallop too, its driver steady on their feet whatever the pedals do
+    const pair = Array.from({ length: PEDAL_FRAMES }, (_, frame) => sprite(look('chariot'), { frame }).px.join())
+    expect(new Set(pair).size).toBe(PEDAL_FRAMES)
+    for (let frame = 0; frame < PEDAL_FRAMES; frame++) expect(shopSkeleton('chariot', false, frame)).toEqual(shopSkeleton('chariot', false, 0))
+    expect(SHOP_FRAMES).not.toContain('chariot')
+    expect(hasWheels('chariot')).toBe(true)
     expect(hasWheels('horse') || hasWheels('warhog') || hasWheels('hover')).toBe(false)
     expect(hasWheels('chair') && hasWheels('rocket') && hasWheels('tub')).toBe(true)
   })
 
   it('streams the mane and the banner in the wind of riding, hangs them at a stop, and holds them under Reduce Motion', () => {
-    for (const f of ['horse', 'warhog'] as const) {
+    for (const f of ['horse', 'warhog', 'chariot'] as const) {
       expect(bikePhase(f, riding({ moving: false })), f).toBe(0)
       expect(bikePhase(f, riding({ still: true })), f).toBe(0)
       const fast = new Set(Array.from({ length: 24 }, (_, t) => bikePhase(f, riding({ t, speedKmh: 35 }))))
@@ -168,7 +176,7 @@ describe('the shop’s second shelf of bikes on the Pixel Road', () => {
   })
 
   it('keeps all of it inside the sprite tilted either way', () => {
-    for (const f of SECOND)
+    for (const f of RIDDEN)
       for (const tilt of [-5, 5]) {
         const { box } = sprite(look(f), { tilt, phase: 2 })
         expect(box.x0 + OX, `${f} ${tilt}`).toBeGreaterThanOrEqual(1)
