@@ -11,6 +11,7 @@ import { useRide, viewCourseOf, viewTickOf } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Segmented } from '../../ui/Segmented'
 import { useIdle } from '../../ui/use-idle'
+import { ClimbMoment } from '../ride/ClimbMoment'
 import { ExpandButton } from '../ride/ExpandButton'
 import { useGround } from './use-ground'
 import { FailsQuietly } from '../../ui/FailsQuietly'
@@ -107,6 +108,8 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
         ) : (
           <RoadSketch course={course} tick={tick} zoom={zoom} />
         )}
+        {/* the top of a mountain climbed on foot, and back at base camp */}
+        <ClimbMoment compact className="absolute left-1/2 top-2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2" />
         {/* friends watching, on their clouds over the map (watch-host.ts) */}
         <SkySpotContext.Provider value={spot}>
           <MapHostSky labels={false} layered={false} />

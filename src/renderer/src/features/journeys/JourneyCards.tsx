@@ -24,7 +24,7 @@ export function SavedJourneyLine({ j }: { j: SavedJourney }) {
     <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-ink-dim" data-testid="saved-journey">
       <MapPinned className="size-4 text-accent" aria-hidden />
       <span className="text-ink">{where}</span>
-      {j.passed.length > 0 && <span>· passed {j.passed.join(', ')}</span>}
+      {j.passed.length > 0 && <span>Passed {[...new Set(j.passed)].join(', ')}</span>}
       {j.simulated && j.kind !== 'drop' && j.journeyId !== null && <span className="text-accent">· simulated, so the journey didn't move</span>}
     </p>
   )

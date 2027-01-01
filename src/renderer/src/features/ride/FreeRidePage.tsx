@@ -92,10 +92,10 @@ function useRoadOffered(): boolean {
   return recording ? riding : nextRideOnJourney(prefs, choice)
 }
 
-/** The grade Road has the trainer on now: the road's under the dot while a ride records, flat before. */
+/** The grade Road has the trainer on now: the road's under the dot while a ride records (on foot up a mountain, the trainer's share of it), flat before. */
 function roadGradeNow(): number {
   const { active, plan } = rideStore.getState()
-  return active && plan?.journey && !plan.journey.scenery ? plan.journey.gradePct : 0
+  return active && plan?.journey && !plan.journey.scenery ? (plan.journey.climb?.trainerGradePct ?? plan.journey.gradePct) : 0
 }
 
 export function FreeRidePage() {
@@ -127,7 +127,9 @@ export function FreeRidePage() {
     if (next === 'road') return chooseRoad(true)
     // another mode on a journey is remembered over Road until the rider picks Road again
     if (offered) chooseRoad(false)
-    setState((s) => ({ ...s, mode: next }))
+    // off a mountain's road onto Slope: from the slope the legs have now, not one left over from another ride
+    const from = next === 'sim' && road && rideStore.getState().plan?.journey?.climb ? Math.round(roadGradeNow() * 10) / 10 : null
+    setState((s) => ({ mode: next, targets: from === null ? s.targets : { ...s.targets, sim: from } }))
   }
 
   // ↑/↓ in Road drops this ride to Slope at the grade the rider is on (Ray's call), then moves it as Slope does; the
@@ -315,9 +317,9 @@ function ComplianceChip({ state, delta }: { state: 'on' | 'low' | 'high'; delta:
   )
 }
 
-/** Road's grade: the road's under the dot while a ride records; before it, the trainer waits on a flat road. */
+/** Road's grade: the road's under the dot while a ride records (a mountain's as the trainer has it, which ↑ and ↓ go on from); before it, the trainer waits on a flat road. */
 function RoadGrade() {
-  const g = useRide((s) => (s.active && s.plan?.journey?.trainerOnRoad ? s.plan.journey.gradePct : 0))
+  const g = useRide((s) => (s.active && s.plan?.journey?.trainerOnRoad ? (s.plan.journey.climb?.trainerGradePct ?? s.plan.journey.gradePct) : 0))
   return <>{g.toFixed(1)}</>
 }
 

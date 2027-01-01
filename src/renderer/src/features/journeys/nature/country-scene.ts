@@ -1,5 +1,5 @@
 import {
-  FINEST, lookAt, pathAt, soonest, TILE_CELLS, tileId, tileIndex, tilesFrom, tileSize, toCountry, type Country, type CountryHour, type CountryLook, type RoadPath, type Shade, type Tile, type TileKey,
+  FINEST, lookAt, pathAt, soonest, TILE_CELLS, tileId, tileIndex, tileFrom, tilesFrom, tileSize, toCountry, type Country, type CountryHour, type CountryLook, type RoadPath, type Shade, type Tile, type TileKey,
   sunAt,
 } from '@core/nature'
 import * as THREE from 'three'
@@ -22,6 +22,10 @@ const MIRRORED = 7
 const IN_FLIGHT = 28
 /** Shown by now, coarse in places, on a device too slow to have it all, ms. */
 const SETTLE_BY_MS = 12_000
+/** On a mountain climbed on foot the ground a few metres off is most of the picture: it's waited for, this long at most, ms. */
+const CLOSE_BY_MS = 45_000
+/** How near, m. */
+const CLOSE_M = 60
 /** Squares kept for the way back, and for the next lap. */
 const KEEP_TILES = 900
 const ROAD_CHUNKS = 40
@@ -406,6 +410,12 @@ export class CountryScene {
     return missing
   }
 
+  /** Whether all the ground round `x`, `y` is here as fine as it's drawn. */
+  private closeBy(x: number, y: number): boolean {
+    const { boxM } = this.country
+    return tilesFrom(boxM, x, y).every((k) => tileFrom(boxM, k, x, y) > CLOSE_M || !!this.squares.get(tileId(k))?.mesh)
+  }
+
   private letGo(s: Square): void {
     if (!s.mesh) return
     this.group.remove(s.mesh)
@@ -454,7 +464,9 @@ export class CountryScene {
       const growing = this.plants.update(x, y, o.amount, this.hourHere)
       const more = missing > 0 || growing > 0 || coming > 0
       if (more) this.stale = true
-      const enough = !more || (performance.now() - this.begun > SETTLE_BY_MS && !!this.squares.get(tileId({ level: 0, i: 0, j: 0 }))?.mesh)
+      const waited = performance.now() - this.begun
+      const shown = !!this.squares.get(tileId({ level: 0, i: 0, j: 0 }))?.mesh
+      const enough = !more || (waited > SETTLE_BY_MS && shown && (!this.country.onFoot || waited > CLOSE_BY_MS || this.closeBy(x, y)))
       if (enough && !this.settled && u.noise.value) {
         this.settled = true
         this.ready()

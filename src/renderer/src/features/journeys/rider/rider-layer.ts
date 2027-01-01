@@ -95,6 +95,8 @@ export interface CountryView {
   eye: { lon: number; lat: number; ele: number }
   look: { lon: number; lat: number; ele: number }
   lens: number
+  /** How far up the picture everything's moved, as a share of its height: what's under the ride's numbers isn't seen. */
+  lift: number
 }
 
 /** The rider's own road packs (the shop's Your road), each frame; null (a friend's ride being watched) draws none. */
@@ -149,6 +151,8 @@ export interface RiderLayerFrame {
   moments?: readonly Moment[]
   /** The rider's wave style from the shop (core/hogbucks/flair.ts) for their wave; left out, the plain wave. */
   waveStyle?: Emote | null
+  /** On foot at the top of a mountain: an arm up. */
+  waving?: boolean
 }
 
 /** Where the rider is on the map's canvas, px from its top left, for the sky's flying props to land on (hogbucks/sky-spot.ts). */
@@ -847,6 +851,9 @@ export function riderLayer(
     countryCam.fov = v.lens
     countryCam.aspect = canvas.width / Math.max(1, canvas.height)
     countryCam.updateProjectionMatrix()
+    // the lens moved up, not the camera tipped down: the view's the same, with its middle clear of the numbers
+    countryCam.projectionMatrix.elements[9]! -= v.lift
+    countryCam.projectionMatrixInverse.copy(countryCam.projectionMatrix).invert()
     local(v.eye.lon, v.eye.lat, v.eye.ele, countryCam.position)
     countryCam.lookAt(local(v.look.lon, v.look.lat, v.look.ele))
     countryCam.updateMatrixWorld()
@@ -877,14 +884,14 @@ export function riderLayer(
 
   /** Everyone on foot, where the way is climbed rather than ridden. */
   const climbers = new Map<RiderRig, Climber>()
-  const climb = (rig: RiderRig, p: Placed, dt: number, country: CountryScene, atM: number, gesture?: RiderMotion['gesture']) => {
+  const climb = (rig: RiderRig, p: Placed, dt: number, country: CountryScene, atM: number, waving = false) => {
     let c = climbers.get(rig)
     if (!c) climbers.set(rig, (c = new Climber(rig, country.path, country.path.lapM / 2)))
     local(p.lon, p.lat, p.ele, rig.root.position)
     const yaw = Math.PI - (p.heading * Math.PI) / 180
     rig.root.rotation.set(0, yaw, 0, 'YXZ')
     if (rig.cape) rig.cape.light = shadowPace.px < MAX_SHADOW_PX
-    c.update(dt, { m: atM, speedMps: p.speedMps, cadence: p.cadence, effort: p.effort, waving: gesture?.kind === 'wave', still: reducedMotion() })
+    c.update(dt, { m: atM, speedMps: p.speedMps, cadence: p.cadence, effort: p.effort, waving, still: reducedMotion() })
     return c
   }
   const letGo = (rig: RiderRig | null) => {
@@ -1453,7 +1460,7 @@ export function riderLayer(
       readySpare(r)
       const gesture = riderGesture(list, momentsAt, frame.waveStyle ?? null)
       if (rider && onFoot) {
-        const c = climb(rider, r, dt, onFoot, frame.atM, gesture)
+        const c = climb(rider, r, dt, onFoot, frame.atM, frame.waving || gesture?.kind === 'wave')
         onFoot.hold(c.rope)
         moments.place(rider.root.position, 0, rider.root.rotation.y)
       } else if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture, still } })

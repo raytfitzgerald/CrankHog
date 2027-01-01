@@ -16,13 +16,16 @@ const STEP_COST = 0.05
 const LEAST_COST = 0.16
 /** Steeper down than this is the way down; anything else on the way back is climbed. */
 const DOWN_PCT = -2
-/** Metres a second down the mountain at 1 W/kg, and the most there is however hard the legs turn. */
+/** Metres a second down the mountain at 1 W/kg, how much of any more power goes into it, and the most there is: a strong climber comes down quicker, but nobody runs. */
 const DOWN_MPS = 2.2
-const DOWN_MOST_MPS = 2.8
+const DOWN_POWER = 0.6
+const DOWN_MOST_MPS = 5.5
 /** The climber gathers and loses speed over about this long, s: power comes in bursts, steps don't. */
 const EASE_S = 3
 /** Slower than this is standing still. */
 const STILL_MPS = 0.02
+/** The stop at the top, s of riding: time to look round before the way down. */
+export const SUMMIT_REST_S = 24
 
 /** The trainer's grade for the mountain's: gentler the steeper it gets, and no more than this. */
 const TRAINER_MOST_PCT = 8
@@ -53,7 +56,7 @@ export function climbRate(course: JourneyCourse): number {
 export function climbSpeed(course: JourneyCourse, rate: number, atM: number, wkg: number): number {
   const { gradePct } = sampleAt(course.route.profile, atM)
   const down = atM > (course.summit?.atM ?? Infinity) && gradePct < DOWN_PCT
-  return down ? Math.min(DOWN_MOST_MPS, DOWN_MPS * wkg) : (rate * wkg) / cost(slopeOf(gradePct))
+  return down ? Math.min(DOWN_MOST_MPS, DOWN_MPS * Math.min(wkg, wkg ** DOWN_POWER)) : (rate * wkg) / cost(slopeOf(gradePct))
 }
 
 export function stepClimb(was: number, to: number, dtS: number): number {

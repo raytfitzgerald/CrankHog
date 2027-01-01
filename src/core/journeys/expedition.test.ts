@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { courseFromData, type JourneyData } from './course'
-import { climbRate, oxygenPct, summitTimeS, trainerGrade } from './expedition'
+import { climbRate, oxygenPct, SUMMIT_REST_S, summitTimeS, trainerGrade } from './expedition'
 import { JourneyLayer, milestoneCue } from './layer'
 
 const everest = courseFromData(JSON.parse(readFileSync(new URL('../../renderer/src/journeys/data/everest.json', import.meta.url), 'utf8')) as JourneyData)
@@ -56,6 +56,39 @@ describe('Everest', () => {
     expect(on.speed).toBe(0)
     expect(cues).toContain('The top of Everest, 8,849 m (29,032 ft). Halfway: now get back down.')
     expect(cues.at(-1)).toBe('Base Camp: up Everest and back down, in one ride.')
+  })
+
+  it('stops at the very top for a moment, then goes on down by itself', () => {
+    const { layer, last, t } = climb(3, TOP)
+    expect(last.journey!.positionM).toBe(TOP)
+    expect(last.journey!.ele).toBeCloseTo(8848.9, 1)
+    expect(last.journey!.climb).toMatchObject({ summitS: t, restS: SUMMIT_REST_S, finishS: null })
+    const on = (s: number) => layer.tick({ now: (t + s) * 1000, movingS: t + s, power: 210, cadence: 85, speed: 9 } as never, { desired: null, followsRoad: true } as never)
+    for (let s = 1; s < SUMMIT_REST_S; s++) expect(on(s).speed).toBe(0)
+    for (let s = SUMMIT_REST_S; s < SUMMIT_REST_S + 60; s++) on(s)
+    const later = on(SUMMIT_REST_S + 60).journey!
+    expect(later.positionM).toBeGreaterThan(TOP + 20)
+    expect(later.climb).toMatchObject({ summitS: t, restS: 0 })
+  })
+
+  it('comes down quicker on more power, but never at a run', () => {
+    const wayDown = (wkg: number) => {
+      const { t, last } = climb(wkg, everest.lengthM)
+      expect(last.journey!.climb!.finishS).toBe(t)
+      return (t - last.journey!.climb!.summitS! - SUMMIT_REST_S) / 60
+    }
+    const [easy, steady, strong] = [wayDown(1), wayDown(2), wayDown(3)]
+    expect(easy).toBeGreaterThan(85)
+    expect(steady).toBeGreaterThan(55)
+    expect(steady).toBeLessThan(75)
+    expect(strong).toBeLessThan(steady - 8)
+    expect(wayDown(9)).toBeGreaterThan(35)
+  })
+
+  it('tells the page the slope the trainer has, which is what ↑ and ↓ start from', () => {
+    const { last } = climb(2, 3000)
+    expect(last.journey!.climb!.trainerGradePct).toBe(trainerGrade(last.journey!.gradePct))
+    expect(last.desired).toEqual({ mode: 'sim', gradePct: last.journey!.climb!.trainerGradePct })
   })
 
   it('stands still with no power, and asks the trainer for a slope legs can turn', () => {

@@ -15,6 +15,7 @@ import { roundBends } from '@core/journeys/bends'
 import { boundsOf, headingAt, lineBetween, mapWindow, pointAt, type LonLat, type MapZoom } from '@core/journeys/map'
 import type { JourneyTick } from '@core/journeys/types'
 import { lappedCourse, lappedTick, lapStart } from '@core/journeys/view-course'
+import { SUMMIT_REST_S } from '@core/journeys/expedition'
 import { sampleAt } from '@core/routes/lookup'
 import type { RoutePoint } from '@core/routes/model'
 import { countryOf, fromCountry, pathAt, roadPath } from '@core/nature'
@@ -125,6 +126,16 @@ const CLIMB_DROP_M = 40
 const CLIMB_DOWN_GAZE = 0.85
 /** The camera comes down by this at most on the steepest snow, so the sky stays over it and the climber stays whole, m. */
 const CLIMB_STOOP_M = 1.5
+/** At the top the camera goes once round and on to the way down, over this long, s, from a little further back. */
+const SUMMIT_TURN_S = SUMMIT_REST_S - 2
+const SUMMIT_TURN_DEG = 540
+const SUMMIT_DIST_M = 6.5
+/** Level with everything else there is, and a little down on it, m at COUNTRY_LOOK_M. */
+const SUMMIT_LOOK_M = -7
+/** The climber waves this long, and rests as long, s. */
+const SUMMIT_WAVE_S = 4
+/** How long turning to the way down takes, ms. */
+const SUMMIT_LEAVE_MS = 3_000
 /** Friends climbing the same rope: the first this far ahead, and each this far past the one before, m. */
 const CLIMB_APART_M = 4.5
 const CATCH_UP_S = 3
@@ -142,6 +153,8 @@ const ZOOM_IN_MS = 1_800
 /** And back out to the overview, ms. */
 const ZOOM_OUT_MS = 1_600
 
+/** All but steady, only slower at either end. */
+const gently = (p: number) => p - (0.6 * Math.sin(2 * Math.PI * p)) / (2 * Math.PI)
 const easeInOut = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2)
 const easeOut = (p: number) => 1 - (1 - p) ** 3
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -551,6 +564,8 @@ export interface TileMapProps {
   /** Show the riders' name tags: while the mouse moves, as the ride's controls do; they fade when it's still. */
   labels?: boolean
   onFail: () => void
+  /** How much of the bottom of the picture is under the ride's numbers, px: a climber is drawn clear of it. */
+  covered?: number
   /**
    * A friend's ride being watched (features/watch/WatchPage): them in their own look, at their power and cadence, with
    * their coach where their app says. Left out, it's this rider's own ride.
@@ -584,7 +599,7 @@ interface Sample {
   speed: number
 }
 
-export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, height, fill = false, labels = false, onFail, watched, spot = null }: TileMapProps) {
+export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, height, fill = false, labels = false, onFail, covered = 0, watched, spot = null }: TileMapProps) {
   // a loop's road carries on past the end of its lap, into the next (view-course.ts)
   const course = useMemo(() => lappedCourse(given), [given])
   const tick = useMemo(() => (course === given ? at : lappedTick(at, course)), [at, course, given])
@@ -625,6 +640,11 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
   const reduced = useReducedMotion()
   const reducedNow = useRef(reduced)
   reducedNow.current = reduced
+  const coveredNow = useRef(covered)
+  coveredNow.current = covered
+  // what's left of the stop at the top of a mountain climbed on foot
+  const restNow = useRef(0)
+  restNow.current = tick.climb?.restS ?? 0
   const failRef = useRef(onFail)
   useEffect(() => {
     failRef.current = onFail
@@ -1002,7 +1022,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
             },
             rideHour(rideStore.getState().rideId),
           ),
-          view: { eye: { lon: 0, lat: 0, ele: 0 }, look: { lon: 0, lat: 0, ele: 0 }, lens: CHASE_FOV },
+          view: { eye: { lon: 0, lat: 0, ele: 0 }, look: { lon: 0, lat: 0, ele: 0 }, lens: CHASE_FOV, lift: 0 },
         }
       : null
     const lead = lapStart(course)
@@ -1090,6 +1110,8 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
     const shown = { m: null as number | null }
     const rider = { heading: null as Damped | null, lean: damped(0), speed: damped(0), grade: 0, standing: false, grip: 'hoods' as Grip, gripWanted: 'hoods' as Grip, gripSince: 0 }
     const coachHeading = { s: null as Damped | null, lean: damped(0) }
+    // the stop at the top of a mountain: how long it's been, s, and when it was over
+    const summit = { forS: 0, leftAt: -Infinity }
     // the camera: which way it looks, how high and how far, the lens, and a little lag behind the rider
     const cam = { yaw: null as Damped | null, pitch: damped(CAM_PITCH), dist: damped(CAM_DIST_M), rise: damped(0), fov: damped(CHASE_FOV), lag: { e: damped(0), n: damped(0) }, at: null as LonLat | null }
     // the rider's own camera moves: drag to look around, wheel to zoom (expanded), double-click to come back behind
@@ -1184,11 +1206,24 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       // come a little unevenly, and following them straight made the rider stop and start
       shown.m = shown.m === null || Math.abs(sampled.m - shown.m) > SNAP_M ? sampled.m : shown.m + dir * speed * dt
       shown.m += (sampled.m - shown.m) * Math.min(1, dt / CATCH_UP_S)
+      // at the top the climber stands still, facing the way they came up, while the camera goes round them
+      const top = onFoot ? (course.summit?.atM ?? null) : null
+      const atTop = top !== null && restNow.current > 0 && Math.abs(sampled.m - top) < 1
+      if (atTop) {
+        shown.m = Math.min(shown.m, top)
+        // with the picture too slow to keep up (dt stops at a tenth), by the ride's own clock
+        summit.forS = Math.max(summit.forS + dt, SUMMIT_REST_S - restNow.current - 1)
+      } else if (summit.forS > 0) {
+        summit.forS = 0
+        summit.leftAt = now
+      }
       const m = shown.m
 
       // the rider, on their line across the road, turning and leaning smoothly
       const off = nature && !watchedRef.current && dir > 0 ? (worm?.step(m - lead, dt) ?? lava?.step(m - lead, now, dt) ?? null) : null
-      const way = off ? (off.heading * 180) / Math.PI : roadHeading(m, dir)
+      // (right on the turn the way has no one direction: a step short of it, then a step past it)
+      const faced = top === null ? m : atTop ? Math.min(m, top - 0.5) : now - summit.leftAt < SUMMIT_LEAVE_MS ? Math.max(m, top + 0.5) : m
+      const way = off ? (off.heading * 180) / Math.PI : roadHeading(faced, dir)
       rider.heading ??= damped(way)
       const before = rider.heading.value
       const heading = dampAngle(rider.heading, way, 0.3, dt)
@@ -1293,7 +1328,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
           })
         }
       }
-      riders.set({ rider: placed, coach, friends, atM: m, dir, moments, waveStyle })
+      riders.set({ rider: placed, coach, friends, atM: m, dir, moments, waveStyle, waving: atTop && Math.floor(summit.forS / SUMMIT_WAVE_S) % 2 === 0 })
       if (!watchedRef.current) markPrivate(box.current, privateNow.current || viewPrivate({ packs: null, ownRoute: false, friends: friends.length, silly: sillyNow.course }))
       const own = wardrobeStore.getState().look
       const worn = watchedRef.current?.look ?? worm?.look(own) ?? lava?.look(own) ?? own
@@ -1355,9 +1390,12 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       cam.yaw ??= damped(heading)
       const lift = worm?.cam ?? null
       const rides = lift?.on ?? 0
-      const yaw = dampAngle(cam.yaw, heading + orbit.yaw + (lift ? lift.yaw * rides : 0), 0.45, dt)
+      // once round at the top, ending up facing the way down as the climber turns to it
+      const turned = atTop && !reducedNow.current ? SUMMIT_TURN_DEG * gently(Math.min(1, summit.forS / SUMMIT_TURN_S)) : 0
+      const facing = atTop || now - summit.leftAt < SUMMIT_LEAVE_MS ? way : heading
+      const yaw = dampAngle(cam.yaw, facing + turned + orbit.yaw + (lift ? lift.yaw * rides : 0), 0.45, dt)
       const pitch = damp(cam.pitch, dc ? 8 : mix(nature ? COUNTRY_PITCH : CAM_PITCH, lift?.pitch ?? 0, rides) + orbit.pitch, 0.3, dt)
-      const dist = damp(cam.dist, dc ? Math.hypot(dc.back, dc.side) : (mix(onFoot ? CLIMB_DIST_M : nature ? COUNTRY_DIST_M : CAM_DIST_M, lift?.dist ?? 0, rides) + Math.min(1.4, speed * 0.09)) * orbit.zoom, 0.4, dt)
+      const dist = damp(cam.dist, dc ? Math.hypot(dc.back, dc.side) : (mix(atTop ? SUMMIT_DIST_M : onFoot ? CLIMB_DIST_M : nature ? COUNTRY_DIST_M : CAM_DIST_M, lift?.dist ?? 0, rides) + Math.min(1.4, speed * 0.09)) * orbit.zoom, 0.4, dt)
       if (cam.at) {
         // how far the rider moved this frame, taken off the lag so the camera trails and then catches up
         const de = (here[0] - cam.at[0]) * M_PER_DEG * Math.cos((here[1] * Math.PI) / 180)
@@ -1385,9 +1423,12 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         // down at themselves
         const up = Math.max(0, 1 - Math.abs(orbit.pitch) / 25) * (1 - 0.7 * rides)
         // (off over the lava and down a steep drop, further down, or the rider goes out of the bottom of the picture)
-        const rise = damp(cam.rise, lava && off ? Math.max(-15, Math.min(0, off.grade * COUNTRY_LOOK_M)) : Math.max(onFoot ? -CLIMB_DROP_M : -6, Math.min(onFoot ? CLIMB_RISE_M : 4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
-        const gaze = dc ? look : along(along(focus, yaw, mix(1.5, COUNTRY_LOOK_M, up)), yaw + 90, mix(0, COUNTRY_SIDE_M, up))
-        const from = dc ? eye : along(eye, yaw + 90, COUNTRY_SIDE_M)
+        const rise = damp(cam.rise, atTop ? SUMMIT_LOOK_M : lava && off ? Math.max(-15, Math.min(0, off.grade * COUNTRY_LOOK_M)) : Math.max(onFoot ? -CLIMB_DROP_M : -6, Math.min(onFoot ? CLIMB_RISE_M : 4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
+        const canvas = map.getCanvas()
+        // the climber stands left of the middle, to see past them: on a narrow window they'd be half out of it
+        const side = onFoot ? COUNTRY_SIDE_M * Math.max(0, Math.min(1, canvas.clientWidth / Math.max(1, canvas.clientHeight) - 0.6)) : COUNTRY_SIDE_M
+        const gaze = dc ? look : along(along(focus, yaw, mix(1.5, COUNTRY_LOOK_M, up)), yaw + 90, mix(0, side, up))
+        const from = dc ? eye : along(eye, yaw + 90, side)
         const { view } = land
         const shake = riders.shake()
         view.eye.lon = from[0]
@@ -1398,6 +1439,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         view.look.lat = gaze[1]
         view.look.ele = (dc ? lookAlt : ele + mix(CAM_FOCUS_UP_M, COUNTRY_LOOK_UP_M + rise * (onFoot ? (rise < 0 ? CLIMB_DOWN_GAZE : CLIMB_GAZE) : 0.7), up)) - shake
         view.lens = lens
+        view.lift = onFoot ? Math.min(0.42, (coveredNow.current + (canvas.clientWidth < 640 ? 44 : 0)) / Math.max(1, canvas.clientHeight)) : 0
         placedOnce = true
         // drawn now, not asked for: the map would draw it on the next display frame, after this loop had already come
         // round and found one waiting, so only every other frame was drawn (30 a second)

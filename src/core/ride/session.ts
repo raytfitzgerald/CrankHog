@@ -298,7 +298,7 @@ export class RideSession {
         // on a journey's road ↑/↓ (or a new mode) starts the rider's own slope from its grade, even in the first tick of a
         // step, before the trainer has been put on it
         const j = this.lastTick.journey
-        if (!this.plan.command?.(cmd, this.movingPrecise(now), j && !j.scenery ? j.gradePct : null)) return
+        if (!this.plan.command?.(cmd, this.movingPrecise(now), j && !j.scenery ? (j.climb?.trainerGradePct ?? j.gradePct) : null)) return
         this.logEvent('note', { command: cmd.type })
         // A new mode or level reaches the trainer (and the screen) now, not on the next tick.
         // While waiting there is no next tick, so a skip does too.

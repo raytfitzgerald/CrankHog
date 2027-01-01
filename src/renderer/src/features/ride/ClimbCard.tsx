@@ -7,6 +7,33 @@ import { useSettings } from '../../stores/settings'
 import { formatGrade } from '../../routes/grade'
 import { cn } from '../../ui/cn'
 
+/** What's next up or down the mountain, and how far up or down it is. */
+function useClimb() {
+  const course = useRide((s) => s.journeyCourse)
+  const tick = useRide(courseTickOf)
+  const units = useSettings((s) => s.units)
+  if (!course?.summit || !tick) return null
+  const at = sampleAt(course.route.profile, tick.positionM)
+  const next = course.milestones.find((m) => m.atM > tick.positionM + 1) ?? null
+  const height = (m: number) => Math.round(displayElevation(m, units)).toLocaleString('en-US')
+  return { course, tick, at, next, up: next ? sampleAt(course.route.profile, next.atM).ele - at.ele : 0, height, unit: elevationUnit(units) }
+}
+
+/** The same on one line, for a narrow window: how high, and what's next. */
+export function ClimbStrip({ className }: { className?: string }) {
+  const c = useClimb()
+  if (!c) return null
+  const { next, up, height, unit } = c
+  return (
+    <p className={cn('tabular pointer-events-auto max-w-full truncate rounded-xl border border-line/70 bg-panel/85 px-3 py-1 text-xs text-ink-dim shadow-lg backdrop-blur-sm', className)} data-testid="climb-strip">
+      <b className="font-display text-base text-ink">
+        {height(c.at.ele)} {unit}
+      </b>
+      {next && ` · ${next.name}, ${height(Math.abs(up))} ${unit} ${up >= 0 ? 'up' : 'down'}`}
+    </p>
+  )
+}
+
 const W = 200
 const H = 44
 const STEPS = 100
@@ -16,9 +43,8 @@ const STEPS = 100
  * there, and the whole climb up and down with them on it. A few hundred metres of a 7.9 mile climb would say little.
  */
 export function ClimbCard({ className }: { className?: string }) {
-  const course = useRide((s) => s.journeyCourse)
-  const tick = useRide(courseTickOf)
-  const units = useSettings((s) => s.units)
+  const climb = useClimb()
+  const course = climb?.course
   const shape = useMemo(() => {
     if (!course?.summit) return null
     const lo = course.route.profile[0]!.ele
@@ -30,12 +56,8 @@ export function ClimbCard({ className }: { className?: string }) {
     })
     return { x, y, pts }
   }, [course])
-  if (!course?.summit || !tick || !shape) return null
-  const at = sampleAt(course.route.profile, tick.positionM)
-  const height = (m: number) => Math.round(displayElevation(m, units)).toLocaleString('en-US')
-  const unit = elevationUnit(units)
-  const next = course.milestones.find((m) => m.atM > tick.positionM + 1)
-  const up = next ? sampleAt(course.route.profile, next.atM).ele - at.ele : 0
+  if (!climb || !course?.summit || !shape) return null
+  const { tick, at, next, up, height, unit } = climb
   const line = (to: number) => shape.pts.filter(([px]) => px <= to).map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`)
   const dot = [shape.x(tick.positionM), shape.y(at.ele)] as const
   return (

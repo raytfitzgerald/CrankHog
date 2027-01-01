@@ -469,7 +469,7 @@ export class TriggerDetector {
     const seg = this.seg?.seg
     const sudden = reason !== 'user' && seg?.hard === true && at - this.lastWorkingAt <= R.workingWithinS * 1000
     if (sudden) this.push(out, now, 'distress', { power: round(this.last?.power3s), hr: round(this.last?.hr), ...this.segData() })
-    else this.push(out, now, 'stopped_pedaling', { elapsedS: round(moving), ...this.segData() })
+    else if (!this.offTheHill()) this.push(out, now, 'stopped_pedaling', { elapsedS: round(moving), ...this.segData() })
     this.stop.announced = true
   }
 
@@ -880,10 +880,16 @@ export class TriggerDetector {
     if (drink !== null && m >= drink) this.pushEvery(out, t.now, 'hydration_reminder', { elapsedS: round(m) }, R.reminderRepeatS)
   }
 
+  /** At the top of a mountain climbed on foot, or back down it: their moment, and no time to tell them to get on with it. */
+  private offTheHill(): boolean {
+    const climb = this.last?.plan.journey?.climb
+    return !!climb && (climb.restS > 0 || climb.finishS !== null)
+  }
+
   private banter(t: DetectorTick, out: CoachContext[]): void {
     const now = t.now
     if (t.movingS < R.banterMinMovingS || now - this.lastBanterAt < R.banterEveryS * 1000) return
-    if (now - this.rescueAt < R.rescueQuietS * 1000) return
+    if (now - this.rescueAt < R.rescueQuietS * 1000 || this.offTheHill()) return
     const cur = this.seg
     if (cur && (cur.seg.hard || now - cur.startedAt < R.banterQuietAfterStartS * 1000 || this.nearHardStart(t))) return
     this.lastBanterAt = now

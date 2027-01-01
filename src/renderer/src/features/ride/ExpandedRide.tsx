@@ -16,7 +16,8 @@ import { FinishTime } from './FinishTime'
 import { RideButtons } from './RideButtons'
 import { useIdle } from '../../ui/use-idle'
 import { LiveChip } from '../hogbucks/LiveChip'
-import { ClimbCard } from './ClimbCard'
+import { ClimbCard, ClimbStrip } from './ClimbCard'
+import { ClimbMoment } from './ClimbMoment'
 import { Cockpit, glass, IntervalCard, IntervalChip, RoadAhead } from './ExpandedHud'
 import { useGround } from '../journeys/use-ground'
 import { VIEW_LABELS, type PanelView } from './ride-views'
@@ -79,6 +80,8 @@ export function ExpandedRide({
   const prefs = useSettings((s) => s.hud.cockpit)
   const idle = useIdle(3_000)
   const [controls, controlsH] = useHeight()
+  // the numbers over the bottom of the picture, which a climber is drawn clear of
+  const [numbers, numbersH] = useHeight()
   const road = view === 'road'
   const paused = usePaused()
   const { layer, scene, floor, snap, sign, roomy, compact } = useSky(road || (course !== null && tick !== null), road, `${view} ${prefs.roadAhead} ${paused}`)
@@ -119,7 +122,9 @@ export function ExpandedRide({
   const cockpit = (
     <div className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-col gap-1.5" data-snap={road || undefined}>
       {!road && <CueBanner solid />}
-      <Cockpit idle={idle} />
+      <div ref={climb ? numbers : undefined}>
+        <Cockpit idle={idle} />
+      </div>
     </div>
   )
   return createPortal(
@@ -144,7 +149,7 @@ export function ExpandedRide({
           <>
             <FailsQuietly onFail={onClose}>
               <Suspense fallback={<div className="size-full bg-panel-2" />}>
-                <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} offline={ground !== 'real'} height={0} fill labels={!idle} onFail={onFail} spot={spot} />
+                <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} offline={ground !== 'real'} height={0} fill labels={!idle} onFail={onFail} covered={climb ? numbersH + 12 : 0} spot={spot} />
               </Suspense>
             </FailsQuietly>
             {/* a ride moment's picture of the map or 3D: everything below the controls and the banner, the cockpit included */}
@@ -200,8 +205,11 @@ export function ExpandedRide({
           <div className={cn('col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-2 data-[under=banner]:invisible', WINDOW_BUTTONS)} data-band="title">
             <TitleChip compact={compact} />
           </div>
-          <div className="col-span-2 col-start-1 row-start-2 flex justify-center data-[under=banner]:invisible sm:col-span-1 sm:col-start-2 sm:row-start-1" data-band="interval">
+          <div className="col-span-2 col-start-1 row-start-2 flex flex-col items-center gap-2 data-[under=banner]:invisible sm:col-span-1 sm:col-start-2 sm:row-start-1" data-band="interval">
             {workout && prefs.interval && <IntervalCard compact={compact} />}
+            {climb && <ClimbMoment />}
+            {/* a narrow window has no room for the whole climb card on the right */}
+            {climb && prefs.roadAhead && <ClimbStrip className="sm:hidden" />}
           </div>
           <div className="col-start-2 row-start-1 flex flex-col items-end gap-2 sm:col-start-3 sm:row-span-2 sm:row-start-1">
             {/* the view switcher and the ride's buttons: they fade when the mouse is still, and the road ahead slides up into the corner */}
