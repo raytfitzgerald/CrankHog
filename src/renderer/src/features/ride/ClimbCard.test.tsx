@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { courseFromData, type JourneyData } from '@core/journeys/course'
@@ -7,9 +6,10 @@ import type { PlanTick } from '@core/ride/plan'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { rideStore } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
+import data from '../../journeys/data/everest.json?raw'
 import { ClimbCard } from './ClimbCard'
 
-const everest = courseFromData(JSON.parse(readFileSync('src/renderer/src/journeys/data/everest.json', 'utf8')) as JourneyData)
+const everest = courseFromData(JSON.parse(data) as JourneyData)
 const at = (positionM: number) => rideStore.setState({ journeyCourse: everest, plan: { journey: { courseId: 'everest', positionM, rideM: positionM, startM: 0, reversed: false } as JourneyTick } as PlanTick })
 
 beforeEach(() => settingsStore.setState({ ...DEFAULT_SETTINGS, units: 'metric' }, true))

@@ -4,26 +4,15 @@ import { Check, Circle, Lock, Mountain, Shirt } from 'lucide-react'
 import type { JourneyCourse, JourneyMeta } from '@core/journeys/course'
 import { SUMMIT_HOURS, SUMMIT_WKG } from '@core/journeys/expedition'
 import { distanceUnit, formatElevation } from '@core/units'
-import { itemById, progressLabel, unlockLabel } from '@core/wardrobe'
 import { loadCourse } from '../../journeys/catalogue'
 import { rideEverest, wearEverestKit } from '../../journeys/everest'
-import { useEverest } from '../../journeys/use-everest'
+import { useEverest, useOutfitProgress } from '../../journeys/use-everest'
 import { formatKm } from '../../routes/format'
 import { useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
-import { useWardrobe } from '../../wardrobe/store'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import type { Notice } from './RouteDetailDialog'
-
-const OUTFIT = itemById('helmet.mountaineer')!
-
-/** How near the outfit is to being earned: what it takes, and the rider's share of it, 0 to 1. */
-export function useOutfitProgress(): { rule: string; line: string | null; share: number } {
-  const units = useSettings((s) => s.units)
-  const p = useWardrobe((s) => s.unlocks.progress[OUTFIT.id])
-  return { rule: unlockLabel(OUTFIT.unlock, units), line: p ? progressLabel(OUTFIT.unlock, p, units) : null, share: p ? Math.min(1, p.value / p.target) : 0 }
-}
 
 export function ProgressBar({ share }: { share: number }) {
   return (

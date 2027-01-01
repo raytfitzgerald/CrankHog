@@ -52,6 +52,8 @@ export function climbingLook(look: Look): Look {
     eyewear: look.eyewear.shape === 'alpine' || look.eyewear.shape === 'oxygen' ? look.eyewear : own.eyewear,
     jersey: look.jersey.pattern === 'alpine' || look.jersey.pattern === 'down' ? look.jersey : own.jersey,
     pants: look.pants.pattern === 'alpine' || look.pants.pattern === 'down' ? look.pants : own.pants,
+    // the bike stays at home, and so does how one sits on a chariot or a snowmobile
+    bike: own.bike,
     back: look.back.kind === 'mountaineer' || look.back.kind === 'summit' ? look.back : own.back,
   }
   dressed.set(look, whole)
