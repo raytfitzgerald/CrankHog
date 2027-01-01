@@ -340,7 +340,7 @@ const PROPS: { [N in UsageName]: Record<(typeof USAGE_EVENTS)[N][number], string
   'gym.log': {},
   'load.warning': { kinds: 'Load warnings shown' },
   'load.seen': { kinds: 'Load warnings put away' },
-  'remote.start': {},
+  'remote.start': { ride: 'During a ride' },
   'remote.shift': {},
   'minihud.open': {},
   'zones.source': { source: 'Heart-rate zones from' },

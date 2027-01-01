@@ -12,6 +12,7 @@ import { TUBE_SCALE, barClamp, barCurve, buildSuspensionFork, buildWheel, dropsG
 import { buildBottle, buildChainring, buildComputer, buildDrivetrain, buildHoods, buildSaddle } from './wardrobe/bike-parts'
 import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
+import { prepareMount } from './wardrobe/extras-3d/pets/pour'
 import type { Cape } from './wardrobe/spartan/cape'
 import { wearSpartan } from './wardrobe/spartan'
 import { wearMountaineer } from './wardrobe/mountaineer'
@@ -471,7 +472,9 @@ export class RiderRig {
     const rig = new RiderRig()
     const sex: Sex = wear.body.sex === 'female' ? 'female' : 'male'
     rig.sex = sex
-    const body = cloneSkinned(await loadTemplate(sex))
+    // the chariot's horses are sculpted in the background first, so they never hold up a ride
+    const [template] = await Promise.all([loadTemplate(sex), prepareMount(wear.bike.frame)])
+    const body = cloneSkinned(template)
     rig.body = body
     rig.root.add(body)
     let mesh: THREE.SkinnedMesh | null = null
