@@ -72,7 +72,7 @@ export function PhoneRemoteDialog({ open, onOpenChange, overlay = false }: { ope
 
 /** Mounted only while the dialog is open, so nothing asks main for the remote during the rest of the ride. */
 function DialogBody() {
-  const phone = usePhoneRemote()
+  const phone = usePhoneRemote({ ride: true })
   return (
     // Space works the switch and buttons here rather than pausing the ride (app/hotkeys.ts)
     <div className="space-y-4" data-own-space data-testid={PHONE_REMOTE_TESTID}>
