@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { courseFromData, type JourneyData } from '../../journeys/course'
 import { sampleAt } from '../../routes/lookup'
 import { EVEREST } from '.'
+import { Land } from '../land'
 import { pathAt, roadPath } from '../road-path'
 import { BLACK, blocksFrom, GREY, ICE, LIMESTONE, offWay, TENTS } from './blocks'
 import { COL_M, ICEFALL, SPUR, STEP_M, YELLOW_BAND } from './sites'
@@ -35,6 +36,25 @@ describe('what’s broken off the mountain', () => {
     for (const t of TENTS) {
       const p = pathAt(path, t.m)
       expect(offWay(path, p.x + Math.cos(p.heading) * t.off, p.y - Math.sin(p.heading) * t.off, t.m, 60), `tent at ${t.m}`).toBeGreaterThan(t.size * 0.5)
+    }
+  })
+})
+
+describe('the way over the summit', () => {
+  it('keeps to the snow where it turns back, as everywhere', () => {
+    const land = new Land(EVEREST, new Float32Array(EVEREST.cells ** 2).fill(8800), path)
+    for (let m = 12_640; m <= 12_760; m += 1) {
+      const p = pathAt(path, m)
+      expect(Math.abs(p.z - land.roadNear(p.x, p.y).z), `at ${m}`).toBeLessThan(0.08)
+    }
+    expect(pathAt(path, course.summit!.atM).z).toBeCloseTo(8848.86, 1)
+  })
+  it('goes somewhere even right where it turns, at the top and at Base Camp', () => {
+    for (const m of [0, (path.count / 2) * path.stepM]) {
+      const p = pathAt(path, m)
+      expect(Number.isFinite(p.gradePct), `at ${m}`).toBe(true)
+      const on = pathAt(path, m + 3)
+      expect(Math.cos(p.heading - Math.atan2(on.x - p.x, on.y - p.y)), `at ${m}`).toBeGreaterThan(0.99)
     }
   })
 })

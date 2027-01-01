@@ -66,8 +66,7 @@ test('Everest opens with the mountaineer’s outfit, and is climbed in it from B
   const drawn = async (where: string) => {
     const view = page.getByTestId(where)
     await expect(view.locator('canvas').first()).toBeVisible()
-    await page.waitForTimeout(2000) // the cover says nothing for its first moment
-    await expect(view.getByText(/Getting the 3D view ready|The 3D view is taking a while/)).toHaveCount(0, { timeout: 60_000 })
+    await expect(view.getByTestId('tiles-starting')).toHaveCount(0, { timeout: 60_000 })
   }
   await drawn('journey-map')
   await page.getByTestId('ride-expand').click()
