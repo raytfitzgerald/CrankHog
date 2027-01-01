@@ -52,8 +52,8 @@ export const USAGE_EVENTS = {
   'load.seen': ['kinds'],
   // Hoggeymon's, where the build has it
   ...GAME_EVENTS,
-  /** The rider started the phone remote. */
-  'remote.start': [],
+  /** The rider started the phone remote, and whether that was from the ride screen or from Settings. */
+  'remote.start': ['ride'],
   /** The rider shifted from the phone remote, once a ride. */
   'remote.shift': [],
   /** The rider opened the mini-HUD. */

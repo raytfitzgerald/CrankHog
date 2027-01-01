@@ -5,8 +5,8 @@ import { track } from '../../usage/track'
 
 type RemoteStatus = InvokeRes<'remote.status'>
 
-/** The phone remote as main has it, read every few seconds while it's on screen, with the ways to start and stop it. */
-export function usePhoneRemote() {
+/** The phone remote as main has it, read every few seconds while it's on screen, with the ways to start and stop it. `ride` on the ride screen. */
+export function usePhoneRemote({ ride = false } = {}) {
   const [remote, setRemote] = useState<RemoteStatus | null>(null)
   const [wanted, setWanted] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -53,7 +53,7 @@ export function usePhoneRemote() {
     setAllowControl: setWanted,
     start: async () => {
       const r = await run(() => bridge().invoke('remote.start', { allowControl: wanted }))
-      if (r?.running) track('remote.start')
+      if (r?.running) track('remote.start', { ride })
     },
     stop: () => run(() => bridge().invoke('remote.stop', {})),
   }
