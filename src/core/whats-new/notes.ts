@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.31.0',
+    title: 'Operation Hoarfrost has a new reward: an arctic outfit and a snowmobile.',
+    points: [
+      'Finish the mission on a real ride for a ghillie hood, whiteout goggles, a snow camo smock and snow trousers and boots.',
+      'The snowmobile takes the place of the bike. Its track runs at your speed and your boots stay on the running boards.',
+      'Already finished it? Your kit changes to the new look by itself.',
+    ],
+  },
+  {
     version: '2.30.0',
     title: 'Post crank clarity: your character on the couch after every ride.',
     points: [
