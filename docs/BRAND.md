@@ -412,9 +412,9 @@ in 3D (`rider/wardrobe/`).
 - **A secret in the wardrobe.** Type SPQR on the Wardrobe page (or, on the
   iPhone, long press the rider and inscribe it) and the Roman set comes out: a
   full-face crested helm, a bronze cuirass and cape, a red skirt over bronze
-  greaves, a round shield for the back, and a road bike in disguise as a war
-  chariot. It isn't listed until
-  it's found. Like Crank, keep it out of What's new and the README.
+  greaves, a round shield for the back, and a war chariot behind two black
+  horses in bronze and red plumes, which gallop a stride to each turn of the
+  cranks. It isn't listed until it's found. Like Crank, keep it out of What's new and the README.
 
 ## The trophy case
 

@@ -74,6 +74,7 @@ export function bikePhase(frame: Frame, m: Moment, metres = 0, grade?: (m: numbe
       return spinPhase(m, metres, grade)
     case 'horse':
     case 'warhog':
+    case 'chariot':
       return streamPhase(m)
     case 'rickshaw':
       return wavePhase(m)
@@ -160,7 +161,7 @@ export function goldGlint(g: Pen, m: Moment): void {
 
 /**
  * How far back a trail starts on a bike longer than the road bike, px: behind the tandem's back wheel, the rickshaw's
- * cab (no trail ever goes under Sir Loin), the horse's tail and the war hog's, the recumbent's back wheel.
+ * cab (no trail ever goes under Sir Loin), the horse's tail and the war hog's, the recumbent's back wheel, the chariot's car.
  */
 export function trailShift(frame: Frame): number {
   switch (frame) {
@@ -174,6 +175,8 @@ export function trailShift(frame: Frame): number {
       return -6
     case 'recumbent':
       return -4
+    case 'chariot':
+      return -10
     default:
       return 0
   }

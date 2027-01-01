@@ -176,7 +176,7 @@ export class Sculpt {
     for (let i = 0; i < 2000 && this.d(x, y, z) > 0; i++) y -= 0.001
     return [x, y, z]
   }
-  mesh(cell: number, o: { paint?: (p: P3, n: P3, c: P3) => P3; boneK?: number; colK?: number; ao?: number; crease?: number } = {}): Part {
+  mesh(cell: number, o: { paint?: (p: P3, n: P3, c: P3) => P3; boneK?: number; colK?: number; ao?: number; crease?: number; only?: (p: P3) => number } = {}): Part {
     if (pouring()) return new Part()
     if (lite()) cell *= 1.4
     const lo: P3 = [1e3, 1e3, 1e3],
@@ -212,7 +212,8 @@ export class Sculpt {
           const X = lo[0] + bi * cell + hb,
             Y = lo[1] + bj * cell + hb,
             Z = lo[2] + bk * cell + hb,
-            c = this.d(X, Y, Z),
+            out = o.only && o.only([X, Y, Z]) < -hb * 1.7321 - cell,
+            c = out ? 1e3 : this.d(X, Y, Z),
             near = Math.abs(c) < reach
           const own = near
             ? this.prims.filter(

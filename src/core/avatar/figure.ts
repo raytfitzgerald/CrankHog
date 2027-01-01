@@ -16,6 +16,7 @@ import { extrasOffsets } from '../pixel-road/sprites-shop'
 import { drawShopBike, goldShine, rocketPack } from './shop-bikes'
 import type { ArmPose, AvatarFocus, Pose } from './animate'
 import { Art } from './art'
+import { drawChariot } from './chariot'
 import { CLAV_AVATAR, photoOver, type PhotoBox } from '../pixel-road/clav-head'
 import { costumeAt, drawBackExtra, drawFaceExtra, drawFaceShape, drawHatExtra, drawHatOver, drawMarkerMustache, foamFinger } from './extras'
 import { costumeCoversHelmet, drawCostumeBehind, drawCostumeBike, drawCostumeDetails, drawCostumeFront, drawCostumeHat } from './costumes'
@@ -941,6 +942,7 @@ export function drawBike(b: BikeLook, g: number): Art {
   const shop = drawShopBike(b, g, AVATAR_W, AVATAR_H)
   if (shop) return shop
   const art = new Art(AVATAR_W, AVATAR_H)
+  if (b.frame === 'chariot') return drawChariot(art, b, g)
   const frame = hex(b.colour)
   const trim = hex(b.trim)
   const Sx = CX - 18
@@ -951,8 +953,6 @@ export function drawBike(b: BikeLook, g: number): Art {
   const H1: Vec = [Sx - 26, b.frame === 'steel' || b.frame === 'track' ? g - 26 : g - 28]
   const H2: Vec = [Sx - 28, g - 21]
   const th = b.frame === 'aero' || b.frame === 'tt' ? 3 : 2
-
-  if (b.frame === 'chariot') return chariot(art, b, g)
 
   for (const [c, rear] of [
     [F, false],
@@ -1031,51 +1031,6 @@ function wheel(art: Art, b: BikeLook, cx: number, cy: number, rear: boolean): vo
   art.ring(cx, cy, r, TYRE, fat ? 3 : 2)
   if (b.frame === 'mtb') for (let i = 0; i < 16; i++) art.dot(cx + Math.cos((i / 16) * Math.PI * 2) * (r + 1), cy + Math.sin((i / 16) * Math.PI * 2) * (r + 1), TYRE)
   art.rect(cx - 1, cy - 1, 2, 2, HUB)
-}
-
-/** The Roman set's chariot: a bronze car over one big wheel, a red rail, a horse's head out front. */
-function chariot(art: Art, b: BikeLook, g: number): Art {
-  const bronze = hex(b.trim)
-  const red = hex(b.spokes ?? '#a8212b')
-  const wood = hex(b.colour)
-  const cx = CX - 16
-  const cy = g - 13
-  const spokes = red
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI + 0.4
-    art.line(cx - Math.cos(a) * 11, cy - Math.sin(a) * 11, cx + Math.cos(a) * 11, cy + Math.sin(a) * 11, spokes, 1)
-  }
-  art.ring(cx, cy, 13, wood, 2)
-  art.ring(cx, cy, 11, bronze, 1)
-  art.rect(cx - 1, cy - 1, 3, 3, bronze)
-  art.poly(
-    [
-      [cx - 14, cy - 2],
-      [cx - 14, cy - 13],
-      [cx - 10, cy - 17],
-      [cx + 6, cy - 17],
-      [cx + 6, cy - 2],
-    ],
-    bronze,
-  )
-  art.rect(cx - 13, cy - 14, 18, 1, red)
-  // the pole out to the horse
-  art.line(cx - 14, cy - 4, cx - 40, cy - 10, wood, 2)
-  art.poly(
-    [
-      [cx - 40, cy - 8],
-      [cx - 44, cy - 20],
-      [cx - 50, cy - 18],
-      [cx - 52, cy - 14],
-      [cx - 46, cy - 12],
-      [cx - 44, cy - 6],
-    ],
-    bronze,
-  )
-  art.line(cx - 41, cy - 9, cx - 42, cy - 21, red, 2)
-  art.outline(NIGHT)
-  art.dot(cx - 48, cy - 16, NIGHT)
-  return art
 }
 
 // ---------- the backdrop ----------
