@@ -6,6 +6,8 @@ import { rideStore } from '../../stores/ride'
 import { RideButtons } from './RideButtons'
 
 const command = vi.fn()
+const track = vi.fn()
+vi.mock('../../usage/track', () => ({ track: (...a: unknown[]) => track(...a) }))
 vi.mock('../../runtime/composition', () => ({ getRuntime: () => ({ rides: { command } }) }))
 
 const OFF = { running: false, url: null, qrDataUrl: null, allowControl: false, clients: [] as unknown[] }
@@ -40,6 +42,7 @@ describe('the phone remote during a ride', () => {
     expect(await screen.findByAltText('QR code for the phone remote')).toBeTruthy()
     expect(screen.getByText(URL)).toBeTruthy()
     expect(starts()).toEqual([['remote.start', { allowControl: true }]])
+    expect(track).toHaveBeenCalledWith('remote.start', { ride: true })
     expect(command).not.toHaveBeenCalled()
   })
 

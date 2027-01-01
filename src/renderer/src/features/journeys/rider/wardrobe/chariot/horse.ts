@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { LeanBody } from '../lean'
 import { clamp, lerp, mix3, noise, RGB, rng, ss, TAU, type P3 } from '../extras-3d/pets/math'
+import type { Mould } from '../extras-3d/pets/mould'
 import { Part } from '../extras-3d/pets/part'
 import { Rig, type Bind, type Def } from '../extras-3d/pets/rig'
 import { Sculpt } from '../extras-3d/pets/sculpt'
@@ -480,14 +481,18 @@ const keel = (p: Place) => 0.009 * Math.exp(-((p.x / 0.009) ** 2))
 const GIRTH = 0.235
 
 interface Shapes {
-  coat: Part
-  hair: Part
+  coat: THREE.BufferGeometry
+  hair: THREE.BufferGeometry
   horn: THREE.BufferGeometry
   eyes: THREE.BufferGeometry
   bronze: THREE.BufferGeometry
   trim: THREE.BufferGeometry
   leather: THREE.BufferGeometry
+  /** The ram's head on the end of the chariot's pole. */
+  ram: THREE.BufferGeometry
 }
+/** The order they're sent from the worker in. */
+const SHAPES = ['coat', 'hair', 'horn', 'eyes', 'bronze', 'trim', 'leather', 'ram'] as const satisfies readonly (keyof Shapes)[]
 
 function tack(face: LeanBody, breast: LeanBody): Pick<Shapes, 'bronze' | 'trim' | 'leather'> {
   const [bronze, trim, straps]: [THREE.BufferGeometry[], THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], [], []]
@@ -567,10 +572,7 @@ function hoof(l: LegPlan): THREE.BufferGeometry {
   return carried(g, l.bones[4]!)
 }
 
-let made: Shapes | null = null
-/** Sculpted once: every chariot's horses are made of the same shapes. */
-function shapes(): Shapes {
-  if (made) return made
+function sculpt(): Shapes {
   const S = new Sculpt(0.03, '#150d0b')
   trunk(S)
   for (const l of LEGS) leg(S, l)
@@ -592,8 +594,31 @@ function shapes(): Shapes {
       return carried(g, 'head')
     }),
   )
-  made = { coat, hair: new Part().join(mane(), tail(), plume()), horn, eyes, ...tack(skinOf(face), skinOf(breast)) }
-  return made
+  const bones = new Rig(BONES)
+  return {
+    coat: coat.geometry(bones),
+    hair: new Part().join(mane(), tail(), plume()).geometry(bones),
+    horn,
+    eyes,
+    ...tack(skinOf(face), skinOf(breast)),
+    ram: ramShape(),
+  }
+}
+
+let made: Shapes | null = null
+/** Sculpted once: every chariot's horses are made of the same shapes. */
+const shapes = (): Shapes => (made ??= sculpt())
+
+/** The chariot's shapes worked out from nothing, for the worker to send (extras-3d/pets/pour.ts `prepareMount`). */
+export const sculptTeam = (): Mould => {
+  const s = sculpt()
+  return SHAPES.map((k) => s[k])
+}
+/** Whether they're here, so a chariot goes up without a wait. */
+export const teamReady = (): boolean => !!made
+/** Takes them from the worker, unless a chariot that couldn't wait has sculpted its own by now. */
+export function takeTeam(m: Mould): void {
+  made ??= Object.fromEntries(SHAPES.map((k, i) => [k, m[i]!])) as unknown as Shapes
 }
 
 export interface Warhorse {
@@ -611,8 +636,8 @@ export function warhorse(mats: Mats): Warhorse {
   const s = shapes()
   const rig = new Rig(BONES)
   const skin = (g: THREE.BufferGeometry, m: THREE.Material) => rig.add(new THREE.SkinnedMesh(g, m))
-  rig.skin(s.coat, hide({ rough: 0.5, env: 0.2, bump: 'skin', freq: 40, depth: 0.0016, var: 0.2, rimK: 0.05 }))
-  rig.skin(s.hair, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }))
+  skin(s.coat, hide({ rough: 0.5, env: 0.2, bump: 'skin', freq: 40, depth: 0.0016, var: 0.2, rimK: 0.05 }))
+  skin(s.hair, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }))
   skin(s.horn, new THREE.MeshStandardMaterial({ color: '#2c2520', roughness: 0.45 }))
   skin(s.eyes, new THREE.MeshStandardMaterial({ color: '#0d0604', roughness: 0.16 }))
   skin(s.bronze, mats.bronze)
@@ -673,35 +698,39 @@ export function warhorse(mats: Mats): Warhorse {
 
 // ---------------- the ram on the pole's end ----------------
 
-let ram: { head: THREE.BufferGeometry; horns: THREE.BufferGeometry } | null = null
+function ramShape(): THREE.BufferGeometry {
+  const S = new Sculpt(0.03, '#ffffff')
+  const neck: P3[] = [
+    [0, -0.02, -0.02],
+    [0, 0.06, 0.03],
+    [0, 0.13, 0.075],
+  ]
+  S.chain(neck, [0.064, 0.06, 0.054], { k: 0.03 })
+  S.ell([0, 0.16, 0.085], [0.05, 0.05, 0.06], { k: 0.02 })
+  S.cone([0, 0.15, 0.12], [0, 0.07, 0.215], 0.04, 0.024, { k: 0.02 })
+  S.cone([0, 0.18, 0.12], [0, 0.1, 0.215], 0.022, 0.016, { k: 0.015 })
+  S.cone([0, 0.1, 0.11], [0, 0.052, 0.195], 0.026, 0.016, { k: 0.014 })
+  for (const s of [1, -1]) {
+    S.ell([s * 0.032, 0.165, 0.128], [0.014, 0.01, 0.016], { k: 0.01 })
+    S.ell([s * 0.041, 0.148, 0.132], [0.01, 0.009, 0.012], { k: 0.005, cut: true })
+    S.ell([s * 0.036, 0.149, 0.131], 0.0095, { k: 0.002 })
+  }
+  // the fleece, in curls
+  const R = rng(6)
+  for (let i = 0; i < 46; i++) {
+    const a = R() * TAU
+    const u = R()
+    if (Math.cos(a) < -0.4 && u > 0.8) continue
+    S.ell([Math.sin(a) * 0.055, -0.01 + u * 0.15 - Math.cos(a) * 0.02 * u, -0.005 + u * 0.06 + Math.cos(a) * 0.05], 0.016 + R() * 0.007, { k: 0.004 })
+  }
+  const part = S.mesh(0.0125)
+  return dress(part.geometry(), (i) => clamp((0.85 - part.ao[i]!) * 1.6))
+}
+
+let horns: THREE.BufferGeometry | null = null
 /** A ram's head in bronze, its neck's foot at the origin, facing +z, about 0.3 m tall. `horn` sweeps a horn along its curl. */
 export function ramHead(mats: Mats, horn: (pts: V3[]) => THREE.BufferGeometry): THREE.Group {
-  if (!ram) {
-    const S = new Sculpt(0.03, '#ffffff')
-    const neck: P3[] = [
-      [0, -0.02, -0.02],
-      [0, 0.06, 0.03],
-      [0, 0.13, 0.075],
-    ]
-    S.chain(neck, [0.064, 0.06, 0.054], { k: 0.03 })
-    S.ell([0, 0.16, 0.085], [0.05, 0.05, 0.06], { k: 0.02 })
-    S.cone([0, 0.15, 0.12], [0, 0.07, 0.215], 0.04, 0.024, { k: 0.02 })
-    S.cone([0, 0.18, 0.12], [0, 0.1, 0.215], 0.022, 0.016, { k: 0.015 })
-    S.cone([0, 0.1, 0.11], [0, 0.052, 0.195], 0.026, 0.016, { k: 0.014 })
-    for (const s of [1, -1]) {
-      S.ell([s * 0.032, 0.165, 0.128], [0.014, 0.01, 0.016], { k: 0.01 })
-      S.ell([s * 0.041, 0.148, 0.132], [0.01, 0.009, 0.012], { k: 0.005, cut: true })
-      S.ell([s * 0.036, 0.149, 0.131], 0.0095, { k: 0.002 })
-    }
-    // the fleece, in curls
-    const R = rng(6)
-    for (let i = 0; i < 46; i++) {
-      const a = R() * TAU
-      const u = R()
-      if (Math.cos(a) < -0.4 && u > 0.8) continue
-      S.ell([Math.sin(a) * 0.055, -0.01 + u * 0.15 - Math.cos(a) * 0.02 * u, -0.005 + u * 0.06 + Math.cos(a) * 0.05], 0.016 + R() * 0.007, { k: 0.004 })
-    }
-    const part = S.mesh(0.0125)
+  if (!horns) {
     const curl = (s: number) =>
       horn(
         Array.from({ length: 22 }, (_, i) => {
@@ -711,9 +740,9 @@ export function ramHead(mats: Mats, horn: (pts: V3[]) => THREE.BufferGeometry): 
           return v(s * (0.045 + 0.055 * t ** 0.8), 0.145 + Math.sin(a) * r, 0.04 + Math.cos(a) * r)
         }),
       )
-    ram = { head: dress(part.geometry(), (i) => clamp((0.85 - part.ao[i]!) * 1.6)), horns: joined([curl(1), curl(-1)]) }
+    horns = joined([curl(1), curl(-1)])
   }
   const g = new THREE.Group()
-  g.add(new THREE.Mesh(ram.head, metal({ ...BRONZE, age: 0.7 })), new THREE.Mesh(ram.horns, mats.trim))
+  g.add(new THREE.Mesh(shapes().ram, metal({ ...BRONZE, age: 0.7 })), new THREE.Mesh(horns, mats.trim))
   return g
 }
