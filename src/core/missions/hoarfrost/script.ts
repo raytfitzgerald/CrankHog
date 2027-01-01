@@ -189,7 +189,7 @@ export const REWARD_FADE_AT_S = REWARD_AT_S
 
 /** The reward card's words. */
 export const REWARD_TITLE = 'Unlocked: Hoarfrost kit'
-export const REWARD_ITEMS: readonly string[] = ['Hoarfrost helmet', 'Snow camo jersey', 'Hoarfrost bibs', 'White fatbike']
+export const REWARD_ITEMS: readonly string[] = ['Ghillie hood', 'Whiteout goggles', 'Snow camo smock', 'Snow trousers and boots', 'Long rifle', 'Snowmobile']
 
 /** A clip the director plays once at its moment (`atS`, the start that lines it up best) or over a window. */
 export interface Beat {

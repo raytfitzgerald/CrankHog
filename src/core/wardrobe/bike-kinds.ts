@@ -32,15 +32,15 @@ const CHARIOT: Frame = 'chariot'
 export const isShopFrame = (f: Frame): f is ShopFrame => (SHOP_FRAMES as readonly string[]).includes(f)
 
 /** Whether it's a shape of its own, longer, taller or lower than a road bike, so a picture of it has to be framed for it. */
-export const ownShape = (f: Frame): boolean => f === CHARIOT || (isShopFrame(f) && f !== 'gold')
+export const ownShape = (f: Frame): boolean => f === CHARIOT || f === 'snowmobile' || (isShopFrame(f) && f !== 'gold')
 
 /**
  * Whether the rider can get out of the saddle on it: not lying back, sitting in a trolley, an office chair, a bathtub or
  * on a trike or a mower, perched over a penny-farthing's hub or a unicycle's, astride a horse or a war hog, floating on
- * a hoverboard's seat, or on a beach cruiser or a rickshaw, which nobody stands up on. Nor on the chariot, whose rider
+ * a hoverboard's seat, astride a snowmobile, or on a beach cruiser or a rickshaw, which nobody stands up on. Nor on the chariot, whose rider
  * is on their feet already. The rocket bike is a road bike.
  */
-const SEATED_ONLY: ReadonlySet<Frame> = new Set(['penny', 'recumbent', 'unicycle', 'cart', 'bigwheel', 'cruiser', 'chair', 'mower', 'horse', 'hover', 'tub', 'rickshaw', 'warhog', CHARIOT])
+const SEATED_ONLY: ReadonlySet<Frame> = new Set(['penny', 'recumbent', 'unicycle', 'cart', 'bigwheel', 'cruiser', 'chair', 'mower', 'horse', 'hover', 'tub', 'rickshaw', 'warhog', CHARIOT, 'snowmobile'])
 export const canStand = (f: Frame): boolean => !SEATED_ONLY.has(f)
 
 /** Bikes with somewhere for a pet to ride: the tandem's back seat, the cruiser's basket. */
@@ -59,8 +59,8 @@ export const petRides = (look: Pick<Look, 'bike' | 'pet'>): boolean => carriesPe
 /** The cruiser's basket carries a baguette when no pet rides in it. */
 export const carriesBaguette = (look: Pick<Look, 'bike' | 'pet'>): boolean => look.bike.frame === 'cruiser' && !petRides(look)
 
-/** Ridden without wheels: the horse and the war hog gallop, the hoverboard floats (so nothing goes on wheels it hasn't). */
-const NO_WHEELS: ReadonlySet<Frame> = new Set(['horse', 'hover', 'warhog'])
+/** Ridden without wheels: the horse and the war hog gallop, the hoverboard floats, the snowmobile runs on its skis and track (so nothing goes on wheels it hasn't). */
+const NO_WHEELS: ReadonlySet<Frame> = new Set(['horse', 'hover', 'warhog', 'snowmobile'])
 export const hasWheels = (f: Frame): boolean => !NO_WHEELS.has(f)
 
 /**

@@ -29,7 +29,7 @@ const ABOVE_M = 0.2
 /** Where the bike lies: along one plate, its nose down a little as the plate is. */
 export const BIKE = { left: 0.5, back: 2, up: 0.28, over: 82, nose: 7 } as const
 const HOP_M = 0.35
-/** A horse isn't strapped down on its side: it goes under the sand as they step off it, and comes up again under them, m. */
+/** A horse isn't strapped down on its side, nor a snowmobile on its skis: it goes under the sand as they step off it, and comes up again under them, m. */
 const UNDER_M = 3
 
 const [_a, _b, _c, _q, _q2, _m] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Matrix4()]
@@ -74,7 +74,7 @@ export class WormStance {
       rig.model.position.lerpVectors(from, rig.model.position.clone(), on)
       rig.model.position.y += HOP_M * Math.sin(Math.PI * on)
       const { bikeGroup } = rig
-      if (rig.mounted) {
+      if (rig.cantLie) {
         bikeGroup.position.y -= UNDER_M * on
         bikeGroup.visible = on < 1
       } else {

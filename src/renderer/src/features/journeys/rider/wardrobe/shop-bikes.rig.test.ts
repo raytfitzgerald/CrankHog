@@ -279,11 +279,11 @@ describe('the shop’s bikes in 3D', () => {
     expect(spread(held.map((y) => y[0]!))).toBeLessThan(1e-3)
   }, 30_000)
 
-  it('sends horses under the sand for a ride on the giant worm, and lays a bike along its back', async () => {
-    for (const f of ['road', 'horse', 'warhog', 'chariot']) {
+  it('sends horses and the snowmobile under the sand for a ride on the giant worm, and lays a bike along its back', async () => {
+    for (const f of ['road', 'horse', 'warhog', 'chariot', 'hoarfrost']) {
       const rig = await rigFor(f)
-      const alive = f !== 'road'
-      expect(rig.mounted, f).toBe(alive)
+      const under = f !== 'road'
+      expect(rig.cantLie, f).toBe(under)
       const stance = new WormStance()
       const on = (k: number) => {
         at(rig, 0)
@@ -292,11 +292,11 @@ describe('the shop’s bikes in 3D', () => {
       }
       const half = on(0.5)
       expect(half.visible, f).toBe(true)
-      if (alive) expect(half.position.y, f).toBeLessThan(-1)
+      if (under) expect(half.position.y, f).toBeLessThan(-1)
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(half.quaternion).y
-      if (alive) expect(up, f).toBeGreaterThan(0.99)
+      if (under) expect(up, f).toBeGreaterThan(0.99)
       else expect(up, f).toBeLessThan(0.9)
-      expect(on(1).visible, f).toBe(!alive)
+      expect(on(1).visible, f).toBe(!under)
       // set down again, as they were
       const after = on(0)
       expect(after.visible, f).toBe(true)

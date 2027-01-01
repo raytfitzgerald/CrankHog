@@ -2,7 +2,7 @@
 // face and the back, bits on the bike and the wheels. Drawn on the seated
 // skeleton the mockups were approved on (compose.ts moves them for a rider
 // standing on the pedals), each reacting to the ride where its card says so.
-import { DESERT, LAVAWALKER as L, lavaHeat, lavaRocketBurn, MOUNTAINEER as M } from '../../wardrobe'
+import { DESERT, HOARFROST_KIT, LAVAWALKER as L, lavaHeat, lavaRocketBurn, MOUNTAINEER as M } from '../../wardrobe'
 import type { BackKind, BikeLook, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
 import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
 import { ART, BACK_N, BACK_U, BEANIE, BEANIE_ROWS, C, CUP, DUCK, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
@@ -411,6 +411,22 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
       g.dot(b[0], b[1], '#c9b37a')
     }
   },
+  hoarfrost(g) {
+    // the long rifle slung across the back: white tape, a dark scope on top, the muzzle over the shoulder
+    const B = backAt(-0.4, 3)
+    const M = backAt(1.5, 4.4)
+    g.use('front')
+    g.line(B[0], B[1], M[0], M[1], HOARFROST_KIT.snow, 2)
+    g.line(...lerp(B, M, 0.74), ...M, HOARFROST_KIT.slate, 2)
+    g.use('fx')
+    for (const s of [0.1, 0.24, 0.38, 0.52, 0.66]) {
+      // the tape's edges, right across it
+      const p = lerp(B, M, s)
+      for (const h of [-0.6, 0.6]) g.dot(p[0] + BACK_N[0] * h, p[1] + BACK_N[1] * h, HOARFROST_KIT.shade)
+    }
+    g.line(...backAt(0.25, 5.8), ...backAt(0.68, 6.1), HOARFROST_KIT.twig, 2)
+    strap(g, 0.4)
+  },
   'mountaineer'(g) {
     // the summit pack side on: white over a black bottom, a coiled rope over the top, an ice axe up the outside
     const at = (i: number, h: number): Vec => {
@@ -713,9 +729,10 @@ const LAVA_ROCKET_ON: Readonly<Partial<Record<Frame, Vec>>> = {
   rickshaw: [-30, -20],
   warhog: [-21, -24],
   chariot: [-34, -11],
+  snowmobile: [-20, -22],
 }
 /** Back wheels its struts reach down to. */
-const LAVA_STRUTS: Readonly<Partial<Record<Frame, Vec | null>>> = { penny: [-14, -4], tandem: [-25, -7], bmx: [-9, -5], recumbent: null, unicycle: null, cart: null, chair: null, bigwheel: null, mower: null, horse: null, hover: null, rocket: null, tub: null, rickshaw: null, warhog: null, chariot: null }
+const LAVA_STRUTS: Readonly<Partial<Record<Frame, Vec | null>>> = { penny: [-14, -4], tandem: [-25, -7], bmx: [-9, -5], recumbent: null, unicycle: null, cart: null, chair: null, bigwheel: null, mower: null, horse: null, hover: null, rocket: null, tub: null, rickshaw: null, warhog: null, chariot: null, snowmobile: null }
 const lavaInk = (q: number): string => (q < 0.18 ? '#ffd27a' : q < 0.45 ? '#ff9a2e' : q < 0.75 ? '#f4661a' : '#c23a12')
 
 /** The lava rocket on its struts over the back wheel: its exhaust follows the watts, and over FTP it throws lava. */

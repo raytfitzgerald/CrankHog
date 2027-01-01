@@ -10,6 +10,7 @@ import { PET_ITEMS } from './pets'
 import { CHEST_AT } from '../desert'
 import { CLOAK_PINS, cloak } from '../desert/cloak'
 import { wearCanister } from '../lavawalker'
+import { wearRifle } from '../hoarfrost'
 import { Surface, wearPack } from '../mountaineer'
 import { SHIELD_REACH, spartanShield } from '../spartan/shield'
 import { back, helmetUp, box, C, canvasTex, crPoint, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
@@ -296,6 +297,16 @@ export const ITEMS: Record<string, Item3> = {
     // the Lavawalker's canister of live lava, its hoses and straps (lavawalker/canister.ts)
     if (!k.rest) return { objs: [] }
     const worn = wearCanister(new Surface(k.rest.body, k.rest.at), k.rest.chest.y)
+    for (const { made } of worn) {
+      made.position.sub(k.rest.chest)
+      k.back.add(made)
+    }
+    return { objs: worn.map((w) => w.made) }
+  } },
+  'back.hoarfrost': { build(k) {
+    // the snow sniper's rifle, slung across the back, its sling round the chest (hoarfrost/)
+    if (!k.rest) return { objs: [] }
+    const worn = wearRifle(new Surface(k.rest.body, k.rest.at), k.rest.chest.y)
     for (const { made } of worn) {
       made.position.sub(k.rest.chest)
       k.back.add(made)

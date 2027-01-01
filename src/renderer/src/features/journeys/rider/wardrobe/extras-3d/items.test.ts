@@ -72,13 +72,13 @@ describe('the extras in 3D', () => {
     expect(extraIds(resolveLook({ hat: 'hat.crown', pet: 'pet.dragon', jersey: 'jersey.tux' }, '#1e59cd'))).toEqual(['hat.crown', 'pet.dragon'])
   })
 
-  const CUT_TO_BODY = new Set(['back.mountaineer', 'back.desert', 'back.lavawalker'])
+  const CUT_TO_BODY = new Set(['back.mountaineer', 'back.desert', 'back.hoarfrost', 'back.lavawalker'])
   it('builds every model onto the rider, and moves it on in any ride without breaking', () => {
     for (const item of extras) {
       const k = kx()
       const built = ITEMS[item.id]!.build(k)
       // the afterimages are the rider drawn again (Extras3D.drawPasses), with nothing of their own; the mountaineer's pack
-      // the sand cloak and the lava canister are cut to the rider's body, which there isn't one of here (their rig tests)
+      // the sniper's rifle, the sand cloak and the lava canister are cut to the rider's body, which there isn't one of here (their rig tests)
       expect(built.objs.length > 0 || built.ghosts === true || CUT_TO_BODY.has(item.id), item.id).toBe(true)
       for (const o of built.objs) expect(o.parent, item.id).not.toBeNull()
       built.show?.()

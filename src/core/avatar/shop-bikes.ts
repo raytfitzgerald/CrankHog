@@ -10,9 +10,10 @@
 // standing, the hoverboard floating, the bathtub, and the rickshaw with Sir
 // Loin sat under its hood (his own head, from the Pixel Road's sprite); the
 // rocket bike is a road bike with its rocket (`rocketPack`).
-import type { BikeLook } from '../wardrobe'
+import { HOARFROST_KIT, type BikeLook } from '../wardrobe'
 import { alpha, hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
+import { snowCamo } from '../pixel-road/snow-camo'
 import { Canvas, H as CANVAS_H, W as CANVAS_W } from '../pixel-road/sprite-parts'
 import { hogFace, hogHead, hogKit } from '../pixel-road/sprites'
 import { Art } from './art'
@@ -457,6 +458,56 @@ const MORE: Partial<Record<BikeLook['frame'], Draw>> = {
     )
     art.line(28, g - 24, 34, g - 36, TAPE, 2)
     art.line(30, g - 38, 38, g - 35, SADDLE, 3)
+    art.outline(NIGHT)
+  },
+  // (Operation Hoarfrost's, which is earned and never sold: a panel's camo is laid over its own pixels)
+  snowmobile(art, b, g) {
+    const dark = hex('#323a41')
+    const rubber = hex(HOARFROST_KIT.rubber)
+    const grey = hex(HOARFROST_KIT.slate)
+    const camo = (pts: Vec[]) => {
+      const p = new Art(art.w, art.h)
+      p.poly(pts, hex(b.colour))
+      for (let y = 0; y < p.h; y++)
+        for (let x = 0; x < p.w; x++) {
+          const c = p.px[y * p.w + x]! >>> 24 ? snowCamo(x * 0.7, y * 0.7) : null
+          if (c) p.dot(x, y, hex(c))
+        }
+      art.paste(p)
+    }
+    // the track under the tunnel, with its rollers and lugs
+    art.poly([[38, g - 11], [66, g - 11], [69, g - 6], [66, g - 2], [44, g - 2]], rubber)
+    for (let x = 45; x < 68; x += 3) art.dot(x, g - 1, rubber)
+    for (const [x, r] of [[64, 3], [56, 2], [48, 2]] as const) {
+      art.ellipse(x, g - 5, r, r, hex(b.trim))
+      art.dot(x, g - 5, HUB)
+    }
+    // the tunnel, the running board, the flap, the rack with its bedroll and the tail lamp
+    art.poly([[30, g - 17], [68, g - 17], [67, g - 11], [32, g - 11]], dark)
+    camo([[32, g - 19], [69, g - 19], [69, g - 17], [32, g - 17]])
+    art.line(34, g - 10, 58, g - 10, STEEL, 1)
+    art.line(69, g - 15, 70, g - 7, rubber, 1)
+    art.line(59, g - 21, 70, g - 21, dark, 1)
+    camo([[61, g - 28], [67, g - 28], [69, g - 25], [67, g - 22], [61, g - 22], [59, g - 25]])
+    art.line(64, g - 28, 64, g - 22, grey, 1)
+    art.rect(69, g - 19, 2, 2, hex('#d23a2f'))
+    // the long seat, stepped up behind
+    art.poly([[32, g - 23], [45, g - 23], [48, g - 26], [57, g - 26], [58, g - 19], [32, g - 19]], SADDLE)
+    // the belly and the cowl, with its vents and lamp
+    art.poly([[8, g - 13], [33, g - 13], [30, g - 8], [13, g - 8]], dark)
+    camo([[33, g - 13], [33, g - 27], [28, g - 32], [19, g - 29], [9, g - 21], [6, g - 16], [8, g - 12]])
+    for (const y of [g - 16, g - 19, g - 22]) art.line(20, y, 27, y, dark, 1)
+    art.line(8, g - 20, 13, g - 24, dark, 2)
+    art.line(8, g - 20, 11, g - 22, hex('#fff6d8'), 1)
+    // the screen and the bars
+    art.line(20, g - 30, 26, g - 39, hex('#7fa3bd'), 2)
+    art.line(28, g - 31, 31, g - 38, TAPE, 2)
+    art.line(28, g - 39, 35, g - 37, rubber, 3)
+    // the near ski, its strut and spring
+    art.line(20, g - 10, 16, g - 4, STEEL, 2)
+    art.line(22, g - 11, 18, g - 5, hex(b.colour), 1)
+    path(art, [[28, g - 1], [7, g - 1], [3, g - 4], [1, g - 8]], dark, 2)
+    art.rect(13, g - 4, 7, 2, rubber)
     art.outline(NIGHT)
   },
   horse(art, b, g) {

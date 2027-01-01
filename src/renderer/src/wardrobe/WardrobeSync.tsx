@@ -48,7 +48,7 @@ export function WardrobeSync() {
     if (!base) return
     const { sex: profileSex, ...rest } = base
     // the brainrot set never opens on the iPhone, where its word does nothing (core/wardrobe/secret.ts)
-    const data = { ...rest, secrets: isNative() ? wardrobe.secrets.filter((s) => s !== MOG_SECRET) : wardrobe.secrets, bought }
+    const data = { ...rest, phone: isNative(), secrets: isNative() ? wardrobe.secrets.filter((s) => s !== MOG_SECRET) : wardrobe.secrets, bought }
     const unlocks = unlocksOf(data)
     const prev = wardrobeStore.getState()
     // the same objects while nothing in them changes, so nothing downstream redraws for nothing: the outfit, the body

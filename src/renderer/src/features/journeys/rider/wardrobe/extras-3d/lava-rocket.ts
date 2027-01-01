@@ -182,6 +182,8 @@ const SPOTS: Readonly<Partial<Record<BikeLook['frame'], P3>>> = {
   warhog: [0, 1.36, -0.72],
   // bolted on behind the car's floor, clear of the driver's legs
   chariot: [0, 0.5, -0.67],
+  // strapped on over the bedroll
+  snowmobile: [0, 0.79, -1.06],
   // low on the back of the cab, and cold there
   rickshaw: [0, 0.62, -1.42],
 }

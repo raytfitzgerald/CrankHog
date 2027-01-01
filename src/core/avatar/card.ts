@@ -79,12 +79,12 @@ export const cardMustache = (card: AvatarCard | null, now: number): boolean => !
 
 /**
  * The look to draw for a card (the default rider when there's none), with a friend's mustache while it's on (`now`, the
- * clock, ms). On the iPhone (`phone`), anything behind a secret the iPhone never has (the shop's secret rider, catalog.ts
- * `secret`) is worn as that slot's default, as the rider's own would be there.
+ * clock, ms). On the iPhone (`phone`), anything the iPhone never has (the shop's secret rider, catalog.ts `secret`, and
+ * Hoarfrost's rifle, `noPhone`) is worn as that slot's default, as the rider's own would be there.
  */
 export function cardLook(card: AvatarCard | null, accent: string, opts: { phone?: boolean; now?: number } = {}): Look {
   if (!card) return resolveLook({}, accent)
-  const outfit = opts.phone ? Object.fromEntries(Object.entries(card.outfit).filter(([, id]) => !itemById(id)?.secret)) : card.outfit
+  const outfit = opts.phone ? Object.fromEntries(Object.entries(card.outfit).filter(([, id]) => !itemById(id)?.secret && !itemById(id)?.noPhone)) : card.outfit
   const look = withPetFed(withPetHat(resolveLook(outfit, accent, cardBody(card)), card.petHat ?? null), card.petFed ?? 0)
   return cardMustache(card, opts.now ?? Date.now()) ? { ...look, mustache: true } : look
 }

@@ -40,6 +40,8 @@ export interface UnlockInput {
   minutesFrom?: 'rides' | 'all'
   /** Wardrobe items bought with Hogbucks (the `bought` unlock), as the database says. */
   bought?: ReadonlySet<string>
+  /** The iPhone build, where a `noPhone` item never opens, so one earned on a Mac is neither listed nor worn there. */
+  phone?: boolean
 }
 
 export interface Progress {
@@ -173,6 +175,7 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
   const unlocked = new Set<string>()
   const progress: Record<string, Progress> = {}
   for (const item of CATALOG) {
+    if (input.phone && item.noPhone) continue
     // a bought item behind a secret opens only once that's found too (never on the iPhone, which leaves the secret out)
     const s = item.unlock.kind === 'bought' ? { open: (input.bought?.has(item.id) ?? false) && (!item.secret || input.secrets.includes(item.secret)), progress: null } : standing(item.unlock)
     if (s.open) unlocked.add(item.id)

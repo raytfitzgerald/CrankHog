@@ -86,5 +86,6 @@ export { CROWN_ART, CROWN_K, CROWN_WORDS, crownBanner, crownWords, fedOf, PET_FU
 export { PET_NAME_MAX, petCalled, petNameProblem, petNoun, tidyPetName } from './pet-name'
 export { computeUnlocks, hatchAtS, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'
 export { DESERT, DESERT_KIT } from './desert'
+export { HOARFROST_KIT } from './hoarfrost'
 export { MOUNTAINEER } from './mountaineer'
 export { glows, LAVA_LAG_S, LAVAWALKER, LAVAWALKER_KIT, lavaHeat, lavaRocketBurn } from './lavawalker'
