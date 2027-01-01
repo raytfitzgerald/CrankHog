@@ -9,6 +9,8 @@ import { countryMaterial, type CountryUniforms } from '../country-shaders'
 
 /** How far left of the way it's laid, and how high it hangs at its anchors. */
 export const ROPE_LEFT_M = 0.72
+/** The rope down, right of the way: still on the trodden snow, as the banks beside it would swallow it here and there. */
+const GREEN_RIGHT_M = 0.85
 const ANCHOR_M = 24
 const ANCHOR_UP_M = 0.62
 const SAG_UP_M = 0.3
@@ -86,7 +88,8 @@ export const lineMaterial = (u: CountryUniforms, hold: RopeHold): THREE.MeshLamb
       name: 'everest-lines',
       uniforms: { ropeAt: hold.at, ropePull: hold.pull },
       vertexHead: 'attribute float thick;varying float vAlong;uniform vec2 ropeAt;uniform vec3 ropePull;',
-      vertex: `{vec3 w=(modelMatrix*vec4(position,1.)).xyz;transformed+=objectNormal*max(thick,length(w-eye)*.00105);vAlong=dot(w,vec3(1.,1.3,.8));if(abs(thick-${ROPE_R})<.0002)transformed+=ropePull*clamp((11.-distance(vec2((w.x-frame.x)/frame.w,frame.z-w.z),ropeAt))/9.6,0.,1.);}`,
+      // a rope lies down in the snow where the view would go through it, rather than being cut off in the air
+      vertex: `{vec3 w=(modelMatrix*vec4(position,1.)).xyz;transformed+=objectNormal*max(thick,length(w-eye)*.00105);vAlong=dot(w,vec3(1.,1.3,.8));if(abs(thick-${ROPE_R})<.0002)transformed+=ropePull*clamp((11.-distance(vec2((w.x-frame.x)/frame.w,frame.z-w.z),ropeAt))/9.6,0.,1.);if(thick<.01)transformed.y-=.8*smoothstep(3.6,1.4,distance(w.xz,eye.xz));}`,
       head: 'varying float vAlong;uniform float sunBack;',
       // the twist of it, close by
       colour: 'diffuseColor.rgb*=1.-.28*step(.5,fract(vAlong*26.))*exp(-length(vWorld-eye)/9.);',
@@ -146,7 +149,7 @@ export class Ropes {
         const at = Math.min(m, b)
         red.push(ropeAt(path, at))
         // two lines through the icefall and up the Lhotse Face: one up, one down
-        green.push(ropeAt(path, at, -1.25, ropeUpAt(at + 9) * 0.5))
+        green.push(ropeAt(path, at, -GREEN_RIGHT_M, ropeUpAt(at + 9)))
       }
       parts.push(line(red, from, ROPE_R, RED))
       if (a < ICEFALL[1] || (a > 7_340 && a < 9_900)) parts.push(line(green, from, 0.0065, GREEN))

@@ -20,7 +20,7 @@ const FINE_SIZE = 1.6
 const ROOM = 420
 /** Wider than it's high by this much, a stone lies along the hillside, most of the way over to it. */
 const FLAT = 0.75
-const LIES = 0.8
+const LIES = 0.95
 const UP = new THREE.Vector3(0, 1, 0)
 const CORNERS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const
 
@@ -160,7 +160,8 @@ export class Broken {
   private under(seat: Seat): number | null {
     const { b } = seat
     if (b.from !== undefined) return b.from
-    const r = b.size * 0.36
+    const flat = b.high < FLAT && b.of !== ICE_BLOCK
+    const r = b.size * (flat ? 0.48 : 0.36)
     let [low, east, north] = [Infinity, 0, 0]
     for (const [dx, dy] of CORNERS) {
       const z = this.c.groundAt(b.x + dx * r, b.y + dy * r)
@@ -170,10 +171,14 @@ export class Broken {
       north += (dy * z) / (4 * r)
     }
     const mid = this.c.groundAt(b.x, b.y)!
-    if (b.high < FLAT && b.of !== ICE_BLOCK) {
+    if (flat) {
       seat.east = east * LIES
       seat.north = north * LIES
-      return mid - (1 - LIES) * Math.hypot(east, north) * r
+      // down by as much as the ground falls away from under it, and more the steeper it is: none sticks out of a wall
+      let gap = 0
+      for (const [dx, dy] of CORNERS) gap = Math.min(gap, this.c.groundAt(b.x + dx * r, b.y + dy * r)! - mid - (dx * east + dy * north) * r)
+      const steep = Math.hypot(east, north)
+      return mid + gap - b.size * (0.24 * Math.min(1, steep) + 0.9 * Math.max(0, steep - 1.35))
     }
     return Math.max(low + 0.12 * (mid - low), mid - b.size * b.high * 0.75)
   }
