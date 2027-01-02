@@ -48,6 +48,12 @@ export function roadPath(country: Country, points: readonly RoutePoint[], lapM: 
 export const bend = (a: number, b: number, c: number, d: number, t: number): number =>
   b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
 
+/**
+ * The points either side of one closer than this many steps, and the way turns back on itself there. They're on top of each
+ * other at Everest's summit and at Base Camp; the tightest bend of any road is Cindermaw's, at 0.94.
+ */
+export const TURNS_BACK = 0.5
+
 export interface PathSpot {
   x: number
   y: number
@@ -75,7 +81,7 @@ export function pathAt(path: RoadPath, m: number): PathSpot {
   }
   // at a summit the way turns back on itself: a curve through that would stand over the ground, which is cut straight from
   // point to point, and right on the turn it goes nowhere at all
-  const turnsAt = (j: number) => Math.hypot(v(j - 1, 0) - v(j + 1, 0), v(j - 1, 1) - v(j + 1, 1)) < path.stepM
+  const turnsAt = (j: number) => Math.hypot(v(j - 1, 0) - v(j + 1, 0), v(j - 1, 1) - v(j + 1, 1)) < path.stepM * TURNS_BACK
   const straight = turnsAt(i) || turnsAt(i + 1)
   const leg = (axis: number) => v(i + 1, axis) - v(i, axis)
   const spot = (axis: number) => (straight ? v(i, axis) + leg(axis) * t : on(axis))
