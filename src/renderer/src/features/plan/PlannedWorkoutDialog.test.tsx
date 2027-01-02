@@ -147,4 +147,16 @@ describe('what a planned session is, and marking it done', () => {
     render(<PlannedWorkoutDialog entry={e} status="today" onClose={() => undefined} />)
     expect((await screen.findByTestId('planned-garmin-why')).textContent).toMatch(/Only bike workouts, runs, swims/)
   })
+
+  it('says where Send to Garmin goes in a line, and the rest behind an i', async () => {
+    window.crankhog = { invoke: vi.fn(async (c: string) => (c === 'garmin' ? { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 1 } } : { configured: false })), on: () => () => undefined, send: () => undefined } as unknown as typeof window.crankhog
+    const e = await scheduleSession(today, 'run', 'Long run', { text: '- 90m Z2 HR', durationS: 5400 })
+    render(<PlannedWorkoutDialog entry={e} status="today" onClose={() => undefined} />)
+    const info = await screen.findByTestId('planned-garmin-info')
+    expect(screen.getByText('Garmin’s privacy policy')).toBeTruthy()
+    expect(screen.queryByTestId('planned-garmin-notice')).toBeNull()
+    fireEvent.click(info)
+    expect(info.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByTestId('planned-garmin-notice').textContent).toMatch(/Its name, day, steps and notes go to Garmin/)
+  })
 })
