@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.33.0',
+    title: 'Everest, on foot: the real South Col route from Base Camp to the summit and back.',
+    points: [
+      'Climb roped in through the Khumbu Icefall, up the Lhotse Face and over the Hillary Step, every metre where it is on the mountain.',
+      'It opens once you’ve earned the mountaineer’s kit, and you climb in all of it. At 2 W/kg the top is about 3 hours away.',
+      'Reach the summit in one ride for the summit suit, and get back down to Base Camp for prayer flags on your bike.',
+      'Milestone lines give miles in imperial units, and W′ balance stays blank while your FTP is only a guess.',
+    ],
+  },
+  {
     version: '2.32.0',
     title: 'Two more nature routes: Rustback Canyon, a red rock desert, and Cindermaw Island, a volcano.',
     points: [
