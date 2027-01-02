@@ -1,4 +1,5 @@
 import { topM } from '@core/nature/everest'
+import { teamApartM } from '@core/nature/everest/team'
 import * as THREE from 'three'
 import type { Extras, ExtrasFrame, KitContext, RopeGrip } from '../kits'
 import { Broken } from './broken'
@@ -8,6 +9,7 @@ import { FarRanges } from './far'
 import type { EverestOwn } from './ground'
 import { Life } from './life'
 import { lineMaterial, Ropes, type RopeHold } from './ropes'
+import { TeamRope } from './team-rope'
 
 /** How far along to look for where the camera is now, before looking everywhere. */
 const LOOK_M = 240
@@ -23,6 +25,7 @@ export class EverestExtras implements Extras {
   private readonly camps: Camps
   private readonly life: Life
   private readonly lip: THREE.Group
+  private readonly roped: TeamRope
   private readonly lines: THREE.Material
   private readonly top: number
   private m = 0
@@ -40,7 +43,8 @@ export class EverestExtras implements Extras {
     this.camps = new Camps(c, c.path, this.top, own.seconds, this.lines)
     this.life = new Life(c, this.top)
     this.lip = cornice(c.path, this.top, c.u)
-    this.group.add(this.far.group, this.broken.group, this.ropes.group, this.camps.group, this.life.group, this.lip)
+    this.roped = new TeamRope(c, this.lines)
+    this.group.add(this.far.group, this.broken.group, this.ropes.group, this.camps.group, this.life.group, this.lip, this.roped.mesh)
   }
 
   lit(): void {}
@@ -49,6 +53,11 @@ export class EverestExtras implements Extras {
     if (at) this.hand.at.value.set(at.m, at.from, at.to)
     if (at) this.hand.pull.value.copy(at.pull)
     else this.hand.pull.value.set(0, 0, 0)
+  }
+
+  team(ties: readonly THREE.Vector3[]): void {
+    this.roped.update(ties, teamApartM(this.c.path, this.m))
+    this.life.teamM = (ties.length - 1) * teamApartM(this.c.path, this.m)
   }
 
   /** How far up the way is nearest. Down is the same way, so the first half of the line is all there is to look at. */
@@ -86,6 +95,7 @@ export class EverestExtras implements Extras {
     this.ropes.dispose()
     this.camps.dispose()
     this.life.dispose()
+    this.roped.dispose()
     for (const mesh of this.lip.children as THREE.Mesh[]) {
       mesh.geometry.dispose()
       ;(mesh.material as THREE.Material).dispose()

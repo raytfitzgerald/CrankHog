@@ -202,6 +202,11 @@ export class Climber {
     return this.hold.on ? this.hold : null
   }
 
+  /** Where the harness is, for a rope to somebody else: into `at`, in the scene. */
+  waist(at: THREE.Vector3): THREE.Vector3 {
+    return this.rig.bone('pelvis').getWorldPosition(at)
+  }
+
   /** The rig is where it stands already, upright, facing the way it's going. */
   update(dt: number, f: ClimberFrame): void {
     const { rig } = this

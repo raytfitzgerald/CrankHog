@@ -56,6 +56,8 @@ export class Life {
   private readonly people: People
   private readonly powder: Powder
   private readonly parties = new Parties()
+  /** How far ahead of the rider their rope team goes, m. */
+  teamM = 0
   private readonly stood: readonly Stood[]
   private dir: 1 | -1 = 1
   /** The furthest they've come that way, to tell when they've turned round. */
@@ -80,10 +82,10 @@ export class Life {
     else if (Math.abs(m - this.most) > TURNED_M) [this.dir, this.most] = [this.dir > 0 ? -1 : 1, m]
     const dt = Math.max(0, Math.min(0.25, seconds - (this.before ?? seconds)))
     this.before = seconds
-    this.parties.update(m, this.dir, dt)
+    this.parties.update(m, this.dir, dt, this.teamM)
     const { path } = this.c
     const all: Person[] = []
-    for (const p of this.parties.climbers(m, this.dir)) {
+    for (const p of this.parties.climbers(m, this.dir, this.teamM)) {
       const way = pathAt(path, p.m)
       const at = beside(path, p.m, p.off)
       const ground = p.ladder ? way.z + LADDER_UP_M : this.c.groundAt(at.x, at.y)

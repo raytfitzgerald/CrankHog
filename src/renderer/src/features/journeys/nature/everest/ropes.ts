@@ -56,7 +56,7 @@ export function ropeAt(path: RoadPath, m: number, left = ROPE_LEFT_M, up = ropeU
 }
 
 /** How far along something that isn't the climber's rope is. The rope down counts from under nothing, so the two are never one. */
-const NO_ROPE = 1e7
+export const NO_ROPE = 1e7
 
 /** A line with sides, each point knowing the way out from its middle so the shader can keep it thick enough to see. */
 function line(at: readonly THREE.Vector3[], from: THREE.Vector3, radius: number, colour: number, along?: readonly number[]): THREE.BufferGeometry {

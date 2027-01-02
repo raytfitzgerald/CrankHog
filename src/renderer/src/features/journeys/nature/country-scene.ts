@@ -410,6 +410,14 @@ export class CountryScene {
     this.extras?.hold?.(at)
   }
 
+  /** The rope between a team, `ties` where each is tied in, in the scene (moved into the country's metres here). Once the frame's been placed (`update`). */
+  team(ties: readonly THREE.Vector3[]): void {
+    if (!this.extras?.team) return
+    const e = this.group.matrix.elements
+    for (const t of ties) t.set((t.x - e[12]!) / e[0]!, t.y - e[13]!, t.z - e[14]!)
+    this.extras.team(ties)
+  }
+
   /** How much of the sun gets to a place past the mountains, never quite none. */
   sunOn(x: number, y: number): number {
     return this.shade ? Math.max(IN_SHADE, sunAt(this.shade, this.country.boxM, x, y)) : 1

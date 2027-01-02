@@ -52,6 +52,8 @@ export interface Extras {
   lit: (look: CountryLook, plain: boolean) => void
   /** A climber has hold of a rope, or nobody has. */
   hold?: (at: RopeGrip | null) => void
+  /** Where each of a rope team is tied in, the rider first, in the country's metres (x east, y up, z south); nobody else, and there's no rope. */
+  team?: (ties: readonly THREE.Vector3[]) => void
   dispose: () => void
 }
 

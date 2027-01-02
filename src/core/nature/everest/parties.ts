@@ -50,14 +50,17 @@ interface Party {
 
 const ladderAt = (m: number) => CREVASSES.find((c) => Math.abs(c.m - m) < c.wide / 2 + LADDER_ENDS_M)
 
+/** How far somebody's from the rider at `m` and everyone roped to them, up to `teamM` ahead. */
+const offTeam = (at: number, m: number, dir: 1 | -1, teamM: number): number => Math.max(0, (m - at) * dir, (at - m) * dir - teamM)
+
 export class Parties {
   readonly all: Party[] = []
   private next: number | null = null
   private made = 0
   private last: number | null = null
 
-  /** `m` is how far up the way the rider is, `dir` 1 going up and -1 coming down, `dt` seconds (0 under Reduce Motion). */
-  update(m: number, dir: 1 | -1, dt: number): void {
+  /** `m` is how far up the way the rider is, `dir` 1 going up and -1 coming down, `dt` seconds (0 under Reduce Motion), and `teamM` how far ahead of them their rope team goes. */
+  update(m: number, dir: 1 | -1, dt: number, teamM = 0): void {
     if (this.last !== null && Math.abs(m - this.last) > 200) {
       this.all.length = 0
       this.next = null
@@ -77,10 +80,9 @@ export class Parties {
     for (let i = this.all.length - 1; i >= 0; i--) {
       const p = this.all[i]!
       const near = Math.abs(p.m - m)
-      const tail = Math.abs(p.m - p.way * APART_M * (p.many - 1) - m)
       const ahead = ladderAt(p.m + p.way * 0.6)
       const held = !!ahead && !ladderAt(p.m) && Math.abs(ahead.m - m) < LADDER_CLEAR_M
-      const stop = held || Math.min(near, tail) < ASIDE_FROM_M || (p.m - m) * (p.m - p.way * APART_M * (p.many - 1) - m) < 0
+      const stop = held || Math.min(offTeam(p.m, m, dir, teamM), offTeam(p.m - p.way * APART_M * (p.many - 1), m, dir, teamM)) < ASIDE_FROM_M || (p.m - m) * (p.m - p.way * APART_M * (p.many - 1) - m) < 0
       // on a ladder there's nowhere to stop
       const on = Array.from({ length: p.many }, (_, k) => ladderAt(p.m - p.way * APART_M * k)).some(Boolean)
       const want = stop && !(on && !held) ? 0 : 1
@@ -92,13 +94,13 @@ export class Parties {
     }
   }
 
-  /** Each of them, and where they stand for a rider at `m` going `dir`. */
-  climbers(m: number, dir: 1 | -1): PartyClimber[] {
+  /** Each of them, and where they stand for a rider at `m` going `dir`, their team `teamM` ahead. */
+  climbers(m: number, dir: 1 | -1, teamM = 0): PartyClimber[] {
     return this.all.flatMap((p) =>
       Array.from({ length: p.many }, (_, k) => {
         const at = p.m - p.way * APART_M * k
         const ladder = !!ladderAt(at)
-        const aside = ladder ? 0 : smooth(ASIDE_FROM_M, ASIDE_BY_M, Math.abs(at - m))
+        const aside = ladder ? 0 : smooth(ASIDE_FROM_M, ASIDE_BY_M, offTeam(at, m, dir, teamM))
         // the rider has the rope on the left going up and on the right coming down, so they go to the other side
         const own = p.way > 0 ? -0.05 : 0.15
         return { m: at, off: own + (dir * ASIDE_M - own) * aside, way: p.way, going: p.going, walked: p.walked + k * 1.7, ladder, seed: p.seed * 7 + k }

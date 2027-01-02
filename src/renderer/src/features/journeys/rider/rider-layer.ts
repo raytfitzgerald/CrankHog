@@ -128,6 +128,8 @@ export interface FriendOnRoad {
   placed: Placed
   /** Where they are along the course, m. */
   atM?: number
+  /** On foot: how far right of the way, m. */
+  sideM?: number
 }
 
 /** Where a friend's name tag goes on the map's canvas, px from its top left. */
@@ -885,14 +887,15 @@ export function riderLayer(
 
   /** Everyone on foot, where the way is climbed rather than ridden. */
   const climbers = new Map<RiderRig, Climber>()
-  const climb = (rig: RiderRig, p: Placed, dt: number, country: CountryScene, atM: number, waving = false) => {
+  const climb = (rig: RiderRig, p: Placed, dt: number, country: CountryScene, atM: number, waving = false, sideM = 0) => {
     let c = climbers.get(rig)
     if (!c) climbers.set(rig, (c = new Climber(rig, country.path, country.path.lapM / 2)))
     local(p.lon, p.lat, p.ele, rig.root.position)
     // in the trodden way itself: the map's line of it cuts its bends a little differently
     const at = country.spot(p.lon, p.lat)
     const way = pathAt(country.path, atM)
-    const [dx, dy] = [way.x - at.x, way.y - at.y]
+    const facing = (p.heading * Math.PI) / 180
+    const [dx, dy] = [way.x + Math.cos(facing) * sideM - at.x, way.y - Math.sin(facing) * sideM - at.y]
     if (Math.hypot(dx, dy) < 2.5) {
       rig.root.position.x += dx
       rig.root.position.z -= dy
@@ -903,6 +906,12 @@ export function riderLayer(
     c.update(dt, { m: atM, speedMps: p.speedMps, cadence: p.cadence, effort: p.effort, waving, still: reducedMotion() })
     return c
   }
+  /** Where the rider and each friend on their rope is tied in, the rider first. */
+  const tiedIn = (): THREE.Vector3[] =>
+    [rider, ...(frame?.friends ?? []).map((f) => friendRigs.get(f.id)?.rig ?? null)].flatMap((rig) => {
+      const c = rig && climbers.get(rig)
+      return c ? [c.waist(new THREE.Vector3())] : []
+    })
   const letGo = (rig: RiderRig | null) => {
     if (!rig) return
     climbers.get(rig)?.dispose()
@@ -1490,7 +1499,7 @@ export function riderLayer(
         const e = friendRigs.get(f.id)
         if (!e?.rig) continue
         e.rig.root.visible = true
-        if (onFoot) climb(e.rig, f.placed, dt, onFoot, f.atM ?? frame.atM)
+        if (onFoot) climb(e.rig, f.placed, dt, onFoot, f.atM ?? frame.atM, frame.waving, f.sideM)
         else place(e.rig, f.placed, dt)
         e.extras?.update(dt, { speedMps: f.placed.speedMps, effort: f.placed.effort, gradePct: f.placed.gradePct, moving: f.placed.speedMps > 0.2, still, narrow: narrowAt(f.placed) })
       }
@@ -1645,6 +1654,7 @@ export function riderLayer(
         const gl = renderer.getContext()
         gl.depthRange(0, 1)
         land.scene.update(a, camAt, { amount: shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3, fog: moments.fog, sunBack: 1 / lit, seconds: wind })
+        if (onFoot) onFoot.team(tiedIn())
         sunShadow.draw(renderer, scene, WHOLE_DEPTH)
         land.scene.takePictures(renderer, scene, camera, shadowPx >= 2048)
         renderer.setViewport(0, 0, canvas.width, canvas.height)

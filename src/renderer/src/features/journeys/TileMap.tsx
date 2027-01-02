@@ -19,6 +19,7 @@ import { SUMMIT_REST_S } from '@core/journeys/expedition'
 import { sampleAt } from '@core/routes/lookup'
 import type { RoutePoint } from '@core/routes/model'
 import { countryOf, fromCountry, pathAt, roadPath } from '@core/nature'
+import { teamPlaces } from '@core/nature/everest/team'
 import { ENGINE_TICK_MS } from '@core/ride/live-engine'
 import { MAP_STYLE_BASE, TERRAIN_ATTRIBUTION, TERRAIN_MAX_ZOOM, TERRAIN_TILES } from '@shared/map-tiles'
 import { useTheme, type Theme } from '../../app/theme'
@@ -144,8 +145,6 @@ const SUMMIT_LOOK_M = -7
 const SUMMIT_WAVE_S = 4
 /** How long turning to the way down takes, ms. */
 const SUMMIT_LEAVE_MS = 3_000
-/** Friends climbing the same rope: the first this far ahead, and each this far past the one before, m. */
-const CLIMB_APART_M = 4.5
 const CATCH_UP_S = 3
 /** Further than this from where the ticks put them (the ride started, or the position jumped), the drawn rider is moved straight there, m. */
 const SNAP_M = 25
@@ -1316,23 +1315,28 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       {
         const theirs = watchedRef.current
         let k = 0
+        // on a mountain they're the rider's rope team, ahead of them on a rope of their own
+        const half = nature ? nature.path.lapM / 2 : 0
+        const team = onFoot && nature ? teamPlaces(nature.path, m, MAX_ON_ROAD) : null
         for (const g of (theirs ? (theirs.beside ?? []) : friendsOutWith(rideStore.getState().rideId)).slice(0, MAX_ON_ROAD)) {
           const own = theirs ? (theirs.lookOf?.(g.userId) ?? null) : friendLookOf(g.userId)
           if (!own) continue
           const look = onFoot ? climbingLook(own) : own
+          const roped = team?.[k]
           const spot = friendSpot3d(k++, FRIEND_RIGHT_M, FRIEND_LEFT_M)
           const on = worm?.others(spot.alongM, spot.sideM)
-          const fm = onFoot ? Math.min(course.lengthM, m + k * CLIMB_APART_M) : m + dir * (on?.alongM ?? spot.alongM)
+          const fm = roped ? roped.atM : m + dir * (on?.alongM ?? spot.alongM)
           // they keep to the road while the rider's off over the lava
-          const theirWay = onFoot || (lava && off) ? roadHeading(fm, dir) : heading
-          const p = onFoot ? roadAt(fm) : along(roadAt(fm), theirWay + 90, RIDER_LINE_M + (on?.sideM ?? spot.sideM))
+          const theirWay = roped ? roadHeading(fm > half ? Math.max(fm, half + 0.5) : Math.min(fm, half - 0.5), dir) : lava && off ? roadHeading(fm, dir) : heading
+          const p = roped ? along(roadAt(fm), theirWay + 90, roped.sideM) : along(roadAt(fm), theirWay + 90, RIDER_LINE_M + (on?.sideM ?? spot.sideM))
           const rolling = !g.paused && g.watts !== 0
           friends.push({
             id: g.userId,
             look,
             kit: kitOf(look),
             atM: fm,
-            placed: { lon: p[0], lat: p[1], ele: height(fm, p) + (on?.up ?? 0), heading: theirWay, gradePct: rider.grade, speedMps: speed, cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: set(fm) },
+            sideM: roped?.sideM,
+            placed: { lon: p[0], lat: p[1], ele: height(fm, p) + (on?.up ?? 0), heading: theirWay, gradePct: rider.grade, speedMps: speed * (roped?.pace ?? 1), cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: set(fm) },
           })
         }
       }
