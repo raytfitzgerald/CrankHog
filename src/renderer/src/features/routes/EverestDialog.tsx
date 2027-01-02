@@ -120,7 +120,7 @@ export function EverestDialog({ course, onClose, onNotice, onTuskhorn }: { cours
               </Button>
             </div>
           ) : (
-            <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className={`flex flex-wrap justify-between gap-4 ${standing.ready ? 'items-center' : 'items-end'}`}>
               {standing.ready ? (
                 <p className="flex items-center gap-2 text-sm">
                   <Check className="size-4 text-good" aria-hidden /> The whole outfit is on

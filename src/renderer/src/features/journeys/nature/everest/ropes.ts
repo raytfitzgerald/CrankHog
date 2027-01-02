@@ -105,8 +105,8 @@ export const lineMaterial = (u: CountryUniforms, hold: RopeHold): THREE.MeshLamb
       name: 'everest-lines',
       uniforms: { ropeAt: hold.at, ropePull: hold.pull },
       vertexHead: 'attribute float thick,along;varying float vAlong;uniform vec3 ropeAt;uniform vec3 ropePull;',
-      // a rope lies down in the snow where the view would go through it, and a stake, rather than being cut off in the air
-      vertex: `{vec3 w=(modelMatrix*vec4(position,1.)).xyz;transformed+=objectNormal*max(thick,length(w-eye)*.00105);vAlong=dot(w,vec3(1.,1.3,.8));if(along>ropeAt.y&&along<ropeAt.z)transformed+=ropePull*(along<ropeAt.x?(along-ropeAt.y)/(ropeAt.x-ropeAt.y):(ropeAt.z-along)/(ropeAt.z-ropeAt.x));if(thick<.01)transformed.y-=.8*smoothstep(3.6,1.4,distance(w.xz,eye.xz));if(thick>.016&&thick<.018)transformed.y-=2.8*smoothstep(3.,2.,distance(w.xz,eye.xz));}`,
+      // a rope lies down in the snow where the view would go through it, and a stake with the knot on it, rather than being cut off in the air
+      vertex: `{vec3 w=(modelMatrix*vec4(position,1.)).xyz;transformed+=objectNormal*max(thick,length(w-eye)*.00105);vAlong=dot(w,vec3(1.,1.3,.8));if(along>ropeAt.y&&along<ropeAt.z)transformed+=ropePull*(along<ropeAt.x?(along-ropeAt.y)/(ropeAt.x-ropeAt.y):(ropeAt.z-along)/(ropeAt.z-ropeAt.x));if(thick<.01)transformed.y-=.8*smoothstep(3.6,1.4,distance(w.xz,eye.xz));if((thick>.016&&thick<.018)||(thick>.029&&thick<.031))transformed.y-=2.8*smoothstep(3.,2.,distance(w.xz,eye.xz));}`,
       head: 'varying float vAlong;uniform float sunBack;',
       // the twist of it, close by
       colour: 'diffuseColor.rgb*=1.-.28*step(.5,fract(vAlong*26.))*exp(-length(vWorld-eye)/9.);',
