@@ -72,8 +72,9 @@ export const everestGround = (shared: CountryUniforms, _: GroundUniforms, own: E
       float gully=(A.g*255.-128.)/127.;
       float hollow=(texture2D(hollows,P/boxM+.5).r*255.-128.)/127.;
       float n1=texture2D(plain,P/9920.).b,n2=texture2D(plain,P/1504.+.21875).b;
-      // (where one way of laying it over the rock meets the other, grain by grain)
-      bool ew=abs(N.x)*(1.+(texture2D(noise,vec2(P.x+P.y*.6,H)*.72).b-.5)*1.1)>abs(N.z);
+      // (where one way of laying it over the rock meets the other the rock's split, one face from the next: grain by grain it looked like crumbs)
+      vec3 lie=normalize(N+broad*1.5);float turned=abs(lie.x)*(1.+(texture2D(noise,vec2(P.x+P.y*.6,H)/61.).b-.5)*.5)-abs(lie.z);
+      bool ew=turned>0.;float split=dist<400.?smoothstep(.022+1.5*fwidth(turned),0.,abs(turned)):0.;
       vec2 F=ew?vec2(P.y,H):vec2(P.x,H);
       {vec3 a=dFdx(vWorld),b=dFdy(vWorld);dX=ew?vec2(-a.z,a.y):vec2(a.x,a.y);dY=ew?vec2(-b.z,b.y):vec2(b.x,b.y);}
       float wall=smoothstep(.20,.40,slope);
@@ -134,7 +135,7 @@ export const everestGround = (shared: CountryUniforms, _: GroundUniforms, own: E
         float some=smoothstep(.35,.65,n4*.5+r1*.5);
         float crack=smoothstep(.030,.0,abs(joint-.47))*.6*some+smoothstep(.025,.0,abs(r1-.5))*.35*some+smoothstep(.05,.0,abs(n3-.47))*.3*exp(-dist/320.)*some;
         rock*=mix(1.,.62+.8*mix(near(P,2.3).b,face(F,vec2(.21,.34)).b,wall),close);rock*=.72+.56*n4;
-        rock*=1.-min(crack,1.)*.68*smoothstep(.08,.24,slope);
+        rock*=1.-min(crack+split,1.)*.68*smoothstep(.08,.24,slope);
         // loose stones on what's flat: the rubble Base Camp stands on
         float st=near(P,1./1.7).a,st2=near(P,1./.5).b;
         vec3 rubble=mix(vec3(.13,.12,.112),vec3(.42,.395,.365),smoothstep(.25,.75,n3*.4+st*.35+st2*.3))*(1.-.55*smoothstep(.07,.0,abs(st-.48))*close*.4)*(1.-.45*smoothstep(.07,.0,abs(st2-.5))*close*.4);

@@ -66,7 +66,7 @@ interface Square {
 /** The light's worked out again this often along the way, m, where it moves. */
 const LIGHT_STEP_M = 20
 /** The land's shadows go over in this many strips, this many times. */
-const SUN_STRIPS = 32
+const SUN_STRIPS = 128
 const SUN_PASSES = 6
 const WHITE = new THREE.Color('#ffffff')
 
@@ -301,7 +301,7 @@ export class CountryScene {
   private moveShadows(): void {
     const to = this.sunTo
     const t = this.u.shade.value as THREE.DataTexture | null
-    if (!to || !t || !this.shade || this.frames % 2) return
+    if (!to || !t || !this.shade || this.strip || this.frames % 2) return
     const { px, n } = this.shade
     const rows = Math.ceil(n / SUN_STRIPS)
     const strip = to.step % SUN_STRIPS
@@ -312,10 +312,31 @@ export class CountryScene {
       const d = to.lit[k]! - was
       if (d) px[k * 4] = was + (left === 1 ? d : Math.trunc(d / left))
     }
-    // a row at a time: three sends each range as one line of the picture
-    for (let k = from; k < end; k += n) t.addUpdateRange(k * 4, n * 4)
-    t.needsUpdate = true
+    this.strip = { from: from / n, rows: (end - from) / n, smaller: strip === SUN_STRIPS - 1 }
     if (++to.step >= SUN_STRIPS * SUN_PASSES) this.sunTo = null
+  }
+
+  /**
+   * The strip as one piece, and its smaller copies only once a pass is through. Three would send it a row at a time and
+   * make every smaller copy of the whole picture afresh for each strip, which showed as a slow frame every few.
+   */
+  private sendStrip(renderer: THREE.WebGLRenderer): void {
+    const { strip } = this
+    const t = this.u.shade.value
+    this.strip = null
+    if (!strip || !t || !this.shade) return
+    const { px, n } = this.shade
+    const kept = (renderer.properties.get(t) as { __webglTexture?: WebGLTexture }).__webglTexture
+    // not there yet: it goes up whole, as it is by then
+    if (!kept) return
+    const gl = renderer.getContext() as WebGL2RenderingContext
+    renderer.state.bindTexture(gl.TEXTURE_2D, kept)
+    renderer.state.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    renderer.state.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    renderer.state.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, strip.from, n, strip.rows, gl.RGBA, gl.UNSIGNED_BYTE, px.subarray(strip.from * n * 4, (strip.from + strip.rows) * n * 4))
+    if (strip.smaller) gl.generateMipmap(gl.TEXTURE_2D)
+    renderer.state.unbindTexture()
   }
 
   get exposure(): number {
@@ -538,9 +559,12 @@ export class CountryScene {
   }
 
   private fogged = false
+  /** The rows of the land's shadows that have moved since they were last sent to the graphics card. */
+  private strip: { from: number; rows: number; smaller: boolean } | null = null
 
   /** The tree's picture and the lakes' mirror, taken before the frame itself. `through` is the frame's own projection. */
   takePictures(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, mirrors: boolean): void {
+    this.sendStrip(renderer)
     this.plants.takePictures(renderer)
     this.extras?.takePictures?.(renderer, scene, camera)
     this.water.mirrored.value = 0

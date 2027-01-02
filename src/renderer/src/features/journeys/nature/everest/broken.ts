@@ -21,6 +21,9 @@ const ROOM = 420
 /** Wider than it's high by this much, a stone lies along the hillside, most of the way over to it. */
 const FLAT = 0.75
 const LIES = 0.95
+/** The steepest ground a flat stone lies on, and the least of it that stands out of the ground, next to its size. */
+const STEEPEST = 1.3
+const LEAST_OUT = 0.07
 /** The height of a block that has no ground to stand on, so it isn't drawn. */
 const NOWHERE = -1e4
 const UP = new THREE.Vector3(0, 1, 0)
@@ -56,7 +59,9 @@ const material = (u: CountryUniforms): THREE.MeshLambertMaterial =>
         else{a=vec3(.11,.10,.094);b=vec3(.40,.37,.335);}
         c=mix(a,b,clamp(bed*.45+n1*.4+(vKind.y-.5)*.55+.06,0.,1.));
         c*=.62+.3*bed2+.5*g*mix(.6,1.,near1);c*=mix(1.,.6,smoothstep(.06,.0,abs(j-.48))*(.3+.7*near1));
-        if(of>1.5&&of<2.5)c=mix(c,vec3(.50,.47,.43),smoothstep(.58,.72,n1)*.5);
+        // grain and grit close by: without them its faces looked like glass
+        c*=mix(1.,(.45+1.1*smoothstep(.25,.75,fb(Q*6.3)))*(.6+.8*ns2(Q*19.)),near1*.8);
+        if(of>1.5&&of<2.5)c=mix(c,vec3(.40,.33,.24),smoothstep(.58,.72,n1)*.4);
       }
       // what's fallen on it lies where it's flat enough
       float flat1=N.y+(n1-.5)*.45+(n2-.5)*.2;
@@ -180,8 +185,10 @@ export class Broken {
       let gap = 0
       for (const [dx, dy] of CORNERS) gap = Math.min(gap, this.c.groundAt(b.x + dx * r, b.y + dy * r)! - mid - (dx * east + dy * north) * r)
       const steep = Math.hypot(east, north)
-      if (gap < -0.5 * b.size) return NOWHERE
-      return mid + gap - b.size * (0.24 * Math.min(1, steep) + 0.9 * Math.max(0, steep - 1.35))
+      const down = gap - b.size * 0.15 * Math.min(1, steep)
+      // on a wall it would stick out, and sunk till it only just shows it's a smear of crumbs on the ground: neither is drawn
+      if (gap < -0.5 * b.size || steep > STEEPEST || b.up + b.size * b.high * b.out + down < LEAST_OUT * b.size) return NOWHERE
+      return mid + down
     }
     // on an edge with a drop either side there's nothing for it to stand on: it would hang off into the sky
     return mid - low > b.size * b.high * (b.of === ICE_BLOCK ? 1.1 : 0.62) ? NOWHERE : low + 0.05 * (mid - low)

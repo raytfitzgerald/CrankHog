@@ -2,7 +2,8 @@ import { pathAt, type RoadPath } from '@core/nature'
 import { CREVASSES, ICEFALL } from '@core/nature/everest'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { countryMaterial, type CountryUniforms } from '../country-shaders'
+import { COUNTRY_PLACE, countryMaterial, type CountryUniforms } from '../country-shaders'
+import type { KitContext } from '../kits'
 
 // The fixed rope the climber's clipped to, from the foot of the icefall to the
 // top, and the ladders over the cracks.
@@ -27,6 +28,14 @@ const SEEN_M = 420
 /** Where the rope begins. */
 export const ROPE_FROM_M = ICEFALL[0] - 20
 const FROM_M = ROPE_FROM_M
+/** The snow stamped down round the foot of a stake: how far off one is still worth having, how many that is, and how many find their ground each frame. */
+const HEAP_SEEN_M = 150
+const HEAPS = 40
+const HEAPS_A_FRAME = 3
+/** Where the way's over bare rock, m, as the track has it (ground.ts): nothing there to stamp down. */
+const BARE_ROCK = [[9478, 9768], [10085, 10395], [12496, 12511]] as const
+const UP = new THREE.Vector3(0, 1, 0)
+const SIZE = new THREE.Vector3(1, 1, 1)
 
 /** How high over the way the rope hangs at a distance along it. */
 export function ropeUpAt(m: number): number {
@@ -146,15 +155,55 @@ function ladder(path: RoadPath, c: (typeof CREVASSES)[number], from: THREE.Vecto
   return out
 }
 
+/** Snow stamped down round a stake, with a hollow where the stake's worked loose, and level with the ground at its edge. */
+function heapShape(): THREE.BufferGeometry {
+  const g = new THREE.LatheGeometry([[0.001, 0.05], [0.05, 0.06], [0.1, 0.13], [0.16, 0.12], [0.25, 0.05], [0.36, -0.03], [0.46, -0.14]].map(([r, y]) => new THREE.Vector2(r, y)).reverse(), 12)
+  const at = g.getAttribute('position') as THREE.BufferAttribute
+  for (let i = 0; i < at.count; i++) {
+    const a = Math.atan2(at.getZ(i), at.getX(i))
+    const k = 1 + 0.16 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5)
+    at.setXYZ(i, at.getX(i) * k, at.getY(i), at.getZ(i) * k)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+const heapMaterial = (u: CountryUniforms): THREE.MeshLambertMaterial =>
+  countryMaterial(u, {
+    name: 'everest-heaps',
+    vertexHead: 'varying float vOut;',
+    vertex: 'vOut=length(position.xz);',
+    vertexEnd: 'vWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;',
+    head: `varying float vOut;uniform sampler2D shade;uniform float boxM,sunBack,bare;${COUNTRY_PLACE}`,
+    facing: `vec3 at=placeOf(vWorld);float n=fb2(at.xy*9.);normal=normalize(normalize(normal)+vec3(n-.5,0.,fb2(at.yx*9.+3.)-.5)*1.5);
+      diffuseColor.rgb=mix(vec3(.76,.815,.885)*(.72+.42*n),vec3(.3),bare)*mix(.3,1.,smoothstep(.04,.15,vOut));`,
+    light: 'reflectedLight.directDiffuse*=texture2D(shade,placeOf(vWorld).xy/boxM+.5).r*sunBack;',
+  })
+
 export class Ropes {
   readonly group = new THREE.Group()
   private readonly chunks: { mesh: THREE.Mesh; mid: number }[] = []
+  private readonly stakes: { m: number; x: number; y: number; z: number | null; lie: THREE.Quaternion }[] = []
+  private readonly heaps: THREE.InstancedMesh
+  private readonly at = new THREE.Vector3()
+  private readonly facing = new THREE.Vector3()
+  private readonly turned = new THREE.Quaternion()
+  private readonly m4 = new THREE.Matrix4()
+  private turn = 0
 
   constructor(
+    private readonly c: KitContext,
     path: RoadPath,
     topM: number,
     readonly material: THREE.Material,
   ) {
+    this.heaps = new THREE.InstancedMesh(heapShape(), heapMaterial(c.u), HEAPS)
+    this.heaps.frustumCulled = false
+    this.heaps.receiveShadow = true
+    // one of no size until the first is found, so what it takes to draw them is ready from the start
+    this.heaps.setMatrixAt(0, this.m4.makeScale(0, 0, 0))
+    this.heaps.count = 1
+    this.group.add(this.heaps)
     for (let a = FROM_M; a < topM; a += CHUNK_M) {
       const b = Math.min(topM - 0.6, a + CHUNK_M)
       if (b - a < 1) break
@@ -176,6 +225,7 @@ export class Ropes {
       for (const [left, on] of [[ROPE_LEFT_M, 0], [-GREEN_RIGHT_M, ANCHOR_M - GREEN_ON_M]] as const)
         for (let m = a + on; m < b - 1; m += ANCHOR_M) {
           const top = ropeAt(path, m, left, ANCHOR_UP_M)
+          if (!BARE_ROCK.some(([a, b]) => m > a && m < b)) this.stakes.push({ m, x: top.x, y: -top.z, z: null, lie: new THREE.Quaternion() })
           const head = top.clone().setY(top.y + 0.06)
           parts.push(line([ropeAt(path, m, left, STAKE_DOWN_M), head], from, 0.017, METAL))
           // the knot it's tied with
@@ -197,10 +247,30 @@ export class Ropes {
 
   update(m: number): void {
     for (const c of this.chunks) c.mesh.visible = Math.abs(c.mid - m) < SEEN_M + CHUNK_M / 2
+    // a few a frame look where the ground is, as it comes in finer
+    const near = this.stakes.filter((s) => Math.abs(s.m - m) < HEAP_SEEN_M)
+    for (let k = 0; k < HEAPS_A_FRAME && near.length; k++) {
+      const s = near[this.turn++ % near.length]!
+      s.z = this.c.groundAt(s.x, s.y)
+      // it lies as the slope does
+      const [e, w, no, so] = [this.c.groundAt(s.x + 0.5, s.y), this.c.groundAt(s.x - 0.5, s.y), this.c.groundAt(s.x, s.y + 0.5), this.c.groundAt(s.x, s.y - 0.5)]
+      if (e !== null && w !== null && no !== null && so !== null) s.lie.setFromUnitVectors(UP, this.facing.set(w - e, 1, no - so).normalize()).multiply(this.turned.setFromAxisAngle(UP, s.m))
+    }
+    let n = 0
+    for (const s of near) {
+      if (s.z === null || n >= HEAPS) continue
+      this.heaps.setMatrixAt(n++, this.m4.compose(this.at.set(s.x, s.z, -s.y), s.lie, SIZE))
+    }
+    if (n === 0) this.heaps.setMatrixAt(0, this.m4.makeScale(0, 0, 0))
+    this.heaps.count = Math.max(1, n)
+    this.heaps.instanceMatrix.needsUpdate = true
   }
 
   dispose(): void {
     for (const c of this.chunks) c.mesh.geometry.dispose()
+    this.heaps.geometry.dispose()
+    ;(this.heaps.material as THREE.Material).dispose()
+    this.heaps.dispose()
   }
 }
 

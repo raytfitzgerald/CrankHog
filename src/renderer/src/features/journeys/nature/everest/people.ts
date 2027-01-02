@@ -126,6 +126,9 @@ const material = (u: CountryUniforms): THREE.MeshLambertMaterial =>
     { vertexColors: true },
   )
 
+/** How far boots go into the snow: stood on top of it, they looked to hang over it. */
+const BOOTS_IN_M = 0.06
+
 /** Room for so many people, laid out afresh each frame. */
 export class People {
   readonly mesh: THREE.InstancedMesh
@@ -158,7 +161,7 @@ export class People {
       const a = all[i]!
       const tall = 0.95 + 0.1 * pick(a.seed, 21)
       this.q.setFromAxisAngle(this.p.set(0, 1, 0), -a.heading)
-      this.m4.compose(this.p.set(a.x, a.z, -a.y), this.q, this.s.set(tall, tall, tall))
+      this.m4.compose(this.p.set(a.x, a.z - BOOTS_IN_M, -a.y), this.q, this.s.set(tall, tall, tall))
       this.mesh.setMatrixAt(i, this.m4)
       this.pose.setXYZW(i, a.step, a.going, a.lean, a.roped)
       this.c.set(SUITS[Math.floor(pick(a.seed, 22) * SUITS.length)]!)

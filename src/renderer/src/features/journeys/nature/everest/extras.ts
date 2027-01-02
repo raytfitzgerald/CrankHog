@@ -36,7 +36,7 @@ export class EverestExtras implements Extras {
     this.lines = lineMaterial(c.u, this.hand)
     this.far = new FarRanges(c.u)
     this.broken = new Broken(c, c.path, this.top)
-    this.ropes = new Ropes(c.path, this.top, this.lines)
+    this.ropes = new Ropes(c, c.path, this.top, this.lines)
     this.camps = new Camps(c, c.path, this.top, own.seconds, this.lines)
     this.life = new Life(c, this.top)
     this.lip = cornice(c.path, this.top, c.u)

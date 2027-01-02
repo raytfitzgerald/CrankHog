@@ -47,21 +47,26 @@ export function cornice(path: RoadPath, topM: number, u: CountryUniforms): THREE
         name: 'everest-cornice',
         vertexHead: 'attribute float firm;varying float vFirm;',
         vertex: 'vFirm=firm;',
-        head: `varying float vFirm;uniform float sunBack,bare;${COUNTRY_PLACE}`,
+        head: `varying float vFirm;uniform sampler2D shade;uniform float boxM,sunBack,bare;${COUNTRY_PLACE}`,
         facing: /* glsl */ `
           vec3 at=placeOf(vWorld);float near1=exp(-length(vWorld-eye)/60.);
           float w=fb(vec2(at.x/2.1+at.y/9.,at.z/.5)),s=fb2(vec2(at.z*3.1,at.y/7.));
           vec2 e=vec2(at.x/2.1+at.y/9.,at.z/.5);normal=normalize(normalize(normal)+vec3(fb(e+vec2(.06,0.))-w,(fb(e+vec2(0.,.2))-w)*1.5,0.)*1.6*near1);
           float under=smoothstep(.1,-.5,normal.y);
           diffuseColor.rgb=mix(vec3(.87,.90,.935),vec3(.58,.72,.84),under*.8+.2*smoothstep(.55,.7,s));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3),bare);// it ends in crumbs of snow, not in a thin clear skin: that drew a line along the ridge
-          if(vFirm<.35+.5*(fb(at.xy*2.7)-.5)+.25*(ns(at.xy*9.)-.5))discard;`,
+          // where it starts it's the ridge's own snow, lit as the ridge is: a thin clear skin drew a line along it, and crumbs drew streaks
+          float own=smoothstep(.95,.4,vFirm)*step(0.,normal.y);vec2 gn=texture2D(shade,at.xy/boxM+.5).ba*2.-1.;
+          normal=normalize(mix(normal,vec3(gn.x,sqrt(max(.02,1.-dot(gn,gn))),-gn.y),own));
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.765,.815,.885),vec3(.905,.92,.935),smoothstep(.28,.68,fb(at.xy/14.))),own);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3),bare);
+          if(vFirm<.35+.22*(fb(at.xy*.7)-.5))discard;`,
         light: 'reflectedLight.directDiffuse*=sunBack;reflectedLight.indirectDiffuse+=vec3(.01,.04,.07)*under;',
       },
       { side: THREE.DoubleSide },
     ),
   )
   mesh.position.set(from.x, from.z, -from.y)
-  mesh.castShadow = mesh.receiveShadow = true
+  // it throws none of its own: the part of it that's left out would, and that lay along the ridge in rags
+  mesh.receiveShadow = true
   return mesh
 }
