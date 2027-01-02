@@ -32,7 +32,7 @@ export function MonthView({ month: m, title, cards, open, onOpen, volume, fitnes
           Week
         </div>
         {WEEKDAYS.map((d) => (
-          <div key={d} className="eyebrow px-0.5 py-2 text-center text-ink-faint md:px-2.5 md:text-left" role="columnheader">
+          <div key={d} className="eyebrow border-l border-line px-0.5 py-2 text-center text-ink-faint nth-2:border-l-0 md:px-2.5 md:text-left md:nth-2:border-l" role="columnheader">
             {d}
           </div>
         ))}
