@@ -99,7 +99,7 @@ export function DayCell(props: DayCellProps) {
       <div
         {...shell}
         className={cn(
-          'group flex gap-3 border-b border-line p-2 last:border-b-0 @5xl:flex-col-reverse @5xl:gap-0 @5xl:border-b-0 @5xl:p-0',
+          'group flex gap-3 border-b border-line p-2 last:border-b-0 @5xl:flex-col-reverse @5xl:gap-0 @5xl:border-b-0 @5xl:border-l @5xl:p-0 @5xl:first:border-l-0',
           isOver && 'outline-2 -outline-offset-2 outline-accent',
           onDay && 'cursor-pointer',
         )}
@@ -114,21 +114,25 @@ export function DayCell(props: DayCellProps) {
       </div>
     )
 
+  // the day's contents, not the day, so the lines between days stay even
+  const faded = !d.inMonth && variant === 'line' && 'opacity-50'
   return (
     <div
       {...shell}
       className={cn(
-        'group min-w-0',
-        variant === 'open' ? 'col-span-7 flex gap-3 px-2 py-2 md:col-span-1 md:block md:min-h-40 md:px-1.5' : 'min-h-16 px-0.5 py-1.5 md:min-h-24 md:px-1',
-        !d.inMonth && variant === 'line' && 'opacity-50',
-        isOver && 'rounded-md outline-2 -outline-offset-2 outline-accent',
+        'group min-w-0 border-line',
+        // a line between the days: down the side, or across where the open week is a row a day; the week's hours are the row's first child
+        variant === 'open'
+          ? 'col-span-7 flex gap-3 border-t px-2 py-2 md:col-span-1 md:block md:min-h-40 md:border-l md:border-t-0 md:px-1.5'
+          : 'min-h-16 border-l px-0.5 py-1.5 nth-2:border-l-0 md:min-h-24 md:px-1 md:nth-2:border-l',
+        isOver && 'outline-2 -outline-offset-2 outline-accent',
         onDay && 'cursor-pointer',
       )}
     >
-      <div className={cn('flex shrink-0 items-center', variant === 'open' ? 'w-16 md:mb-1.5 md:w-auto' : 'mb-1 justify-center md:justify-start')}>
+      <div className={cn('flex shrink-0 items-center', faded, variant === 'open' ? 'w-16 md:mb-1.5 md:w-auto' : 'mb-1 justify-center md:justify-start')}>
         <DayHead {...props} />
       </div>
-      <div className={cn('min-w-0 flex-1', variant === 'open' ? 'space-y-1.5' : 'space-y-px')}>
+      <div className={cn('min-w-0 flex-1', faded, variant === 'open' ? 'space-y-1.5' : 'space-y-px')}>
         {marks}
         {cards}
         {items.length > shown.length && <div className="px-1 text-center text-xs text-ink-faint md:text-left">+{items.length - shown.length} more</div>}
