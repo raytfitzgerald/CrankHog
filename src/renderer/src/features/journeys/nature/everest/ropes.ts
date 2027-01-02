@@ -222,15 +222,19 @@ export class Ropes {
         downBy.push(-at)
       }
       parts.push(line(red, from, ROPE_R, RED, upBy), line(green, from, ROPE_R, GREEN, downBy))
+      const stake = (m: number, left: number, up: number): void => {
+        const top = ropeAt(path, m, left, up)
+        if (!BARE_ROCK.some(([a, b]) => m > a && m < b)) this.stakes.push({ m, x: top.x, y: -top.z, z: null, lie: new THREE.Quaternion() })
+        const head = top.clone().setY(top.y + 0.06)
+        parts.push(line([ropeAt(path, m, left, STAKE_DOWN_M), head], from, 0.017, METAL))
+        // the knot it's tied with
+        parts.push(line([top.clone().setY(top.y - 0.045), top.clone().setY(top.y + 0.03)], from, 0.03, left > 0 ? RED : GREEN))
+      }
       for (const [left, on] of [[ROPE_LEFT_M, 0], [-GREEN_RIGHT_M, ANCHOR_M - GREEN_ON_M]] as const)
-        for (let m = a + on; m < b - 1; m += ANCHOR_M) {
-          const top = ropeAt(path, m, left, ANCHOR_UP_M)
-          if (!BARE_ROCK.some(([a, b]) => m > a && m < b)) this.stakes.push({ m, x: top.x, y: -top.z, z: null, lie: new THREE.Quaternion() })
-          const head = top.clone().setY(top.y + 0.06)
-          parts.push(line([ropeAt(path, m, left, STAKE_DOWN_M), head], from, 0.017, METAL))
-          // the knot it's tied with
-          parts.push(line([top.clone().setY(top.y - 0.045), top.clone().setY(top.y + 0.03)], from, 0.03, left > 0 ? RED : GREEN))
-        }
+        for (let m = a + on; m < b - 1; m += ANCHOR_M) stake(m, left, ANCHOR_UP_M)
+      // at the top each is tied off to a stake of its own
+      if (b < a + CHUNK_M)
+        for (const [left, up] of [[ROPE_LEFT_M, ropeUpAt(b)], [-GREEN_RIGHT_M, ropeUpAt(b + GREEN_ON_M)]] as const) stake(b, left, up)
       for (const c of CREVASSES) if (c.m >= a && c.m < b) parts.push(...ladder(path, c, from))
       const g = mergeGeometries(parts)
       for (const p of parts) p.dispose()

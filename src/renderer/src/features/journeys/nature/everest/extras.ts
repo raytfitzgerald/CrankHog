@@ -22,7 +22,7 @@ export class EverestExtras implements Extras {
   private readonly ropes: Ropes
   private readonly camps: Camps
   private readonly life: Life
-  private readonly lip: THREE.Mesh
+  private readonly lip: THREE.Group
   private readonly lines: THREE.Material
   private readonly top: number
   private m = 0
@@ -86,8 +86,10 @@ export class EverestExtras implements Extras {
     this.ropes.dispose()
     this.camps.dispose()
     this.life.dispose()
-    this.lip.geometry.dispose()
-    ;(this.lip.material as THREE.Material).dispose()
+    for (const mesh of this.lip.children as THREE.Mesh[]) {
+      mesh.geometry.dispose()
+      ;(mesh.material as THREE.Material).dispose()
+    }
     this.lines.dispose()
     this.own.cover.value?.dispose()
   }
