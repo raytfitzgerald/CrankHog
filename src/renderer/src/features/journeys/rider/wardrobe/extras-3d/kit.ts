@@ -306,9 +306,34 @@ export function lay(g: THREE.Object3D, a: V3, b: V3, spin = 0): void {
   g.quaternion.setFromUnitVectors(Y, b.clone().sub(a).normalize())
   if (spin) g.rotateY(spin)
 }
+/** A strap over a breastplate and its cape, higher over the shoulder; `z` is the back's own surface. */
+export function strapOver(z: number, m = mat(C.leather, { rough: 0.8 })): THREE.Mesh {
+  return new THREE.Mesh(taper([v(-0.15, 0.1, z - 0.02), v(-0.135, 0.235, -0.02), v(-0.115, 0.2, 0.09), v(0, 0.05, 0.145), v(0.13, -0.2, 0.135), v(0.185, -0.3, z + 0.08), v(0.1, -0.2, z - 0.03)], 0.012, 0.012, { radial: 4, segs: 60 }), m)
+}
+
+/** The shoulders the capes are cut for: how far out the joints are, m. */
+const CAPE_SHOULDERS = 0.212
+
+/** Lays a flapping cape (a plane on the back's frame, turned about at most) back clear of everything worn under it. */
+export function drape(k: Kx, cape: THREE.Mesh): void {
+  if (!k.outfit) return
+  const pos = cape.geometry.getAttribute('position') as THREE.BufferAttribute
+  const turned = Math.abs(cape.rotation.y) > 1 ? -1 : 1
+  // its top between the guards on a breastplate's shoulders, on a narrower body too
+  const narrow = k.rig.cape ? Math.min(1, k.outfit.shoulders / CAPE_SHOULDERS) : 1
+  for (let i = 0; i < pos.count; i++) {
+    pos.setX(i, pos.getX(i) * (narrow + (1 - narrow) * Math.min(1, -pos.getY(i) / 0.4)))
+    const back = k.outfit.behindAll(pos.getX(i) * turned + cape.position.x, pos.getY(i) + cape.position.y, 0.03)
+    const z = pos.getZ(i) * turned + cape.position.z
+    if (z > back) pos.setZ(i, (back - cape.position.z) * turned)
+  }
+}
+
 export function strapAcross(k: Kx, m = mat(C.leather, { rough: 0.8 })): THREE.Mesh {
-  const z = k.backZ
-  return new THREE.Mesh(taper([v(-0.16, 0.16, z + 0.02), v(-0.12, 0.2, 0.06), v(0, 0.05, 0.14), v(0.13, -0.2, 0.13), v(0.18, -0.3, z + 0.08), v(0.05, -0.1, z - 0.005), v(-0.16, 0.16, z + 0.02)], 0.012, 0.012, { radial: 4, segs: 60 }), m)
+  // over the breastplate's front, both ends going in under the cape
+  const z = k.backZ + 0.06
+  if (k.rig.cape) return new THREE.Mesh(taper([v(-0.14, 0.15, z), v(-0.135, 0.235, -0.02), v(-0.115, 0.2, 0.09), v(0, 0.05, 0.145), v(0.13, -0.2, 0.135), v(0.18, -0.29, z + 0.03), v(0.1, -0.26, z)], 0.012, 0.012, { radial: 4, segs: 60 }), m)
+  return new THREE.Mesh(taper([v(-0.16, 0.16, k.backZ + 0.02), v(-0.12, 0.2, 0.06), v(0, 0.05, 0.14), v(0.13, -0.2, 0.13), v(0.18, -0.3, k.backZ + 0.08), v(0.05, -0.1, k.backZ - 0.005), v(-0.16, 0.16, k.backZ + 0.02)], 0.012, 0.012, { radial: 4, segs: 60 }), m)
 }
 
 export function textSprite(text: string, colour: string, h = 0.25): THREE.Sprite {

@@ -20,6 +20,13 @@ describe('resolveLook', () => {
     expect(resolveLook({ ...DEFAULT_OUTFIT, bike: 'bike.chariot' }, '#77c3ff').bike).toEqual(itemById('bike.chariot')!.look)
   })
 
+  it('wears one cape at a time: one on the back in place of the breastplate’s', () => {
+    const cape = (back: string) => resolveLook({ jersey: 'jersey.cuirass', back }, '#77c3ff').jersey.cape
+    for (const id of ['back.none', 'back.hoarfrost', 'back.shield']) expect(cape(id), id).toBeDefined()
+    for (const id of ['back.cape', 'back.hero-cape', 'back.desert']) expect(cape(id), id).toBeUndefined()
+    expect(resolveLook({ jersey: 'jersey.cuirass' }, '#77c3ff').jersey.cape).toBeDefined()
+  })
+
   it('falls back to the default for an unknown id, or one from another slot', () => {
     const look = resolveLook({ helmet: 'helmet.gone', pants: 'jersey.hoops' }, '#77c3ff')
     expect(look.helmet.shape).toBe('road')

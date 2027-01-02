@@ -5,9 +5,11 @@
 // pets, trails and auras. Each worn item is built the first time it's worn, then
 // shown, moved on and freed with the rider.
 import * as THREE from 'three'
-import { costumeHat, EXTRA_SLOTS, FIRE_ONLY, fireFree, glows, hasWheels, LAVA_LAG_S, lavaHeat, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
+import { CAPES, costumeHat, EXTRA_SLOTS, FIRE_ONLY, fireFree, glows, hasWheels, LAVA_LAG_S, lavaHeat, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
+import { BackMap } from '../back-map'
 import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
+import { Surface } from '../mountaineer/surface'
 import { Glow } from '../lavawalker'
 import { BIKE_FX } from './bike-fx'
 import { COSTUME_ITEMS } from './costumes'
@@ -20,6 +22,10 @@ import { preparePet } from './pets/pour'
 import type { PetAct } from '@core/pixel-road/extras'
 
 type V3 = THREE.Vector3
+
+/** Whether a back item is a cape itself, and how much a cape under anything else takes up, m. */
+const isCape = (id: string): boolean => (CAPES as ReadonlySet<string>).has(id.slice('back.'.length))
+const CAPE_ROOM = 0.016
 
 /** How the ride is going, for the extras that react to it. */
 export interface Ride3D {
@@ -62,9 +68,15 @@ export interface Kx {
   helmet: THREE.Object3D | null
   /** The bike's frame: a costume's briefcase and whisk ride only on one built like the road bike's. */
   bikeFrame: BikeLook['frame']
+  /** The back's surface at the chest; for a back item, with room for all that's worn under it (`bareZ`: the body alone). */
   backZ: number
-  /** The dressed body, where it stood in its rest pose, and where its chest and pelvis were then, m. */
-  rest: { body: THREE.SkinnedMesh; at: THREE.Matrix4; chest: V3; pelvis: V3 } | null
+  bareZ?: number
+  /** How much that room is over the body and its plates, m. */
+  room?: number
+  /** What's worn on the back, for a cape to lie on (none without the model). */
+  outfit?: BackMap | null
+  /** The dressed body and any armour's plates on it, where it stood in its rest pose, and where its chest and pelvis were then, m. */
+  rest: { body: THREE.SkinnedMesh; plates: THREE.SkinnedMesh[]; at: THREE.Matrix4; chest: V3; pelvis: V3 } | null
   saddle: V3
   bar: V3
   rear: V3
@@ -94,6 +106,11 @@ export interface Kx {
 
 export interface Built {
   objs: THREE.Object3D[]
+  /** Part of the rider's own shape behind (a banana's hump): what's on the back goes over it. */
+  shape?: THREE.Object3D[]
+  /** A costume's own things on the back, which come off for a back item; and a tail, which tucks in under a cape. */
+  stowed?: THREE.Object3D[]
+  tail?: THREE.Object3D[]
   update?: (t: number, dt: number) => void
   show?: () => void
   hide?: () => void
@@ -216,11 +233,15 @@ export class Extras3D {
     const handF = new THREE.Group()
     const handLF = new THREE.Group()
     let skinned: THREE.SkinnedMesh | null = null
+    const plates: THREE.SkinnedMesh[] = []
     rig.root.traverse((o) => {
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned ??= o as THREE.SkinnedMesh
+      if (!(o as THREE.SkinnedMesh).isSkinnedMesh) return
+      skinned ??= o as THREE.SkinnedMesh
+      plates.push(o as THREE.SkinnedMesh)
     })
     let backZ = -0.12
     let rest: Kx['rest'] = null
+    let outfit: BackMap | null = null
     let helmTop = 0.105
     let eyes = new THREE.Vector3()
     // the pose it's in now, to put it back in once the frames are on (the avatar poses it its own way)
@@ -243,7 +264,7 @@ export class Extras3D {
       if (skinned) {
         const s: THREE.SkinnedMesh = skinned
         s.updateMatrixWorld(true)
-        rest = { body: s, at: s.matrixWorld.clone(), chest, pelvis: pelF.position.clone() }
+        rest = { body: s, plates: plates.filter((p) => p !== s), at: s.matrixWorld.clone(), chest, pelvis: pelF.position.clone() }
         const pos = s.geometry.getAttribute('position')
         const p = new THREE.Vector3()
         let z = Infinity
@@ -257,6 +278,7 @@ export class Extras3D {
       eyes = new THREE.Vector3(e.x, e.y, e.z).sub(rig.headCentre).setX(e.x)
       if (rig.helmetObject) helmTop = rig.crownY - rig.headCentre.y
       rig.root.add(headF, backF, pelF, handF, handLF)
+      outfit = new BackMap(backF, rig.root)
       rig.bone('Head').attach(headF)
       spine.attach(backF)
       rig.bone('pelvis').attach(pelF)
@@ -289,6 +311,8 @@ export class Extras3D {
       helmet: rig.helmetObject,
       bikeFrame: rig.bikeFrame,
       backZ,
+      bareZ: backZ,
+      outfit,
       rest,
       saddle: rig.saddle.clone(),
       bar: rig.barPoint.clone(),
@@ -329,10 +353,12 @@ export class Extras3D {
         for (const o of b.objs) o.visible = false
         b.hide?.()
       }
-    for (const id of ids) {
+    // a costume's shape first, for what's on the back to go over it
+    for (const id of [...ids].sort((a, b) => Number(b.startsWith('jersey.')) - Number(a.startsWith('jersey.')))) {
       let b = this.built.get(id)
       if (!b) {
-        b = itemFor(id)!.build(this.k)
+        b = itemFor(id)!.build(id.startsWith('back.') ? this.carrying(id) : this.k)
+        if (b.shape) this.k.outfit?.add(b.shape)
         this.built.set(id, b)
         // a pet that rides on the bike (the tandem's back seat, the cruiser's basket) goes onto its seat, where it's
         // held still; whatever follows it (the ducklings, the other two geese) walks on behind
@@ -350,6 +376,7 @@ export class Extras3D {
       b.show?.()
     }
     this.worn = ids
+    this.layer(ids.find((id) => id.startsWith('back.')) ?? null)
     this.lava = glows(look) ? new Glow(this.k.rig.root) : null
     // the pet's hat from the shop, and the groups its tricks move it in (pet-acts-3d.ts)
     const petId = ids.find((id) => id.startsWith('pet.')) ?? null
@@ -359,6 +386,34 @@ export class Extras3D {
       const obj = pet?.objs[0] ?? null
       this.petActs.wear(petId, obj, pet?.head ?? null, look.pet.hat, !!obj && this.seated.has(obj), look.pet.fed ?? 0)
     }
+  }
+
+  /** What a back item is built with: the back's surface out past all that's worn under it. */
+  private carrying(id: string): Kx {
+    const { k } = this
+    const over = isCape(id) ? 0 : (k.outfit?.bulk() ?? 0)
+    const room = over + (k.rig.cape && !isCape(id) ? CAPE_ROOM : 0)
+    let backZ = k.backZ
+    if (k.rest)
+      for (const y of [-0.04, 0, 0.04]) backZ = Math.min(backZ, new Surface(k.rest.body, k.rest.at, k.rest.plates).reach(0, k.rest.chest.y + y, -1) - k.rest.chest.z)
+    // everything else as it is now, and later
+    return Object.create(k, { backZ: { value: backZ - room }, room: { value: room } }) as Kx
+  }
+
+  /** One thing on the back at a time: a costume's own come off for a back item, and the breastplate's cape for another cape; else it goes under. */
+  private layer(id: string | null): void {
+    for (const w of this.worn) {
+      const b = this.built.get(w)
+      for (const o of b?.stowed ?? []) o.visible = !id
+      for (const o of b?.tail ?? []) o.visible = !id || !isCape(id)
+    }
+    const { cape } = this.k.rig
+    if (!cape) return
+    cape.off = !!id && isCape(id)
+    cape.mesh.visible = !cape.off
+    const map = cape.between
+    // the shield has its own way of holding it (Cape.over)
+    if (map instanceof BackMap) map.carry(id && !cape.off && !cape.over ? this.built.get(id)!.objs : null, this.k.backZ)
   }
 
   /** A pet's hat, tricks and treats, made the first time there's a pet to wear them. */

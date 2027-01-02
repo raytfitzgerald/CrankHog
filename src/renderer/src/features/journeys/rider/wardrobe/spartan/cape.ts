@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Press } from '../back-map'
 import { wool } from './materials'
 import { clamp, mix, vec } from './shape'
 
@@ -22,8 +23,8 @@ export const PINS: readonly (readonly [number, number, number])[] = [
 ]
 /** The body as it feels it: from joint to joint, this thick, m. */
 const BODY: readonly [string, string, number][] = [
-  ['pelvis', 'spine_02', 0.138],
-  ['spine_02', 'spine_03', 0.142],
+  ['pelvis', 'spine_02', 0.158],
+  ['spine_02', 'spine_03', 0.158],
   ['spine_03', 'neck_01', 0.115],
   ['upperarm_l', 'upperarm_r', 0.1],
   ['thigh_l', 'thigh_r', 0.15],
@@ -53,6 +54,10 @@ export class Cape {
   readonly mesh: THREE.Mesh
   /** Laid flat over it (the shield on his back): the cape goes under, never through. */
   over: { disc: THREE.Object3D; r: number } | null = null
+  /** The outfit it lies on and what's carried over it: it stays between the two (back-map.ts). */
+  between: Press | null = null
+  /** Out of the way for another cape worn over the back: not drawn, nor moved. */
+  off = false
   /** On a device that can't keep up (ShadowPace has stepped down): one step a frame at most, so it moves slower but costs less. */
   light = false
   private readonly n = (ACROSS + 1) * (DOWN + 1)
@@ -106,6 +111,11 @@ export class Cape {
    * time gone it only settles where it hasn't yet.
    */
   step(dt: number, speedMps: number, calm: boolean): void {
+    this.mesh.visible = !this.off
+    if (this.off) {
+      this.hung = false
+      return
+    }
     this.root.updateWorldMatrix(true, false)
     const jumped = this.feel()
     if (!this.hung || jumped) {
@@ -180,6 +190,12 @@ export class Cape {
       _out.copy(this.root.matrixWorld).invert().multiply(disc.disc.matrixWorld)
       _in.copy(_out).invert()
     }
+    const { between } = this
+    if (between) {
+      between.frame.updateWorldMatrix(true, false)
+      _from.copy(this.root.matrixWorld).invert().multiply(between.frame.matrixWorld)
+      _to.copy(_from).invert()
+    }
     for (let s = 0; s < steps; s++) {
       if (!calm) this.clock += STEP
       const t = this.clock
@@ -241,6 +257,7 @@ export class Cape {
               _v.applyMatrix4(_out).toArray(p, q)
             }
           }
+          if (between && between.press(_v.fromArray(p, q).applyMatrix4(_to))) _v.applyMatrix4(_from).toArray(p, q)
           if (p[q + 1]! < 0.03) p[q + 1] = 0.03
         }
       }
@@ -251,3 +268,5 @@ export class Cape {
 const _v = vec()
 const _in = new THREE.Matrix4()
 const _out = new THREE.Matrix4()
+const _to = new THREE.Matrix4()
+const _from = new THREE.Matrix4()

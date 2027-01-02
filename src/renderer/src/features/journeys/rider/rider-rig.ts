@@ -14,6 +14,7 @@ import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
 import { prepareMount } from './wardrobe/extras-3d/pets/pour'
 import type { Cape } from './wardrobe/spartan/cape'
+import { BackMap } from './wardrobe/back-map'
 import { wearSpartan } from './wardrobe/spartan'
 import { wearDesert } from './wardrobe/desert'
 import { wearLavawalker } from './wardrobe/lavawalker'
@@ -594,6 +595,14 @@ export class RiderRig {
     for (const { bone: on, made } of [...wearMountaineer(wear, skinned, bone), ...wearHoarfrost(wear, skinned, bone), ...wearDesert(wear, skinned, bone, !!bare), ...wearLavawalker(wear, skinned, bone)]) {
       rig.root.add(made)
       bone(on).attach(made)
+    }
+    if (rig.cape) {
+      // the cape lies on his plates, never through them
+      const chest = new THREE.Group()
+      chest.position.copy(at(bone('spine_03')))
+      rig.root.add(chest)
+      rig.cape.between = new BackMap(chest, rig.root)
+      bone('spine_03').attach(chest)
     }
 
     // the back patch: on the upper back, a hair off the jersey, found from the body's own shape at that height
