@@ -1,12 +1,13 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MIRROR_FOOTER, plainDuration } from '@core/calendar-mirror/event-text'
+import { diffMirror, fingerprint, googleEventId, type MirrorEvent } from '@core/calendar-mirror/mirror'
 import { sessionFromFile } from '@core/multisport/build'
 import { SESSION_EXAMPLES } from '@core/multisport/examples'
 import { readProposal } from '@core/coach-actions/actions'
 import { refOf } from '@core/coach-actions/refs'
 import { toIntervalsText } from '@core/workout/io/intervals-text'
-import { addDays, dateKey } from '@core/workout/schedule'
+import { addDays, completions, dateKey, dateKeyToMs, scheduleStatus, type ScheduledWorkout } from '@core/workout/schedule'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { recordFtp } from '../db/athlete-repo'
@@ -17,7 +18,7 @@ import { planSessionWorkout, saveSessionWorkout } from '../workouts/sessions-rep
 import { applyProposal, undoSteps } from '../ai/coach-actions'
 import { CALENDARS_KV, FOCUS_LOOK_MS, followGoogleMoves, MIRROR_DEBOUNCE_MS, mirrorSnapshot, startGoogleMirror } from './google-mirror'
 import { createPlan, putOnCalendar } from './plans-repo'
-import { moveScheduled, removeScheduled, scheduleSession, scheduleWorkout } from './schedule-repo'
+import { moveScheduled, removeScheduled, replaceIntervalsImports, scheduleSession, scheduleWorkout } from './schedule-repo'
 
 const NOW = new Date(2026, 10, 16, 12).getTime()
 const TODAY = dateKey(NOW)
@@ -85,6 +86,42 @@ describe('sessions moved in Google', () => {
     const update = vi.spyOn(db().schedule, 'update').mockRejectedValue(new Error('no'))
     expect(await followGoogleMoves([{ key: e.id, from: day(5), to: day(3) }])).toEqual([e.id])
     update.mockRestore()
+  })
+
+  it('go to a day that has passed as a drag here does: missed there, or done by what was recorded that day, and back again', async () => {
+    const plan = await createPlan({ name: 'Base', items: [{ id: 'i1', workoutId: workout.id, date: day(2) }] })
+    await putOnCalendar(plan.id)
+    const ride = (await db().schedule.toArray())[0]!
+    const run = await scheduleSession(day(1), 'run', 'Run', {})
+    const moves = [
+      { key: ride.id, from: day(2), to: day(-1) },
+      { key: run.id, from: day(1), to: day(-1) },
+    ]
+    expect(await followGoogleMoves(moves)).toEqual([])
+    const entries = await db().schedule.toArray()
+    expect(entries.map((e) => e.date)).toEqual([day(-1), day(-1)])
+    const done = completions(entries, [], [{ id: 'a1', startedAt: dateKeyToMs(day(-1)) + 8 * 3_600_000, group: 'run' }])
+    expect(done.get(run.id)).toBe('a1')
+    expect(scheduleStatus(entries.find((e) => e.id === ride.id)!, done.has(ride.id), day(0))).toBe('missed')
+
+    expect(await followGoogleMoves(moves.map((m) => ({ ...m, from: m.to, to: m.from })))).toEqual([])
+    expect([(await db().schedule.get(ride.id))?.date, (await db().schedule.get(run.id))?.date]).toEqual([day(2), day(1)])
+  })
+
+  it('keep an intervals.icu session where it was put until the next import, whose day Google then takes once', async () => {
+    const e: ScheduledWorkout = { ...(await scheduleSession(day(2), 'run', 'Run', {})), source: 'intervals' }
+    await db().schedule.put(e)
+    expect(await followGoogleMoves([{ key: e.id, from: day(2), to: day(4) }])).toEqual([])
+    const desired = async () => (await mirrorSnapshot(Date.now(), 'metric')).events
+    // what Google holds once CrankHog has written the event on its new day
+    const inGoogle = (ev: MirrorEvent) => [{ eventId: googleEventId(ev.key), key: ev.key, date: ev.date, day: ev.date, fingerprint: fingerprint(ev) }]
+    const moved = (await desired())[0]!
+    expect(moved.date).toBe(day(4))
+    await replaceIntervalsImports(day(-7), day(28), [e])
+    const diff = diffMirror(await desired(), inGoogle(moved), day(-30))
+    expect([diff.moved, diff.update.map((u) => u.event.date)]).toEqual([[], [day(2)]])
+    const after = await desired()
+    expect(diffMirror(after, inGoogle(after[0]!), day(-30))).toEqual({ insert: [], update: [], delete: [], moved: [] })
   })
 })
 
