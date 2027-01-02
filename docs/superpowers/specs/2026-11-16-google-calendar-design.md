@@ -13,7 +13,7 @@ The fork's `main` was synced with Ray's 1.0.1 before this work started, and this
 
 ## Non-goals
 - Events (races) and days off. They aren't sent.
-- Reading anything back from Google, or treating Google as a second place to plan.
+- Reading anything back from Google but the day of CrankHog's own events (since January 2027, below), or treating Google as a second place to plan.
 - The web and iPhone builds. They have no safe store for tokens yet, the same as Strava and intervals.icu.
 
 ## Anti-goals
@@ -78,7 +78,8 @@ The rider asked for the feature and handed over the how. The base branch, what s
 - **Swim distances** in event descriptions use `formatSportDistance` (metres or yards), like the calendar since #61.
 - **The session file in the event.** A run, swim or other session's description carries its whole `.txt` file as imported, header lines and steps (the library copy's `text`; else `session.text`, the steps planned with it, when there is no library copy), after the summary. Separate notes are left out when the file's `notes:` line already carries them. The file is capped at 6000 characters and notes at 1500, cut at a line break with "…", so a description stays inside the 8000-character limit. Bike workouts keep the summary and their description.
 - **No reminders, shown as free time.** A planned workout shouldn't block the day or ping the rider's phone.
-- **CrankHog's day wins.** An event dragged in Google goes back. A title edited in Google stays until the entry changes in CrankHog.
+- **A day goes both ways** (January 2027, Jackson's ask; until then an event dragged in Google went back). Each event keeps the day CrankHog last gave it (`crankhogDay`). On another day than that, it was moved in Google: main sends `google.calendar.moved`, `followGoogleMoves` moves the entry with `moveScheduled` as a drag here would, and the snapshot that follows settles the event. Moved in both, CrankHog's day wins. An entry that won't move goes back to main in `hold`, and its event goes back. Writes carry the event's etag, so one never goes over a move made since the list. A time of day given in Google is kept. The app looks at Google every 5 minutes, on focus, and with every change here.
+- **The rest follows CrankHog.** A title edited in Google stays until the entry changes in CrankHog, and an event deleted there comes back.
 
 ## Left to whoever ships it
 - Create the Google Cloud project, the consent screen and the Desktop OAuth client, set the two CI secrets for release builds, and go through verification.

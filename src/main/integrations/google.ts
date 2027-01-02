@@ -9,7 +9,7 @@
 // one (google-app.ts); otherwise the rider makes their own and pastes it in,
 // as with Strava. Tokens stay here, encrypted; the renderer never sees them.
 import { createHash, randomBytes } from 'node:crypto'
-import { allDayEnd, fingerprint, googleEventId, type MirrorEvent, type MirroredEvent } from '@core/calendar-mirror/mirror'
+import { allDayEnd, fingerprint, googleEventId, timesOn, type EventTimes, type MirrorEvent, type MirroredEvent } from '@core/calendar-mirror/mirror'
 import { addDays, type DateKey } from '@core/workout/schedule'
 import type { SecretStore } from '../secrets/secret-store'
 import { HttpError, requestJson, requestText } from './http'
@@ -76,7 +76,9 @@ interface TokenResponse {
 
 interface GoogleEvent {
   id: string
+  etag?: string
   start?: { date?: string; dateTime?: string }
+  end?: { date?: string; dateTime?: string }
   extendedProperties?: { private?: Record<string, string> }
 }
 
@@ -275,8 +277,8 @@ export class GoogleClient {
     }
     const created = await this.api<{ id: string }>('POST', '/calendars', {
       summary: MIRROR_CALENDAR_NAME,
-      description: 'Planned training from CrankHog. Plan, move and remove workouts in CrankHog, and this calendar follows.',
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      description: 'Planned training from CrankHog. Move a workout to another day here or in CrankHog, and the other follows. Plan, change and remove workouts in CrankHog.',
+      timeZone: localZone(),
     })
     this.rememberCalendar(created.id)
     return created.id
@@ -287,19 +289,29 @@ export class GoogleClient {
     this.rememberCalendar(null)
   }
 
-  /** Events in the calendar from the day before `from` on, with the key and fingerprint CrankHog stored on its own. */
+  /** Events in the calendar from the day before `from` on, with what CrankHog stored on its own. Times are in the rider's own time zone. */
   async listEvents(calendarId: string, from: DateKey): Promise<MirroredEvent[]> {
     const out: MirroredEvent[] = []
     let pageToken: string | undefined
     do {
-      const q = new URLSearchParams({ maxResults: '2500', singleEvents: 'true', showDeleted: 'false', timeMin: `${addDays(from, -1)}T00:00:00Z`, fields: 'items(id,start,extendedProperties),nextPageToken' })
+      const q = new URLSearchParams({ maxResults: '2500', singleEvents: 'true', showDeleted: 'false', timeMin: `${addDays(from, -1)}T00:00:00Z`, timeZone: localZone(), fields: 'items(id,etag,start,end,extendedProperties),nextPageToken' })
       if (pageToken) q.set('pageToken', pageToken)
       const page = await this.api<{ items?: GoogleEvent[]; nextPageToken?: string }>('GET', `/calendars/${encodeURIComponent(calendarId)}/events?${q.toString()}`)
       for (const item of page.items ?? []) {
         const date = item.start?.date ?? item.start?.dateTime?.slice(0, 10)
         if (!date) continue
         const p = item.extendedProperties?.private
-        out.push({ eventId: item.id, date, key: p?.crankhogKey ?? null, fingerprint: p?.crankhogFp ?? null })
+        const [start, end] = [item.start?.dateTime, item.end?.dateTime]
+        out.push({
+          eventId: item.id,
+          date,
+          key: p?.crankhogKey ?? null,
+          fingerprint: p?.crankhogFp ?? null,
+          day: p?.crankhogDay ?? null,
+          ...(item.etag ? { etag: item.etag } : {}),
+          // without the offset, which another day may not share
+          ...(start && end ? { times: { start: start.slice(0, 19), end: end.slice(0, 19) } } : {}),
+        })
       }
       pageToken = page.nextPageToken
     } while (pageToken)
@@ -327,8 +339,12 @@ export class GoogleClient {
     }
   }
 
-  async updateEvent(calendarId: string, eventId: string, e: MirrorEvent): Promise<void> {
-    await this.api('PUT', `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, eventBody(e))
+  /**
+   * Rewrites an event. Given what it was read as (`have`), it keeps the time of
+   * day the rider gave it, and fails with a 412 when it has changed since.
+   */
+  async updateEvent(calendarId: string, eventId: string, e: MirrorEvent, have?: Pick<MirroredEvent, 'etag' | 'times'>): Promise<void> {
+    await this.api('PUT', `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, eventBody(e, have?.times), have?.etag ? { 'if-match': have.etag } : {})
   }
 
   /** Removes an event; one already gone is fine. */
@@ -340,9 +356,9 @@ export class GoogleClient {
     }
   }
 
-  private async api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  private async api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
     const token = await this.accessToken()
-    const headers: Record<string, string> = { authorization: `Bearer ${token}` }
+    const headers: Record<string, string> = { authorization: `Bearer ${token}`, ...extra }
     if (body !== undefined) headers['content-type'] = 'application/json'
     const text = await requestText(`${this.endpoints.calendar}${path}`, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
     if (!text) return undefined as T
@@ -354,19 +370,25 @@ export class GoogleClient {
   }
 }
 
-/** The event as Google stores it: all day, free (it doesn't block the day), no reminders, tagged with its key and fingerprint. */
-function eventBody(e: MirrorEvent) {
+const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+/** The event as Google stores it: all day (or at the time of day the rider gave it), free (it doesn't block the day), no reminders, tagged with its key, day and fingerprint. */
+function eventBody(e: MirrorEvent, times?: EventTimes) {
+  const at = times && timesOn(times, e.date)
   return {
     summary: e.title,
     description: e.description,
-    start: { date: e.date },
-    end: { date: allDayEnd(e.date) },
+    start: at ? { dateTime: at.start, timeZone: localZone() } : { date: e.date },
+    end: at ? { dateTime: at.end, timeZone: localZone() } : { date: allDayEnd(e.date) },
     transparency: 'transparent',
     status: 'confirmed',
     reminders: { useDefault: false },
-    extendedProperties: { private: { crankhogKey: e.key, crankhogFp: fingerprint(e) } },
+    extendedProperties: { private: { crankhogKey: e.key, crankhogDay: e.date, crankhogFp: fingerprint(e) } },
   }
 }
+
+/** The event changed in Google after it was read. */
+export const isChangedSince = (e: HttpError): boolean => e.status === 412
 
 export const isGone = (e: HttpError): boolean => e.status === 404 || e.status === 410
 
