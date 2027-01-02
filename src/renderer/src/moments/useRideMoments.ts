@@ -1,22 +1,24 @@
-// Watches the ride on screen and captures its best moments: the hardest
+// Watches the ride on screen and captures its best moments: on Everest the top, a ladder and the Hillary Step; the hardest
 // effort so far, and a coach line picked at random from the whole ride, in the
 // coach's speech bubble on the Pixel Road, or in the banner (a caricature coach
 // with their talking head, and any coach on the map, in 3D, or with no room for
 // the bubble). Every view takes them; compose.ts leaves out what can't go in.
 import { useEffect } from 'react'
-import { MomentPicker, HARD_WINDOW_S } from '@core/ride/moment-picker'
+import { climbMomentAt, type ClimbMomentKind } from '@core/journeys/climb-moments'
+import { SUMMIT_REST_S } from '@core/journeys/expedition'
+import { MomentPicker, HARD_WINDOW_S, type MomentKind } from '@core/ride/moment-picker'
 import { PRIORITY } from '@core/persona'
 import { coachPack } from '../coach/custom'
 import { coachTalkStore } from '../coach/talk'
 import { liveStore } from '../stores/live'
-import { rideStore } from '../stores/ride'
+import { courseTickOf, rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { formatDuration } from '../ui/format'
 import { toonFor } from '../coach/toon/heads'
 import { ENTER_MS } from '../coach/toon/motion'
 import { composeMoment } from './compose'
 import { windowCovered } from './covered'
-import { keepMoment } from './store'
+import { hasMoment, keepMoment } from './store'
 
 /** How long after a line appears before its bubble is on screen and worth a picture. */
 export const BUBBLE_SETTLE_MS = 700
@@ -37,6 +39,8 @@ export const STUCK_MS = 15_000
  * Where the line is on screen: in the Pixel Road's bubble, placed over the coach (use-bubble-place), or in the banner
  * (a caricature coach with their talking head, or any coach on the map, in 3D or with no room for the bubble).
  */
+const CLIMB_CAPTION: Record<ClimbMomentKind, string> = { summit: 'The top of Everest', step: 'On the Hillary Step', ladder: 'Over a crevasse on a ladder' }
+
 const shownIn = (lineId: number): 'bubble' | 'banner' | null =>
   document.querySelector(`[data-testid="pixel-bubble"][data-placed][data-line="${lineId}"]`) !== null
     ? 'bubble'
@@ -54,7 +58,7 @@ export function useRideMoments(): void {
     let busySince: number | null = null
     const timers = new Set<ReturnType<typeof setTimeout>>()
 
-    const capture = (kind: 'hard' | 'coach', caption: string, toonBanner = false) => {
+    const capture = (kind: MomentKind, caption: string, toonBanner = false) => {
       const id = rideId
       // the window's picture would be of the pulled pork, the app rippling away into it, or the flashing fuel alarm: this moment goes by
       if ((busySince !== null && Date.now() - busySince < STUCK_MS) || !id || !settingsStore.getState().rideSnapshots || windowCovered()) return
@@ -81,6 +85,13 @@ export function useRideMoments(): void {
       const snap = s.snapshot
       if (!rideId || !snap || snap.state !== 'riding' || snap.movingS === lastS) return
       lastS = snap.movingS
+      // the climb's own come first: each is there for a few seconds, and is asked for again until one is kept
+      const climb = s.journeyCourse?.summit ? courseTickOf(s) : null
+      const at = climb?.climb ? climbMomentAt(climb.progressM, climb.climb.summitS, climb.climb.restS, SUMMIT_REST_S) : null
+      if (at && !hasMoment(rideId, at)) {
+        picker.onTick(snap.movingS, liveStore.getState().power3s)
+        return capture(at, `${CLIMB_CAPTION[at]} · ${formatDuration(snap.movingS)} in`)
+      }
       if (picker.onTick(snap.movingS, liveStore.getState().power3s)) {
         capture('hard', `Hardest ${HARD_WINDOW_S} s · ${picker.hardestW} W · ${formatDuration(snap.movingS)} in`)
       }

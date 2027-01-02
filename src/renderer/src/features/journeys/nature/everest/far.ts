@@ -1,4 +1,5 @@
 import { EVEREST } from '@core/nature/everest'
+import { noise, smooth } from '@core/nature/noise'
 import * as THREE from 'three'
 import { COUNTRY_PLACE, countryMaterial, type CountryUniforms } from '../country-shaders'
 import { unzipped } from '../land-client'
@@ -31,6 +32,14 @@ export function unpackFar(bytes: Uint8Array): Float32Array {
   return out
 }
 
+/** Half a kilometre to a cell rounds every summit off: the sharp of them, put back where the land's high enough to have it. */
+function ridges(x: number, y: number, z: number): number {
+  const high = smooth(4_300, 5_900, z)
+  if (high <= 0) return 0
+  const fold = (s: number, k: number) => 1 - Math.abs(noise(x / s + k, y / s - k) - 0.5) * 4
+  return high * (fold(4_100, 3) * 210 + fold(1_900, 11) * 190 + fold(1_050, 29) * 90)
+}
+
 function shapeOf(h: Float32Array): THREE.BufferGeometry {
   const cell = BOX_M / N
   const position = new Float32Array(N * N * 3)
@@ -42,8 +51,9 @@ function shapeOf(h: Float32Array): THREE.BufferGeometry {
     for (let a = 0; a < N; a++) {
       const k = b * N + a
       const [x, y] = [at(a), at(b)]
+      const peaks = h[k]! + ridges(x, y, h[k]!)
       const drop = ((x * x + y * y) / (2 * EARTH_M)) * BEND
-      position.set([x, h[k]! - drop - (Math.max(Math.abs(x), Math.abs(y)) < inside ? 60 : 0), -y], k * 3)
+      position.set([x, peaks - drop - (Math.max(Math.abs(x), Math.abs(y)) < inside ? 60 : 0), -y], k * 3)
       const gx = (h[b * N + Math.min(N - 1, a + 1)]! - h[b * N + Math.max(0, a - 1)]!) / (2 * cell)
       const gy = (h[Math.min(N - 1, b + 1) * N + a]! - h[Math.max(0, b - 1) * N + a]!) / (2 * cell)
       const l = 127 / Math.hypot(gx, gy, 1)
@@ -90,11 +100,15 @@ const farMaterial = (u: CountryUniforms): THREE.MeshLambertMaterial =>
       // ridges too fine for the grid: sharp along the top, the noise folded back on itself
       vec2 e=vec2(190.,0.);
       #define RIDGE(p) (abs(texture2D(plain,(p)/38000.+.3).b-.5)*1.7+abs(texture2D(plain,(p)/17000.).a-.5)*.8+abs(texture2D(plain,(p)/7900.+.6).b-.5)*.3)
-      float h0=RIDGE(P);vec2 g=(vec2(RIDGE(P+e),RIDGE(P+e.yx))-h0)*7.5;
+      float h0=RIDGE(P);vec2 g=(vec2(RIDGE(P+e),RIDGE(P+e.yx))-h0)*12.;
       N=normalize(N+vec3(g.x,0.,-g.y)*smoothstep(3000.,5200.,H));
       float slope=1.-N.y;
       float line=mix(4700.,5500.,smoothstep(0.,70000.,P.y));
-      float snow=smoothstep(line-250.,line+350.,H+(r2-.5)*700.+(r3-.5)*900.)*smoothstep(.46,.30,slope+(r3-.5)*.5-smoothstep(5800.,7200.,H)*.08);
+      float snow=smoothstep(line-250.,line+350.,H+(r2-.5)*420.+(r3-.5)*200.);
+      // rock comes through on what's steep, and along the edges the wind keeps clear, in streaks down the fall of it: never in blots
+      float down=texture2D(plain,vec2(dot(P,normalize(vec2(-N.z,-N.x)+1e-4))/2600.,H/21000.)).b;
+      float own=1.-normalize(vFace).y;
+      snow*=1.-smoothstep(.12,.27,own*.85+(slope-own)*.34+(down-.5)*.16-smoothstep(5800.,7200.,H)*.03)*.88;
       vec3 low=mix(vec3(.085,.085,.062),vec3(.29,.235,.17),smoothstep(2800.,4600.,H+P.y*.05));
       vec3 c=mix(low*(.6+.8*r1),vec3(.13,.118,.112)*(.45+1.1*r3),smoothstep(.06,.22,slope)*smoothstep(3800.,5200.,H));
       c=mix(c,vec3(.86,.89,.93),snow);

@@ -1,5 +1,5 @@
 import { pathAt, type RoadPath } from '@core/nature'
-import { COL_M } from '@core/nature/everest'
+import { BALCONY_M, COL_M } from '@core/nature/everest'
 import { TENTS, type Tent } from '@core/nature/everest/blocks'
 import { pick } from '@core/nature/noise'
 import * as THREE from 'three'
@@ -50,7 +50,7 @@ function paint(g: THREE.BufferGeometry, colour: number | ((x: number, y: number,
   return flat
 }
 
-/** A dome on crossed poles, with a porch, a door and a skirt in the snow. */
+/** A dome on crossed poles, with a porch, a door and a band of darker cloth down in the snow. */
 function dome(t: Tent, seed: number): THREE.BufferGeometry {
   const R = t.size / 2
   const H = R * 0.86
@@ -75,17 +75,38 @@ function dome(t: Tent, seed: number): THREE.BufferGeometry {
     if (Math.abs(turn) < 0.36 && y < H * 0.62) c.set(0x2a2622).lerp(main, 0.25)
     else if (y < H * 0.16) c.multiplyScalar(0.55)
   })
-  const skirt = paint(new THREE.CylinderGeometry(R * 1.02, R * 1.3, 0.28, 20, 1, true), pick(seed, 3) < 0.5 ? 0x6b665f : 0x7f7a72)
-  skirt.translate(0, 0.04, 0)
-  return mergeGeometries([body, skirt])
+  // pulled out tight to pegs all round
+  const from = new THREE.Vector3()
+  const guys = Array.from({ length: 6 }, (_, k) => {
+    const a = ((k + 0.5) / 6) * Math.PI * 2 + pick(seed, k) * 0.2
+    const [c, s] = [Math.cos(a), Math.sin(a)]
+    return bare(line([new THREE.Vector3(c * R * 0.72, H * 0.62, s * R * 0.72), new THREE.Vector3(c * R * 1.55, 0.02, s * R * 1.55)], from, 0.006, 0xd8d2c0))
+  })
+  return mergeGeometries([body, ...guys])
 }
 
-/** The cook tent: a ridge, straight walls and a door. */
+/** A line as cloth's material wants it: it doesn't blow, and no hand has hold of it. */
+const bare = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+  const at = g.getAttribute('color') as THREE.BufferAttribute
+  const c = new THREE.Color().fromBufferAttribute(at, 0)
+  return paint(g, (_x, _y, _z, out) => out.copy(c))
+}
+
+/** The cook tent: a frame of poles showing through the cloth, which hangs in between, and a door with its flaps tied back. */
 function mess(t: Tent): THREE.BufferGeometry {
   const [w, l, wall, top] = [t.size * 0.42, t.size * 0.72, 1.7, 2.7]
   const s = new THREE.Shape([new THREE.Vector2(-w, 0), new THREE.Vector2(w, 0), new THREE.Vector2(w * 1.02, wall), new THREE.Vector2(0, top), new THREE.Vector2(-w * 1.02, wall)])
   const g = new THREE.ExtrudeGeometry(s, { depth: l * 2, bevelEnabled: false, steps: 6 })
   g.translate(0, 0, -l)
+  const pos = g.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)]
+    if (Math.abs(z) > l - 0.01) continue
+    // no pole here: the cloth's in a little, and the ridge down
+    const between = (Math.abs(((z / l + 1) * 1.5) % 1) - 0.5) ** 2 < 0.2 ? 1 : 0
+    pos.setXYZ(i, x * (1 - 0.05 * between), y * (1 - 0.035 * between), z)
+  }
+  g.computeVertexNormals()
   const main = new THREE.Color(COLOURS[t.colour])
   const dark = new THREE.Color(0x3a3d42)
   const body = paint(g, (x, y, z, c) => {
@@ -93,9 +114,26 @@ function mess(t: Tent): THREE.BufferGeometry {
     if (Math.abs(z) > l - 0.01 && Math.abs(x) < 0.1 && y > 2.6) c.copy(dark)
     if (y < 0.1) c.multiplyScalar(0.6)
   })
-  const door = paint(new THREE.PlaneGeometry(1.1, 1.9), 0x23262b)
-  door.translate(0, 0.95, l + 0.02)
-  return mergeGeometries([body, door])
+  const door = paint(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.55, 0), new THREE.Vector2(0.55, 0), new THREE.Vector2(0.5, 1.55), new THREE.Vector2(0.28, 1.95), new THREE.Vector2(-0.28, 1.95), new THREE.Vector2(-0.5, 1.55)])), 0x15171b)
+  door.translate(0, 0, l + 0.02)
+  const parts = [body, door]
+  for (const side of [-1, 1]) {
+    const flap = paint(new THREE.CylinderGeometry(0.07, 0.1, 1.75, 8), (_x, _y, _z, c) => c.copy(main).multiplyScalar(0.8))
+    flap.translate(side * 0.6, 0.9, l + 0.07)
+    parts.push(flap)
+  }
+  const from = new THREE.Vector3()
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+  const pole = (...at: THREE.Vector3[]) => parts.push(bare(line(at, from, 0.035, 0x4a4d52)))
+  const guy = (...at: THREE.Vector3[]) => parts.push(bare(line(at, from, 0.008, 0xd8d2c0)))
+  const out = 1.015
+  for (const z of [-l, -l / 3, l / 3, l]) {
+    pole(v(-w * out, 0, z), v(-w * 1.02 * out, wall, z), v(0, top * out, z), v(w * 1.02 * out, wall, z), v(w * out, 0, z))
+    for (const side of [-1, 1]) guy(v(side * w * 1.03, wall, z), v(side * (w + 1.5), 0.02, z))
+  }
+  pole(v(0, top * out, -l), v(0, top * out, l))
+  for (const side of [-1, 1]) pole(v(side * w * 1.03, wall, -l), v(side * w * 1.03, wall, l))
+  return mergeGeometries(parts)
 }
 
 /** Flags on a string between two places, hanging and blowing. */
@@ -213,15 +251,22 @@ export class Camps {
 
   private bottles(path: RoadPath): void {
     for (let heap = 0; heap < 5; heap++) {
-      const m = COL_M + 4 + heap * 11
+      const m = heap === 4 ? BALCONY_M : COL_M + 4 + heap * 11
       const p = pathAt(path, m)
       const parts: THREE.BufferGeometry[] = []
       for (let k = 0; k < 9; k++) {
-        const g = new THREE.CapsuleGeometry(0.07, 0.42, 3, 10)
-        g.rotateZ(Math.PI / 2)
-        g.rotateY(pick(k, heap) * 1.3)
-        g.translate((pick(k, heap + 9) - 0.5) * 1.5, 0.08 + 0.12 * (k % 3), (pick(k, heap + 19) - 0.5) * 0.9)
-        parts.push(paint(g, k % 4 === 0 ? 0xb9bcc0 : 0xd2661a))
+        // about 60 cm with its valve, lying where it was dropped
+        const turn = pick(k, heap) * Math.PI
+        const [x, z] = [(k % 3) * 0.62 - 0.62 + (pick(k, heap + 9) - 0.5) * 0.3, Math.floor(k / 3) * 0.5 - 0.5 + (pick(k, heap + 19) - 0.5) * 0.25]
+        const body = paint(new THREE.CapsuleGeometry(0.048, 0.38, 5, 14), k % 4 === 0 ? 0xb9bcc0 : [0xc4561a, 0xc4561a, 0x2f6fae][k % 3]!)
+        const neck = paint(new THREE.CylinderGeometry(0.016, 0.02, 0.05, 8).translate(0, 0.255, 0), 0x9a9da2)
+        const valve = paint(new THREE.BoxGeometry(0.055, 0.045, 0.03).translate(0, 0.298, 0), 0x3a3d42)
+        for (const g of [body, neck, valve]) {
+          g.rotateZ(Math.PI / 2)
+          g.rotateY(turn)
+          g.translate(x, 0.035, z)
+          parts.push(g)
+        }
       }
       const off = (heap % 2 ? 1 : -1) * (2.6 + pick(heap, 7) * 2)
       this.add(new THREE.Mesh(mergeGeometries(parts), this.cloth), m, p.x + Math.cos(p.heading) * off, p.y - Math.sin(p.heading) * off, 0)

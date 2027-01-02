@@ -1,5 +1,5 @@
 // Which moments of a ride become pictures: the hardest effort, and one coach
-// line. The ride screen asks after every tick and every line whether to
+// line; and on Everest the top, a ladder and the Hillary Step. The ride screen asks after every tick and every line whether to
 // capture now; each new capture replaces the last one of its kind, so the
 // ride ends with at most one of each.
 
@@ -13,7 +13,9 @@ const HARD_BEAT = 1.03
 /** …and come at least this long after it, so one surge isn't shot every second. */
 const HARD_GAP_S = 20
 
-export type MomentKind = 'hard' | 'coach'
+export type MomentKind = 'summit' | 'step' | 'ladder' | 'hard' | 'coach'
+/** Every kind, in the order a saved ride shows them. */
+export const MOMENT_KINDS: readonly MomentKind[] = ['summit', 'step', 'ladder', 'hard', 'coach']
 
 export class MomentPicker {
   private window: { t: number; w: number }[] = []

@@ -50,9 +50,17 @@ export interface Extras {
   uplight?: () => { much: number; colour: THREE.Color }
   /** The light changed. `plain` is false under the shop's weather and its moon, when the sky's `look` isn't what's up. */
   lit: (look: CountryLook, plain: boolean) => void
-  /** A climber has hold of the rope here (m east and north), lifted this far from where it hangs; null for nobody. */
-  hold?: (at: { x: number; y: number; pull: THREE.Vector3 } | null) => void
+  /** A climber has hold of a rope, or nobody has. */
+  hold?: (at: RopeGrip | null) => void
   dispose: () => void
+}
+
+/** A hand on a fixed rope: how far along it, the stakes it's tied to either side, and how far it's moved there from where it hangs. */
+export interface RopeGrip {
+  m: number
+  from: number
+  to: number
+  pull: THREE.Vector3
 }
 
 export interface KitContext {

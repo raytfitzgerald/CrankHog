@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { placeLabels } from './place-labels'
 import { MapPin } from 'lucide-react'
 import { isLoop, type JourneyCourse } from '@core/journeys/course'
 import { gridLines, mapFrame, mapWindow, niceStepM, pointsBetween, type MapFrame, type MapZoom } from '@core/journeys/map'
@@ -158,8 +159,7 @@ function RoadSketch({ course, tick, zoom }: { course: JourneyCourse; tick: Journ
       const [mx, my] = at(m.atM)
       return { ...m, x: mx, y: my }
     }),
-    W,
-    H,
+    { w: W, h: H, rank: (m) => LABEL_FIRST[m.kind] ?? 3, extra: (m) => (m.kind === 'summit' ? 2 : 0) },
   )
   const terrain = useMemo(() => terrainBands(course, fromM, toM, frame), [course, fromM, toM, frame])
   const grid = useMemo(() => gridLines(frame, W, H, niceStepM(frame.metersPerPx, 90)), [frame, W])
@@ -240,34 +240,6 @@ function RoadSketch({ course, tick, zoom }: { course: JourneyCourse; tick: Journ
 
 /** The names first, on a crowded picture: what the road is known by, then the places along it. */
 const LABEL_FIRST: Record<string, number> = { summit: 0, finish: 1, border: 2 }
-const LABEL_CHAR_W = 6.6
-const LABEL_H = 13
-
-/**
- * Where each milestone's name goes: beside its dot, on the side there's room for, and only where it clears the names
- * already there. A place passed twice (up a mountain and back down) is named once.
- */
-function placeLabels<T extends { name: string; kind: string; x: number; y: number }>(marks: T[], w: number, h: number): (T & { label: { x: number; y: number; end: boolean } | null })[] {
-  const taken: [number, number, number, number][] = []
-  const named = new Set<string>()
-  const put = new Map<T, { x: number; y: number; end: boolean }>()
-  for (const m of [...marks].sort((a, b) => (LABEL_FIRST[a.kind] ?? 3) - (LABEL_FIRST[b.kind] ?? 3))) {
-    if (named.has(m.name)) continue
-    const wide = (m.name.length + (m.kind === 'summit' ? 2 : 0)) * LABEL_CHAR_W
-    for (const [end, dy] of [[false, -6], [true, -6], [false, 14], [true, 14]] as const) {
-      const x = end ? m.x - 8 : m.x + 8
-      const y = m.y + dy
-      const box: [number, number, number, number] = [end ? x - wide : x, y - LABEL_H + 2, end ? x : x + wide, y + 3]
-      if (box[0] < 2 || box[2] > w - 2 || box[1] < 2 || box[3] > h - 2) continue
-      if (taken.some((t) => t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1])) continue
-      taken.push(box)
-      named.add(m.name)
-      put.set(m, { x, y, end })
-      break
-    }
-  }
-  return marks.map((m) => ({ ...m, label: put.get(m) ?? null }))
-}
 
 /**
  * Shading along the road for the terrain it crosses, in short stretches:

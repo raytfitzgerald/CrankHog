@@ -92,7 +92,11 @@ function mask(g: THREE.Group): void {
   add(g, new THREE.CylinderGeometry(0.0135, 0.0135, 0.03, 18), dark, [0, -0.108, 0.05], [-0.5, 0, 0])
 }
 
-export function buildGoggles(oxygen = false): THREE.Group {
+/** The climb's own mask, for a rider in the mountaineer's goggles: there from Camp 3 up (nature/everest/climber.ts). */
+export const CLIMB_MASK = 'climb-mask'
+
+/** `climb` has a mask with them too, off until it's wanted. */
+export function buildGoggles(oxygen = false, climb = false): THREE.Group {
   const g = new THREE.Group()
   const frame = plain('#101216', 0.38, 0.1)
   const rings = steps(0, 1, 8).map((k) => steps(-HALF, HALF, 40).map((u) => onLens(u, bottom(u) + (top(u) - bottom(u)) * k, 0.0045 * Math.sin(k * Math.PI))))
@@ -112,7 +116,19 @@ export function buildGoggles(oxygen = false): THREE.Group {
     add(g, strap([vec(e.x, 0.003, e.z + 0.004), vec(sx * 0.088, 0.004, e.z - 0.022), vec(sx * 0.091, 0.006, e.z - 0.05)], () => vec(sx, 0, 0), 0.058, 0.004, false, 8), frame)
     add(g, new RoundedBoxGeometry(0.006, 0.013, 0.024, 2, 0.002), ember(0.45), [sx * 0.0935, 0.005, e.z - 0.032])
   }
-  if (!oxygen) return fused(g)
+  if (!oxygen) {
+    const out = fused(g)
+    if (!climb) return out
+    const m = new THREE.Group()
+    mask(m)
+    // its hose goes in at the collar
+    add(m, tube([[0, -0.118, 0.056], [0.004, -0.15, 0.058], [0.016, -0.185, 0.042], [0.03, -0.22, 0.012]], 0.0095, 24, 8), plain(SUMMIT.hose, 0.6))
+    const worn = fused(m)
+    worn.name = CLIMB_MASK
+    worn.visible = false
+    out.add(worn)
+    return out
+  }
   mask(g)
   const out = fused(g)
   const port = new THREE.Object3D()

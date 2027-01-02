@@ -37,6 +37,7 @@ import { statueOn } from '../../../hogbucks/big-hog-unlocks'
 import { Moments3D, PEEL_X } from './moments-3d'
 import { ShadeLift } from './shade-lift'
 import type { CountryScene } from '../nature/country-scene'
+import { pathAt } from '@core/nature'
 import { Climber } from '../nature/everest/climber'
 import { Silly3D, type SillyCourse } from './silly-3d'
 import type { PetAct } from '@core/pixel-road/extras'
@@ -888,6 +889,14 @@ export function riderLayer(
     let c = climbers.get(rig)
     if (!c) climbers.set(rig, (c = new Climber(rig, country.path, country.path.lapM / 2)))
     local(p.lon, p.lat, p.ele, rig.root.position)
+    // in the trodden way itself: the map's line of it cuts its bends a little differently
+    const at = country.spot(p.lon, p.lat)
+    const way = pathAt(country.path, atM)
+    const [dx, dy] = [way.x - at.x, way.y - at.y]
+    if (Math.hypot(dx, dy) < 2.5) {
+      rig.root.position.x += dx
+      rig.root.position.z -= dy
+    }
     const yaw = Math.PI - (p.heading * Math.PI) / 180
     rig.root.rotation.set(0, yaw, 0, 'YXZ')
     if (rig.cape) rig.cape.light = shadowPace.px < MAX_SHADOW_PX
@@ -1520,6 +1529,7 @@ export function riderLayer(
       // the rider's own road packs: scenery only, nothing on the road, nothing physical
       const input = packsNow()
       const on = input && anyPack(input.packs) ? input : null
+      if (land?.scene.goneTo(frame.atM)) lightFor = ''
       lightUp(on?.packs ?? null)
       // a watchers' thunderstorm darkens everything on the road
       sky.intensity = skyLight * (1 - 0.45 * moments.dim)

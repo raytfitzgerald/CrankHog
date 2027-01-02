@@ -21,6 +21,8 @@ const ROOM = 420
 /** Wider than it's high by this much, a stone lies along the hillside, most of the way over to it. */
 const FLAT = 0.75
 const LIES = 0.95
+/** The height of a block that has no ground to stand on, so it isn't drawn. */
+const NOWHERE = -1e4
 const UP = new THREE.Vector3(0, 1, 0)
 const CORNERS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const
 
@@ -73,7 +75,7 @@ const material = (u: CountryUniforms): THREE.MeshLambertMaterial =>
       gSun=texture2D(shade,at.xy/boxM+.5).r;gIce=of<.5?(1.-lies)*(1.-bare):0.;gSnow=lies;
       diffuseColor.rgb=c;normal=N;`,
     light: /* glsl */ `
-      reflectedLight.directDiffuse*=gSun*sunBack*mix(deep,vec3(1.),smoothstep(5400.,7800.,placeOf(vWorld).z));reflectedLight.indirectDiffuse*=gOpen;
+      reflectedLight.directDiffuse*=gSun*sunBack*mix(deep,vec3(1.),smoothstep(5400.,7800.,placeOf(vWorld).z));reflectedLight.indirectDiffuse*=gOpen*mix(1.5,1.,gIce);
       #if NUM_DIR_LIGHTS>0
       if(gIce>.01){
         vec3 v=normalize(eye-vWorld),l=(vec4(directionalLights[0].direction,0.)*viewMatrix).xyz,h=normalize(v+l);
@@ -161,7 +163,7 @@ export class Broken {
     const { b } = seat
     if (b.from !== undefined) return b.from
     const flat = b.high < FLAT && b.of !== ICE_BLOCK
-    const r = b.size * (flat ? 0.48 : 0.36)
+    const r = b.size * (flat ? 0.48 : 0.44)
     let [low, east, north] = [Infinity, 0, 0]
     for (const [dx, dy] of CORNERS) {
       const z = this.c.groundAt(b.x + dx * r, b.y + dy * r)
@@ -178,9 +180,11 @@ export class Broken {
       let gap = 0
       for (const [dx, dy] of CORNERS) gap = Math.min(gap, this.c.groundAt(b.x + dx * r, b.y + dy * r)! - mid - (dx * east + dy * north) * r)
       const steep = Math.hypot(east, north)
+      if (gap < -0.5 * b.size) return NOWHERE
       return mid + gap - b.size * (0.24 * Math.min(1, steep) + 0.9 * Math.max(0, steep - 1.35))
     }
-    return Math.max(low + 0.12 * (mid - low), mid - b.size * b.high * 0.75)
+    // on an edge with a drop either side there's nothing for it to stand on: it would hang off into the sky
+    return mid - low > b.size * b.high * (b.of === ICE_BLOCK ? 1.1 : 0.62) ? NOWHERE : low + 0.05 * (mid - low)
   }
 
   private readonly m4 = new THREE.Matrix4()
@@ -197,7 +201,7 @@ export class Broken {
     const [hereX, hereY] = [(ex - f.x) / f.w, f.z - ez]
     for (const seats of this.stretches.values()) {
       for (const { b, z, east, north } of seats) {
-        if (Number.isNaN(z)) continue
+        if (Number.isNaN(z) || z === NOWHERE) continue
         const d = Math.hypot(b.x - hereX, b.y - hereY)
         if (d > Math.min(MOST_M, b.size * SEEN + 25)) continue
         const mesh = this.meshes[b.shape + (d < FINE_M && b.size > FINE_SIZE ? BLOCK_SHAPES : 0)]!

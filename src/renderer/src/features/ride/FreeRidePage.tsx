@@ -21,6 +21,7 @@ import { cn } from '../../ui/cn'
 import { HudGrid } from '../../hud/HudGrid'
 import { NowPlaying } from './NowPlaying'
 import { RecordingBar } from './RecordingBar'
+import { AtBaseCamp } from './AtBaseCamp'
 import { RideViews } from './RideViews'
 import { WhereTo } from '../journeys/WhereTo'
 import { GuardBanner } from './GuardBanner'
@@ -226,9 +227,9 @@ export function FreeRidePage() {
       <div className="mb-4 space-y-3">
         <CueBanner />
         <div className="relative">
-          <RideViews />
+          {!recording && climb ? <AtBaseCamp /> : <RideViews />}
           {/* stuck in the corner of the road before the ride: Operation Hoarfrost */}
-          {!recording && missionsShown() && <IceAxe className="absolute right-1.5 bottom-1.5" />}
+          {!recording && !climb && missionsShown() && <IceAxe className="absolute right-1.5 bottom-1.5" />}
         </div>
         <FriendGhostReadout />
         <RidingWithFriends />

@@ -1,11 +1,12 @@
 import { topM } from '@core/nature/everest'
 import * as THREE from 'three'
-import type { Extras, ExtrasFrame, KitContext } from '../kits'
+import type { Extras, ExtrasFrame, KitContext, RopeGrip } from '../kits'
 import { Broken } from './broken'
 import { Camps } from './camps'
 import { cornice } from './cornice'
 import { FarRanges } from './far'
 import type { EverestOwn } from './ground'
+import { Life } from './life'
 import { lineMaterial, Ropes, type RopeHold } from './ropes'
 
 /** How far along to look for where the camera is now, before looking everywhere. */
@@ -20,11 +21,12 @@ export class EverestExtras implements Extras {
   private readonly broken: Broken
   private readonly ropes: Ropes
   private readonly camps: Camps
+  private readonly life: Life
   private readonly lip: THREE.Mesh
   private readonly lines: THREE.Material
   private readonly top: number
   private m = 0
-  private readonly hand: RopeHold = { at: { value: new THREE.Vector2() }, pull: { value: new THREE.Vector3() } }
+  private readonly hand: RopeHold = { at: { value: new THREE.Vector3() }, pull: { value: new THREE.Vector3() } }
 
   constructor(
     private readonly c: KitContext,
@@ -36,14 +38,15 @@ export class EverestExtras implements Extras {
     this.broken = new Broken(c, c.path, this.top)
     this.ropes = new Ropes(c.path, this.top, this.lines)
     this.camps = new Camps(c, c.path, this.top, own.seconds, this.lines)
+    this.life = new Life(c, this.top)
     this.lip = cornice(c.path, this.top, c.u)
-    this.group.add(this.far.group, this.broken.group, this.ropes.group, this.camps.group, this.lip)
+    this.group.add(this.far.group, this.broken.group, this.ropes.group, this.camps.group, this.life.group, this.lip)
   }
 
   lit(): void {}
 
-  hold(at: { x: number; y: number; pull: THREE.Vector3 } | null): void {
-    if (at) this.hand.at.value.set(at.x, at.y)
+  hold(at: RopeGrip | null): void {
+    if (at) this.hand.at.value.set(at.m, at.from, at.to)
     if (at) this.hand.pull.value.copy(at.pull)
     else this.hand.pull.value.set(0, 0, 0)
   }
@@ -67,12 +70,13 @@ export class EverestExtras implements Extras {
     return here.best < LOST_M ? here.m : near(0, last).m
   }
 
-  update({ x, y, seconds }: ExtrasFrame): void {
+  update({ x, y, z, seconds }: ExtrasFrame): void {
     this.own.seconds.value = seconds
     this.m = this.along(x, y)
     this.broken.update(this.m)
     this.ropes.update(this.m)
     this.camps.update(this.m)
+    this.life.update(this.m, { x, y, z, seconds })
     this.lip.visible = this.m > CORNICE_FROM_M
   }
 
@@ -81,6 +85,7 @@ export class EverestExtras implements Extras {
     this.broken.dispose()
     this.ropes.dispose()
     this.camps.dispose()
+    this.life.dispose()
     this.lip.geometry.dispose()
     ;(this.lip.material as THREE.Material).dispose()
     this.lines.dispose()

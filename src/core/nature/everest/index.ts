@@ -1,6 +1,7 @@
 import type { Country, CountryLook } from '../countries'
 import { crags, type Land } from '../land'
 import { clamp, noise, pick, smooth } from '../noise'
+import { LEDGE_EDGE_M, ledgesNear, type Ledge } from './blocks'
 import { gapsOf, ICE_HIGH_M, ICE_LOW_M } from './sites'
 
 // Everest as it is: the one country that isn't made up. Its middle is where it
@@ -36,6 +37,60 @@ const MORNING: CountryLook = {
   shrubs: ['#77716a', '#77716a', '#77716a'],
   tundra: 0,
   golden: 0,
+}
+
+/** The afternoon's end, before the sun's on the horizon. */
+const LATE: CountryLook = {
+  ...MORNING,
+  sunAz: 262,
+  sunEl: 11,
+  sun: '#ffc283',
+  sunPower: 5.2,
+  sky: '#8fa6dc',
+  ground: '#a2a6b8',
+  skyPower: 1.8,
+  top: '#0c2a66',
+  mid: '#3a69b2',
+  horizon: '#f2cfa6',
+  haze: '#98aad0',
+  hazeSun: '#ffd3a2',
+  cirrus: 0.6,
+}
+
+const SUNRISE: CountryLook = {
+  ...MORNING,
+  sunAz: 112,
+  sunEl: 7,
+  sun: '#ffa64e',
+  sunPower: 7.4,
+  sky: '#a4b6ea',
+  ground: '#9aa0b4',
+  skyPower: 2.3,
+  top: '#12408f',
+  mid: '#6c97d8',
+  horizon: '#ffc272',
+  haze: '#8ea2d2',
+  hazeSun: '#ffb870',
+  cirrus: 0.9,
+  low: { far: '#eab68c', cloud: '#ff9c54', cloudShade: '#7c86c0', deep: '#ff8a40', softM: 90 },
+}
+
+const SUNSET: CountryLook = {
+  ...MORNING,
+  sunAz: 256,
+  sunEl: 6,
+  sun: '#ff9438',
+  sunPower: 7.8,
+  sky: '#a2a8da',
+  ground: '#8e8ea4',
+  skyPower: 2.2,
+  top: '#102668',
+  mid: '#4a63b0',
+  horizon: '#ff9034',
+  haze: '#7c84bc',
+  hazeSun: '#ff964e',
+  cirrus: 0.9,
+  low: { far: '#dc9c7c', cloud: '#ff7c2c', cloudShade: '#4e5494', deep: '#ff7628', softM: 90 },
 }
 
 /** A crack's depth under the ice beside it at a place, m, 0 off it: straight enough to lay a ladder over, ragged enough to be a crack. */
@@ -138,6 +193,32 @@ function shape(x: number, y: number, z: number, near: boolean, land: Land): numb
   return z - crackAt(land, x, y)
 }
 
+/** How high each ledge is, once it's been looked at. */
+const levels = new WeakMap<Ledge, number>()
+let looking = false
+
+/** The ledge a place is on, and how much of its height is the ledge's. */
+function ledgeAt(land: Land, x: number, y: number): { z: number; much: number } | null {
+  if (looking) return null
+  for (const l of ledgesNear(land.road, x, y)) {
+    const much = smooth(l.r + LEDGE_EDGE_M, l.r, Math.hypot(x - l.x, y - l.y)) * smooth(0.7, 1.9, land.roadNear(x, y).d)
+    if (much <= 0) continue
+    let z = l.z ?? levels.get(l)
+    if (z === undefined) {
+      // the slope as it is without one
+      looking = true
+      try {
+        z = land.height(l.x, l.y, 2)
+      } finally {
+        looking = false
+      }
+      levels.set(l, z)
+    }
+    return { z, much }
+  }
+  return null
+}
+
 export const EVEREST: Country = {
   courseId: 'everest',
   // scripts/nature/everest.py
@@ -151,51 +232,30 @@ export const EVEREST: Country = {
   seenM: 230_000,
   trodM: 0.8,
   onFoot: true,
+  softM: 44,
   look: MORNING,
   golden: { ...MORNING, sunAz: 112, sunEl: 12, sun: '#ffbd7c', sunPower: 4.6, top: '#143168', mid: '#6f84b4', horizon: '#ffd09a', haze: '#9aa6cc', hazeSun: '#ffcb98', skyPower: 1.5, cirrus: 0.8 },
-  sunrise: {
-    ...MORNING,
-    sunAz: 112,
-    sunEl: 7,
-    sun: '#ffa64e',
-    sunPower: 7.4,
-    sky: '#a4b6ea',
-    ground: '#9aa0b4',
-    skyPower: 2.3,
-    top: '#12408f',
-    mid: '#6c97d8',
-    horizon: '#ffc272',
-    haze: '#8ea2d2',
-    hazeSun: '#ffb870',
-    cirrus: 0.9,
-    low: { far: '#eab68c', cloud: '#ff9c54', cloudShade: '#7c86c0', deep: '#ff8a40', softM: 90 },
+  sunrise: SUNRISE,
+  sunset: SUNSET,
+  // round from the south-east to the west over a day on the mountain
+  moving: {
+    day: [[0, { ...MORNING, sunAz: 190, sunEl: 47 }], [6_000, MORNING], [12_700, { ...MORNING, sunAz: 228, sunEl: 33, sun: '#ffeaca' }], [25_400, LATE]],
+    sunrise: [[0, SUNRISE], [6_500, { ...MORNING, sunAz: 158, sunEl: 36 }], [12_700, { ...MORNING, sunAz: 196, sunEl: 46 }], [25_400, { ...MORNING, sunAz: 236, sunEl: 29, sun: '#ffe6c2' }]],
+    sunset: [[0, { ...SUNSET, sunAz: 236, sunEl: 17, sun: '#ffb56a', sunPower: 6.2 }], [12_700, SUNSET], [25_400, { ...SUNSET, sunAz: 264, sunEl: 5 }]],
   },
-  sunset: {
-    ...MORNING,
-    sunAz: 256,
-    sunEl: 6,
-    sun: '#ff9438',
-    sunPower: 7.8,
-    sky: '#a2a8da',
-    ground: '#8e8ea4',
-    skyPower: 2.2,
-    top: '#102668',
-    mid: '#4a63b0',
-    horizon: '#ff9034',
-    haze: '#7c84bc',
-    hazeSun: '#ff964e',
-    cirrus: 0.9,
-    low: { far: '#dc9c7c', cloud: '#ff7c2c', cloudShade: '#4e5494', deep: '#ff7628', softM: 90 },
+  shape: (x, y, z, near, land) => {
+    const ground = shape(x, y, z, near, land)
+    const l = ledgeAt(land, x, y)
+    return l ? l.z + (ground - l.z) * (1 - l.much) : ground
   },
-  shape,
-  cuts: (x, y, land) => smooth(0.2, 1.2, crackAt(land, x, y)),
+  cuts: (x, y, land) => Math.max(smooth(0.2, 1.2, crackAt(land, x, y)), ledgeAt(land, x, y)?.much ?? 0),
   unpack: unpackSnow,
   cover: (x, y, z, land) => {
     const road = land.roadNear(x, y)
     const i = clamp(Math.floor((x / EVEREST.boxM + 0.5) * SNOW_CELLS), 0, SNOW_CELLS - 1)
     const j = clamp(Math.floor((y / EVEREST.boxM + 0.5) * SNOW_CELLS), 0, SNOW_CELLS - 1)
     // rock by the way, where climbers cross it: the Yellow Band, the Geneva Spur and the blown stones of the South Col
-    const bare = smooth(95, 30, road.d) * Math.max(0.62 * within(7_585, 7_745, road.z), 0.5 * within(7_775, 7_885, road.z), 0.8 * within(7_893, 7_925, road.z))
+    const bare = smooth(95, 30, road.d) * Math.max(0.92 * within(7_585, 7_745, road.z), 0.8 * within(7_775, 7_885, road.z), 0.8 * within(7_893, 7_925, road.z))
     const bright = (1 - bare) * (land.extra ? (land.extra[j * SNOW_CELLS + i]! / SNOW_MOST) * 255 : 200)
     // glacier that flows: bare ice shows in its cracks and under its edges
     const flows = Math.max(icefallAt(road, x, y), smooth(6_650, 6_500, z) * smooth(5_300, 5_900, z) * smooth(900, 500, road.d))

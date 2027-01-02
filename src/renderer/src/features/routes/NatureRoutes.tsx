@@ -29,6 +29,8 @@ import type { Notice } from './RouteDetailDialog'
 // journey can be: free, for time or a workout. Each is shown as its picture, the one ridden last in the large spot (the
 // first of them until one has been), and the routes to come stand beside them, not to be opened yet.
 
+/** Where the outfit for Everest is earned. */
+const TUSKHORN = 'tuskhorn-loop'
 const IDS = NATURE.map((c) => c.id)
 
 const dist = (m: number, units: UnitSystem, digits = 1) => `${formatKm(m, digits, units)} ${distanceUnit(units)}`
@@ -60,7 +62,7 @@ export function NatureRoutes({ onNotice }: { onNotice: (n: Notice) => void }) {
   const card = (c: JourneyMeta) => {
     const poster = POSTERS[c.id]
     if (!poster) return null
-    const facts = c.summit ? [`${dist(c.lengthM, units)} there and back`, `${formatElevation(c.gainM, units)} up`, poster.country] : [`${dist(c.lengthM, units)} a lap`, `${formatElevation(c.gainM, units)} of climbing`, poster.country]
+    const facts = c.summit ? [`${dist(c.lengthM, units)} there and back`, `${formatElevation(c.gainM, units)} up`, 'In the mountaineer’s outfit'] : [`${dist(c.lengthM, units)} a lap`, `${formatElevation(c.gainM, units)} of climbing`, poster.country]
     return (
       <NaturePoster
         key={c.id}
@@ -87,7 +89,7 @@ export function NatureRoutes({ onNotice }: { onNotice: (n: Notice) => void }) {
           <NaturePoster key={r.id} name={r.name} poster={r} facts={['Coming soon', r.country]} />
         ))}
       </div>
-      {open?.summit && <EverestDialog course={open} onClose={() => setOpen(null)} onNotice={onNotice} />}
+      {open?.summit && <EverestDialog course={open} onClose={() => setOpen(null)} onNotice={onNotice} onTuskhorn={() => setOpen(NATURE.find((c) => c.id === TUSKHORN) ?? null)} />}
       {open && !open.summit && <NatureRouteDialog course={open} onClose={() => setOpen(null)} onNotice={onNotice} />}
     </section>
   )

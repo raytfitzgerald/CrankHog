@@ -14,7 +14,7 @@ import { Surface } from './surface'
 // (goggles.ts) are built with the other helmets and shades, the pack with the other things worn on the back.
 
 export { buildClimbingHelmet } from './helmet'
-export { buildGoggles, MASK_PORT } from './goggles'
+export { buildGoggles, CLIMB_MASK, MASK_PORT } from './goggles'
 export { Surface } from './surface'
 
 export interface Worn {

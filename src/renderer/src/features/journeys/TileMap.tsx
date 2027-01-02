@@ -126,6 +126,14 @@ const CLIMB_DROP_M = 40
 const CLIMB_DOWN_GAZE = 0.85
 /** The camera comes down by this at most on the steepest snow, so the sky stays over it and the climber stays whole, m. */
 const CLIMB_STOOP_M = 1.5
+/** Up out of the Yellow Band the top itself stands over the South Col: the camera looks up at it from here to here, m along, and back. */
+const COL_GAZE = [10_300, 10_600, 10_850, 11_150] as const
+const COL_GAZE_M = 11
+const colGaze = (m: number): number => {
+  const t = (from: number, to: number) => Math.max(0, Math.min(1, (m - from) / (to - from)))
+  const k = Math.min(t(COL_GAZE[0], COL_GAZE[1]), 1 - t(COL_GAZE[2], COL_GAZE[3]))
+  return COL_GAZE_M * k * k * (3 - 2 * k)
+}
 /** At the top the camera goes once round and on to the way down, over this long, s, from a little further back. */
 const SUMMIT_TURN_S = SUMMIT_REST_S - 2
 const SUMMIT_TURN_DEG = 540
@@ -1437,7 +1445,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         view.eye.ele = Math.max(eyeAlt - stoop, ground(from) + CAM_CLEAR_M) - shake
         view.look.lon = gaze[0]
         view.look.lat = gaze[1]
-        view.look.ele = (dc ? lookAlt : ele + mix(CAM_FOCUS_UP_M, COUNTRY_LOOK_UP_M + rise * (onFoot ? (rise < 0 ? CLIMB_DOWN_GAZE : CLIMB_GAZE) : 0.7), up)) - shake
+        view.look.ele = (dc ? lookAlt : ele + mix(CAM_FOCUS_UP_M, COUNTRY_LOOK_UP_M + rise * (onFoot ? (rise < 0 ? CLIMB_DOWN_GAZE : CLIMB_GAZE) : 0.7) + (onFoot ? colGaze(m) : 0), up)) - shake
         view.lens = lens
         view.lift = onFoot ? Math.min(0.42, (coveredNow.current + (canvas.clientWidth < 640 ? 44 : 0)) / Math.max(1, canvas.clientHeight)) : 0
         placedOnce = true

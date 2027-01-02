@@ -8,12 +8,18 @@ import { countryMaterial, type CountryUniforms } from '../country-shaders'
 // top, and the ladders over the cracks.
 
 /** How far left of the way it's laid, and how high it hangs at its anchors. */
-export const ROPE_LEFT_M = 0.72
+export const ROPE_LEFT_M = 0.5
 /** The rope down, right of the way: still on the trodden snow, as the banks beside it would swallow it here and there. */
-const GREEN_RIGHT_M = 0.85
+export const GREEN_RIGHT_M = 0.5
+/** Its stakes stand between the other rope's. */
+export const GREEN_ON_M = 10
 const ANCHOR_M = 24
-const ANCHOR_UP_M = 0.62
-const SAG_UP_M = 0.3
+const ANCHOR_UP_M = 0.92
+const SAG_UP_M = 0.56
+/** How far down a stake goes: to the snow, wherever that is beside the way. */
+const STAKE_DOWN_M = -1.3
+/** The nearest to a stake the rope gives to a hand, m: it's tied there. */
+const TIED_M = 2.5
 const STEP_M = 2
 const CHUNK_M = 120
 /** How far off the rope and the ladders are worth drawing. */
@@ -28,18 +34,28 @@ export function ropeUpAt(m: number): number {
   return SAG_UP_M + (ANCHOR_UP_M - SAG_UP_M) * (2 * t - 1) ** 2
 }
 
+/** The stakes either side of a place on a rope, for how far along it a hand can lift it. */
+export function tiedAbout(m: number): { from: number; to: number } {
+  const k = FROM_M + Math.floor((m - FROM_M) / ANCHOR_M) * ANCHOR_M
+  return { from: Math.min(k, m - TIED_M), to: Math.max(k + ANCHOR_M, m + TIED_M) }
+}
+
 /** Where it is there, in the scene's own axes (x east, y up, z south). */
 export function ropeAt(path: RoadPath, m: number, left = ROPE_LEFT_M, up = ropeUpAt(m)): THREE.Vector3 {
   const p = pathAt(path, m)
   return new THREE.Vector3(p.x - Math.cos(p.heading) * left, p.z + up, -(p.y + Math.sin(p.heading) * left))
 }
 
+/** How far along something that isn't the climber's rope is. The rope down counts from under nothing, so the two are never one. */
+const NO_ROPE = 1e7
+
 /** A line with sides, each point knowing the way out from its middle so the shader can keep it thick enough to see. */
-function line(at: readonly THREE.Vector3[], from: THREE.Vector3, radius: number, colour: number): THREE.BufferGeometry {
+function line(at: readonly THREE.Vector3[], from: THREE.Vector3, radius: number, colour: number, along?: readonly number[]): THREE.BufferGeometry {
   const SIDES = 5
   const position: number[] = []
   const normal: number[] = []
   const thick: number[] = []
+  const by: number[] = []
   const color: number[] = []
   const idx: number[] = []
   const c = new THREE.Color(colour)
@@ -54,6 +70,7 @@ function line(at: readonly THREE.Vector3[], from: THREE.Vector3, radius: number,
       position.push(p.x - from.x, p.y - from.y, p.z - from.z)
       normal.push(n.x, n.y, n.z)
       thick.push(radius)
+      by.push(along?.[i] ?? NO_ROPE)
       color.push(c.r, c.g, c.b)
       if (i > 0) {
         const [e, f] = [(i - 1) * SIDES, i * SIDES]
@@ -66,18 +83,18 @@ function line(at: readonly THREE.Vector3[], from: THREE.Vector3, radius: number,
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
   g.setAttribute('thick', new THREE.Float32BufferAttribute(thick, 1))
+  g.setAttribute('along', new THREE.Float32BufferAttribute(by, 1))
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3))
   g.setIndex(idx)
   return g
 }
 
-/** The climber's hand on the rope: where it has hold of it, m east and north, and how far it's lifted there from where it hangs. */
+/** The climber's hand on a rope: how far up it, between which stakes (m along, under nothing on the rope down), and how far it's moved there from where it hangs. */
 export interface RopeHold {
-  at: { value: THREE.Vector2 }
+  at: { value: THREE.Vector3 }
   pull: { value: THREE.Vector3 }
 }
 
-/** Only the climber's own rope gives: it's this thick and nothing else is. */
 const ROPE_R = 0.0075
 
 /** Ropes, ladders, poles and strings: lines that never get thinner on the screen than can be seen. */
@@ -87,9 +104,9 @@ export const lineMaterial = (u: CountryUniforms, hold: RopeHold): THREE.MeshLamb
     {
       name: 'everest-lines',
       uniforms: { ropeAt: hold.at, ropePull: hold.pull },
-      vertexHead: 'attribute float thick;varying float vAlong;uniform vec2 ropeAt;uniform vec3 ropePull;',
-      // a rope lies down in the snow where the view would go through it, rather than being cut off in the air
-      vertex: `{vec3 w=(modelMatrix*vec4(position,1.)).xyz;transformed+=objectNormal*max(thick,length(w-eye)*.00105);vAlong=dot(w,vec3(1.,1.3,.8));if(abs(thick-${ROPE_R})<.0002)transformed+=ropePull*clamp((11.-distance(vec2((w.x-frame.x)/frame.w,frame.z-w.z),ropeAt))/9.6,0.,1.);if(thick<.01)transformed.y-=.8*smoothstep(3.6,1.4,distance(w.xz,eye.xz));}`,
+      vertexHead: 'attribute float thick,along;varying float vAlong;uniform vec3 ropeAt;uniform vec3 ropePull;',
+      // a rope lies down in the snow where the view would go through it, and a stake, rather than being cut off in the air
+      vertex: `{vec3 w=(modelMatrix*vec4(position,1.)).xyz;transformed+=objectNormal*max(thick,length(w-eye)*.00105);vAlong=dot(w,vec3(1.,1.3,.8));if(along>ropeAt.y&&along<ropeAt.z)transformed+=ropePull*(along<ropeAt.x?(along-ropeAt.y)/(ropeAt.x-ropeAt.y):(ropeAt.z-along)/(ropeAt.z-ropeAt.x));if(thick<.01)transformed.y-=.8*smoothstep(3.6,1.4,distance(w.xz,eye.xz));if(thick>.016&&thick<.018)transformed.y-=2.8*smoothstep(3.,2.,distance(w.xz,eye.xz));}`,
       head: 'varying float vAlong;uniform float sunBack;',
       // the twist of it, close by
       colour: 'diffuseColor.rgb*=1.-.28*step(.5,fract(vAlong*26.))*exp(-length(vWorld-eye)/9.);',
@@ -145,15 +162,25 @@ export class Ropes {
       const parts: THREE.BufferGeometry[] = []
       const red: THREE.Vector3[] = []
       const green: THREE.Vector3[] = []
+      const upBy: number[] = []
+      const downBy: number[] = []
       for (let m = a; m < b + STEP_M - 0.01; m += STEP_M) {
         const at = Math.min(m, b)
         red.push(ropeAt(path, at))
-        // two lines through the icefall and up the Lhotse Face: one up, one down
-        green.push(ropeAt(path, at, -GREEN_RIGHT_M, ropeUpAt(at + 9)))
+        // two lines all the way: one up, one down
+        green.push(ropeAt(path, at, -GREEN_RIGHT_M, ropeUpAt(at + GREEN_ON_M)))
+        upBy.push(at)
+        downBy.push(-at)
       }
-      parts.push(line(red, from, ROPE_R, RED))
-      if (a < ICEFALL[1] || (a > 7_340 && a < 9_900)) parts.push(line(green, from, 0.0065, GREEN))
-      for (let m = a; m < b - 1; m += ANCHOR_M) parts.push(line([ropeAt(path, m, ROPE_LEFT_M, -0.3), ropeAt(path, m, ROPE_LEFT_M, ANCHOR_UP_M + 0.05)], from, 0.017, METAL))
+      parts.push(line(red, from, ROPE_R, RED, upBy), line(green, from, ROPE_R, GREEN, downBy))
+      for (const [left, on] of [[ROPE_LEFT_M, 0], [-GREEN_RIGHT_M, ANCHOR_M - GREEN_ON_M]] as const)
+        for (let m = a + on; m < b - 1; m += ANCHOR_M) {
+          const top = ropeAt(path, m, left, ANCHOR_UP_M)
+          const head = top.clone().setY(top.y + 0.06)
+          parts.push(line([ropeAt(path, m, left, STAKE_DOWN_M), head], from, 0.017, METAL))
+          // the knot it's tied with
+          parts.push(line([top.clone().setY(top.y - 0.045), top.clone().setY(top.y + 0.03)], from, 0.03, left > 0 ? RED : GREEN))
+        }
       for (const c of CREVASSES) if (c.m >= a && c.m < b) parts.push(...ladder(path, c, from))
       const g = mergeGeometries(parts)
       for (const p of parts) p.dispose()

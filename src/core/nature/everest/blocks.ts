@@ -89,8 +89,9 @@ const STREWN: readonly Strew[] = [
 ]
 
 /**
- * The Hillary Step: a buttress of stacked rock on the left of a ramp of snow, highest beside the middle of it and falling
- * away to the left and at both ends. Metres on from the step, left of the way, up, size, high.
+ * The Hillary Step: a buttress of stacked rock on the left, highest beside the middle of it and falling away to the left
+ * and at both ends, a lower one on the right, and broken ledges between the two to climb. Metres on from the step, left of
+ * the way, up, size, high. All of it is founded well under the ridge, which drops away on both sides.
  */
 const STEP: readonly (readonly [on: number, left: number, up: number, size: number, high: number])[] = (() => {
   const out: [number, number, number, number, number][] = []
@@ -98,12 +99,24 @@ const STEP: readonly (readonly [on: number, left: number, up: number, size: numb
     for (let k = 0; k < 9; k++) {
       const r = (n: number) => pick(row * 41 + k * 7 + n, 313 + n * 3)
       const on = -11 + k * 3.1 + (r(1) - 0.5) * 1.4
-      const left = 3.3 + row * 2.5 + (r(2) - 0.5) * 0.8
+      const left = 4.7 + row * 2.5 + (r(2) - 0.5) * 0.8
       const top = 7.4 * Math.exp(-(((on - 3.5) / 8) ** 2)) * (1 - 0.1 * row) - 0.8 * row + (r(3) - 0.5) * 1.5
       const size = 3.9 + 1.5 * r(4)
       // one on another from under the snow to as high as it goes there
-      for (let up = -1.5 - 1.9 * row; up < top; up += size * 0.5) out.push([on + (r(up + 5) - 0.5), left + up * 0.1, up, size * (1 - 0.03 * Math.max(0, up)), 0.72])
+      for (let up = -3.5 - 3.3 * row; up < top; up += size * 0.5) out.push([on + (r(up + 5) - 0.5), left + up * 0.1, up, size * (1 - 0.03 * Math.max(0, up)), 0.72])
     }
+  }
+  // the right of it, a shoulder over the drop
+  for (let k = 0; k < 6; k++) {
+    const r = (n: number) => pick(k * 19 + n, 631 + n * 7)
+    const top = 2.3 * Math.exp(-(((k - 2.5) / 2) ** 2)) + (r(1) - 0.5) * 0.5
+    for (let up = -4; up < top - 0.8; up += 1.5) out.push([-5 + k * 2.6 + (r(2) - 0.5), -4.2 - 0.6 * r(3), up, 2.6 + 0.8 * r(4), 0.72])
+  }
+  // ledges either side of where the boots go
+  for (let k = 0; k < 15; k++) {
+    const r = (n: number) => pick(k * 23 + n, 877 + n * 11)
+    const side = k % 2 ? 1 : -1
+    out.push([-5.5 + k * 0.85, side * (1.15 + 0.5 * r(1)), -0.42 + 0.2 * r(2), 1 + 0.55 * r(3), 0.5])
   }
   return out
 })()
@@ -193,8 +206,8 @@ export function blocksFrom(path: RoadPath, from: number, to: number): Block[] {
       const p = pathAt(path, STEP_M + on)
       const r = (n: number) => pick(i * 31 + n, 77 + n * 5)
       out.push({
-        x: p.x - Math.cos(p.heading) * (left + size * 0.1),
-        y: p.y + Math.sin(p.heading) * (left + size * 0.1),
+        x: p.x - Math.cos(p.heading) * (left + Math.sign(left) * size * 0.1),
+        y: p.y + Math.sin(p.heading) * (left + Math.sign(left) * size * 0.1),
         from: p.z,
         size,
         long: 0.9 + 0.3 * r(1),
@@ -243,12 +256,55 @@ export const TENTS: readonly Tent[] = [
   { m: 96, off: 17, turn: -1.3, size: 5.6, colour: 'white' },
   { m: 210, off: -19, turn: 1.2, size: 5.2, colour: 'blue' },
   { m: 262, off: 21, turn: -1.7, size: 5.4, colour: 'white' },
-  ...pitched(CAMPS[0] + 26, 7, 46, 4.5, 11, 2),
-  ...pitched(CAMPS[1] + 30, 12, 70, 4.5, 15, 3),
+  ...pitched(CAMPS[0] + 26, 12, 64, 4.5, 15, 2),
+  ...pitched(CAMPS[1] + 30, 20, 96, 4.5, 20, 3),
   { m: CAMPS[1] + 36, off: 18, turn: -1.5, size: 4.8, colour: 'blue' },
-  ...pitched(CAMPS[2] + 20, 7, 44, 3.6, 7, 4),
-  ...pitched(COL_M + 24, 10, 64, 4.2, 15, 5),
+  ...pitched(CAMPS[2] + 20, 10, 62, 4.4, 9, 4),
+  ...pitched(COL_M + 24, 14, 74, 4.2, 17, 5),
 ]
+
+/** Ground that's been cut or stamped level: under every tent, and the little shelf everyone rests on at the Balcony. */
+export interface Ledge {
+  x: number
+  y: number
+  /** Level this far out, m, and back to the slope a little further. */
+  r: number
+  /** The path's own height to be level with, where it's the way itself that's flat; else it's the slope's in the middle. */
+  z?: number
+}
+
+const ledgesOn = new WeakMap<RoadPath, ReadonlyMap<string, readonly Ledge[]>>()
+const LEDGE_CELL_M = 16
+export const LEDGE_EDGE_M = 1.8
+
+/** The ledges anywhere near a place. */
+export function ledgesNear(path: RoadPath, x: number, y: number): readonly Ledge[] {
+  let all = ledgesOn.get(path)
+  if (!all) {
+    const made = new Map<string, Ledge[]>()
+    const add = (l: Ledge) => {
+      const reach = l.r + LEDGE_EDGE_M
+      for (let i = Math.floor((l.x - reach) / LEDGE_CELL_M); i <= Math.floor((l.x + reach) / LEDGE_CELL_M); i++)
+        for (let j = Math.floor((l.y - reach) / LEDGE_CELL_M); j <= Math.floor((l.y + reach) / LEDGE_CELL_M); j++) {
+          const k = `${i}/${j}`
+          const had = made.get(k)
+          if (had) had.push(l)
+          else made.set(k, [l])
+        }
+    }
+    for (const t of TENTS) add({ ...beside(path, t.m, t.off), r: t.size * 0.6 })
+    for (const off of [3.6, -3.4]) add({ ...beside(path, BALCONY_M, off), r: 3.1, z: pathAt(path, BALCONY_M).z })
+    ledgesOn.set(path, (all = made))
+  }
+  return all.get(`${Math.floor(x / LEDGE_CELL_M)}/${Math.floor(y / LEDGE_CELL_M)}`) ?? NONE
+}
+const NONE: readonly Ledge[] = []
+
+/** A place `off` right of the way. */
+export function beside(path: RoadPath, m: number, off: number): { x: number; y: number } {
+  const p = pathAt(path, m)
+  return { x: p.x + Math.cos(p.heading) * off, y: p.y - Math.sin(p.heading) * off }
+}
 
 /** How much of the way the wind has left a lip of snow over the drop on the right, 0 to 1. */
 export const corniceAt = (m: number): number =>

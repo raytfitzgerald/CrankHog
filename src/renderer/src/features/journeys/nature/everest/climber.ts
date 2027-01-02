@@ -1,12 +1,16 @@
 import { pathAt, type RoadPath } from '@core/nature'
 import * as THREE from 'three'
 import type { RiderRig } from '../../rider/rider-rig'
-import { ROPE_FROM_M, ROPE_LEFT_M, ropeUpAt } from './ropes'
+import type { RopeGrip } from '../kits'
+import { GREEN_ON_M, GREEN_RIGHT_M, ROPE_FROM_M, ROPE_LEFT_M, ropeUpAt, tiedAbout } from './ropes'
+import { CAMPS } from '@core/nature/everest'
+import { CLIMB_MASK } from '../../rider/wardrobe/mountaineer'
 
 // A rider climbing on foot: no bike, crampons on, one hand on the fixed rope
 // they're clipped to and an ice axe in the other, a stride to each turn of the
 // cranks. The boots stay where they're put down while the body goes over them,
-// on the slope as it is there, so nobody slides up a mountain.
+// on the slope as it is there, so nobody slides up a mountain. Down the steepest
+// they turn round and climb down facing it, as anyone would.
 
 const TAU = Math.PI * 2
 const X = new THREE.Vector3(1, 0, 0)
@@ -22,6 +26,16 @@ const CRAMPON_M = 0.014
 const AXE_M = 0.66
 /** How far up the rope the hand is, and how far along it the rope's lifted by it. */
 const REACH_M = 0.44
+/** Steeper than this going down they turn to face it, and turn back once it's eased to that. */
+const BACK_DOWN = 0.66
+const BACK_UP = 0.5
+const TURN_S = 1.6
+/** The mask goes on at Camp 3, as it does up there, and comes off again at it on the way down. */
+const MASK_FROM_M = CAMPS[2]
+const smooth = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
 
 /** A boot `u` of the way through its stride of `long` metres: how far ahead of the body, how far off the ground, how far its heel's up. */
 export function bootAt(u: number, long: number): { ahead: number; up: number; heel: number } {
@@ -126,7 +140,12 @@ export class Climber {
   private clock = 0
   private wave = 0
   private readonly pull = new THREE.Vector3()
-  private readonly hold = { x: 0, y: 0, pull: this.pull, on: false }
+  private readonly hold = { m: 0, from: 0, to: 0, pull: this.pull, on: false }
+  /** Turned to face the slope on the way down, 0 to 1. */
+  private face = 0
+  private backing = false
+  private rest = 0
+  private readonly mask: THREE.Object3D | null
 
   constructor(
     private readonly rig: RiderRig,
@@ -163,6 +182,7 @@ export class Climber {
         this.onFeet.push(c)
       }
     })
+    this.mask = rig.root.getObjectByName(CLIMB_MASK) ?? null
     this.legM = leg
     this.hipM = hip
     this.axe = iceAxe(steel, orange, dark)
@@ -177,8 +197,8 @@ export class Climber {
     this.kit.traverse((o) => void (o.castShadow = true))
   }
 
-  /** What the hand does to the rope: where it has hold of it in the country, and how far it's pulled there from where it hangs. */
-  get rope(): { x: number; y: number; pull: THREE.Vector3 } | null {
+  /** What the hand does to the rope. */
+  get rope(): RopeGrip | null {
     return this.hold.on ? this.hold : null
   }
 
@@ -199,28 +219,43 @@ export class Climber {
       long = Math.min(most, Math.max(least, long))
       rate = f.speedMps / long
     }
-    if (walking) this.phase = (this.phase + rate * dt) % 1
     const stride = Math.max(0.16, long * this.go)
 
     const down = f.m > this.topM
     const here = pathAt(this.path, f.m)
     const [ahead, behind] = [pathAt(this.path, f.m + 0.7).z, pathAt(this.path, f.m - 0.7).z]
     this.slope += ((ahead - behind) / 1.4 - this.slope) * ease(6)
-    const tan = Math.max(-1.1, Math.min(1.3, this.slope))
+    if (!down || this.slope > -BACK_UP) this.backing = false
+    else if (this.slope < -BACK_DOWN) this.backing = true
+    this.face = Math.min(1, Math.max(0, this.face + ((this.backing ? 1 : -1) * dt) / TURN_S))
+    const turn = Math.PI * smooth(0, 1, this.face)
+    const inward = turn > Math.PI / 2
+    rig.root.rotation.y += turn
+    // facing it, each stride goes the other way
+    if (walking) this.phase = (this.phase + (inward ? -rate : rate) * dt + 1) % 1
+    const tan = Math.max(-1.1, Math.min(1.3, this.slope * Math.cos(turn)))
+    /** How much the hands have hold of things, as the axe changes hands half way round. */
+    const firm = smooth(0.25, 0.9, Math.abs(Math.cos(turn)))
+    const steep = smooth(0.42, 0.8, tan)
     const deg = (Math.atan(tan) * 180) / Math.PI
     const upM = down ? 2 * this.topM - f.m : f.m
     const roped = upM > ROPE_FROM_M + 2
-    // the rope's on the left going up, so on the right coming down
-    const rope: 'l' | 'r' = down ? 'r' : 'l'
+    // the red rope's for going up, on the left; the green one's for going down, on the left again until they turn round
+    const rope: 'l' | 'r' = inward ? 'r' : 'l'
     const ropeX = rope === 'l' ? 1 : -1
     const waving = f.waving ? 1 : 0
     this.wave += (waving - this.wave) * ease(7)
+    this.rest += ((walking || f.waving ? 0 : 1) - this.rest) * ease(1.2)
+    if (this.mask) this.mask.visible = upM > MASK_FROM_M
+    const thin = smooth(5_400, 8_400, here.z)
 
     rig.posed(() => {
       rig.toRest()
       const swing = Math.sin(this.phase * TAU) * this.go
       const hard = Math.min(1, f.effort / 1.2)
-      const breath = Math.sin(this.clock * TAU * (0.3 + 0.25 * hard)) * (0.8 + hard)
+      // stopped, they hang on the axe and fight for air, the more of it the higher up, and have a look about
+      const breath = Math.sin(this.clock * TAU * (0.3 + 0.25 * Math.max(hard, this.rest * (0.3 + 0.5 * thin)))) * (0.8 + hard + this.rest * (1.2 + 2.6 * thin))
+      const about = f.still ? 0 : this.rest * (Math.sin(this.clock * 0.41) * 24 + Math.sin(this.clock * 0.97 + 1) * 9)
       const boots = this.feet.map((b) => {
         const u = (this.phase + (b.sx > 0 ? 0.5 : 0)) % 1
         const at = bootAt(u, stride)
@@ -234,13 +269,13 @@ export class Climber {
         return { ...b, ankle, ball, planted: u < STANCE }
       })
       // the hips as high as the legs that are down let them be, over the feet and into the slope
-      const forward = 0.02 + 0.15 * Math.max(-0.35, tan)
+      const forward = 0.02 + 0.15 * Math.max(-0.35, tan) + 0.05 * steep
       let high = this.hipM
       for (const b of boots) if (b.planted) high = Math.min(high, b.ankle.y + Math.sqrt(Math.max(0.1, (this.legM * 0.975) ** 2 - (b.ankle.z - forward) ** 2)))
       this.drop += (this.hipM - high - this.drop) * ease(16)
       rig.model.position.set(-swing * 0.022, -this.drop, forward)
       rig.root.updateMatrixWorld(true)
-      const lean = Math.max(-4, 7 + Math.max(-9, deg * 0.52)) + 3 * hard
+      const lean = Math.max(-4, 7 + Math.max(-9, deg * 0.52)) + 3 * hard + 11 * steep + this.rest * (7 + 6 * thin)
       rig.turnBone('pelvis', X, lean)
       rig.turnBone('pelvis', Y, swing * 5)
       rig.turnBone('pelvis', Z, swing * 1.6)
@@ -249,6 +284,8 @@ export class Climber {
       rig.turnBone('spine_03', X, lean * 0.1 - breath * 1.1)
       rig.turnBone('spine_02', Y, -swing * 5)
       rig.turnBone('spine_03', Y, -swing * 5)
+      rig.turnBone('neck_01', Y, about * 0.45)
+      rig.turnBone('Head', Y, about * 0.55)
       rig.turnBone('neck_01', X, -lean * 0.55 - Math.max(0, deg) * 0.12)
       rig.turnBone('Head', X, -lean * 0.5 - Math.max(0, deg) * 0.16 - (deg < -5 ? -10 : 0))
       for (const b of boots) rig.reach('leg', b.side, b.ankle, new THREE.Vector3(b.sx * 0.16, 0.25, 1), b.ball)
@@ -258,15 +295,20 @@ export class Climber {
       const sh = (s: 'l' | 'r') => rig.bone(`upperarm_${s}`).getWorldPosition(new THREE.Vector3())
       const handed = new THREE.Vector3()
       if (roped) {
-        const on = (down ? 0.2 : REACH_M) + swing * 0.07
-        handed.set(ropeX * 0.33, (down ? 0.86 : 0.98) - this.drop * 0.6 + on * Math.max(0, tan) * 0.72, on)
+        const downward = down && !inward
+        const on = (downward ? 0.2 : REACH_M + 0.2 * steep) + swing * 0.07
+        handed.set(ropeX * 0.33, (downward ? 0.86 : 0.98 + 0.1 * steep) - this.drop * 0.6 + on * Math.max(0, tan) * 0.72, on)
       } else {
         handed.copy(sh(rope)).add(new THREE.Vector3(ropeX * 0.1, -0.49, 0.1 + swing * 0.2 * ropeX))
       }
+      // the axe goes from one hand to the other in front of them as they turn
+      const middle = new THREE.Vector3(0, this.hipM + 0.12 - this.drop, 0.34)
+      handed.lerp(middle.clone().setX(ropeX * 0.05), 1 - firm)
       // the other is for waving, when there's somebody to wave at
       rig.reach('arm', rope, handed, new THREE.Vector3(ropeX * 0.8, -0.5, -0.5), handed.clone().add(roped ? new THREE.Vector3(-ropeX * 0.03, 0.03, 0.1) : new THREE.Vector3(0, -0.09, 0.05)))
       rig.curlHand(rope, roped ? 0.9 : 0.45)
-      this.ascender.visible = this.sling.visible = roped
+      const held = roped && firm > 0.96
+      this.ascender.visible = this.sling.visible = held
 
       // the axe goes in beside the far boot and is left there while the body comes past it
       const ou = (this.phase + (rope === 'l' ? 0.5 : 0)) % 1
@@ -279,6 +321,7 @@ export class Climber {
         const up = reachable.clone().add(new THREE.Vector3(-ropeX * (0.2 + (f.still ? 0 : Math.sin(this.clock * 9) * 0.1)), 0.46, 0.14))
         grip.lerp(up, this.wave)
       }
+      grip.lerp(middle.setX(-ropeX * 0.05), 1 - firm)
       rig.reach('arm', other, grip, new THREE.Vector3(-ropeX * 0.5, -0.3, -0.9), grip.clone().add(new THREE.Vector3(0, -0.035 + 0.13 * this.wave, 0.1 * (1 - this.wave))))
       rig.curlHand(other, 0.85)
       rig.root.updateMatrixWorld(true)
@@ -286,7 +329,7 @@ export class Climber {
       this.axe.position.copy(palm).add(new THREE.Vector3(0, 0.01, 0))
       const shaft = this.wave > 0.3 ? new THREE.Vector3(0, -1, 0) : foot.sub(palm)
       this.axe.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), shaft.normalize())
-      if (roped) {
+      if (held) {
         const hold = rig.bone(`middle_01_${rope}`).getWorldPosition(new THREE.Vector3())
         this.ascender.position.copy(hold)
         this.ascender.quaternion.setFromUnitVectors(Y, new THREE.Vector3(0, tan, 1).normalize())
@@ -297,16 +340,20 @@ export class Climber {
         this.sling.scale.set(1, to.length(), 1)
         this.sling.quaternion.setFromUnitVectors(Y, to.normalize())
         // where that is in the country, and where the rope would have hung
-        const [fx, fy] = [Math.sin(here.heading), Math.cos(here.heading)]
-        const m = upM + (down ? -hold.z : hold.z)
+        const way = here.heading + turn
+        const [fx, fy] = [Math.sin(way), Math.cos(way)]
+        const m = upM + (down && !inward ? -hold.z : hold.z)
         const p = pathAt(this.path, m)
         const [hx, hy] = [here.x + fx * hold.z - fy * hold.x, here.y + fy * hold.z + fx * hold.x]
-        const [rx, ry] = [p.x - Math.cos(p.heading) * ROPE_LEFT_M, p.y + Math.sin(p.heading) * ROPE_LEFT_M]
-        this.hold.x = rx
-        this.hold.y = ry
-        this.pull.set(hx - rx, here.z + hold.y - (p.z + ropeUpAt(m)), -(hy - ry))
+        const left = down ? -GREEN_RIGHT_M : ROPE_LEFT_M
+        const [rx, ry] = [p.x - Math.cos(p.heading) * left, p.y + Math.sin(p.heading) * left]
+        const ties = tiedAbout(down ? m + GREEN_ON_M : m)
+        // the rope down counts backwards, so the two are never taken for one
+        if (down) Object.assign(this.hold, { m: -m, from: GREEN_ON_M - ties.to, to: GREEN_ON_M - ties.from })
+        else Object.assign(this.hold, { m, ...ties })
+        this.pull.set(hx - rx, here.z + hold.y - (p.z + ropeUpAt(down ? m + GREEN_ON_M : m)), -(hy - ry))
       }
-      this.hold.on = roped
+      this.hold.on = held
     })
     rig.animateExtras(f.still ? 0 : dt, f.speedMps, 0)
   }

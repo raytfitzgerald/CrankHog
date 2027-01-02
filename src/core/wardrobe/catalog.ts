@@ -324,7 +324,7 @@ const romanExtras: AnyItem[] = [
 
 // The mountaineer's pack and the desert cloak, each earned on its nature route with the rest of the outfit.
 const mountainExtras: AnyItem[] = [
-  { ...item('back', 'mountaineer', 'Summit pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
+  { ...item('back', 'mountaineer', 'Climbing pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
   { ...item('back', 'desert', 'Sand cloak', { kind: 'desert' }, SANDWALK), blurb: 'Long, sand coloured and torn at the hem. Keeps the sun off and the grit out, and streams behind you on the way down.' },
 ]
 

@@ -29,6 +29,7 @@ import {
 import {
   costumeCoversLegs,
   DEFAULT_OUTFIT,
+  EVEREST_SETS,
   EXTRA_SLOTS,
   HAIR_COLOURS,
   hiddenUntilOpen,
@@ -213,6 +214,14 @@ async function markSeen(looked: readonly string[]): Promise<string[]> {
 const findSecret = (): Promise<boolean> => patchWardrobe((w) => (w.secrets.includes(ROMAN_SECRET) ? null : { secrets: [...w.secrets, ROMAN_SECRET] }))
 
 /** Puts an item on: shades and the minutes ladder's slots came after the outfit and are kept on their own. */
+/** Puts on several things at once, each in its own slot. */
+const wearAll = (items: readonly WardrobeItem[]) =>
+  void patchWardrobe((w) => {
+    const own = items.filter((i) => ownField(i.slot)).map((i) => [i.slot, i.id])
+    const outfit = items.filter((i) => !ownField(i.slot)).map((i) => [i.slot, i.id])
+    return { ...Object.fromEntries(own), outfit: { ...w.outfit, ...Object.fromEntries(outfit) } }
+  })
+
 const wear = (item: WardrobeItem) => void patchWardrobe((w) => (ownField(item.slot) ? { [item.slot]: item.id } : { outfit: { ...w.outfit, [item.slot]: item.id } }))
 
 /** The secrets found, as the wardrobe counts them (never the brainrot one on the iPhone, WardrobeSync): the one source. */
@@ -803,6 +812,11 @@ function LockerSlot({ slot, units, found, newHere, loaded }: { slot: Slot; units
   // a costume that covers the legs hides the pants: they're greyed while it's on, and kept for when it comes off
   const wornJersey = itemById(worn.jersey)
   const legsHidden = slot === 'pants' && wornJersey?.slot === 'jersey' && costumeCoversLegs(wornJersey.look as JerseyLook)
+  // an outfit for the mountain that's all theirs and not all on, in one go from any of its parts
+  const sets = EVEREST_SETS.flatMap((set) => {
+    const parts = set.ids.map((id) => itemById(id)!)
+    return parts.some((i) => i.slot === slot) && parts.every((i) => unlocks.unlocked.has(i.id)) && parts.some((i) => worn[i.slot] !== i.id) ? [{ name: set.name, items: parts }] : []
+  })
   const designs = (list: WardrobeItem[]) => list.filter((i) => !i.swatch)
   const colours = (list: WardrobeItem[]) => list.filter((i) => i.swatch)
   return (
@@ -812,6 +826,14 @@ function LockerSlot({ slot, units, found, newHere, loaded }: { slot: Slot; units
       {/* a treat to give and a hat to pick, bought in the Trough */}
       {slot === 'pet' && <PetShopBits />}
       {legsHidden && <p className="text-sm text-ink-dim">Your costume covers your legs. What you pick here shows again when you take it off.</p>}
+      {sets.map((set) => (
+        <div key={set.name} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel px-4 py-2.5 text-sm" data-testid="wear-set">
+          <span>You have the whole {set.name}.</span>
+          <Button size="sm" onClick={() => wearAll(set.items)}>
+            <Shirt className="size-4" /> Wear all of it
+          </Button>
+        </div>
+      ))}
       <div className={cn('flex flex-col gap-6', legsHidden && 'opacity-50 grayscale')}>
         <Band tone="yours" title="Yours" count={mine.length} note="Tap one to wear it.">
           <div className={grid}>{designs(mine).map((i) => tile(i))}</div>

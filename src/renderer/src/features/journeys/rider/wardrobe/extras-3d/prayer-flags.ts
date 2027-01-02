@@ -86,7 +86,8 @@ export function prayerFlags(k: Kx): Built {
   return {
     objs: [g],
     update(t, dt) {
-      const want = k.ride.preview ? 1 : k.ride.moving ? Math.min(1, k.ride.speedMps / 6) : 0
+      // beside a bike that's standing still they hang, or they'd stream out of the picture
+      const want = k.ride.preview ? (k.ride.speedMps > 0 ? 1 : 0.12) : k.ride.moving ? Math.min(1, k.ride.speedMps / 6) : 0
       out = k.ride.still ? want : out + (want - out) * Math.min(1, dt * 1.6)
       lay(t)
     },

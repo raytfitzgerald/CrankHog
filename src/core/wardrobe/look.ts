@@ -163,6 +163,8 @@ export interface EyewearLook {
   shape: 'none' | 'wrap' | 'round' | 'shield' | 'goggles' | 'alpine' | 'oxygen' | 'desert' | 'snow'
   frame: string
   lens: string
+  /** On Everest: a mask with them, for from Camp 3 up. */
+  climb?: true
 }
 
 // The last of each list (cappuccino, tape, bat, plate67, sixseven, shark and croc, farming) are the brainrot set's, a

@@ -1,12 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
-import { MapPinned } from 'lucide-react'
+import { MapPinned, Shirt } from 'lucide-react'
 import { flatCourseForBuild } from '@core/journeys/flat-courses'
 import { distanceUnit, formatLongDistance } from '@core/units'
 import { CATALOGUE, DROPS, GRAND, NATURE, routeJourneys } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
 import { shownDefault } from '../../journeys/ride'
 import { useEverest } from '../../journeys/use-everest'
+import { isEverest, wearEverestKit } from '../../journeys/everest'
+import { everestOff } from '@core/wardrobe'
+import { Button } from '../../ui/Button'
 import { isNative } from '../../platform/native'
 import { useSettings } from '../../stores/settings'
 import { useRideableJourneys } from './rideable'
@@ -68,6 +71,8 @@ export function WhereTo() {
   }
   // the same default the route card shows and the ride takes (journeys/ride.ts)
   const value = encode(chosen ?? shownDefault(prefs, journeys))
+  // Everest picked, and a piece of the outfit since taken off
+  const off = isEverest(decode(value)) && everest.open ? everestOff(everest) : null
   const km = (m: number) => `${formatLongDistance(m, units, 0)} ${distanceUnit(units)}`
   const meta = (() => {
     const c = decode(value)
@@ -107,9 +112,9 @@ export function WhereTo() {
             </optgroup>
           )}
           <optgroup label="Nature routes">
-            {NATURE.filter((n) => n.summit && everest.ready).map((n) => (
-              <option key={n.id} value={`drop:${n.id}`}>
-                {n.name} · {km(n.lengthM)} there and back
+            {NATURE.filter((n) => n.summit).map((n) => (
+              <option key={n.id} value={`drop:${n.id}`} disabled={!everest.open}>
+                {n.name} · {everest.open ? `${km(n.lengthM)} there and back` : 'earn the mountaineer’s outfit first'}
               </option>
             ))}
             {NATURE.filter((n) => !n.summit).map((n) => (
@@ -137,7 +142,18 @@ export function WhereTo() {
           <option value="none">{flat ? `Flat: ${flat.name}` : 'Nowhere: no journey'}</option>
         </Select>
       </label>
-      {meta && <p className="text-xs text-ink-dim">{meta}</p>}
+      {off ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm" role="status" data-testid="everest-off">
+          <span>
+            {off} Everest needs all five pieces on.
+          </span>
+          <Button size="sm" onClick={() => void wearEverestKit()}>
+            <Shirt className="size-4" /> Put it on
+          </Button>
+        </div>
+      ) : (
+        meta && <p className="text-xs text-ink-dim">{meta}</p>
+      )}
     </div>
   )
 }

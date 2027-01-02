@@ -1,5 +1,6 @@
 import type { RoutePoint } from '../routes/model'
-import { toCountry, type Country } from './countries'
+import type { Country } from './countries'
+import { toCountry } from './place'
 
 // The road through a country as one smooth line, a point every few metres: what
 // the ground is cut to, the road is laid on and the riders ride along, so the

@@ -3,12 +3,15 @@
 // a file of its own (land.ts reads it); a new route adds a line here, its road
 // in renderer/src/journeys/data and its land in features/journeys/nature.
 
+import type { MovingLight } from './moving-light'
 import { BRISTLEFERN } from './bristlefern'
 import { EVEREST } from './everest'
 import { CINDERMAW } from './cindermaw'
 import type { Land } from './land'
 import type { Grower } from './plants'
 import { RUSTBACK } from './rustback/country'
+
+export { fromCountry, toCountry } from './place'
 
 export interface Lake {
   name: string
@@ -59,6 +62,8 @@ export interface CountryLook {
   golden: number
   /** What a sun on the horizon adds, at the start and the end of the day. */
   low?: LowSun
+  /** How much of `low` there is, as it comes and goes over a ride (moving-light.ts): all of it unless it says. */
+  lowness?: number
 }
 
 export interface LowSun {
@@ -102,6 +107,8 @@ export interface Country {
   /** Before the day and after it: the sun down on the horizon, the valleys in shade and the tops alight (hours.ts). */
   sunrise: CountryLook
   sunset: CountryLook
+  /** How the light goes on changing along the way, for a country where it does. */
+  moving?: MovingLight
   /**
    * The shapes too small for its height file, for a country that isn't crags and meadows: the ground's height given what the
    * file has there. `near` is by the roadside, where the smallest are worked out too; `roadM` is how far off the road is.
@@ -125,6 +132,8 @@ export interface Country {
   seenM?: number
   /** How far either side of the middle the ground is laid level with the road, m (4.2): a trodden path has far less. */
   trodM?: number
+  /** How soft the edge of a mountain's shadow is with the sun up, m of height (14): more where the height file's own steps would show in it. */
+  softM?: number
   /** The way is climbed on foot, clipped to a rope, and not ridden. */
   onFoot?: boolean
   /** 1 where the ground drops away right under the way (a crevasse with a ladder over it), given the land. */
@@ -236,23 +245,3 @@ const TUSKHORN: Country = {
 export const COUNTRIES: readonly Country[] = [TUSKHORN, BRISTLEFERN, RUSTBACK, CINDERMAW, EVEREST]
 
 export const countryOf = (courseId: string): Country | null => COUNTRIES.find((c) => c.courseId === courseId) ?? null
-
-const EARTH_M = 6_378_137
-const RAD = Math.PI / 180
-
-/** A place on the globe in the country's own metres (the road was laid out the other way round, scripts/nature). */
-export function toCountry(c: Pick<Country, 'lat' | 'lon'>, lat: number, lon: number): { x: number; y: number } {
-  const k = 1 / Math.cos(c.lat * RAD)
-  return {
-    x: ((lon - c.lon) * RAD * EARTH_M) / k,
-    y: ((Math.asinh(Math.tan(lat * RAD)) - Math.asinh(Math.tan(c.lat * RAD))) * EARTH_M) / k,
-  }
-}
-
-export function fromCountry(c: Pick<Country, 'lat' | 'lon'>, x: number, y: number): { lat: number; lon: number } {
-  const k = 1 / Math.cos(c.lat * RAD)
-  return {
-    lat: Math.atan(Math.sinh(Math.asinh(Math.tan(c.lat * RAD)) + (y * k) / EARTH_M)) / RAD,
-    lon: c.lon + (x * k) / EARTH_M / RAD,
-  }
-}

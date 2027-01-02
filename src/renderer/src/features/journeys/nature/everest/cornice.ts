@@ -54,10 +54,11 @@ export function cornice(path: RoadPath, topM: number, u: CountryUniforms): THREE
           vec2 e=vec2(at.x/2.1+at.y/9.,at.z/.5);normal=normalize(normalize(normal)+vec3(fb(e+vec2(.06,0.))-w,(fb(e+vec2(0.,.2))-w)*1.5,0.)*1.6*near1);
           float under=smoothstep(.1,-.5,normal.y);
           diffuseColor.rgb=mix(vec3(.87,.90,.935),vec3(.58,.72,.84),under*.8+.2*smoothstep(.55,.7,s));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3),bare);diffuseColor.a=smoothstep(0.,1.,vFirm);`,
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3),bare);// it ends in crumbs of snow, not in a thin clear skin: that drew a line along the ridge
+          if(vFirm<.35+.5*(fb(at.xy*2.7)-.5)+.25*(ns(at.xy*9.)-.5))discard;`,
         light: 'reflectedLight.directDiffuse*=sunBack;reflectedLight.indirectDiffuse+=vec3(.01,.04,.07)*under;',
       },
-      { side: THREE.DoubleSide, transparent: true },
+      { side: THREE.DoubleSide },
     ),
   )
   mesh.position.set(from.x, from.z, -from.y)

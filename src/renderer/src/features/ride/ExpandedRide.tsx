@@ -127,6 +127,23 @@ export function ExpandedRide({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // Tab goes round the window's own controls (and whatever is laid over it: a dialog, a toast), never the page under it
+  useEffect(() => {
+    const onTab = (e: KeyboardEvent) => {
+      const box = document.querySelector<HTMLElement>('[data-testid="ride-expanded"]')
+      const at = document.activeElement
+      if (e.key !== 'Tab' || e.defaultPrevented || !box || at?.closest('[role="dialog"]')) return
+      const stops = [...box.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex="0"]')].filter((b) => !b.hasAttribute('disabled') && b.getClientRects().length > 0)
+      const i = stops.indexOf(at as HTMLElement)
+      const next = e.shiftKey ? (i <= 0 ? stops.at(-1) : null) : i === stops.length - 1 || !box.contains(at) ? stops[0] : null
+      if (!next) return
+      e.preventDefault()
+      next.focus()
+    }
+    window.addEventListener('keydown', onTab)
+    return () => window.removeEventListener('keydown', onTab)
+  }, [])
+
   if (!road && (!course || !tick)) return null
   // the real map can't be had: 3D goes on over made-up country, anything else goes back to the ride screen
   const onFail = () => {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
 import { Check, Flag, MapPinned, MountainSnow, Route as RouteIcon, Shuffle, Upload } from 'lucide-react'
+import { everestOff } from '@core/wardrobe'
 import { distanceUnit, formatElevation, formatLongDistance, type UnitSystem } from '@core/units'
 import { CATALOGUE, DROPS, GRAND, NATURE, loadCourse } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
@@ -255,6 +256,7 @@ function RouteChooser({
   const thumbs = useJourneyThumbs(journeys)
   // only once it can be climbed: the Routes page says what it takes
   const everest = useEverest()
+  const everestWhy = !everest.open ? 'Earn the mountaineer’s outfit on the Tuskhorn Loop first' : everest.ready ? null : `${everestOff(everest)} Put it on from the Routes page`
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} onCloseAutoFocus={onCloseAutoFocus} title="Choose your route" description="Where this ride goes. ERG steps keep their watts; free ride steps ride the road’s climbs.">
       <div className="-mx-3" data-testid="route-chooser">
@@ -303,8 +305,8 @@ function RouteChooser({
         {enabled && (
           <>
             <Group label="Nature routes" />
-            {everest.ready && EVEREST && (
-              <Row current={current} onPick={onPick} c={{ kind: 'drop', courseId: EVEREST.id }} title={EVEREST.name} line={`${km(EVEREST.lengthM)} there and back · ↑ ${formatElevation(EVEREST.gainM, units)} · on foot, from Base Camp`} icon="nature" />
+            {EVEREST && (
+              <Row current={current} onPick={onPick} disabled={!everest.ready} c={{ kind: 'drop', courseId: EVEREST.id }} title={EVEREST.name} line={everestWhy ?? `${km(EVEREST.lengthM)} there and back · ↑ ${formatElevation(EVEREST.gainM, units)} · on foot, from Base Camp`} icon="nature" />
             )}
             {NATURE.filter((n) => !n.summit).map((n) => (
               <Row
@@ -377,6 +379,7 @@ function Row({
   icon,
   art,
   on: onOverride,
+  disabled,
 }: {
   c: JourneyChoice
   current: JourneyChoice
@@ -390,14 +393,18 @@ function Row({
   art?: ReactNode
   /** Whether it's the one picked, where the choice alone doesn't say. */
   on?: boolean
+  /** Shown but not to be picked yet; the line says why. */
+  disabled?: boolean
 }) {
   const on = onOverride ?? sameChoice(c, current)
   return (
     <button
       type="button"
       onClick={() => onPick(c)}
+      disabled={disabled}
       aria-pressed={on}
       className={cn(
+        'disabled:cursor-not-allowed disabled:opacity-60',
         'no-drag flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors',
         on ? 'border-accent bg-accent/10' : 'border-transparent hover:border-line hover:bg-panel-2',
       )}

@@ -120,7 +120,7 @@ function Stat({ label, value, unit, children }: { label: string; value: string |
   )
 }
 
-const MOMENT_LABEL = { hard: 'Hardest effort', coach: 'Coach' } as const
+const MOMENT_LABEL = { summit: 'At the top', step: 'The Hillary Step', ladder: 'Over a ladder', hard: 'Hardest effort', coach: 'Coach' } as const
 
 /** The ride's pictures, ready to paste into the Strava post (Strava's API can't attach photos). */
 function Moments({ rideId, moments }: { rideId: string; moments: SavedMoment[] }) {
