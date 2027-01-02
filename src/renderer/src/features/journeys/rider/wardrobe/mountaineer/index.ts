@@ -160,7 +160,8 @@ export function wearPack(body: Surface, chest: number, oxygen = false): Worn[] {
   // the belt
   const b = new THREE.Group()
   const at = h(1.035)
-  const [wide, ahead, back] = [body.wide(at) + 0.005, body.reach(0, at, 1) + 0.005, body.reach(0, at, -1) - 0.005]
+  // (under a cape, where the pack is over it)
+  const [wide, ahead, back] = [body.wide(at) + 0.005, body.reach(0, at, 1) + 0.005, body.reach(0, at, -1) + body.room - 0.005]
   const pow = (q: number) => Math.sign(q) * Math.abs(q) ** 0.86
   const round = Array.from({ length: 20 }, (_, i) => {
     const a = (i / 20) * Math.PI * 2

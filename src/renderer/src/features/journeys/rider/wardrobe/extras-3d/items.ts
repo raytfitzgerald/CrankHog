@@ -15,7 +15,7 @@ import { wearRifle } from '../hoarfrost'
 import { hoseWay, MASK_PORT, Surface, wearPack } from '../mountaineer'
 import { prayerFlags } from './prayer-flags'
 import { SHIELD_REACH, spartanShield } from '../spartan/shield'
-import { back, helmetUp, box, C, canvasTex, crPoint, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
+import { back, helmetUp, box, C, canvasTex, crPoint, drape, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, strapOver, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
 
 export const ITEMS: Record<string, Item3> = {
   ...PET_ITEMS,
@@ -177,6 +177,7 @@ export const ITEMS: Record<string, Item3> = {
           // down the back (the frame leans with the rider, so that's down and back), lifting off it at speed
           pos.setXYZ(i, x * (1 + d * 0.5) + Math.sin(t * 5 - d * 6) * 0.025 * d * s, y * (1 - 0.08 * s * d) * (1 - 0.05 * Math.sin(t * 4 + x * 6) * d * s), 0.03 * d + 0.13 * s * d * d + flap - x * x * 1.2 * (1 - d * 0.5))
         }
+        drape(k, c)
         pos.needsUpdate = true
         geo.computeVertexNormals()
       },
@@ -262,7 +263,7 @@ export const ITEMS: Record<string, Item3> = {
   'back.mountaineer': { build(k) {
     // the mountaineer's pack, its straps over the shoulders and its belt round the hips (mountaineer/)
     if (!k.rest) return { objs: [] }
-    const worn = wearPack(new Surface(k.rest.body, k.rest.at), k.rest.chest.y)
+    const worn = wearPack(new Surface(k.rest.body, k.rest.at, k.rest.plates, k.room), k.rest.chest.y)
     for (const { bone, made } of worn) {
       made.position.sub(bone === 'pelvis' ? k.rest.pelvis : k.rest.chest)
       ;(bone === 'pelvis' ? k.pelvis : k.back).add(made)
@@ -272,7 +273,7 @@ export const ITEMS: Record<string, Item3> = {
   'back.summit': { build(k) {
     // the same pack in black with a bottle of oxygen; with the mask on too, its hose runs from the one to the other
     if (!k.rest) return { objs: [] }
-    const body = new Surface(k.rest.body, k.rest.at)
+    const body = new Surface(k.rest.body, k.rest.at, k.rest.plates, k.room)
     const worn = wearPack(body, k.rest.chest.y, true)
     for (const { bone, made } of worn) {
       made.position.sub(bone === 'pelvis' ? k.rest.pelvis : k.rest.chest)
@@ -313,6 +314,7 @@ export const ITEMS: Record<string, Item3> = {
       return pin
     })
     const cape = cloak(k.rig.root, pins, (name) => k.rig.bone(name))
+    cape.between = k.outfit ?? null
     return {
       objs: [cape.mesh],
       update: (_, dt) => {
@@ -329,7 +331,7 @@ export const ITEMS: Record<string, Item3> = {
   'back.lavawalker': { build(k) {
     // the Lavawalker's canister of live lava, its hoses and straps (lavawalker/canister.ts)
     if (!k.rest) return { objs: [] }
-    const worn = wearCanister(new Surface(k.rest.body, k.rest.at), k.rest.chest.y)
+    const worn = wearCanister(new Surface(k.rest.body, k.rest.at, k.rest.plates, k.room), k.rest.chest.y)
     for (const { made } of worn) {
       made.position.sub(k.rest.chest)
       k.back.add(made)
@@ -339,7 +341,7 @@ export const ITEMS: Record<string, Item3> = {
   'back.hoarfrost': { build(k) {
     // the snow sniper's rifle, slung across the back, its sling round the chest (hoarfrost/)
     if (!k.rest) return { objs: [] }
-    const worn = wearRifle(new Surface(k.rest.body, k.rest.at), k.rest.chest.y)
+    const worn = wearRifle(new Surface(k.rest.body, k.rest.at, k.rest.plates, k.room), k.rest.chest.y)
     for (const { made } of worn) {
       made.position.sub(k.rest.chest)
       k.back.add(made)
@@ -350,13 +352,13 @@ export const ITEMS: Record<string, Item3> = {
     // the Spartan's round shield, its rim just off his back and its face to the road behind, over the breastplate's cape
     const g = new THREE.Group()
     const disc = spartanShield()
-    disc.position.set(0, -0.1, k.backZ - 0.07)
+    // (made with the breastplate's cape under it, so that outfit leaves it where it is)
+    const z = k.rig.cape ? (k.bareZ ?? k.backZ) : k.backZ
+    disc.position.set(0, -0.1, z - 0.07)
     disc.rotation.set(0.05, Math.PI, 0, 'YXZ')
     g.add(disc)
     const { cape } = k.rig
-    // its strap goes higher over the shoulder than the others': there's a breastplate under it
-    const z = k.backZ
-    const strap = new THREE.Mesh(taper([v(-0.15, 0.1, z - 0.02), v(-0.135, 0.235, -0.02), v(-0.115, 0.2, 0.09), v(0, 0.05, 0.145), v(0.13, -0.2, 0.135), v(0.185, -0.3, z + 0.08), v(0.1, -0.2, z - 0.03)], 0.012, 0.012, { radial: 4, segs: 60 }), mat(C.leather, { rough: 0.8 }))
+    const strap = strapOver(z)
     return {
       objs: back(k, g, strap),
       show: () => { if (cape) cape.over = { disc, r: SHIELD_REACH } },
@@ -678,6 +680,7 @@ export const ITEMS: Record<string, Item3> = {
       update(t) {
         const pos = geo.getAttribute('position') as THREE.BufferAttribute
         for (let i = 0; i < pos.count; i++) { const x = base[i * 3]!, y = base[i * 3 + 1]!; const d = -y / 0.72; pos.setXYZ(i, x * (1 + d * 0.45) + Math.sin(t * 5 - d * 6) * 0.02 * d, y * (1 - 0.06 * Math.sin(t * 4 + x * 6) * d), -0.03 * d - Math.sin(t * 7 - d * 8 + x * 5) * 0.05 * d + x * x * 1.4 * (1 - d * 0.5)) }
+        drape(k, c)
         pos.needsUpdate = true
         geo.computeVertexNormals()
       },

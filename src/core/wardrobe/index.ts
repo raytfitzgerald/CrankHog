@@ -5,6 +5,7 @@ export { DEFAULT_BODY, DEFAULT_BODY_CHOICE, HAIR_COLOURS, resolveBody, SKIN_TONE
 export { EARLY_COLOURS } from './colours'
 export {
   ACCENT,
+  CAPES,
   COACH_COSTUMES,
   COSTUME_PATTERNS,
   EXTRA_SLOTS,

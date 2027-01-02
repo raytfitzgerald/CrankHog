@@ -174,6 +174,8 @@ export interface EyewearLook {
 export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo' | 'cappuccino' | 'googly' | 'duck' | 'beanie'
 export type FaceKind = 'none' | 'handlebar' | '3d' | 'monocle' | 'beard' | 'lasers' | 'tape'
 export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat' | 'hero-cape' | 'shield' | 'mountaineer' | 'summit' | 'desert' | 'lavawalker' | 'hoarfrost'
+/** The back items that are capes. */
+export const CAPES: ReadonlySet<BackKind> = new Set<BackKind>(['cape', 'hero-cape', 'desert'])
 export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67' | 'foam-finger' | 'prayer-flags' | 'lava-rocket'
 export type WheelsKind = 'none' | 'neon' | 'flames' | 'hover'
 export type TrailKind = 'none' | 'dust' | 'bubbles' | 'rainbow' | 'flames' | 'lightning' | 'afterimage' | 'sixseven'

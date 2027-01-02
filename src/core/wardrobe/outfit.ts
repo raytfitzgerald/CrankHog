@@ -1,7 +1,7 @@
 import { itemById, type WardrobeItem } from './catalog'
 import { DEFAULT_BODY } from './body'
 import { COSTUME_PANTS, shopCostume } from './costumes'
-import { ACCENT, SLOTS, type BodyLook, type Look, type Slot } from './look'
+import { ACCENT, CAPES, SLOTS, type BodyLook, type Look, type Slot } from './look'
 import { riderOver } from './riders'
 
 /** What the rider has on: an item id per slot. */
@@ -60,5 +60,11 @@ export function resolveLook(outfit: Partial<Outfit>, accent: string, body: BodyL
   // a shop costume that covers the legs wears its own on them (costumes.ts), whatever pants are chosen
   const costume = shopCostume(look.jersey)
   const legs = costume ? COSTUME_PANTS[costume] : undefined
-  return legs ? { ...look, pants: { ...legs } } : look
+  if (legs) return { ...look, pants: { ...legs } }
+  // one cape at a time: one worn on the back takes the place of the jersey's own
+  if (look.jersey.cape && CAPES.has(look.back.kind)) {
+    const { cape: _, ...jersey } = look.jersey
+    return { ...look, jersey }
+  }
+  return look
 }

@@ -144,7 +144,8 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
     // up the back and out from it, so it stands up behind the head as the rider leans
     const z = k.backZ - 0.05
     lay(g, v(0.15, -0.32, z), v(-0.17, 0.42, z - 0.3))
-    return { objs: back(k, g, strapAcross(k)) }
+    const strap = strapAcross(k)
+    return { objs: back(k, g, strap), stowed: [g, strap] }
   } },
   'jersey.farmer.hat': { build(k) {
     const g = new THREE.Group()
@@ -243,7 +244,7 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
     const peel = mat(K.banana.peel, { rough: 0.55 })
     const hump = dome(peel, [0, 0.03, k.backZ + 0.015], [0.15, 0.065, 0.26])
     const tip = sphere(0.026, mat(K.banana.tip, { rough: 0.7 }), [0, -0.23, k.backZ - 0.005], [1, 1.3, 1], 10)
-    return { objs: back(k, hump, tip) }
+    return { objs: back(k, hump, tip), shape: [hump, tip] }
   } },
   'jersey.banana.hat': { build(k) {
     const t0 = k.helmTop
@@ -271,6 +272,7 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
     const fall = v()
     return {
       objs: back(k, bun, topEnd, lowEnd, zig, ...drops),
+      shape: [bun, topEnd, lowEnd, zig],
       update(t) {
         const r = k.ride
         const on = r.preview || (r.overFtp ?? r.effort >= 1)
@@ -302,6 +304,8 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
     })
     return {
       objs: [...pelvis(k, tail), ...back(k, ...spines, ...arms)],
+      stowed: spines,
+      tail: [tail],
       update(t) {
         const still = k.ride.still
         const sw = still ? 0 : Math.sin(t * 2.2) * 0.07
@@ -361,7 +365,7 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
       clip.position.copy(pts[N]!)
     }
     lie(0)
-    return { objs: back(k, pack, cord, clip), update: lie }
+    return { objs: back(k, pack, cord, clip), stowed: [pack, cord, clip], update: lie }
   } },
   'jersey.astro.hat': { build(k) {
     const g = new THREE.Group()
