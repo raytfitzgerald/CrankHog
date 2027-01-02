@@ -166,6 +166,7 @@ export class CoachRuntime {
       persona: personaFor(prefs.coach),
       spice: prefs.coach.spice,
       profanity: prefs.coach.profanity,
+      engine: { units: prefs.units },
       ...(this.deps.rng ? { rng: this.deps.rng } : {}),
     })
     const ride: ActiveRide = { session, coach, probe: new RideProbe(session, this.deps.hub, this.deps.controller), offs: [], muted: false, finished: false, safetyAt: -Infinity, pending: null }

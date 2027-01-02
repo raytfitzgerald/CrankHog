@@ -129,6 +129,8 @@ export interface LiveRide {
   kj: number
   wbalPct: number | null
   distanceM: number
+  /** Paused by the rider with the legs still turning: they stop before pedaling starts it again. */
+  stopFirst?: boolean
   coachLine: string | null
 }
 

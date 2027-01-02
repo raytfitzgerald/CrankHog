@@ -3,6 +3,7 @@ import type * as THREE from 'three'
 import { bristlefernKit } from './bristlefern/kit'
 import { cindermawKit } from './cindermaw/kit'
 import type { CountryUniforms } from './country-shaders'
+import { everestKit } from './everest/kit'
 import type { GroundUniforms } from './ground-material'
 import { rustbackKit } from './rustback'
 import type { SkyUniforms } from './sky-and-water'
@@ -49,14 +50,26 @@ export interface Extras {
   uplight?: () => { much: number; colour: THREE.Color }
   /** The light changed. `plain` is false under the shop's weather and its moon, when the sky's `look` isn't what's up. */
   lit: (look: CountryLook, plain: boolean) => void
+  /** A climber has hold of a rope, or nobody has. */
+  hold?: (at: RopeGrip | null) => void
+  /** Where each of a rope team is tied in, the rider first, in the country's metres (x east, y up, z south); nobody else, and there's no rope. */
+  team?: (ties: readonly THREE.Vector3[]) => void
   dispose: () => void
 }
 
+/** A hand on a fixed rope: how far along it, the stakes it's tied to either side, and how far it's moved there from where it hangs. */
+export interface RopeGrip {
+  m: number
+  from: number
+  to: number
+  pull: THREE.Vector3
+}
+
 export interface KitContext {
-  /** The road through the country. */
-  path: RoadPath
   u: CountryUniforms
   sky: SkyUniforms
+  /** The way through it, for what's put along it. */
+  path: RoadPath
   /** The ground's height at a place from the finest square there is, or null before there's one. */
   groundAt: (x: number, y: number) => number | null
   /** What's seen in the lakes is on this layer too. */
@@ -79,6 +92,7 @@ export interface CountryKit {
 /** Made afresh for each scene, so nothing's shared between two. */
 export const KITS: Readonly<Record<string, () => CountryKit>> = {
   'bristlefern-coast': bristlefernKit,
+  everest: everestKit,
   'rustback-canyon': rustbackKit,
   'cindermaw-island': cindermawKit,
 }

@@ -5,6 +5,7 @@ import { DESERT } from './desert'
 import { HOARFROST_KIT } from './hoarfrost'
 import { LAVAWALKER } from './lavawalker'
 import { MOUNTAINEER } from './mountaineer'
+import { SUMMIT } from './summit'
 import { BELLY, BONE, DEEP, HIDE, HIDE_DARK, SUIT } from './riders'
 import type { Unlock } from './unlock'
 
@@ -48,6 +49,8 @@ const MOG: Unlock = { kind: 'secret', id: 'mog' }
 const HOARFROST: Unlock = { kind: 'mission', id: 'hoarfrost' }
 /** 100 km on the Tuskhorn Loop, over as many rides as it takes (Jackson's call, December 2026). */
 const TUSKHORN: Unlock = { kind: 'route', courseId: 'tuskhorn-loop', km: 100 }
+/** The top of Everest, in one ride (Jackson's call, January 2027). */
+const EVEREST_TOP: Unlock = { kind: 'everest', to: 'summit' }
 /** The sandworm pet: 100 km in all in Rustback Canyon (the desert outfit is found there, not earned). */
 const RUSTBACK: Unlock = { kind: 'route', courseId: 'rustback-canyon', km: 100 }
 /** The lava rocket: earned by riding 100 km in all on Cindermaw Island (the Lavawalker is found there, not earned). */
@@ -92,6 +95,7 @@ const helmets: WardrobeItem<'helmet'>[] = [
   // Operation Hoarfrost's: a snow sniper's outfit, white camo and rags
   item('helmet', 'hoarfrost', 'Ghillie hood', { shape: 'ghillie', shell: HOARFROST_KIT.snow, trim: HOARFROST_KIT.knit }, HOARFROST),
   item('helmet', 'mountaineer', 'Climbing helmet', { shape: 'alpine', shell: MOUNTAINEER.shell, trim: MOUNTAINEER.ember }, TUSKHORN),
+  item('helmet', 'summit', 'Summit helmet', { shape: 'alpine', shell: SUMMIT.shell, trim: SUMMIT.band }, EVEREST_TOP),
   item('helmet', 'desert', 'Desert hood and wrap', { shape: 'desert', shell: DESERT.sand, trim: DESERT.linen }, SANDWALK),
   item('helmet', 'lavawalker', 'Crater hood', { shape: 'crust', shell: LAVAWALKER.crust, trim: LAVAWALKER.gold }, LAVAWALK),
   // a full-face bronze helm with an eye slot and nose guard, and a tall plume front to back
@@ -120,6 +124,7 @@ const jerseys: WardrobeItem<'jersey'>[] = [
   item('jersey', 'gold', 'Gold', { pattern: 'band', base: GOLD, trim: ['#1b1d22'] }, { kind: 'distance', km: 10_000 }),
   item('jersey', 'hoarfrost', 'Snow camo smock', { pattern: 'snowcamo', base: HOARFROST_KIT.snow, trim: [HOARFROST_KIT.shade, HOARFROST_KIT.twig] }, HOARFROST),
   item('jersey', 'mountaineer', 'Shell jacket', { pattern: 'alpine', base: MOUNTAINEER.ember, trim: [MOUNTAINEER.coal, MOUNTAINEER.line] }, TUSKHORN),
+  item('jersey', 'summit', 'Summit suit, top', { pattern: 'down', base: SUMMIT.down, trim: [SUMMIT.yoke, SUMMIT.seam] }, EVEREST_TOP),
   item('jersey', 'desert', 'Water suit', { pattern: 'desert', base: DESERT.suit, trim: [DESERT.linen, DESERT.sand] }, SANDWALK),
   item('jersey', 'lavawalker', 'Lavawalker suit', { pattern: 'crust', base: LAVAWALKER.crust, trim: [LAVAWALKER.glow, LAVAWALKER.quilt] }, LAVAWALK),
   // trims: the sculpting's shadow, then its shine
@@ -141,6 +146,7 @@ const pants: WardrobeItem<'pants'>[] = [
   item('pants', 'tights-navy', 'Tights, navy', { pattern: 'tights', base: '#1b2a4a', trim: '#3a3d44', socks: '#1b2a4a' }, { kind: 'distance', km: 4000 }),
   item('pants', 'hoarfrost', 'Snow trousers and boots', { pattern: 'snowcamo', base: HOARFROST_KIT.snow, trim: HOARFROST_KIT.shade, socks: HOARFROST_KIT.snow, shoes: HOARFROST_KIT.rubber }, HOARFROST),
   item('pants', 'mountaineer', 'Climbing trousers and boots', { pattern: 'alpine', base: MOUNTAINEER.slate, trim: MOUNTAINEER.panel, socks: MOUNTAINEER.boot, shoes: MOUNTAINEER.rubber }, TUSKHORN),
+  item('pants', 'summit', 'Summit suit, legs and boots', { pattern: 'down', base: SUMMIT.down, trim: SUMMIT.gaiter, socks: SUMMIT.boot, shoes: MOUNTAINEER.rubber }, EVEREST_TOP),
   item('pants', 'desert', 'Suit trousers and hide boots', { pattern: 'desert', base: DESERT.suit, trim: DESERT.hide, socks: DESERT.linen, shoes: DESERT.boot }, SANDWALK),
   item('pants', 'lavawalker', 'Lavawalker trousers and boots', { pattern: 'crust', base: LAVAWALKER.crust, trim: LAVAWALKER.glow, socks: LAVAWALKER.crustDark, shoes: LAVAWALKER.strap }, LAVAWALK),
   // a red tunic under bronze shin guards, and leather sandal straps
@@ -175,6 +181,7 @@ const eyewear: WardrobeItem<'eyewear'>[] = [
   item('eyewear', 'shield', 'Shield', { shape: 'shield', frame: '#f2f2ee', lens: '#ec7a1c' }, achievement('two-hours')),
   item('eyewear', 'hoarfrost', 'Whiteout goggles', { shape: 'snow', frame: HOARFROST_KIT.frame, lens: HOARFROST_KIT.lens }, HOARFROST),
   item('eyewear', 'mountaineer', 'Glacier goggles', { shape: 'alpine', frame: MOUNTAINEER.panel, lens: MOUNTAINEER.lens }, TUSKHORN),
+  item('eyewear', 'summit', 'Goggles and oxygen mask', { shape: 'oxygen', frame: SUMMIT.shell, lens: SUMMIT.lens }, EVEREST_TOP),
   item('eyewear', 'desert', 'Blue visor', { shape: 'desert', frame: DESERT.dark, lens: DESERT.lensBlue }, SANDWALK),
 ]
 
@@ -317,7 +324,7 @@ const romanExtras: AnyItem[] = [
 
 // The mountaineer's pack and the desert cloak, each earned on its nature route with the rest of the outfit.
 const mountainExtras: AnyItem[] = [
-  { ...item('back', 'mountaineer', 'Summit pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
+  { ...item('back', 'mountaineer', 'Climbing pack', { kind: 'mountaineer' }, TUSKHORN), blurb: 'A white roll-top pack with a rope over it and two ice axes on the back. Heavier than it looks. You brought it anyway.' },
   { ...item('back', 'desert', 'Sand cloak', { kind: 'desert' }, SANDWALK), blurb: 'Long, sand coloured and torn at the hem. Keeps the sun off and the grit out, and streams behind you on the way down.' },
 ]
 
@@ -334,6 +341,12 @@ const lavaExtras: AnyItem[] = [
 // The rocket on the back of the bike, for 100 km on Cindermaw Island. For looks: it never makes anyone faster.
 const rocketExtras: AnyItem[] = [
   { ...item('bits', 'lava-rocket', 'Lava rocket', { kind: 'lava-rocket' }, CINDERMAW), blurb: 'Cooled lava outside, live lava behind the glass. It idles while you cruise and lights up over FTP. Adds no speed at all.' },
+]
+
+// The summit suit's pack, from the top of Everest, and the prayer flags for getting back to Base Camp in the same ride.
+const everestExtras: AnyItem[] = [
+  { ...item('back', 'summit', 'Oxygen pack', { kind: 'summit' }, EVEREST_TOP), blurb: 'The black pack, the rope, the axes and a bottle of oxygen. There is plenty of air in your living room. Wear it anyway.' },
+  { ...item('bits', 'prayer-flags', 'Prayer flags', { kind: 'prayer-flags' }, { kind: 'everest', to: 'base-camp' }), blurb: 'Two strings of flags off the back of the saddle. The top is halfway. You came back down too.' },
 ]
 
 // The snow sniper's rifle, earned in Operation Hoarfrost with the rest of the outfit. Not on the iPhone (Ray's call).
@@ -465,7 +478,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
-  ...romanExtras, ...mountainExtras, ...hoarfrostExtras, ...coastExtras, ...canyonExtras, ...lavaExtras, ...rocketExtras, ...brainrot,
+  ...romanExtras, ...mountainExtras, ...everestExtras, ...hoarfrostExtras, ...coastExtras, ...canyonExtras, ...lavaExtras, ...rocketExtras, ...brainrot,
   ...shop,
 ]
 

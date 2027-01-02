@@ -99,7 +99,8 @@ export function computeLaps(records: RideRecord[], labels: string[] = []): LapRo
         maxCadence: max(slice.map((r) => r.cadence)),
         distanceM: Math.max(0, (slice.at(-1)?.distance ?? 0) - (start > 0 ? records[start - 1]!.distance : 0)),
         kj: (kilojoules(power) ?? 0),
-        targetW: round(mean(slice.map((r) => r.targetW))),
+        // a short spell of ERG in a long free lap isn't what the lap was ridden to
+        targetW: slice.filter((r) => r.targetW !== null).length * 2 >= slice.length ? round(mean(slice.map((r) => r.targetW))) : null,
       })
       start = i
     }

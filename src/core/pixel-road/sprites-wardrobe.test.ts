@@ -189,8 +189,8 @@ describe('the rider in the newer things to wear', () => {
           expect(d.x - X, at).toBeGreaterThanOrEqual(-4)
           expect(d.x - X, at).toBeLessThanOrEqual(5)
           expect(d.y - Y, at).toBeGreaterThanOrEqual(-2)
-          // the glacier goggles come down over the cheek
-          expect(d.y - Y, at).toBeLessThanOrEqual(e.look.shape === 'alpine' ? 2 : 1)
+          // the glacier goggles come down over the cheek, and the oxygen mask and its hose down past the chin
+          expect(d.y - Y, at).toBeLessThanOrEqual(e.look.shape === 'oxygen' ? 6 : e.look.shape === 'alpine' ? 2 : 1)
         }
       }
   })

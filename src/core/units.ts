@@ -99,9 +99,18 @@ export function formatGapDistance(m: number, u: UnitSystem): string {
   return `${m < 0 && shown > 0 ? '−' : '+'}${body}`
 }
 
+/** How far off something coming up is: "1.2 km", and close to, in metres (or feet) to the nearest ten, never "0 km". */
+export function formatAhead(m: number, u: UnitSystem): string {
+  if (u === 'imperial') {
+    const ft = m / M_PER_FT
+    return ft >= 1000 ? `${formatLongDistance(m, u)} mi` : `${Math.max(10, Math.round(ft / 10) * 10)} ft`
+  }
+  return m >= 995 ? `${formatLongDistance(m, u)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`
+}
+
 export function formatElevation(m: number, u: UnitSystem): string {
   const v = u === 'imperial' ? m / M_PER_FT : m
-  return `${Math.round(v)} ${elevationUnit(u)}`
+  return `${Math.round(v).toLocaleString('en-US')} ${elevationUnit(u)}`
 }
 
 export function displayElevation(m: number, u: UnitSystem): number {

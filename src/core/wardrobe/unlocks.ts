@@ -1,5 +1,6 @@
 import { challengesFor } from '../community/boards'
 import { CATALOG, itemById } from './catalog'
+import { EVEREST_BACK_M, EVEREST_ID, EVEREST_TOP_M } from './everest-kit'
 import { SLOTS, type Slot } from './look'
 import { DEFAULT_OUTFIT, type Outfit } from './outfit'
 import { MINUTES_FROM, type Unlock } from './unlock'
@@ -166,6 +167,12 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
         return { open: rides.some((r) => r.finds?.includes(u.id)), progress: null }
       case 'route':
         return at(rides.reduce((s, r) => s + (r.course?.id === u.courseId ? Math.max(0, r.course.m) : 0), 0) / 1000, u.km)
+      case 'everest': {
+        const far = Math.max(0, ...rides.filter((r) => r.course?.id === EVEREST_ID).map((r) => r.course!.m))
+        const target = u.to === 'summit' ? EVEREST_TOP_M : EVEREST_BACK_M
+        // the last stride or two may fall between two looks at where the climber is
+        return { open: far >= target - 5, progress: { value: Math.floor(far / 100) / 10, target: target / 1000 } }
+      }
       case 'bought':
         // decided per item, below
         return { open: false, progress: null }

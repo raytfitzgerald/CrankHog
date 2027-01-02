@@ -58,7 +58,7 @@ export function RideButtons({ overlay = false, compact = false }: { overlay?: bo
           data-testid={id('mute-coach')}
         >
           {muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
-          {words('Mute')}
+          {words(muted ? 'Muted' : 'Mute')}
         </Button>
       )}
       <Button size="sm" className={look} disabled={waiting} onClick={() => rt.rides.command({ type: 'lap' })} title="Lap (L)" data-testid={overlay ? id('lap') : undefined}>

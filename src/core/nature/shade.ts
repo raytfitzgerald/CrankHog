@@ -54,8 +54,11 @@ function hollows(grid: Float32Array, n: number, cellM: number): Pick<Shade, 'hol
   return { hollow, m }
 }
 
+/** Only the sunlight of it, for a sun that's moved on. */
+export const bakeSun = (grid: Float32Array, n: number, cellM: number, sunAz: number, sunEl: number, softM = SOFT_M): Uint8Array<ArrayBuffer> => shadows(grid, n, cellM, sunAz, sunEl, softM)
+
 /** The shadow's height is handed from cell to cell away from the sun, dropping as the light does, so once over the land does it. */
-function shadows(h: Float32Array, n: number, cellM: number, az: number, el: number, softM: number): Uint8Array {
+function shadows(h: Float32Array, n: number, cellM: number, az: number, el: number, softM: number): Uint8Array<ArrayBuffer> {
   const rad = Math.PI / 180
   const dx = Math.sin(az * rad)
   const dy = Math.cos(az * rad)

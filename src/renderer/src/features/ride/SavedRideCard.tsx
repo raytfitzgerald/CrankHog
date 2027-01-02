@@ -2,8 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { CheckCircle2, Copy, ExternalLink, FolderOpen, X } from 'lucide-react'
 import { kcalShown } from '@core/metrics/energy'
 import { uploadSkipText } from '@core/ride/upload-policy'
+import { EVEREST_ID } from '@core/wardrobe'
 import type { SavedMoment } from '../../moments/store'
 import { JourneyFinishCard, SavedJourneyLine } from '../journeys/JourneyCards'
+import { ClimbLogCard } from '../journeys/ClimbLogCard'
 import { bridge } from '../../platform/bridge'
 import { rideStore, useRide } from '../../stores/ride'
 import { Button } from '../../ui/Button'
@@ -69,7 +71,9 @@ export function SavedRideCard() {
         {!s.simulated && <HogbucksLine rideId={s.id} />}
         {!s.simulated && <GameRideLine rideId={s.id} />}
         <WhoWatched rideId={s.id} />
-        {saved.journey && <SavedJourneyLine j={saved.journey} />}
+        {/* a mountain's own card says where the ride went, better than a list of places */}
+        {saved.journey && saved.journey.courseId !== EVEREST_ID && <SavedJourneyLine j={saved.journey} />}
+        <ClimbLogCard ride={s} className="mt-3" />
         {uploadSkipText(saved.stravaSkip) && (
           <p className="mt-2 text-sm text-ink-dim" data-testid="strava-skip">
             {uploadSkipText(saved.stravaSkip)}
@@ -116,7 +120,7 @@ function Stat({ label, value, unit, children }: { label: string; value: string |
   )
 }
 
-const MOMENT_LABEL = { hard: 'Hardest effort', coach: 'Coach' } as const
+const MOMENT_LABEL = { summit: 'At the top', step: 'The Hillary Step', ladder: 'Over a ladder', hard: 'Hardest effort', coach: 'Coach' } as const
 
 /** The ride's pictures, ready to paste into the Strava post (Strava's API can't attach photos). */
 function Moments({ rideId, moments }: { rideId: string; moments: SavedMoment[] }) {

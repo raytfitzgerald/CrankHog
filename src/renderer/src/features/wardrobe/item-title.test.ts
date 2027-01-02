@@ -16,3 +16,8 @@ describe('itemTitle', () => {
     expect(title('jersey.hoops')).toBe('Hoops jersey')
   })
 })
+
+it('says a piece of a suit without a comma, so a list of them reads right', () => {
+  expect(title('jersey.summit')).toBe('Summit suit top')
+  expect(title('pants.summit')).toBe('Summit suit legs and boots')
+})

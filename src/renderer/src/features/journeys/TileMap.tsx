@@ -1,5 +1,5 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { SKIN, type Look } from '@core/wardrobe'
+import { climbingLook, SKIN, type Look } from '@core/wardrobe'
 import type { Emote } from '@core/avatar/animate'
 import { coachAvatar } from '@core/avatar/coaches'
 import { dressCoachLook } from '@core/avatar/coach-outfits'
@@ -15,9 +15,11 @@ import { roundBends } from '@core/journeys/bends'
 import { boundsOf, headingAt, lineBetween, mapWindow, pointAt, type LonLat, type MapZoom } from '@core/journeys/map'
 import type { JourneyTick } from '@core/journeys/types'
 import { lappedCourse, lappedTick, lapStart } from '@core/journeys/view-course'
+import { SUMMIT_REST_S } from '@core/journeys/expedition'
 import { sampleAt } from '@core/routes/lookup'
 import type { RoutePoint } from '@core/routes/model'
 import { countryOf, fromCountry, pathAt, roadPath } from '@core/nature'
+import { teamPlaces } from '@core/nature/everest/team'
 import { ENGINE_TICK_MS } from '@core/ride/live-engine'
 import { MAP_STYLE_BASE, TERRAIN_ATTRIBUTION, TERRAIN_MAX_ZOOM, TERRAIN_TILES } from '@shared/map-tiles'
 import { useTheme, type Theme } from '../../app/theme'
@@ -49,7 +51,7 @@ import { tileBox, type Box } from './rider/features'
 import { riderLayer, type FriendOnRoad, type Placed } from './rider/rider-layer'
 import { friendLookOf, friendsOutWith } from '../../community/ride-with-friends'
 import { friendSpot3d, MAX_ON_ROAD, type LiveFriend } from '@core/community/ride-with-friends'
-import { rideStore } from '../../stores/ride'
+import { rideStore, useRide } from '../../stores/ride'
 import { useFriendTags } from '../pixel-road/FriendTags'
 import { courseSummits } from '@core/hogbucks/road'
 import { burstsNow, crowdNames, roadPacksNow, useRoadPacks } from '../../hogbucks/road'
@@ -116,6 +118,33 @@ const COUNTRY_PITCH = 11
 const COUNTRY_SIDE_M = 0.8
 const COUNTRY_LOOK_M = 40
 const COUNTRY_LOOK_UP_M = 3
+// on foot, in closer behind the climber, and looking up what there is to climb
+const CLIMB_DIST_M = 4.3
+const CLIMB_RISE_M = 22
+const CLIMB_GAZE = 0.48
+// on the way down the slope behind lifts the camera well over them, so it looks down after them
+const CLIMB_DROP_M = 40
+const CLIMB_DOWN_GAZE = 0.85
+/** The camera comes down by this at most on the steepest snow, so the sky stays over it and the climber stays whole, m. */
+const CLIMB_STOOP_M = 1.5
+/** Up out of the Yellow Band the top itself stands over the South Col: the camera looks up at it from here to here, m along, and back. */
+const COL_GAZE = [10_300, 10_600, 10_850, 11_150] as const
+const COL_GAZE_M = 11
+const colGaze = (m: number): number => {
+  const t = (from: number, to: number) => Math.max(0, Math.min(1, (m - from) / (to - from)))
+  const k = Math.min(t(COL_GAZE[0], COL_GAZE[1]), 1 - t(COL_GAZE[2], COL_GAZE[3]))
+  return COL_GAZE_M * k * k * (3 - 2 * k)
+}
+/** At the top the camera goes once round and on to the way down, over this long, s, from a little further back. */
+const SUMMIT_TURN_S = SUMMIT_REST_S - 2
+const SUMMIT_TURN_DEG = 540
+const SUMMIT_DIST_M = 6.5
+/** Level with everything else there is, and a little down on it, m at COUNTRY_LOOK_M. */
+const SUMMIT_LOOK_M = -7
+/** The climber waves this long, and rests as long, s. */
+const SUMMIT_WAVE_S = 4
+/** How long turning to the way down takes, ms. */
+const SUMMIT_LEAVE_MS = 3_000
 const CATCH_UP_S = 3
 /** Further than this from where the ticks put them (the ride started, or the position jumped), the drawn rider is moved straight there, m. */
 const SNAP_M = 25
@@ -131,6 +160,8 @@ const ZOOM_IN_MS = 1_800
 /** And back out to the overview, ms. */
 const ZOOM_OUT_MS = 1_600
 
+/** All but steady, only slower at either end. */
+const gently = (p: number) => p - (0.6 * Math.sin(2 * Math.PI * p)) / (2 * Math.PI)
 const easeInOut = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2)
 const easeOut = (p: number) => 1 - (1 - p) ** 3
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -494,11 +525,12 @@ function coachKits(personaId: string): { coach: Kit; coachLook?: Look } {
 const kitOf = (look: Look): Kit => ({ jersey: look.jersey.base, shorts: look.pants.base, skin: SKIN, helmet: look.helmet.shell, frame: look.bike.colour })
 
 /** The rider's kit and look, and the coach riding now's (a friend's coach swap can have put another in). */
-function kits(personaId: string, watched?: Look): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
+function kits(personaId: string, watched: Look | undefined, onFoot: boolean): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
   // the rider wears their wardrobe and their own body (skin, hair), the same look the Pixel Road draws; the kit's
   // colours are left to looks made from a kit (the coach's)
   // a friend's ride being watched (features/watch): them in their own look
-  const look = watched ?? wardrobeStore.getState().look
+  const worn = watched ?? wardrobeStore.getState().look
+  const look = onFoot ? climbingLook(worn) : worn
   return { look, ...coachKits(personaId), rider: kitOf(look) }
 }
 
@@ -539,6 +571,8 @@ export interface TileMapProps {
   /** Show the riders' name tags: while the mouse moves, as the ride's controls do; they fade when it's still. */
   labels?: boolean
   onFail: () => void
+  /** How much of the bottom of the picture is under the ride's numbers, px: a climber is drawn clear of it. */
+  covered?: number
   /**
    * A friend's ride being watched (features/watch/WatchPage): them in their own look, at their power and cadence, with
    * their coach where their app says. Left out, it's this rider's own ride.
@@ -572,7 +606,7 @@ interface Sample {
   speed: number
 }
 
-export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, height, fill = false, labels = false, onFail, watched, spot = null }: TileMapProps) {
+export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, height, fill = false, labels = false, onFail, covered = 0, watched, spot = null }: TileMapProps) {
   // a loop's road carries on past the end of its lap, into the next (view-course.ts)
   const course = useMemo(() => lappedCourse(given), [given])
   const tick = useMemo(() => (course === given ? at : lappedTick(at, course)), [at, course, given])
@@ -584,6 +618,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
     return { country, path: roadPath(country, route.points, lengthM, (m) => sampleAt(route.profile, m).ele) }
   }, [given, tilt])
   const bare = !!nature
+  const onFoot = !!nature?.country.onFoot
   const box = useRef<HTMLDivElement>(null)
   const ownPet = useWardrobe((w) => w.look.pet)
   // the coach's name tag, moved over their head every frame
@@ -612,6 +647,11 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
   const reduced = useReducedMotion()
   const reducedNow = useRef(reduced)
   reducedNow.current = reduced
+  const coveredNow = useRef(covered)
+  coveredNow.current = covered
+  // what's left of the stop at the top of a mountain climbed on foot
+  const restNow = useRef(0)
+  restNow.current = tick.climb?.restS ?? 0
   const failRef = useRef(onFail)
   useEffect(() => {
     failRef.current = onFail
@@ -974,7 +1014,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
     const gradeAt = (m: number) => sampleAt(course.route.profile, m).gradePct
     const packsNow = { packs: roadPacksNow(), names: crowdNames(), bursts: burstsNow() }
     const sillyNow: { petAct: ReturnType<typeof roadPetAct>; course: ReturnType<typeof sillyCourse3d> } = { petAct: null, course: null }
-    const built = kits(coachId, watchedRef.current?.look)
+    const built = kits(coachId, watchedRef.current?.look, onFoot)
     // the country, and where it's seen from: loaded under the cover, which goes once there's a whole picture
     let whole = !nature
     const land = nature
@@ -989,7 +1029,7 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
             },
             rideHour(rideStore.getState().rideId),
           ),
-          view: { eye: { lon: 0, lat: 0, ele: 0 }, look: { lon: 0, lat: 0, ele: 0 }, lens: CHASE_FOV },
+          view: { eye: { lon: 0, lat: 0, ele: 0 }, look: { lon: 0, lat: 0, ele: 0 }, lens: CHASE_FOV, lift: 0 },
         }
       : null
     const lead = lapStart(course)
@@ -1077,6 +1117,8 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
     const shown = { m: null as number | null }
     const rider = { heading: null as Damped | null, lean: damped(0), speed: damped(0), grade: 0, standing: false, grip: 'hoods' as Grip, gripWanted: 'hoods' as Grip, gripSince: 0 }
     const coachHeading = { s: null as Damped | null, lean: damped(0) }
+    // the stop at the top of a mountain: how long it's been, s, and when it was over
+    const summit = { forS: 0, leftAt: -Infinity }
     // the camera: which way it looks, how high and how far, the lens, and a little lag behind the rider
     const cam = { yaw: null as Damped | null, pitch: damped(CAM_PITCH), dist: damped(CAM_DIST_M), rise: damped(0), fov: damped(CHASE_FOV), lag: { e: damped(0), n: damped(0) }, at: null as LonLat | null }
     // the rider's own camera moves: drag to look around, wheel to zoom (expanded), double-click to come back behind
@@ -1171,17 +1213,30 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       // come a little unevenly, and following them straight made the rider stop and start
       shown.m = shown.m === null || Math.abs(sampled.m - shown.m) > SNAP_M ? sampled.m : shown.m + dir * speed * dt
       shown.m += (sampled.m - shown.m) * Math.min(1, dt / CATCH_UP_S)
+      // at the top the climber stands still, facing the way they came up, while the camera goes round them
+      const top = onFoot ? (course.summit?.atM ?? null) : null
+      const atTop = top !== null && restNow.current > 0 && Math.abs(sampled.m - top) < 1
+      if (atTop) {
+        shown.m = Math.min(shown.m, top)
+        // with the picture too slow to keep up (dt stops at a tenth), by the ride's own clock
+        summit.forS = Math.max(summit.forS + dt, SUMMIT_REST_S - restNow.current - 1)
+      } else if (summit.forS > 0) {
+        summit.forS = 0
+        summit.leftAt = now
+      }
       const m = shown.m
 
       // the rider, on their line across the road, turning and leaning smoothly
       const off = nature && !watchedRef.current && dir > 0 ? (worm?.step(m - lead, dt) ?? lava?.step(m - lead, now, dt) ?? null) : null
-      const way = off ? (off.heading * 180) / Math.PI : roadHeading(m, dir)
+      // (right on the turn the way has no one direction: a step short of it, then a step past it)
+      const faced = top === null ? m : atTop ? Math.min(m, top - 0.5) : now - summit.leftAt < SUMMIT_LEAVE_MS ? Math.max(m, top + 0.5) : m
+      const way = off ? (off.heading * 180) / Math.PI : roadHeading(faced, dir)
       rider.heading ??= damped(way)
       const before = rider.heading.value
       const heading = dampAngle(rider.heading, way, 0.3, dt)
-      const lean = damp(rider.lean, dt > 0 ? leanInto(speed, turnTo(before, heading) / dt) : 0, 0.3, dt)
+      const lean = damp(rider.lean, dt > 0 && !onFoot ? leanInto(speed, turnTo(before, heading) / dt) : 0, 0.3, dt)
       const place = off && nature ? fromCountry(nature.country, off.x, off.y) : null
-      const here = along(place ? [place.lon, place.lat] : roadAt(m), heading + 90, RIDER_LINE_M)
+      const here = along(place ? [place.lon, place.lat] : roadAt(m), heading + 90, onFoot ? 0 : RIDER_LINE_M)
       // on a bridge, on its deck: the map's ground there is the water or the valley under it
       const height = (at: number, p: LonLat) => (nature ? pathAt(nature.path, at - lead).z : bridgeAt(course.bridges, at) ? deckAt(at) : ground(p))
       // set down at that height as it is, rather than on the map's ground
@@ -1222,7 +1277,8 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       let coach: Placed | null = null
       const theirs = watchedRef.current ? (watchedRef.current.coach?.() ?? null) : null
       if (theirs) watchedGap = watchedGap === null ? theirs.gap : easeCoachGap(watchedGap, theirs.gap, dt)
-      if (watchedRef.current ? !!theirs && !theirs.off3d : settingsStore.getState().coach.onRoad !== 'off') {
+      if (onFoot) coach = null
+      else if (watchedRef.current ? !!theirs && !theirs.off3d : settingsStore.getState().coach.onRoad !== 'off') {
         // the race moves on every frame, as on the Pixel Road: read off its half-second clock, the coach hopped along
         const cm = m + dir * (watchedRef.current ? (watchedGap ?? 0) : advanceRideAlong(performance.now(), ftpRef.current).gapM)
         coachHeading.s ??= damped(roadHeading(cm, dir))
@@ -1259,28 +1315,36 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       {
         const theirs = watchedRef.current
         let k = 0
+        // on a mountain they're the rider's rope team, ahead of them on a rope of their own
+        const half = nature ? nature.path.lapM / 2 : 0
+        const team = onFoot && nature ? teamPlaces(nature.path, m, MAX_ON_ROAD) : null
         for (const g of (theirs ? (theirs.beside ?? []) : friendsOutWith(rideStore.getState().rideId)).slice(0, MAX_ON_ROAD)) {
-          const look = theirs ? (theirs.lookOf?.(g.userId) ?? null) : friendLookOf(g.userId)
-          if (!look) continue
+          const own = theirs ? (theirs.lookOf?.(g.userId) ?? null) : friendLookOf(g.userId)
+          if (!own) continue
+          const look = onFoot ? climbingLook(own) : own
+          const roped = team?.[k]
           const spot = friendSpot3d(k++, FRIEND_RIGHT_M, FRIEND_LEFT_M)
           const on = worm?.others(spot.alongM, spot.sideM)
-          const fm = m + dir * (on?.alongM ?? spot.alongM)
+          const fm = roped ? roped.atM : m + dir * (on?.alongM ?? spot.alongM)
           // they keep to the road while the rider's off over the lava
-          const theirWay = lava && off ? roadHeading(fm, dir) : heading
-          const p = along(roadAt(fm), theirWay + 90, RIDER_LINE_M + (on?.sideM ?? spot.sideM))
+          const theirWay = roped ? roadHeading(fm > half ? Math.max(fm, half + 0.5) : Math.min(fm, half - 0.5), dir) : lava && off ? roadHeading(fm, dir) : heading
+          const p = roped ? along(roadAt(fm), theirWay + 90, roped.sideM) : along(roadAt(fm), theirWay + 90, RIDER_LINE_M + (on?.sideM ?? spot.sideM))
           const rolling = !g.paused && g.watts !== 0
           friends.push({
             id: g.userId,
             look,
             kit: kitOf(look),
-            placed: { lon: p[0], lat: p[1], ele: height(fm, p) + (on?.up ?? 0), heading: theirWay, gradePct: rider.grade, speedMps: speed, cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: set(fm) },
+            atM: fm,
+            sideM: roped?.sideM,
+            placed: { lon: p[0], lat: p[1], ele: height(fm, p) + (on?.up ?? 0), heading: theirWay, gradePct: rider.grade, speedMps: speed * (roped?.pace ?? 1), cadence: rolling ? 88 : 0, standing: false, grip: 'hoods', effort: rolling ? 0.7 : 0, lean, deck: set(fm) },
           })
         }
       }
-      riders.set({ rider: placed, coach, friends, atM: m, dir, moments, waveStyle })
+      riders.set({ rider: placed, coach, friends, atM: m, dir, moments, waveStyle, waving: atTop && Math.floor(summit.forS / SUMMIT_WAVE_S) % 2 === 0 })
       if (!watchedRef.current) markPrivate(box.current, privateNow.current || viewPrivate({ packs: null, ownRoute: false, friends: friends.length, silly: sillyNow.course }))
       const own = wardrobeStore.getState().look
-      const wearing = watchedRef.current?.look ?? worm?.look(own) ?? lava?.look(own) ?? own
+      const worn = watchedRef.current?.look ?? worm?.look(own) ?? lava?.look(own) ?? own
+      const wearing = onFoot ? climbingLook(worn) : worn
       if (wearing !== wornLook) {
         const suited = (!!worm && wearing === worm.suited) || (!!lava && wearing === lava.suited)
         wornLook = wearing
@@ -1338,9 +1402,12 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
       cam.yaw ??= damped(heading)
       const lift = worm?.cam ?? null
       const rides = lift?.on ?? 0
-      const yaw = dampAngle(cam.yaw, heading + orbit.yaw + (lift ? lift.yaw * rides : 0), 0.45, dt)
+      // once round at the top, ending up facing the way down as the climber turns to it
+      const turned = atTop && !reducedNow.current ? SUMMIT_TURN_DEG * gently(Math.min(1, summit.forS / SUMMIT_TURN_S)) : 0
+      const facing = atTop || now - summit.leftAt < SUMMIT_LEAVE_MS ? way : heading
+      const yaw = dampAngle(cam.yaw, facing + turned + orbit.yaw + (lift ? lift.yaw * rides : 0), 0.45, dt)
       const pitch = damp(cam.pitch, dc ? 8 : mix(nature ? COUNTRY_PITCH : CAM_PITCH, lift?.pitch ?? 0, rides) + orbit.pitch, 0.3, dt)
-      const dist = damp(cam.dist, dc ? Math.hypot(dc.back, dc.side) : (mix(nature ? COUNTRY_DIST_M : CAM_DIST_M, lift?.dist ?? 0, rides) + Math.min(1.4, speed * 0.09)) * orbit.zoom, 0.4, dt)
+      const dist = damp(cam.dist, dc ? Math.hypot(dc.back, dc.side) : (mix(atTop ? SUMMIT_DIST_M : onFoot ? CLIMB_DIST_M : nature ? COUNTRY_DIST_M : CAM_DIST_M, lift?.dist ?? 0, rides) + Math.min(1.4, speed * 0.09)) * orbit.zoom, 0.4, dt)
       if (cam.at) {
         // how far the rider moved this frame, taken off the lag so the camera trails and then catches up
         const de = (here[0] - cam.at[0]) * M_PER_DEG * Math.cos((here[1] * Math.PI) / 180)
@@ -1368,18 +1435,23 @@ export function TileMap({ course: given, tick: at, zoom, tilt, offline = false, 
         // down at themselves
         const up = Math.max(0, 1 - Math.abs(orbit.pitch) / 25) * (1 - 0.7 * rides)
         // (off over the lava and down a steep drop, further down, or the rider goes out of the bottom of the picture)
-        const rise = damp(cam.rise, lava && off ? Math.max(-15, Math.min(0, off.grade * COUNTRY_LOOK_M)) : Math.max(-6, Math.min(4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
-        const gaze = dc ? look : along(along(focus, yaw, mix(1.5, COUNTRY_LOOK_M, up)), yaw + 90, mix(0, COUNTRY_SIDE_M, up))
-        const from = dc ? eye : along(eye, yaw + 90, COUNTRY_SIDE_M)
+        const rise = damp(cam.rise, atTop ? SUMMIT_LOOK_M : lava && off ? Math.max(-15, Math.min(0, off.grade * COUNTRY_LOOK_M)) : Math.max(onFoot ? -CLIMB_DROP_M : -6, Math.min(onFoot ? CLIMB_RISE_M : 4, height(m + dir * COUNTRY_LOOK_M, here) - ele)), 0.8, dt)
+        const canvas = map.getCanvas()
+        // the climber stands left of the middle, to see past them: on a narrow window they'd be half out of it
+        const side = onFoot ? COUNTRY_SIDE_M * Math.max(0, Math.min(1, canvas.clientWidth / Math.max(1, canvas.clientHeight) - 0.6)) : COUNTRY_SIDE_M
+        const gaze = dc ? look : along(along(focus, yaw, mix(1.5, COUNTRY_LOOK_M, up)), yaw + 90, mix(0, side, up))
+        const from = dc ? eye : along(eye, yaw + 90, side)
         const { view } = land
         const shake = riders.shake()
         view.eye.lon = from[0]
         view.eye.lat = from[1]
-        view.eye.ele = Math.max(eyeAlt, ground(from) + CAM_CLEAR_M) - shake
+        const stoop = onFoot && !dc ? CLIMB_STOOP_M * up * Math.max(0, Math.min(1, rise / CLIMB_RISE_M)) : 0
+        view.eye.ele = Math.max(eyeAlt - stoop, ground(from) + CAM_CLEAR_M) - shake
         view.look.lon = gaze[0]
         view.look.lat = gaze[1]
-        view.look.ele = (dc ? lookAlt : ele + mix(CAM_FOCUS_UP_M, COUNTRY_LOOK_UP_M + rise * 0.7, up)) - shake
+        view.look.ele = (dc ? lookAlt : ele + mix(CAM_FOCUS_UP_M, COUNTRY_LOOK_UP_M + rise * (onFoot ? (rise < 0 ? CLIMB_DOWN_GAZE : CLIMB_GAZE) : 0.7) + (onFoot ? colGaze(m) : 0), up)) - shake
         view.lens = lens
+        view.lift = onFoot ? Math.min(0.42, (coveredNow.current + (canvas.clientWidth < 640 ? 44 : 0)) / Math.max(1, canvas.clientHeight)) : 0
         placedOnce = true
         // drawn now, not asked for: the map would draw it on the next display frame, after this loop had already come
         // round and found one waiting, so only every other frame was drawn (30 a second)
@@ -1497,6 +1569,8 @@ const COVER_SLOW_MS = 9_000
 
 /** Over the 3D view until it first draws, in place of the map's bare background: a slow computer can take a while. */
 function StartCover({ rounded }: { rounded: boolean }) {
+  // on foot there's no Pixel Road to go to
+  const climb = useRide((s) => s.journeyCourse?.summit !== undefined)
   const [step, setStep] = useState(0)
   useEffect(() => {
     const timers = [COVER_SAYS_MS, COVER_SLOW_MS].map((ms, i) => setTimeout(() => setStep(i + 1), ms))
@@ -1505,7 +1579,7 @@ function StartCover({ rounded }: { rounded: boolean }) {
   return (
     <div className={cn('pointer-events-none absolute inset-0 grid place-items-center bg-panel-2 px-6 text-center text-sm text-ink-dim', rounded && 'rounded-xl')} role="status" data-testid="tiles-starting">
       {step === 1 && <span>Getting the 3D view ready…</span>}
-      {step === 2 && <span>The 3D view is taking a while. Pixel Road works in the meantime.</span>}
+      {step === 2 && <span>The 3D view is taking a while.{climb ? '' : ' Pixel Road works in the meantime.'}</span>}
     </div>
   )
 }

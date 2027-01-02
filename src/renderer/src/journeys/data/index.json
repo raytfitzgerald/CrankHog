@@ -292,5 +292,19 @@
   "lengthM": 36688,
   "gainM": 821,
   "loop": true
+ },
+ {
+  "id": "everest",
+  "name": "Everest",
+  "kind": "nature",
+  "blurb": "On foot and roped in, from Base Camp up the Khumbu Icefall, the Western Cwm and the Lhotse Face to the top of the world, and all the way back down.",
+  "start": "Base Camp",
+  "end": "Base Camp",
+  "lengthM": 25401,
+  "gainM": 3485,
+  "summit": {
+   "m": 12700.43,
+   "ele": 8848.86
+  }
  }
 ]

@@ -38,6 +38,8 @@ export type Unlock =
   | { kind: 'find'; id: FindId }
   /** Ridden on one course, ever, over as many rides as it takes: the mountaineer's outfit on the Tuskhorn Loop, the orca on Bristlefern Coast, the sandworm in Rustback Canyon, the lava rocket on Cindermaw Island. */
   | { kind: 'route'; courseId: 'tuskhorn-loop' | 'bristlefern-coast' | 'rustback-canyon' | 'cindermaw-island'; km: number }
+  /** Everest in one real ride, from Base Camp: to the summit, or over it and back down to Base Camp. */
+  | { kind: 'everest'; to: 'summit' | 'base-camp' }
   /** Bought with Hogbucks in the shop (core/hogbucks/shop.ts): open once the database says the rider owns it. `price` is for its card. */
   | { kind: 'bought'; price: number }
 

@@ -88,4 +88,6 @@ export { computeUnlocks, hatchAtS, newlyUnlocked, wornOutfit, type Progress, typ
 export { DESERT, DESERT_KIT } from './desert'
 export { HOARFROST_KIT } from './hoarfrost'
 export { MOUNTAINEER } from './mountaineer'
+export { SUMMIT } from './summit'
+export { climbingLook, EVEREST_BACK_M, EVEREST_ID, EVEREST_KIT, EVEREST_TOP_M, EVEREST_SETS, everestChanges, everestOff, everestStanding, type EverestStanding } from './everest-kit'
 export { glows, LAVA_LAG_S, LAVAWALKER, LAVAWALKER_KIT, lavaHeat, lavaRocketBurn } from './lavawalker'

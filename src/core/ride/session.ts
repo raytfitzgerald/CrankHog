@@ -298,7 +298,7 @@ export class RideSession {
         // on a journey's road ↑/↓ (or a new mode) starts the rider's own slope from its grade, even in the first tick of a
         // step, before the trainer has been put on it
         const j = this.lastTick.journey
-        if (!this.plan.command?.(cmd, this.movingPrecise(now), j && !j.scenery ? j.gradePct : null)) return
+        if (!this.plan.command?.(cmd, this.movingPrecise(now), j && !j.scenery ? (j.climb?.trainerGradePct ?? j.gradePct) : null)) return
         this.logEvent('note', { command: cmd.type })
         // A new mode or level reaches the trainer (and the screen) now, not on the next tick.
         // While waiting there is no next tick, so a skip does too.
@@ -380,10 +380,21 @@ export class RideSession {
       np: np === null ? null : Math.round(np),
       tss: roundOrNull(trainingStressScore(this.np.validSeconds, np, ftp), 1),
       kj: Math.round(this.kjSum / 1000),
-      wbalPct: Math.round((this.wbal.valueJ / (this.options.athlete.wPrimeJ ?? 20_000)) * 100),
+      wbalPct: this.wbalKnown() ? Math.round((this.wbalJ() / (this.options.athlete.wPrimeJ ?? 20_000)) * 100) : null,
       distanceM: Math.round(this.recorder.distanceM),
+      ...(this.state === 'paused' && (this.pausedBy === 'user' || this.pausedBy === 'system') && !this.stopped ? { stopFirst: true } : {}),
       coachLine: this.coachLine && now - this.coachLineAt < 12_000 ? this.coachLine : null,
     }
+  }
+
+  /** What's left above threshold means nothing when the threshold is the app's stand-in. */
+  private wbalKnown(): boolean {
+    return !this.options.athlete.ftpDefault || this.options.athlete.cpW !== undefined
+  }
+
+  /** Empty is empty: past it, the FTP or the W′ is set too low, and there's no less than none. */
+  private wbalJ(): number {
+    return Math.max(0, this.wbal.valueJ)
   }
 
   /** Live metrics for the HUD beyond the LiveRide basics. */
@@ -395,7 +406,7 @@ export class RideSession {
       if: intensityFactor(np, ftp),
       tss: trainingStressScore(this.np.validSeconds, np, ftp),
       kj: this.kjSum / 1000,
-      wbalJ: this.wbal.valueJ,
+      wbalJ: this.wbalKnown() ? this.wbalJ() : null,
       zonesS: this.zones.seconds(),
       decouplingPct: this.drift.value(),
       avgPower: this.np.validSeconds > 0 ? Math.round(this.kjSum / this.np.validSeconds) : null,

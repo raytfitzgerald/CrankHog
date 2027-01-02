@@ -50,11 +50,12 @@ export interface JerseyLook {
    * cuirass is a bronze breastplate, sculpted like a chest, with bare arms. stripes run up and down, thin; chevron is a
    * V across the chest, point down; halves splits the jersey down the middle (front and back from the side); fade runs
    * from the base at the waist to the trim at the shoulders; checker is a chequered flag; flames lick up from the hem;
-   * alpine is a mountaineer's shell jacket, long in the sleeve, with its hood down; desert is a quilted water suit, its
-   * forearms wound in linen (the first trim) under a cowl (the second); crust is a suit of cooled lava, molten in its cracks;
-   * snowcamo is a snow sniper's loose smock, hung with rags at the shoulders.
+   * alpine is a mountaineer's shell jacket, long in the sleeve, with its hood down; down is the summit suit's top, quilted in
+   * thick rings; desert is a quilted water suit, its forearms wound in linen (the first trim) under a cowl (the second);
+   * crust is a suit of cooled lava, molten in its cracks; snowcamo is a snow sniper's loose smock, hung with rags at the
+   * shoulders.
    */
-  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass' | 'stripes' | 'chevron' | 'halves' | 'fade' | 'checker' | 'flames' | 'alpine' | 'desert' | 'crust' | 'snowcamo' | CostumePattern | RiderPattern
+  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass' | 'stripes' | 'chevron' | 'halves' | 'fade' | 'checker' | 'flames' | 'alpine' | 'down' | 'desert' | 'crust' | 'snowcamo' | CostumePattern | RiderPattern
   base: string
   /**
    * The pattern's colours, in order (lanes use four: top to bottom, like the track). halves: the back (or right) half;
@@ -107,10 +108,11 @@ export interface PantsLook {
    * bibs stop above the knee; tights reach the ankle; warmers cover the knee; knickers stop below it, over long socks;
    * greaves are bronze shin guards; baggies are loose trail shorts to just below the knee; jeans reach the ankle with
    * the cuff rolled up, the socks showing under it; alpine are climbing trousers over a pair of high mountain boots;
-   * desert is the water suit's legs, the shins wound in linen (the socks) into soft hide boots; crust are the
-   * Lavawalker's, over boots with molten soles; snowcamo are loose snow trousers over white felt-lined boots.
+   * down are the summit suit's legs, over the same boots in a black gaiter; desert is the water suit's legs, the shins wound
+   * in linen (the socks) into soft hide boots; crust are the Lavawalker's, over boots with molten soles; snowcamo are loose
+   * snow trousers over white felt-lined boots.
    */
-  pattern: 'bibs' | 'panel' | 'tights' | 'knickers' | 'warmers' | 'greaves' | 'baggies' | 'jeans' | 'alpine' | 'desert' | 'crust' | 'snowcamo'
+  pattern: 'bibs' | 'panel' | 'tights' | 'knickers' | 'warmers' | 'greaves' | 'baggies' | 'jeans' | 'alpine' | 'down' | 'desert' | 'crust' | 'snowcamo'
   base: string
   /** The side panel, the argyle on knicker socks, the greaves' bronze, the baggies' side pocket, the jeans' rolled cuff. */
   trim: string
@@ -157,10 +159,12 @@ export type ShopFrame =
   | 'warhog'
 
 export interface EyewearLook {
-  /** none is bare eyes; wrap is sports shades round the face; round is small round specs; shield one wide lens; goggles old racing goggles on a strap; alpine one big mirrored lens from the brow to the cheeks; desert a slim visor from temple to temple; snow a pair of white snow goggles on a wide strap. */
-  shape: 'none' | 'wrap' | 'round' | 'shield' | 'goggles' | 'alpine' | 'desert' | 'snow'
+  /** none is bare eyes; wrap is sports shades round the face; round is small round specs; shield one wide lens; goggles old racing goggles on a strap; alpine one big mirrored lens from the brow to the cheeks; oxygen the same, dark, over an oxygen mask; desert a slim visor from temple to temple; snow a pair of white snow goggles on a wide strap. */
+  shape: 'none' | 'wrap' | 'round' | 'shield' | 'goggles' | 'alpine' | 'oxygen' | 'desert' | 'snow'
   frame: string
   lens: string
+  /** On Everest: a mask with them, for from Camp 3 up. */
+  climb?: true
 }
 
 // The last of each list (cappuccino, tape, bat, plate67, sixseven, shark and croc, farming) are the brainrot set's, a
@@ -169,8 +173,8 @@ export interface EyewearLook {
 // striped propeller beanie pulled over it; a superhero cape; a giant foam finger held up off the bars.
 export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo' | 'cappuccino' | 'googly' | 'duck' | 'beanie'
 export type FaceKind = 'none' | 'handlebar' | '3d' | 'monocle' | 'beard' | 'lasers' | 'tape'
-export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat' | 'hero-cape' | 'shield' | 'mountaineer' | 'desert' | 'lavawalker' | 'hoarfrost'
-export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67' | 'foam-finger' | 'lava-rocket'
+export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat' | 'hero-cape' | 'shield' | 'mountaineer' | 'summit' | 'desert' | 'lavawalker' | 'hoarfrost'
+export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67' | 'foam-finger' | 'prayer-flags' | 'lava-rocket'
 export type WheelsKind = 'none' | 'neon' | 'flames' | 'hover'
 export type TrailKind = 'none' | 'dust' | 'bubbles' | 'rainbow' | 'flames' | 'lightning' | 'afterimage' | 'sixseven'
 export type PetKind = 'none' | 'pigeon' | 'dog' | 'crab' | 'goose' | 'ducks' | 'drone' | 'ghost' | 'hatchling' | 'ufo' | 'drake' | 'geese' | 'dragon' | 'elder' | 'phoenix' | 'shark' | 'croc' | 'orca' | 'sandworm'

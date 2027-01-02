@@ -16,6 +16,10 @@ import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import type { RideChoice } from '../ride/setup'
+import { EVEREST_ID } from '@core/wardrobe'
+import { useEverest, useOutfitProgress } from '../../journeys/use-everest'
+import { useWardrobe } from '../../wardrobe/store'
+import { EverestDialog, MountainShape } from './EverestDialog'
 import { COMING, POSTERS } from './nature/posters'
 import { NaturePoster } from './NaturePoster'
 import type { Notice } from './RouteDetailDialog'
@@ -25,6 +29,8 @@ import type { Notice } from './RouteDetailDialog'
 // journey can be: free, for time or a workout. Each is shown as its picture, the one ridden last in the large spot (the
 // first of them until one has been), and the routes to come stand beside them, not to be opened yet.
 
+/** Where the outfit for Everest is earned. */
+const TUSKHORN = 'tuskhorn-loop'
 const IDS = NATURE.map((c) => c.id)
 
 const dist = (m: number, units: UnitSystem, digits = 1) => `${formatKm(m, digits, units)} ${distanceUnit(units)}`
@@ -44,12 +50,19 @@ function RoadShape({ id, name, height, stroke = 2 }: { id: string; name: string;
 export function NatureRoutes({ onNotice }: { onNotice: (n: Notice) => void }) {
   const units = useSettings((s) => s.units)
   const [open, setOpen] = useState<JourneyMeta | null>(null)
-  const last = useLiveQuery(async () => lastRidden(IDS, await listJourneys()), [], null)
+  // Everest keeps no journey to carry on, so the rides themselves say when it was climbed
+  const climbs = useWardrobe((s) => s.data?.rides)
+  const last = useLiveQuery(async () => {
+    const up = (climbs ?? []).filter((r) => !r.simulated && r.extras?.journey?.courseId === EVEREST_ID).map((r) => ({ at: r.startedAt }))
+    return lastRidden(IDS, [...(await listJourneys()), { courseId: EVEREST_ID, rides: up }])
+  }, [climbs], null)
+  const everest = useEverest()
+  const outfit = useOutfitProgress()
   const large = NATURE.find((c) => c.id === last) ?? NATURE[0]
   const card = (c: JourneyMeta) => {
     const poster = POSTERS[c.id]
     if (!poster) return null
-    const facts = [`${dist(c.lengthM, units)} a lap`, `${formatElevation(c.gainM, units)} of climbing`, poster.country]
+    const facts = c.summit ? [`${dist(c.lengthM, units)} there and back`, `${formatElevation(c.gainM, units)} up`, 'In the mountaineer’s outfit'] : [`${dist(c.lengthM, units)} a lap`, `${formatElevation(c.gainM, units)} of climbing`, poster.country]
     return (
       <NaturePoster
         key={c.id}
@@ -57,7 +70,8 @@ export function NatureRoutes({ onNotice }: { onNotice: (n: Notice) => void }) {
         poster={poster}
         wide={c === large ? poster.wide : undefined}
         facts={c.id === last ? ['Last ridden', ...facts] : facts}
-        shape={<RoadShape id={c.id} name={c.name} height={c === large ? 72 : 52} stroke={2.5} />}
+        locked={c.summit && !everest.open ? { title: 'Earn the mountaineer’s outfit first', rule: outfit.rule, line: outfit.line, share: outfit.share } : undefined}
+        shape={c.summit ? <MountainShape id={c.id} height={c === large ? 72 : 52} /> : <RoadShape id={c.id} name={c.name} height={c === large ? 72 : 52} stroke={2.5} />}
         onOpen={() => setOpen(c)}
       />
     )
@@ -66,7 +80,7 @@ export function NatureRoutes({ onNotice }: { onNotice: (n: Notice) => void }) {
     <section className="@container mb-8" data-testid="nature-routes">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="text-sm font-semibold text-ink-dim">Nature routes</h2>
-        <span className="text-xs text-ink-faint">Roads through wild country that isn’t on any map, made for the 3D view.</span>
+        <span className="text-xs text-ink-faint">Wild country made for the 3D view.</span>
       </div>
       <div className="grid gap-3 @lg:grid-cols-2 @2xl:grid-cols-3">
         {large && card(large)}
@@ -75,7 +89,8 @@ export function NatureRoutes({ onNotice }: { onNotice: (n: Notice) => void }) {
           <NaturePoster key={r.id} name={r.name} poster={r} facts={['Coming soon', r.country]} />
         ))}
       </div>
-      {open && <NatureRouteDialog course={open} onClose={() => setOpen(null)} onNotice={onNotice} />}
+      {open?.summit && <EverestDialog course={open} onClose={() => setOpen(null)} onNotice={onNotice} onTuskhorn={() => setOpen(NATURE.find((c) => c.id === TUSKHORN) ?? null)} />}
+      {open && !open.summit && <NatureRouteDialog course={open} onClose={() => setOpen(null)} onNotice={onNotice} />}
     </section>
   )
 }

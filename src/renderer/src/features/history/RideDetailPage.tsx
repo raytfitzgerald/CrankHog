@@ -30,6 +30,7 @@ import { FIT_STASH_KEEP_MS } from '../../platform/fit-stash'
 import { appleMobileBrowser } from '../../platform/web-io'
 import { phoneFilesPlace } from '../../platform/web-profiles'
 import { RideLevelsCard } from '../progression/RideLevels'
+import { ClimbLogCard } from '../journeys/ClimbLogCard'
 import { RideWorkoutCard } from './RideWorkoutCard'
 import { FuelLogCard } from '../fuel/FuelLogCard'
 import { StravaSendButton, StravaSendNote } from './StravaSend'
@@ -97,6 +98,7 @@ export function RideDetailPage() {
       <StravaSendNote control={strava} />
       {ride.ftpTest && <FtpTestNote t={ride.ftpTest} />}
       <SummaryGrid r={ride} />
+      <ClimbLogCard ride={ride} className="mt-4" />
       {streams ? <Streams streams={streams} ride={ride} /> : <div className="py-10 text-center text-ink-faint">No stream data for this ride.</div>}
       {/* a workout ride's power and heart rate over the workout's blocks, as the ride screen drew them */}
       {streams && ride.workoutJson && <RideWorkoutCard ride={ride} streams={streams} now={zonesNow ?? null} />}

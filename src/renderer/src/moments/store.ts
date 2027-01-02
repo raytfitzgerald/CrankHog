@@ -1,6 +1,6 @@
 // The ride's best moments so far, held in memory until the ride is saved.
 import { createStore } from 'zustand'
-import type { MomentKind } from '@core/ride/moment-picker'
+import { MOMENT_KINDS, type MomentKind } from '@core/ride/moment-picker'
 
 export interface Moment {
   kind: MomentKind
@@ -29,12 +29,18 @@ export function keepMoment(rideId: string, m: Omit<Moment, 'url'>): void {
   momentsStore.setState({ rideId, moments: { ...kept, [m.kind]: { ...m, url } } })
 }
 
+/** Whether the ride has a picture of this kind yet. */
+export function hasMoment(rideId: string, kind: MomentKind): boolean {
+  const { rideId: current, moments } = momentsStore.getState()
+  return current === rideId && moments[kind] !== undefined
+}
+
 /** The ride's moments, taken out of the store (their URLs now belong to the caller). */
 export function takeMoments(rideId: string): Moment[] {
   const { rideId: current, moments } = momentsStore.getState()
   momentsStore.setState({ rideId: null, moments: {} })
   if (current !== rideId) return []
-  return (['hard', 'coach'] as const).map((k) => moments[k]).filter((m): m is Moment => m !== undefined)
+  return MOMENT_KINDS.map((k) => moments[k]).filter((m): m is Moment => m !== undefined)
 }
 
 /** Drops a discarded ride's moments. */

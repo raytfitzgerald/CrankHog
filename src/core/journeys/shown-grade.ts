@@ -8,7 +8,8 @@
 // journey's own grade shows when the dot rides its climbs (real terrain), 0 on
 // flat terrain, and none on scenery (Journeys off), whose road the ride
 // doesn't ride at all. A route ride's own place in these views (routeRide) is
-// always its road's grade: that road is the trainer's.
+// always its road's grade: that road is the trainer's. So is a mountain climbed on
+// foot: the trainer only ever has a small share of its slope, whatever the mode.
 import type { JourneyTick } from './types'
 
 export interface ShownGrade {
@@ -19,10 +20,10 @@ export interface ShownGrade {
 }
 
 /** `trainerGradePct` is the slope the trainer is told (the live frame's `rawGradePct`), null off a slope. */
-export function shownGrade(tick: Pick<JourneyTick, 'gradePct' | 'terrain' | 'scenery' | 'routeRide' | 'trainerOnRoad'>, trainerGradePct: number | null): ShownGrade {
+export function shownGrade(tick: Pick<JourneyTick, 'gradePct' | 'terrain' | 'scenery' | 'routeRide' | 'trainerOnRoad' | 'climb'>, trainerGradePct: number | null): ShownGrade {
   // a route ride's road is the trainer's (or, under Level or ERG, still the one the rider rolls along): its true grade,
   // as the route ride shows it everywhere else
-  if (tick.routeRide) return { gradePct: tick.gradePct, road: true }
+  if (tick.routeRide || tick.climb) return { gradePct: tick.gradePct, road: true }
   // Road: the trainer is given this road's grade, so it's the one under the wheels
   if (tick.trainerOnRoad && !tick.scenery) return { gradePct: tick.gradePct, road: tick.terrain === 'real' }
   if (trainerGradePct !== null) return { gradePct: trainerGradePct, road: false }

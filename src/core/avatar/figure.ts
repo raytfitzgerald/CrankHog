@@ -7,7 +7,7 @@
 //
 // Coordinates: art px, y down. The feet stand on row `g`; heights up the
 // body are counted from there (`o`, up).
-import { CLAV_HAIR, DESERT, GLOVES, HIDE_DARK, HOARFROST_KIT, HOOF, LAVAWALKER, LONG_SLEEVES, MOUNTAINEER, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
+import { CLAV_HAIR, DESERT, GLOVES, HIDE_DARK, HOARFROST_KIT, HOOF, LAVAWALKER, LONG_SLEEVES, MOUNTAINEER, SUMMIT, petRides, riderOf, shopCostume, SNOUT, SNOUT_DISC, TUSK, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import { snowCamo } from '../pixel-road/snow-camo'
@@ -130,6 +130,11 @@ export function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin
     }
     case 'cuirass':
       return base
+    case 'down': {
+      // the summit suit: rings of down with a stitched seam between, orange over the shoulders and the chest's top
+      if (!arm && o >= 41) return t[0]!
+      return o % 4 === 0 ? t[1]! : base
+    }
     case 'crust': {
       // the lava suit: rock with hot cracks, quilted at the elbows and the waist, a black belt with its buckle lit
       const quilt = hex(X % 2 === Math.floor(o) % 2 ? LAVAWALKER.quilt : LAVAWALKER.strap)
@@ -197,6 +202,9 @@ export function legAt(p: PantsLook, o: number, skin: Pixel, x = 0): Pixel {
   switch (p.pattern) {
     case 'tights':
       return base
+    case 'down':
+      // thick quilted legs into a black gaiter and the same boots
+      return o >= 12 ? (o % 4 === 0 ? hex(SUMMIT.seam) : base) : o >= 9 ? hex(p.trim) : o === 4 ? hex(MOUNTAINEER.rand) : socks
     case 'alpine':
       // climbing trousers with their knee panels, down into tall mountain boots
       return o >= 12 ? (o >= 14 && o < 19 ? hex(p.trim) : base) : o === 11 ? hex(p.trim) : o === 4 ? hex(MOUNTAINEER.rand) : socks
@@ -515,7 +523,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
       arms.line(el[0] + (hand[0] - el[0]) * 0.3, el[1] + (hand[1] - el[1]) * 0.3, el[0] + (hand[0] - el[0]) * 0.75, el[1] + (hand[1] - el[1]) * 0.75, hex(j.base), 3)
     } else {
       // the short sleeve, in the jersey's pattern (a shop costume's long sleeve, to the wrist)
-      const long = j.pattern === 'alpine' || j.pattern === 'desert' || j.pattern === 'crust' || j.pattern === 'snowcamo' || (shop !== null && LONG_SLEEVES.has(shop))
+      const long = j.pattern === 'alpine' || j.pattern === 'down' || j.pattern === 'desert' || j.pattern === 'crust' || j.pattern === 'snowcamo' || (shop !== null && LONG_SLEEVES.has(shop))
       const sx = long ? hand[0] : sh[0] + (el[0] - sh[0]) * 0.5
       const sy = long ? hand[1] : sh[1] + (el[1] - sh[1]) * 0.5
       if (long) arms.line(el[0], el[1], sx, sy, WHITE, 3)
@@ -1054,6 +1062,7 @@ function eyewear(body: Art, e: EyewearLook, hx: number, hy: number): void {
       body.line(hx - 6, ey + 1, hx - 4, ey - 1, light(lens, 0.75))
       body.line(hx + 4, ey + 1, hx + 6, ey - 1, light(lens, 0.45))
       return
+    case 'oxygen':
     case 'alpine': {
       // glacier goggles: a mirrored lens from the brow to the cheeks, amber over red, the strap out to the helmet
       for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - 13 : hx + 11, ey - 1, 3, 4, frame)
@@ -1066,6 +1075,15 @@ function eyewear(body: Art, e: EyewearLook, hx: number, hy: number): void {
       }
       body.line(hx - 6, ey + 1, hx - 2, ey - 3, light(lens, 0.75))
       body.line(hx - 4, ey + 1, hx, ey - 3, light(lens, 0.55))
+      if (e.shape === 'oxygen') {
+        // the mask from the nose to the chin, a valve each side, and its hose off over the shoulder
+        const mask = hex(SUMMIT.mask)
+        body.line(hx + 1, ey + 11, hx + 9, ey + 15, hex(SUMMIT.hose), 2)
+        body.rect(hx - 5, ey + 5, 11, 5, mask)
+        body.rect(hx - 3, ey + 10, 7, 2, mask)
+        body.rect(hx - 4, ey + 5, 9, 1, light(mask, 0.25))
+        for (const d of [-4, 3]) body.rect(hx + d, ey + 7, 2, 2, hex(SUMMIT.hose))
+      }
       return
     }
     case 'snow':

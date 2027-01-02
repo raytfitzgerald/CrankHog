@@ -59,6 +59,9 @@ const CAD = 'var(--color-cadence)'
 const SPEED = 'var(--color-speed)'
 const WBAL = 'var(--color-wbal)'
 
+/** One decimal, and never "-0.0". */
+const oneDp = (n: number) => ((Math.round(n * 10) || 0) / 10).toFixed(1)
+
 /** Running climbing totals along a journey's road, kept per road so a widget reading 4 times a second doesn't add it up again. */
 const gainCache = new WeakMap<readonly { distM: number; ele: number }[], Float64Array>()
 /** How far up this ride has gone along its road, m: a route ride's own count (every lap), or the journey's (null off both). */
@@ -82,7 +85,11 @@ function climbedM(s: HudState): number | null {
       if (prof[mid]!.distM <= m) lo = mid
       else hi = mid - 1
     }
-    return gain[lo] ?? 0
+    // part of the way to the next point, so it climbs with the rider rather than a point at a time
+    const a = prof[lo]
+    const b = prof[lo + 1]
+    const part = a && b && b.distM > a.distM ? Math.max(0, Math.min(1, (m - a.distM) / (b.distM - a.distM))) : 0
+    return (gain[lo] ?? 0) + part * ((gain[lo + 1] ?? gain[lo] ?? 0) - (gain[lo] ?? 0))
   }
   // round a loop: whole laps' climbing, and the part of one either side of the join
   if (isLoop(course)) {
@@ -130,7 +137,7 @@ export const WIDGETS: readonly WidgetDef[] = [
     const t = target(s)
     return t === null || s.frame.power3s === null ? null : `${s.frame.power3s - t > 0 ? '+' : ''}${s.frame.power3s - t}`
   } },
-  { id: 'wbal', label: 'W′ balance', group: 'Power', unit: '%', accent: WBAL, read: (s) => s.ride.snapshot?.wbalPct ?? null, sub: (s) => (s.ride.metrics ? `${(s.ride.metrics.wbalJ / 1000).toFixed(1)} kJ left` : undefined) },
+  { id: 'wbal', label: 'W′ balance', group: 'Power', unit: '%', accent: WBAL, read: (s) => s.ride.snapshot?.wbalPct ?? null, sub: (s) => (s.ride.metrics?.wbalJ != null ? `${(s.ride.metrics.wbalJ / 1000).toFixed(1)} kJ left` : undefined) },
   { id: 'balance', label: 'L/R balance', group: 'Power', read: (s) => (s.frame.lrBalance === null ? null : `${Math.round(s.frame.lrBalance)} / ${Math.round(100 - s.frame.lrBalance)}`) },
   // ---- heart rate
   {
@@ -182,7 +189,7 @@ export const WIDGETS: readonly WidgetDef[] = [
     // on a journey, what the legs feel: the road's grade in Road, the trainer's slope when it's on one of its own, never the mountain behind it
     const j = courseTickOf(s.ride)
     const g = j ? shownGrade(j, s.frame.trainer.rawGradePct).gradePct : (s.ride.plan?.grade ?? s.frame.trainer.rawGradePct)
-    return g === null || g === undefined ? null : g.toFixed(1)
+    return g === null || g === undefined ? null : oneDp(g)
   } },
   { id: 'climbed', label: 'Climbed', group: 'Speed & distance', unit: (s) => elevationUnit(s.units), read: (s) => {
     const m = climbedM(s)
@@ -203,7 +210,7 @@ export const WIDGETS: readonly WidgetDef[] = [
   { id: 'mode', label: 'Trainer mode', group: 'Trainer', read: (s) => (s.frame.trainer.mode === 'sim' && s.ride.plan?.journey?.trainerOnRoad ? 'Road' : ({ idle: 'Idle', erg: 'ERG', resistance: 'Level', sim: 'Slope', hr: 'HR' })[s.frame.trainer.mode]) },
   { id: 'trainerTarget', label: 'Sent to trainer', group: 'Trainer', read: (s) => {
     const t = s.frame.trainer
-    return t.targetW !== null ? `${t.targetW} W` : t.gradePct !== null ? `${t.gradePct.toFixed(1)} %` : t.resistancePct !== null ? `L ${Math.round(t.resistancePct)} %` : null
+    return t.targetW !== null ? `${t.targetW} W` : t.gradePct !== null ? `${oneDp(t.gradePct)} %` : t.resistancePct !== null ? `L ${Math.round(t.resistancePct)} %` : null
   } },
   { id: 'intensity', label: 'Intensity', group: 'Trainer', unit: '%', read: (s) => s.frame.trainer.intensityPct },
   // ---- body

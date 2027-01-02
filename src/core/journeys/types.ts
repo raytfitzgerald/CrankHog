@@ -40,6 +40,21 @@ export interface JourneyTick {
    * rides, so its grade, and the road ahead, are always that road's.
    */
   routeRide?: boolean
+  /** On a mountain climbed on foot (expedition.ts), and only there. */
+  climb?: ClimbTick
+}
+
+export interface ClimbTick {
+  /** The slope the trainer is given for this one in Road, %: a small share of `gradePct`. */
+  trainerGradePct: number
+  /** The ride's moving time at the top, s, once it's been reached. */
+  summitS: number | null
+  /** At the effort of the last few minutes, how long to the top, s, to the nearest minute. Null on the way down, and until there's an effort to go by. */
+  toTopS: number | null
+  /** What's left of the stop at the top, s: 0 anywhere else. */
+  restS: number
+  /** The ride's moving time back where it began, s, once it's over. */
+  finishS: number | null
 }
 
 /** Fired on the one tick that passes a milestone. */
@@ -52,4 +67,6 @@ export interface MilestoneEvent {
   kmLeft: number
   /** On a course ridden for laps: `kmDone` and `kmLeft` are round the lap. */
   loop?: true
+  /** On a mountain climbed on foot: how high it is, m, and whether the climber is on the way down. */
+  climb?: { ele: number; down: boolean }
 }

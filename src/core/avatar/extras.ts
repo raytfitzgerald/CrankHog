@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { BELLY, BONE, COACH_INK, darken, DESERT, HIDE, HIDE_DARK, HOARFROST_KIT, LAVAWALKER, MOUNTAINEER, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
+import { BELLY, BONE, COACH_INK, darken, DESERT, HIDE, HIDE_DARK, HOARFROST_KIT, LAVAWALKER, MOUNTAINEER, SUMMIT, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import { SHIELD } from '../pixel-road/extras/rider'
@@ -100,13 +100,19 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
       a.dot(cx - s * 12, U(24), C.woodD)
       a.line(cx + s * 9, U(60), cx + s * 4, U(52), P('#d9a46a'), 1)
       return
+    case 'summit':
     case 'mountaineer': {
       // the summit pack: from behind its white face and black bottom, both ice axes and the rope coiled over the top;
       // from the front, what shows past the shoulders
       const [web, steel, tool] = [P(MOUNTAINEER.web), P(MOUNTAINEER.steel), P(MOUNTAINEER.tool)]
-      a.rect(cx - 12, U(51), 25, 28, P(MOUNTAINEER.pack))
+      a.rect(cx - 12, U(51), 25, 28, P(k === 'summit' ? '#2a2d33' : MOUNTAINEER.pack))
       a.rect(cx - 12, U(29), 25, 6, web)
-      a.rect(cx - 13, U(54), 27, 4, P('#d3d7da'))
+      a.rect(cx - 13, U(54), 27, 4, P(k === 'summit' ? '#3a3e45' : '#d3d7da'))
+      // a bottle of oxygen down one side
+      if (k === 'summit') {
+        a.rect(cx + s * 15 - 2, U(36), 5, 17, P(SUMMIT.bottle))
+        a.rect(cx + s * 15 - 1, U(38), 3, 2, steel)
+      }
       for (const d of [-1, 1]) {
         a.line(cx + d * 5, U(57), cx + d * 13, U(54), P(MOUNTAINEER.rope), 4)
         a.line(cx + d * 14, U(54), cx + d * 15, U(40), P(MOUNTAINEER.rope), 4)

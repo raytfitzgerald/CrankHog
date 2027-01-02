@@ -1,24 +1,26 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { placeLabels } from './place-labels'
 import { MapPin } from 'lucide-react'
 import { isLoop, type JourneyCourse } from '@core/journeys/course'
 import { gridLines, mapFrame, mapWindow, niceStepM, pointsBetween, type MapFrame, type MapZoom } from '@core/journeys/map'
 import { sampleAt } from '@core/routes/lookup'
 import type { JourneyTick } from '@core/journeys/types'
 import { shownGrade } from '@core/journeys/shown-grade'
-import { distanceUnit, formatElevation, formatLongDistance, formatSpan, scaleSteps } from '@core/units'
+import { distanceUnit, formatAhead, formatElevation, formatLongDistance, formatSpan, scaleSteps } from '@core/units'
 import { useLive } from '../../stores/live'
 import { useRide, viewCourseOf, viewTickOf } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Segmented } from '../../ui/Segmented'
 import { useIdle } from '../../ui/use-idle'
+import { KeptMap } from './KeptMap'
+import { ClimbFacts } from '../ride/ClimbCard'
+import { ClimbMoment } from '../ride/ClimbMoment'
 import { ExpandButton } from '../ride/ExpandButton'
 import { useGround } from './use-ground'
-import { FailsQuietly } from '../../ui/FailsQuietly'
 import { MapHostSky, WatchDoor } from '../watch/HostSky'
 import { LiveChip } from '../hogbucks/LiveChip'
 import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 
-const TileMap = lazy(() => import('./TileMap').then((m) => ({ default: m.TileMap })))
 
 // The journey map on the ride screen: today's trail, the dot, and what's
 // coming up. "Today" follows the dot; "Journey" shows the whole road. On a
@@ -64,6 +66,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
   const flat = course.madeUp === true && tick.terrain === 'flat'
   // a nature route is made up through and through: nothing about its country is a stand-in, and its whole lap is drawn as a line
   const nature = course.kind === 'nature'
+  const climb = course.summit !== undefined
   // a route ride shows its route here, not a journey: named so, and measured over all its laps (tick.lengthM)
   const route = tick.routeRide === true
   const dist = (m: number) => `${formatLongDistance(m, units)} ${distanceUnit(units)}`
@@ -79,7 +82,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
             {course.name}
           </span>
           <span className="tabular text-sm text-ink-dim" data-testid="journey-progress">
-            {flat || course.kind === 'drop' ? `${dist(tick.rideM)} ridden` : `${dist(course.madeUp && !nature ? Math.min(tick.rideM, tick.lengthM) : tick.progressM)} of ${nature ? 'a ' : ''}${dist(tick.lengthM)}${nature ? ' lap' : ''}`}
+            {flat || course.kind === 'drop' ? `${dist(tick.rideM)} ridden` : `${dist(course.madeUp && !nature ? Math.min(tick.rideM, tick.lengthM) : tick.progressM)} of ${nature && !climb ? 'a ' : ''}${dist(tick.lengthM)}${climb ? ', there and back' : nature ? ' lap' : ''}`}
           </span>
         </div>
         <div className="flex items-center gap-1" data-snap-hide>
@@ -91,7 +94,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
             onChange={setZoom}
             options={[
               { value: 'today', label: view === '3d' ? 'Behind you' : 'Today' },
-              { value: 'journey', label: route ? 'Route' : nature ? 'Lap' : 'Journey' },
+              { value: 'journey', label: route ? 'Route' : climb ? 'Whole climb' : nature ? 'Lap' : 'Journey' },
             ]}
           />
           {onExpand && <ExpandButton onExpand={onExpand} />}
@@ -99,23 +102,22 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
       </div>
       <div className="relative mt-1 w-full">
         {ground !== 'none' && !(nature && zoom === 'journey') ? (
-          <FailsQuietly onFail={fail}>
-            <Suspense fallback={<div className="w-full rounded-xl bg-panel-2" style={{ height: TILE_H }} />}>
-              <TileMap course={course} tick={tick} zoom={zoom} tilt={view === '3d'} offline={ground === 'made'} height={TILE_H} labels={!idle} onFail={fail} spot={spot} />
-            </Suspense>
-          </FailsQuietly>
+          <KeptMap course={course} tick={tick} zoom={zoom} tilt={view === '3d'} offline={ground === 'made'} height={TILE_H} labels={!idle} onFail={fail} onCrash={fail} spot={spot} />
         ) : (
           <RoadSketch course={course} tick={tick} zoom={zoom} />
         )}
+        {/* the top of a mountain climbed on foot, and back at base camp */}
+        <ClimbMoment compact className="absolute left-1/2 top-2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2" />
         {/* friends watching, on their clouds over the map (watch-host.ts) */}
         <SkySpotContext.Provider value={spot}>
           <MapHostSky labels={false} layered={false} />
         </SkySpotContext.Provider>
       </div>
+      {climb && <ClimbFacts />}
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 text-xs text-ink-dim">
         <span className="flex items-center gap-1.5" data-testid="journey-next">
           <MapPin className="size-3.5 text-accent" aria-hidden />
-          {tick.next ? `${tick.next.name} in ${dist(tick.next.inM)}` : flat ? 'Flat all the way' : tick.finished ? `Arrived at ${course.end}. Riding on.` : `Heading back toward ${course.start}`}
+          {tick.next ? `${tick.next.name} in ${formatAhead(tick.next.inM, units)}` : flat ? 'Flat all the way' : tick.finished ? (climb ? `Back at ${course.end}.` : `Arrived at ${course.end}. Riding on.`) : `Heading back toward ${course.start}`}
         </span>
         {allowed && !nature && ground !== 'real' && (
           <span className="text-ink-faint" data-testid="journey-map-offline">
@@ -123,8 +125,8 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
           </span>
         )}
         <span className="tabular">
-          {grade !== null && grade !== 0 && `${grade > 0 ? '+' : ''}${grade.toFixed(1)} % · `}
-          {!flat && formatElevation(tick.ele, units)}
+          {!climb && grade !== null && grade !== 0 && `${grade > 0 ? '+' : ''}${grade.toFixed(1)} % · `}
+          {!climb && !flat && formatElevation(tick.ele, units)}
         </span>
       </div>
     </section>
@@ -152,12 +154,13 @@ function RoadSketch({ course, tick, zoom }: { course: JourneyCourse; tick: Journ
   }
   const start = pts[0] ? frame.project(pts[0].lat, pts[0].lon) : null
   const shown = zoom === 'journey' ? course.milestones.filter((m) => m.kind !== 'halfway') : course.milestones.filter((m) => m.atM >= fromM && m.atM <= toM)
-  // on the whole-journey view, name only what fits: borders, summits and the finish when it's crowded
-  const crowded = zoom === 'journey' && shown.length > 10
-  const labels = shown.map((m) => {
-    const [mx, my] = at(m.atM)
-    return { ...m, x: mx, y: my, label: !crowded || m.kind !== 'place' }
-  })
+  const labels = placeLabels(
+    shown.map((m) => {
+      const [mx, my] = at(m.atM)
+      return { ...m, x: mx, y: my }
+    }),
+    { w: W, h: H, rank: (m) => LABEL_FIRST[m.kind] ?? 3, extra: (m) => (m.kind === 'summit' ? 2 : 0) },
+  )
   const terrain = useMemo(() => terrainBands(course, fromM, toM, frame), [course, fromM, toM, frame])
   const grid = useMemo(() => gridLines(frame, W, H, niceStepM(frame.metersPerPx, 90)), [frame, W])
   const scaleBar = useMemo(() => {
@@ -202,7 +205,7 @@ function RoadSketch({ course, tick, zoom }: { course: JourneyCourse; tick: Journ
                 <circle cx={m.x} cy={m.y} r={m.kind === 'border' ? 3 : 4} fill="var(--color-panel)" stroke="var(--color-ink-dim)" strokeWidth={1.5} />
               )}
               {m.label && (
-                <text x={m.x + 8} y={m.y - 6} fontSize={11} fontWeight={600} fill="var(--color-ink-dim)" stroke="var(--color-panel-2)" strokeWidth={3} paintOrder="stroke">
+                <text x={m.label.x} y={m.label.y} textAnchor={m.label.end ? 'end' : 'start'} fontSize={11} fontWeight={600} fill="var(--color-ink-dim)" stroke="var(--color-panel-2)" strokeWidth={3} paintOrder="stroke">
                   {m.kind === 'summit' ? `▲ ${m.name}` : m.name}
                 </text>
               )}
@@ -234,6 +237,9 @@ function RoadSketch({ course, tick, zoom }: { course: JourneyCourse; tick: Journ
     </div>
   )
 }
+
+/** The names first, on a crowded picture: what the road is known by, then the places along it. */
+const LABEL_FIRST: Record<string, number> = { summit: 0, finish: 1, border: 2 }
 
 /**
  * Shading along the road for the terrain it crosses, in short stretches:

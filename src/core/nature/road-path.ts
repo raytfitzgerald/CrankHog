@@ -1,5 +1,6 @@
 import type { RoutePoint } from '../routes/model'
-import { toCountry, type Country } from './countries'
+import type { Country } from './countries'
+import { toCountry } from './place'
 
 // The road through a country as one smooth line, a point every few metres: what
 // the ground is cut to, the road is laid on and the riders ride along, so the
@@ -24,7 +25,8 @@ export function roadPath(country: Country, points: readonly RoutePoint[], lapM: 
   const lap = points.filter((p, i) => p.distM < lapM - 0.5 && (i === 0 || p.distM > points[i - 1]!.distM))
   const n = lap.length
   const xy = lap.map((p) => toCountry(country, p.lat, p.lon))
-  const count = Math.round(lapM / STEP_M)
+  // on foot it's up and back down the same way, and an even number of points puts one on the summit itself
+  const count = country.trodM ? 2 * Math.round(lapM / STEP_M / 2) : Math.round(lapM / STEP_M)
   const stepM = lapM / count
   const at = new Float32Array(count * 3)
   let k = 0
@@ -45,6 +47,12 @@ export function roadPath(country: Country, points: readonly RoutePoint[], lapM: 
 /** Through b and c, leaning on their neighbours. */
 export const bend = (a: number, b: number, c: number, d: number, t: number): number =>
   b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
+
+/**
+ * The points either side of one closer than this many steps, and the way turns back on itself there. They're on top of each
+ * other at Everest's summit and at Base Camp; the tightest bend of any road is Cindermaw's, at 0.94.
+ */
+export const TURNS_BACK = 0.5
 
 export interface PathSpot {
   x: number
@@ -71,7 +79,14 @@ export function pathAt(path: RoadPath, m: number): PathSpot {
     const d = v(i + 2, axis)
     return (0.5 * (c - a) + t * (2 * a - 5 * b + 4 * c - d) + 1.5 * t * t * (3 * (b - c) + d - a)) / path.stepM
   }
-  const dx = go(0)
-  const dy = go(1)
-  return { x: on(0), y: on(1), z: on(2), heading: Math.atan2(dx, dy), gradePct: (go(2) / Math.hypot(dx, dy)) * 100 }
+  // at a summit the way turns back on itself: a curve through that would stand over the ground, which is cut straight from
+  // point to point, and right on the turn it goes nowhere at all
+  const turnsAt = (j: number) => Math.hypot(v(j - 1, 0) - v(j + 1, 0), v(j - 1, 1) - v(j + 1, 1)) < path.stepM * TURNS_BACK
+  const straight = turnsAt(i) || turnsAt(i + 1)
+  const leg = (axis: number) => v(i + 1, axis) - v(i, axis)
+  const spot = (axis: number) => (straight ? v(i, axis) + leg(axis) * t : on(axis))
+  const dx = straight ? leg(0) / path.stepM : go(0)
+  const dy = straight ? leg(1) / path.stepM : go(1)
+  const dz = straight ? leg(2) / path.stepM : go(2)
+  return { x: spot(0), y: spot(1), z: spot(2), heading: Math.atan2(dx, dy), gradePct: (dz / Math.hypot(dx, dy)) * 100 }
 }

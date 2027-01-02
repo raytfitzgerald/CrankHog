@@ -19,10 +19,12 @@ export function WardrobeUnlocksLine({ rideId }: { rideId: string }) {
     })
   }, [data, unlocks, rideId])
   if (opened.length === 0) return null
+  // the part it opens on: a whole outfit's is its jersey
+  const slot = (opened.find((i) => i.slot === 'jersey') ?? opened[0]!).slot
   return (
     <p className="mt-2 text-sm text-ink-dim" data-testid="wardrobe-unlocks-line">
       New in your Locker: {opened.map(itemTitle).join(', ')}.{' '}
-      <Link to="/you" search={{ tab: 'locker' }} className="font-semibold text-accent hover:underline">
+      <Link to="/you" search={{ tab: 'locker', slot }} className="font-semibold text-accent hover:underline">
         Open your Locker
       </Link>
     </p>

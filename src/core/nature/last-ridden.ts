@@ -3,7 +3,7 @@
 import type { Journey } from '../journeys/progress'
 
 /** The course ridden last of these, or null when none has been: a journey begun and never ridden doesn't count. */
-export function lastRidden(courseIds: readonly string[], journeys: readonly Pick<Journey, 'courseId' | 'rides'>[]): string | null {
+export function lastRidden(courseIds: readonly string[], journeys: readonly (Pick<Journey, 'courseId'> & { rides: readonly { at: number }[] })[]): string | null {
   let best: { id: string; at: number } | null = null
   for (const j of journeys) {
     if (!courseIds.includes(j.courseId)) continue

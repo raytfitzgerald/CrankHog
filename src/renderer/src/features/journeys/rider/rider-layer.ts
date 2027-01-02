@@ -37,6 +37,8 @@ import { statueOn } from '../../../hogbucks/big-hog-unlocks'
 import { Moments3D, PEEL_X } from './moments-3d'
 import { ShadeLift } from './shade-lift'
 import type { CountryScene } from '../nature/country-scene'
+import { pathAt } from '@core/nature'
+import { Climber } from '../nature/everest/climber'
 import { Silly3D, type SillyCourse } from './silly-3d'
 import type { PetAct } from '@core/pixel-road/extras'
 import type { ToonHead } from '../../../coach/toon/heads'
@@ -94,6 +96,8 @@ export interface CountryView {
   eye: { lon: number; lat: number; ele: number }
   look: { lon: number; lat: number; ele: number }
   lens: number
+  /** How far up the picture everything's moved, as a share of its height: what's under the ride's numbers isn't seen. */
+  lift: number
 }
 
 /** The rider's own road packs (the shop's Your road), each frame; null (a friend's ride being watched) draws none. */
@@ -122,6 +126,10 @@ export interface FriendOnRoad {
   look: Look
   kit: Kit
   placed: Placed
+  /** Where they are along the course, m. */
+  atM?: number
+  /** On foot: how far right of the way, m. */
+  sideM?: number
 }
 
 /** Where a friend's name tag goes on the map's canvas, px from its top left. */
@@ -146,6 +154,8 @@ export interface RiderLayerFrame {
   moments?: readonly Moment[]
   /** The rider's wave style from the shop (core/hogbucks/flair.ts) for their wave; left out, the plain wave. */
   waveStyle?: Emote | null
+  /** On foot at the top of a mountain: an arm up. */
+  waving?: boolean
 }
 
 /** Where the rider is on the map's canvas, px from its top left, for the sky's flying props to land on (hogbucks/sky-spot.ts). */
@@ -328,6 +338,7 @@ export function riderLayer(
     if (!e) return
     friendRigs.delete(id)
     e.extras?.dispose()
+    letGo(e.rig)
     e.rig?.dispose()
   }
   /** Builds a rig for each friend newly out (or in a new look), and lets go of those gone. */
@@ -620,6 +631,7 @@ export function riderLayer(
   const packsFrame: PacksFrame = { packs: NO_PACKS, names: [], bursts: [], rider: new THREE.Vector3(), camAt: new THREE.Vector3(), heading: 0, speedMps: 0, atM: 0, dir: 1, still: false, t: 0 }
   // a made-up country has ground, trees and a sky of its own: none of what's drawn on the map's ground goes in
   const land = journey.country ?? null
+  const onFoot = land?.scene.country.onFoot ? land.scene : null
   if (land) {
     scene.remove(catcher.mesh, nature, bridgeGroup, townRoofs, ...townWalls.map((w) => w.mesh))
     scene.add(land.scene.group, land.scene.sky)
@@ -837,11 +849,14 @@ export function riderLayer(
   }
 
   /** A made-up country's camera: its own, as there's no map under it to share one with. */
-  const countryCam = new THREE.PerspectiveCamera(55, 1, COUNTRY_NEAR_M, COUNTRY_FAR_M)
+  const countryCam = new THREE.PerspectiveCamera(55, 1, COUNTRY_NEAR_M, land?.scene.country.seenM ?? COUNTRY_FAR_M)
   const seenThrough = (v: CountryView, canvas: HTMLCanvasElement) => {
     countryCam.fov = v.lens
     countryCam.aspect = canvas.width / Math.max(1, canvas.height)
     countryCam.updateProjectionMatrix()
+    // the lens moved up, not the camera tipped down: the view's the same, with its middle clear of the numbers
+    countryCam.projectionMatrix.elements[9]! -= v.lift
+    countryCam.projectionMatrixInverse.copy(countryCam.projectionMatrix).invert()
     local(v.eye.lon, v.eye.lat, v.eye.ele, countryCam.position)
     countryCam.lookAt(local(v.look.lon, v.look.lat, v.look.ele))
     countryCam.updateMatrixWorld()
@@ -868,6 +883,39 @@ export function riderLayer(
     const h = (p.heading * Math.PI) / 180
     const e = map?.queryTerrainElevation([p.lon + (Math.sin(h) * d) / (M_PER_DEG * Math.cos((p.lat * Math.PI) / 180)), p.lat + (Math.cos(h) * d) / M_PER_DEG])
     return e === undefined || e === null || (e === 0 && Math.abs(p.ele) >= 40) ? null : e
+  }
+
+  /** Everyone on foot, where the way is climbed rather than ridden. */
+  const climbers = new Map<RiderRig, Climber>()
+  const climb = (rig: RiderRig, p: Placed, dt: number, country: CountryScene, atM: number, waving = false, sideM = 0) => {
+    let c = climbers.get(rig)
+    if (!c) climbers.set(rig, (c = new Climber(rig, country.path, country.path.lapM / 2)))
+    local(p.lon, p.lat, p.ele, rig.root.position)
+    // in the trodden way itself: the map's line of it cuts its bends a little differently
+    const at = country.spot(p.lon, p.lat)
+    const way = pathAt(country.path, atM)
+    const facing = (p.heading * Math.PI) / 180
+    const [dx, dy] = [way.x + Math.cos(facing) * sideM - at.x, way.y - Math.sin(facing) * sideM - at.y]
+    if (Math.hypot(dx, dy) < 2.5) {
+      rig.root.position.x += dx
+      rig.root.position.z -= dy
+    }
+    const yaw = Math.PI - (p.heading * Math.PI) / 180
+    rig.root.rotation.set(0, yaw, 0, 'YXZ')
+    if (rig.cape) rig.cape.light = shadowPace.px < MAX_SHADOW_PX
+    c.update(dt, { m: atM, speedMps: p.speedMps, cadence: p.cadence, effort: p.effort, waving, still: reducedMotion() })
+    return c
+  }
+  /** Where the rider and each friend on their rope is tied in, the rider first. */
+  const tiedIn = (): THREE.Vector3[] =>
+    [rider, ...(frame?.friends ?? []).map((f) => friendRigs.get(f.id)?.rig ?? null)].flatMap((rig) => {
+      const c = rig && climbers.get(rig)
+      return c ? [c.waist(new THREE.Vector3())] : []
+    })
+  const letGo = (rig: RiderRig | null) => {
+    if (!rig) return
+    climbers.get(rig)?.dispose()
+    climbers.delete(rig)
   }
 
   const place = (rig: RiderRig, p: Placed, dt: number, own?: { fish: { yaw: number; roll: number }; motion: Pick<RiderMotion, 'gesture' | 'still'> }) => {
@@ -1366,6 +1414,7 @@ export function riderLayer(
       statues3d?.dispose()
       statues3d = null
       moments.dispose()
+      letGo(rider)
       dropSpare()
       rider?.dispose()
       coach?.dispose()
@@ -1427,7 +1476,12 @@ export function riderLayer(
       const momentsAt = Date.now()
       const still = reducedMotion()
       readySpare(r)
-      if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture: riderGesture(list, momentsAt, frame.waveStyle ?? null), still } })
+      const gesture = riderGesture(list, momentsAt, frame.waveStyle ?? null)
+      if (rider && onFoot) {
+        const c = climb(rider, r, dt, onFoot, frame.atM, frame.waving || gesture?.kind === 'wave')
+        onFoot.hold(c.rope)
+        moments.place(rider.root.position, 0, rider.root.rotation.y)
+      } else if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture, still } })
       moments.update({ list, now: momentsAt, dt, still, speedMps: r.speedMps, rider, coach, cadence: r.cadence })
       riderExtras?.drawMustache(mustacheDrawn(list, momentsAt, still))
       // the pet's trick or treat (Hogbucks), on the rider's own screen only
@@ -1445,7 +1499,8 @@ export function riderLayer(
         const e = friendRigs.get(f.id)
         if (!e?.rig) continue
         e.rig.root.visible = true
-        place(e.rig, f.placed, dt)
+        if (onFoot) climb(e.rig, f.placed, dt, onFoot, f.atM ?? frame.atM, frame.waving, f.sideM)
+        else place(e.rig, f.placed, dt)
         e.extras?.update(dt, { speedMps: f.placed.speedMps, effort: f.placed.effort, gradePct: f.placed.gradePct, moving: f.placed.speedMps > 0.2, still, narrow: narrowAt(f.placed) })
       }
       const at = rider?.root.position ?? local(r.lon, r.lat, r.ele)
@@ -1483,6 +1538,7 @@ export function riderLayer(
       // the rider's own road packs: scenery only, nothing on the road, nothing physical
       const input = packsNow()
       const on = input && anyPack(input.packs) ? input : null
+      if (land?.scene.goneTo(frame.atM)) lightFor = ''
       lightUp(on?.packs ?? null)
       // a watchers' thunderstorm darkens everything on the road
       sky.intensity = skyLight * (1 - 0.45 * moments.dim)
@@ -1598,6 +1654,7 @@ export function riderLayer(
         const gl = renderer.getContext()
         gl.depthRange(0, 1)
         land.scene.update(a, camAt, { amount: shadowPx >= 2048 ? 1 : shadowPx > 0 ? 0.55 : 0.3, fog: moments.fog, sunBack: 1 / lit, seconds: wind })
+        if (onFoot) onFoot.team(tiedIn())
         sunShadow.draw(renderer, scene, WHOLE_DEPTH)
         land.scene.takePictures(renderer, scene, camera, shadowPx >= 2048)
         renderer.setViewport(0, 0, canvas.width, canvas.height)

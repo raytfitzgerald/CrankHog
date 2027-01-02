@@ -26,6 +26,12 @@ describe('shownGrade', () => {
     expect(shownGrade(route, null)).toEqual({ gradePct: 6.3, road: true })
   })
 
+  it("on a mountain climbed on foot shows the mountain's own slope, whatever share of it the trainer has", () => {
+    const climb = { ...on, gradePct: 42, climb: { trainerGradePct: 6.5, toTopS: null, summitS: null, restS: 0, finishS: null } }
+    expect(shownGrade(climb, 7)).toEqual({ gradePct: 42, road: true })
+    expect(shownGrade(climb, null)).toEqual({ gradePct: 42, road: true })
+  })
+
   it("in Road shows the road's grade and the road ahead, the grade the trainer is given", () => {
     expect(shownGrade({ ...on, trainerOnRoad: true }, 6.3)).toEqual({ gradePct: 6.3, road: true })
     // a tick behind the trainer for a moment is still the road

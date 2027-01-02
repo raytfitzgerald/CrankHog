@@ -1,4 +1,4 @@
-import { Fragment, useEffect } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { Wordmark } from '../brand/Wordmark'
 import { RideButton } from './RideButton'
@@ -37,6 +37,13 @@ export function AppShell() {
   useEffect(followKeyboard, [])
   useGlobalHotkeys()
   const nav = useNavItems()
+  // a new page opens at its top, not as far down as the last one was (one with a place to go to scrolls there itself, after)
+  const page = useRef<HTMLDivElement>(null)
+  const place = useRouterState({ select: (s) => `${s.location.pathname} ${(s.location.search as { choose?: string }).choose ?? ''}` })
+  // in braces: a newer browser's scrollTo hands back a promise, which isn't an effect's own clean-up
+  useLayoutEffect(() => {
+    void page.current?.scrollTo?.({ top: 0 })
+  }, [place])
   const playing = useRouterState({ select: (s) => isGamePage(s.location.pathname) })
   const town = useRouterState({ select: (s) => isTownPage(s.location.pathname) })
   // the iPhone app needs an account: with none signed in on this profile, the sign-in stands in place of the app
@@ -103,7 +110,7 @@ export function AppShell() {
             <DeviceStatusBar />
           </span>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div ref={page} className="min-h-0 flex-1 overflow-auto">
           <ReinstallNotice />
           <RecoveryBanner />
           {/* Community waits for a newer version, once one's known (src/core/updates/required.ts) */}

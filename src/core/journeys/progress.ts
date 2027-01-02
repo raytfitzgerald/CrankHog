@@ -99,7 +99,7 @@ export function journeyTotals(j: Journey, dayOf?: (t: number) => number): Journe
 }
 
 /** The Strava title suffix and description lines for a ride on a journey. */
-export function journeyRideText(o: { course: Pick<JourneyCourse, 'name' | 'lengthM' | 'kind' | 'start' | 'loopM'>; day: number | null; fromM: number; toM: number; passed: readonly string[] }): { title: string; description: string } {
+export function journeyRideText(o: { course: Pick<JourneyCourse, 'name' | 'lengthM' | 'kind' | 'start' | 'loopM' | 'summit'>; day: number | null; fromM: number; toM: number; passed: readonly string[] }): { title: string; description: string } {
   const km = (m: number) => (m / 1000).toFixed(m < 100_000 ? 1 : 0)
   const rodeKm = km(Math.max(0, o.toM - o.fromM))
   if (o.course.kind === 'drop') {
@@ -107,6 +107,11 @@ export function journeyRideText(o: { course: Pick<JourneyCourse, 'name' | 'lengt
       title: o.course.name,
       description: [`Dropped at ${o.course.start} and rode ${rodeKm} km.`, ...(o.passed.length > 0 ? [`Passed ${o.passed.join(', ')}.`] : [])].join(' '),
     }
+  }
+  if (o.course.summit) {
+    const { atM } = o.course.summit
+    const went = o.toM >= o.course.lengthM - 5 ? 'to the summit and back to' : o.toM >= atM - 5 ? 'to the summit from' : 'up from'
+    return { title: o.course.name, description: `Climbed ${o.course.name} ${went} ${o.course.start}, ${rodeKm} km.` }
   }
   const passed = o.passed.length > 0 ? [`Passed ${o.passed.join(', ')}.`] : []
   if (isLoop(o.course)) {

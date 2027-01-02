@@ -97,13 +97,13 @@ export function HistoryPage() {
             <thead className="bg-panel-2 text-left eyebrow text-ink-faint">
               <tr>
                 <th className="px-4 py-2 font-medium">Ride</th>
-                <th className="px-4 py-2 font-medium">Date</th>
+                <th className="hidden px-4 py-2 font-medium sm:table-cell">Date</th>
                 <th className="px-4 py-2 text-right font-medium">Time</th>
-                <th className="px-4 py-2 text-right font-medium">NP</th>
-                <th className="px-4 py-2 text-right font-medium">IF</th>
+                <th className="hidden px-4 py-2 text-right font-medium sm:table-cell">NP</th>
+                <th className="hidden px-4 py-2 text-right font-medium sm:table-cell">IF</th>
                 <th className="px-4 py-2 text-right font-medium">TSS</th>
-                <th className="px-4 py-2 text-right font-medium">kJ</th>
-                <th className="px-4 py-2 text-right font-medium">HR</th>
+                <th className="hidden px-4 py-2 text-right font-medium sm:table-cell">kJ</th>
+                <th className="hidden px-4 py-2 text-right font-medium sm:table-cell">HR</th>
               </tr>
             </thead>
             <tbody>
@@ -154,14 +154,16 @@ function RideRow({ r }: { r: RideSummary }) {
           {r.simulated && <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent">Sim</span>}
           {r.recovered && <LifeBuoy className="size-3.5 text-warn" aria-label="Recovered" />}
         </div>
+        {/* a phone hasn't room for every column: the date goes under the name, and the rest is on the ride's own page */}
+        <div className="text-xs text-ink-dim sm:hidden">{formatDate(r.startedAt)}</div>
       </td>
-      <td className="px-4 py-2.5 text-ink-dim">{formatDate(r.startedAt)}</td>
+      <td className="hidden px-4 py-2.5 text-ink-dim sm:table-cell">{formatDate(r.startedAt)}</td>
       <td className="tabular px-4 py-2.5 text-right">{formatDurationShort(r.movingS)}</td>
-      <td className="tabular px-4 py-2.5 text-right">{r.np ?? '—'}</td>
-      <td className="tabular px-4 py-2.5 text-right">{r.intensityFactor?.toFixed(2) ?? '—'}</td>
+      <td className="tabular hidden px-4 py-2.5 text-right sm:table-cell">{r.np ?? '—'}</td>
+      <td className="tabular hidden px-4 py-2.5 text-right sm:table-cell">{r.intensityFactor?.toFixed(2) ?? '—'}</td>
       <td className="tabular px-4 py-2.5 text-right">{r.tss === null ? '—' : Math.round(r.tss)}</td>
-      <td className="tabular px-4 py-2.5 text-right">{Math.round(r.kj)}</td>
-      <td className="tabular px-4 py-2.5 text-right">{r.avgHr ?? '—'}</td>
+      <td className="tabular hidden px-4 py-2.5 text-right sm:table-cell">{Math.round(r.kj)}</td>
+      <td className="tabular hidden px-4 py-2.5 text-right sm:table-cell">{r.avgHr ?? '—'}</td>
     </tr>
   )
 }

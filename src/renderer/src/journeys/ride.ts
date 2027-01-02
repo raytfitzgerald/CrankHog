@@ -2,6 +2,7 @@
 // the ride picker's choice or the Settings default), the layer the session
 // applies, and afterwards the journey's new progress and the Strava text.
 import { isLoop, type JourneyCourse } from '@core/journeys/course'
+import { isExpedition } from '@core/journeys/expedition'
 import { JourneyLayer } from '@core/journeys/layer'
 import { journeyRideText, nextDay, recordRide, type Journey } from '@core/journeys/progress'
 import type { RidePlan } from '@core/ride/plan'
@@ -82,6 +83,8 @@ async function resolve(choice: JourneyChoice): Promise<{ course: JourneyCourse; 
     case 'start': {
       const course = await loadCourse(choice.courseId).catch(() => null)
       if (!course) return resolve({ kind: 'drop', courseId: null })
+      // a mountain is climbed in one ride, so there's never one to carry on
+      if (isExpedition(course)) return resolve({ kind: 'drop', courseId: course.id })
       // a loop has one journey, which every ride of it goes on: from the start is only where this ride sets off
       const journey = (isLoop(course) ? await loopJourney(course.id) : null) ?? (await startJourney(course))
       // a loop never ends, so it doesn't become the road every ride goes on by itself
@@ -111,10 +114,12 @@ export async function prepareRideJourney(o: { plan?: RidePlan; athlete: AthleteS
       course: r.course,
       journeyId: r.journey?.id ?? null,
       startM: r.startM,
-      terrain: prefs.terrain,
+      // a mountain made flat is no mountain, and its height is what's being climbed
+      terrain: isExpedition(r.course) ? 'real' : prefs.terrain,
       rider: { riderKg: o.athlete.weightKg, bikeKg: t.bikeKg, cda: t.cda, crr: t.crr },
       gps: prefs.gps && !scenery,
       scenery,
+      units: settingsStore.getState().units,
     })
     return { layer, course: r.course, journey: r.journey, scenery }
   } catch {

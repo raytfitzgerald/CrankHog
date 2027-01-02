@@ -4,6 +4,7 @@
 // follows them down the road). Ported from the approved 3D mockups (December
 // 2026); the costumes are jersey paints (kit-paint.ts).
 import * as THREE from 'three'
+import { SUMMIT } from '@core/wardrobe'
 import type { Item3 } from './frame'
 import { lavaRocket } from './lava-rocket'
 import { PET_ITEMS } from './pets'
@@ -11,7 +12,8 @@ import { CHEST_AT } from '../desert'
 import { CLOAK_PINS, cloak } from '../desert/cloak'
 import { wearCanister } from '../lavawalker'
 import { wearRifle } from '../hoarfrost'
-import { Surface, wearPack } from '../mountaineer'
+import { hoseWay, MASK_PORT, Surface, wearPack } from '../mountaineer'
+import { prayerFlags } from './prayer-flags'
 import { SHIELD_REACH, spartanShield } from '../spartan/shield'
 import { back, helmetUp, box, C, canvasTex, crPoint, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
 
@@ -266,6 +268,37 @@ export const ITEMS: Record<string, Item3> = {
       ;(bone === 'pelvis' ? k.pelvis : k.back).add(made)
     }
     return { objs: worn.map((w) => w.made) }
+  } },
+  'back.summit': { build(k) {
+    // the same pack in black with a bottle of oxygen; with the mask on too, its hose runs from the one to the other
+    if (!k.rest) return { objs: [] }
+    const body = new Surface(k.rest.body, k.rest.at)
+    const worn = wearPack(body, k.rest.chest.y, true)
+    for (const { bone, made } of worn) {
+      made.position.sub(bone === 'pelvis' ? k.rest.pelvis : k.rest.chest)
+      ;(bone === 'pelvis' ? k.pelvis : k.back).add(made)
+    }
+    const objs: THREE.Object3D[] = worn.map((w) => w.made)
+    const port = k.rig.root.getObjectByName(MASK_PORT)
+    if (!port) return { objs }
+    const chest = k.rest.chest
+    const way = [v(), v(), ...hoseWay(body, chest.y).map((p) => p.sub(chest))]
+    const tube = taper(way.map((p, i) => p.clone().add(v(0, i < 2 ? 0.2 - i * 0.05 : 0, 0))), 0.0105, 0.0105, { radial: 8, segs: 44, arc: 60 })
+    const hose = new THREE.Mesh(tube, mat(SUMMIT.hose, { rough: 0.6 }))
+    hose.frustumCulled = false
+    k.back.add(hose)
+    objs.push(hose)
+    return {
+      objs,
+      pose() {
+        // the head turns about the chest, so the hose is laid again from wherever the mask is
+        k.back.updateWorldMatrix(true, false)
+        port.updateWorldMatrix(true, false)
+        k.back.worldToLocal(port.getWorldPosition(way[0]!))
+        k.back.worldToLocal(way[1]!.set(0, -0.06, 0.012).applyMatrix4(port.matrixWorld))
+        retaper(tube, way)
+      },
+    }
   } },
   'back.desert': { build(k) {
     // the sand cloak: cloth hanging from pins on the shoulders (desert/cloak.ts)
@@ -734,6 +767,7 @@ export const ITEMS: Record<string, Item3> = {
     g.add(...[-1, 1].map((sx) => sphere(0.018, mat('#ffffff'), [sx * 0.205, k.bar.y + 0.04, k.bar.z + 0.11], undefined, 10)))
     return { objs: onBike(k, g), update(t) { rib.forEach((r, i) => r.rotation.set(-1.25 + Math.sin(t * 14 + i) * 0.25, Math.sin(t * 11 + i * 2) * 0.4, (i % 4 - 1.5) * 0.2)) } }
   } },
+  'bits.prayer-flags': { build: prayerFlags },
   'bits.card': { build(k) {
     const tex = canvasTex(64, 96, (g) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 96); g.fillStyle = '#e0383b'; g.beginPath(); g.moveTo(32, 30); g.lineTo(44, 48); g.lineTo(32, 66); g.lineTo(20, 48); g.fill(); g.font = 'bold 18px sans-serif'; g.fillText('A', 6, 20) })
     const c = mesh(new THREE.PlaneGeometry(0.06, 0.09), mat('#ffffff', { map: tex, side: THREE.DoubleSide }), [-0.085, k.rear.y + 0.2, k.rear.z + 0.12], [0, -Math.PI / 2, 0.5], [1.5, 1.5, 1])

@@ -76,8 +76,10 @@ vec3 hazed(vec3 c,vec3 w){
   // it lies in the valleys and thins with height, so the tops stand out of it: all there is of it along the way
   float a=max(0.,(eye.y-frame.y)*upright-hazeBase)/HAZE_M,b=max(0.,(w.y-frame.y)*upright-hazeBase)/HAZE_M,k=b-a;
   float t=d/hazeM*(abs(k)<.01?exp(-a):(exp(-a)-exp(-b))/k);
+  t+=2.6*smoothstep(6e4,1.5e5,d);
   float s=pow(max(dot(r,toSun),0.),6.);
-  vec3 col=mix(hazeCol,hazeSun,s*.75);
+  // (right out at the edge of what can be seen it's the sky's own foot)
+  vec3 col=mix(hazeCol,hazeSun,max(s*.75,.55*smoothstep(5e4,1.4e5,d)));
   // blue goes first, as it does through air
   vec3 ext=exp(-vec3(.75,1.,1.45)*pow(t,1.1));
   return c*ext+col*(1.-ext);

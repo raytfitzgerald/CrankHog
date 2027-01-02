@@ -72,7 +72,7 @@ describe('the extras in 3D', () => {
     expect(extraIds(resolveLook({ hat: 'hat.crown', pet: 'pet.dragon', jersey: 'jersey.tux' }, '#1e59cd'))).toEqual(['hat.crown', 'pet.dragon'])
   })
 
-  const CUT_TO_BODY = new Set(['back.mountaineer', 'back.desert', 'back.hoarfrost', 'back.lavawalker'])
+  const CUT_TO_BODY = new Set(['back.mountaineer', 'back.summit', 'back.desert', 'back.hoarfrost', 'back.lavawalker'])
   it('builds every model onto the rider, and moves it on in any ride without breaking', () => {
     for (const item of extras) {
       const k = kx()

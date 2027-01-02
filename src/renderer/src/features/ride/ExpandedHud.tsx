@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { memo, useMemo, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronsRight, MapPin, RotateCcw } from 'lucide-react'
-import { distanceUnit, elevationUnit, displayElevation, formatLongDistance } from '@core/units'
+import { distanceUnit, elevationUnit, displayElevation, formatAhead, formatLongDistance } from '@core/units'
 import { isLoop } from '@core/journeys/course'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { lookaheadGrade, sampleAt } from '@core/routes/lookup'
@@ -140,7 +140,11 @@ function GradeReadout({ athlete }: { athlete: AthleteSnapshot }) {
   if (!course || !tick) return null
   const g = tick.gradePct
   const Icon = g > 0.5 ? ArrowUpRight : g < -0.5 ? ArrowDownRight : ArrowRight
-  const ahead = tick.reversed ? -lookaheadGrade(course.route.profile, Math.max(0, tick.positionM - span), span) : lookaheadGrade(course.route.profile, tick.positionM, span)
+  // up a mountain on foot the next kilometre ends at the top, and on the way down at base camp
+  const end = course.summit && tick.positionM < course.summit.atM ? course.summit.atM : course.lengthM
+  const left = course.summit ? end - tick.positionM : Infinity
+  const up = course.summit !== undefined && end === course.summit.atM
+  const ahead = left < span ? (left > 0 ? lookaheadGrade(course.route.profile, tick.positionM, Math.max(1, left)) : 0) : tick.reversed ? -lookaheadGrade(course.route.profile, Math.max(0, tick.positionM - span), span) : lookaheadGrade(course.route.profile, tick.positionM, span)
   return (
     <Readout
       label="Grade"
@@ -152,11 +156,14 @@ function GradeReadout({ athlete }: { athlete: AthleteSnapshot }) {
       }
       unit="%"
       colour={gradeVar(gradeClass(g))}
-      sub={`Next ${imperial ? 'mi' : 'km'} ${formatGrade(ahead)}`}
+      sub={left <= NEAR_END_M ? (up ? 'At the top' : left <= 1 ? `Back at ${course.end}` : `${course.end} is close`) : left < span ? `To ${up ? 'the top' : course.end} ${formatGrade(ahead)}` : `Next ${imperial ? 'mi' : 'km'} ${formatGrade(ahead)}`}
       testId="cockpit-grade"
     />
   )
 }
+
+/** This close to the top, or to base camp, there's no slope ahead worth a number. */
+const NEAR_END_M = 15
 
 function Slot({ id, athlete, journey }: { id: string; athlete: AthleteSnapshot; journey: boolean }) {
   if (id === 'grade' && journey) return <GradeReadout athlete={athlete} />
@@ -267,7 +274,7 @@ function JourneyLine({ className }: { className?: string }) {
       <span className="font-semibold text-ink">{course.name}</span>
       <span className="flex items-center gap-1.5">
         <MapPin className="size-3.5 text-accent" aria-hidden />
-        {tick.next ? `${tick.next.name} in ${dist(tick.next.inM)}` : tick.finished ? `Arrived at ${course.end}` : `Heading back toward ${course.start}`}
+        {tick.next ? `${tick.next.name} in ${formatAhead(tick.next.inM, units)}` : tick.finished ? `${course.summit ? 'Back' : 'Arrived'} at ${course.end}` : `Heading back toward ${course.start}`}
       </span>
       <span className="tabular">{dist(Math.max(0, tick.lengthM - tick.progressM))} {isLoop(course) ? 'to the end of the lap' : 'to go'}</span>
     </div>

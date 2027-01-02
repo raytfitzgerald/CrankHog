@@ -6,6 +6,7 @@ import { useRide } from '../../stores/ride'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Segmented } from '../../ui/Segmented'
 import { WatchDoor } from '../watch/HostSky'
+import { KeepsMap } from '../journeys/KeptMap'
 import { JourneyMap } from '../journeys/JourneyMap'
 import { PixelRoad } from '../pixel-road/PixelRoad'
 import { ExpandedRide } from './ExpandedRide'
@@ -78,7 +79,7 @@ export function RideViews() {
   const expand = expandable ? () => setExpanded(true) : undefined
   if (shown === 'road' && !expanded) return <PixelRoad switcher={switcher} onExpand={expand} />
   return (
-    <>
+    <KeepsMap>
       {/* the coach keeps their place on the road while the map or 3D has the panel (the Pixel Road keeps it itself) */}
       {shown !== 'road' && <RideAlongClock />}
       {expanded ? (
@@ -86,6 +87,6 @@ export function RideViews() {
       ) : (
         shown !== 'road' && <JourneyMap view={shown} switcher={switcher} onExpand={expand} />
       )}
-    </>
+    </KeepsMap>
   )
 }

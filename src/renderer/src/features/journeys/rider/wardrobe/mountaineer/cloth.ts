@@ -1,4 +1,4 @@
-import { MOUNTAINEER } from '@core/wardrobe'
+import { MOUNTAINEER, SUMMIT } from '@core/wardrobe'
 import { glsl } from './colours'
 
 // The shell jacket and the climbing trousers: how far each stands off the body, and what's painted on them. Places are
@@ -29,6 +29,20 @@ export function trousersOff(p: Place): number {
   const thigh = 1 - ease(0.72, 0.95, p.y)
   const calf = (1 - ease(0.36, 0.5, p.y)) * ease(0.25, 0.36, p.y)
   return 0.004 + 0.01 * thigh + 0.01 * calf - 0.03 * (1 - ease(0.315, 0.345, p.y)) + hang(p) * (1 - ease(0.8, 1, p.y))
+}
+
+/** The summit suit's rings of down: how far apart their seams are, m, and how far each swells between them. */
+const RING = 0.066
+const swell = (s: number) => Math.abs(Math.sin((Math.PI * s) / RING)) ** 0.6
+/** How far its top stands off: thick all over, pinched at each seam and at the wrists. */
+export function downTopOff(p: Place): number {
+  const ax = Math.abs(p.x)
+  const wrist = 1 - 0.75 * ease(0.6, 0.67, ax)
+  return jacketOff(p) + (0.016 + 0.013 * swell(ax > 0.205 ? ax : p.y)) * wrist * (1 - 0.6 * ease(1.44, 1.5, p.y))
+}
+/** And its legs, thick down to the boots. */
+export function downLegsOff(p: Place): number {
+  return trousersOff(p) + (0.014 + 0.013 * swell(p.y)) * ease(0.335, 0.4, p.y)
 }
 
 const M = MOUNTAINEER
@@ -77,6 +91,24 @@ vec3 alpTrousers(vec3 p) {
   c = mix(c, vec3(0.01), alpEdge(od, 0.0014) * outside);
   return c;
 }
+// the summit suit: swollen rings with a seam between, orange over the shoulders
+float downRing(vec3 p, int part) { return (part == 1 && abs(p.x) > 0.205 ? abs(p.x) : p.y) / ${RING.toFixed(4)}; }
+vec3 downSuit(vec3 p, int part) {
+  float ax = abs(p.x);
+  vec3 c = ${glsl(SUMMIT.down)};
+  if (part == 1) c = mix(c, ${glsl(SUMMIT.yoke)}, alpSide(p.y - 1.395 - 0.25 * max(0.0, ax - 0.1)) * alpSide(0.235 - ax));
+  float r = downRing(p, part), d = abs(fract(r + 0.5) - 0.5) * ${RING.toFixed(4)};
+  c *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.007, d)) * min(1.0, 0.02 / (fwidth(r) * ${RING.toFixed(4)} + 1e-4));
+  if (part == 1 && p.z > 0.0 && ax < 0.2) c = mix(c, vec3(0.012), alpEdge(p.x, 0.0036));
+  return c;
+}
+/** Gathers in the cloth either side of each seam, and the down lying unevenly under it, m. */
+float downPuffs(vec3 p, int part) {
+  float r = downRing(p, part), s = abs(sin(3.14159 * r));
+  vec3 w = p + 0.02 * vec3(kitNoise(p * 9.0), kitNoise(p * 10.0 + 7.0), kitNoise(p * 11.0 + 3.0));
+  float gathers = pow(1.0 - abs(kitNoise(w * (part == 1 && abs(p.x) > 0.205 ? vec3(12.0, 48.0, 48.0) : vec3(48.0, 12.0, 48.0))) * 2.0 - 1.0), 2.0);
+  return 0.009 * pow(s, 0.6) + 0.0045 * gathers * (1.0 - 0.6 * s) + 0.006 * kitNoise(w * 22.0);
+}
 /** Creases, m: deep at the elbows, the knees and the waist, shallow between. */
 float alpCreases(vec3 p, int part) {
   float ax = abs(p.x);
@@ -94,6 +126,12 @@ if (kitPart == 1) diffuseColor.rgb = alpShell(vRest);
 #ifdef KIT_CLIMB
 if (kitPart == 2) diffuseColor.rgb = alpTrousers(vRest);
 #endif
+#ifdef KIT_DOWN_TOP
+if (kitPart == 1) diffuseColor.rgb = downSuit(vRest, 1);
+#endif
+#ifdef KIT_DOWN_LEGS
+if (kitPart == 2) diffuseColor.rgb = downSuit(vRest, 2);
+#endif
 `
 /** Added to the kit's own height, just before it leans the light. */
 export const ALPINE_CREASES = /* glsl */ `
@@ -102,5 +140,11 @@ export const ALPINE_CREASES = /* glsl */ `
 #endif
 #ifdef KIT_CLIMB
   if (kitPart == 2) h += alpCreases(vRest, 2);
+#endif
+#ifdef KIT_DOWN_TOP
+  if (kitPart == 1) h += downPuffs(vRest, 1);
+#endif
+#ifdef KIT_DOWN_LEGS
+  if (kitPart == 2) h += downPuffs(vRest, 2);
 #endif
 `

@@ -55,7 +55,7 @@ for (const route of ROUTES) test(`${route.name} is ridden from the Routes page, 
   const { page } = ctx
   await ridden(page, route)
   await page.getByRole('link', { name: 'Routes', exact: true }).click()
-  const card = page.getByTestId('nature-route-card').filter({ hasText: route.name })
+  const card = page.getByTestId('nature-route-card').filter({ hasText: new RegExp(`^${route.name}`) })
   await expect(card).toContainText(route.lap)
   await expect(card).toContainText('Last ridden')
   await expect(page.getByTestId('nature-route-soon')).toHaveCount(0)

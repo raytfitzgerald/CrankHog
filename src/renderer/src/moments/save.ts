@@ -2,7 +2,7 @@
 import { bridge } from '../platform/bridge'
 import { takeMoments, type SavedMoment } from './store'
 
-const SUFFIX = { hard: 'hardest effort', coach: 'coach' } as const
+const SUFFIX = { summit: 'the top of Everest', step: 'the Hillary Step', ladder: 'over a ladder', hard: 'hardest effort', coach: 'coach' } as const
 
 export async function saveMoments(rideId: string, baseName: string): Promise<SavedMoment[]> {
   const saved: SavedMoment[] = []

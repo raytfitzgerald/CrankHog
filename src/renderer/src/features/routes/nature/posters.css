@@ -2,13 +2,14 @@
 @font-face { font-family: "Nature Tuskhorn"; src: url("./fonts/caesar-dressing.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Nature Rustback"; src: url("./fonts/rye.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Nature Bristlefern"; src: url("./fonts/mystery-quest.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Nature Everest"; src: url("./fonts/big-shoulders-inline.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "Nature Cindermaw"; src: url("./fonts/rubik-wet-paint.woff2") format("woff2"); font-display: swap; }
 
 /* The picture is dark at the foot in both themes, so what is drawn on it keeps the night colours. */
 .nature-poster { --night: 8 16 32; --color-speed: #2f9e71; }
 .nature-poster-top { background: linear-gradient(rgb(var(--night) / 0.34), transparent); }
-.nature-poster-foot { background: linear-gradient(transparent, rgb(var(--night) / 0.42) 45%, rgb(var(--night) / 0.82)); }
-.nature-poster-fact { background: rgb(255 255 255 / 0.2); }
+.nature-poster-foot { background: linear-gradient(transparent, rgb(var(--night) / 0.55) 40%, rgb(var(--night) / 0.88)); }
+.nature-poster-fact { background: rgb(var(--night) / 0.55); }
 
 /* The padding keeps the letters' curls inside the box the colour is cut from. */
 .nature-poster-name {

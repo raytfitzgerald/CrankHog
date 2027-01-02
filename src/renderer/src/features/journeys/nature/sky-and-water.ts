@@ -51,7 +51,9 @@ export function skyDome(shared: CountryUniforms, u: SkyUniforms): THREE.Mesh<THR
         float s=max(dot(r,toSun),0.);
         // how far round toward the sun, 0 to 1
         float to=dot(normalize(r.xz+1e-5),normalize(toSun.xz))*.5+.5;
-        vec3 c;
+        vec3 c=mix(horizon,mid,smoothstep(0.,.22,y));c=mix(c,top,smoothstep(.12,.75,y));
+        c=mix(c,hazeSun,pow(s,5.)*.6*(1.-y));
+        vec3 plainSky=c;
         if(low>0.){
           // it glows all the way round, highest over the sun, over a band of the earth's own shadow on the other side
           vec3 edge=mix(far,horizon,smoothstep(.25,.95,to));
@@ -59,22 +61,23 @@ export function skyDome(shared: CountryUniforms, u: SkyUniforms): THREE.Mesh<THR
           c=mix(c,mid*.8,smoothstep(.10,.0,y)*smoothstep(.45,.1,to)*.6);
           c=mix(c,top,smoothstep(.16,.72,y));
           c=mix(c,hazeSun*1.2,(pow(s,14.)*.7+pow(s,3.)*.22)*(1.-y*.7));
-        }else{
-          c=mix(horizon,mid,smoothstep(0.,.22,y));c=mix(c,top,smoothstep(.12,.75,y));
-          c=mix(c,hazeSun,pow(s,5.)*.6*(1.-y));
+          c=mix(plainSky,c,low);
         }
         // high thin cloud, combed out by the wind
         vec2 p=r.xz/(y+.09)*1.5;vec2 w=vec2(fb(p*.8),fb2(p*.8))*1.7;
         float k=fb(vec2(p.x*.9+p.y*.5,p.y*2.6-p.x*.9)+w),k2=fb2(vec2(p.x*3.+p.y,p.y*7.)+w*2.2);
         float cl=smoothstep(.46,.86,k*.78+k2*.3)*smoothstep(.02,.16,y)*cirrus;
         cl=clamp(cl+smoothstep(.55,.8,fb(p*1.1+20.))*smoothstep(.03,.12,y)*cirrus*.65*k2,0.,1.);
-        if(low>0.){
+        plainSky=mix(c,mix(vec3(.93,.95,.98),sunCol*1.12,.25+.6*pow(s,3.))*1.05,cl*.85);
+        if(low<=0.)c=plainSky;
+        else{
           // alight along the edges that hang toward the sun, the thick of them in shade; dimmer round the other side
           float thick=smoothstep(.2,.85,cl);
           float edge=clamp((k2-fb2(vec2(p.x*3.+p.y,p.y*7.)+w*2.2+vec2(.22,-.34)))*4.5+.42,0.,1.);
           vec3 fire=mix(mix(cloud,far,.45),mix(cloud*1.25,hazeSun*1.5,pow(s,6.)),smoothstep(.25,1.,to));
           c=mix(c,mix(fire,cloudShade,thick*(1.-edge)*.9),smoothstep(.0,.7,cl)*.92);
-        }else c=mix(c,mix(vec3(.93,.95,.98),sunCol*1.12,.25+.6*pow(s,3.))*1.05,cl*.85);
+          c=mix(plainSky,c,low);
+        }
         c+=sunCol*(pow(s,900.)*6.+pow(s,60.)*.35);
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>

@@ -8,6 +8,7 @@ import type { RideExtras } from '@core/community/extras'
 import { CourseTally, HogTally, compactExtras } from '@core/community/ride-extras'
 import { climbsOf, type Climb } from '@core/journeys/climbs'
 import { isLoop, type JourneyCourse } from '@core/journeys/course'
+import { isExpedition } from '@core/journeys/expedition'
 import type { PlanTick } from '@core/ride/plan'
 import { hogRaceState } from '../brand/hog/useHogRace'
 import type { RideJourney } from '../journeys/ride'
@@ -38,7 +39,7 @@ export function trackRideExtras(o: { journey: RideJourney | null; movingS: () =>
   const j = o.journey && !o.journey.scenery ? o.journey : null
   const course = j?.course ?? null
   const tally = j
-    ? new CourseTally({ id: j.course.id, lengthM: j.course.lengthM, bridges: j.course.bridges, climbs: j.layer.opts.terrain === 'real' ? climbsFor(j.course) : [], loop: isLoop(j.course) }, j.layer.opts.startM)
+    ? new CourseTally({ id: j.course.id, lengthM: j.course.lengthM, bridges: j.course.bridges, climbs: j.layer.opts.terrain === 'real' && !isExpedition(j.course) ? climbsFor(j.course) : [], loop: isLoop(j.course) }, j.layer.opts.startM)
     : null
   const hog = new HogTally(hogRaceState())
   let lastPlan: PlanTick | null = null

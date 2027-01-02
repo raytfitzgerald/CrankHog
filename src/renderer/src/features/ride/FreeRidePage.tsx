@@ -4,6 +4,8 @@ import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Minus, Plus
 import type { Desired } from '@core/control/trainer-controller'
 import { SLOPE_STEP } from '@core/ride/slope-step'
 import type { TrainerMode } from '@shared/live'
+import { EVEREST_ID } from '@core/wardrobe/everest-kit'
+import { formatGrade } from '../../routes/grade'
 import { useJourneyChoice } from '../../journeys/choice'
 import { chooseRoad, dropRoadThisRide, endRoadDrop, nextRideOnJourney, useWantsRoad } from '../../journeys/road'
 import { getRuntime } from '../../runtime/composition'
@@ -19,6 +21,7 @@ import { cn } from '../../ui/cn'
 import { HudGrid } from '../../hud/HudGrid'
 import { NowPlaying } from './NowPlaying'
 import { RecordingBar } from './RecordingBar'
+import { AtBaseCamp } from './AtBaseCamp'
 import { RideViews } from './RideViews'
 import { WhereTo } from '../journeys/WhereTo'
 import { GuardBanner } from './GuardBanner'
@@ -92,10 +95,18 @@ function useRoadOffered(): boolean {
   return recording ? riding : nextRideOnJourney(prefs, choice)
 }
 
-/** The grade Road has the trainer on now: the road's under the dot while a ride records, flat before. */
+/** The mountain this free ride climbs, or the one Where to? has picked for it. */
+function useClimbName(): string | null {
+  const riding = useRide((s) => (s.active ? (s.journeyCourse?.summit ? s.journeyCourse.name : null) : undefined))
+  const choice = useJourneyChoice()
+  const picked = choice?.kind === 'drop' && choice.courseId === EVEREST_ID ? 'Everest' : null
+  return riding === undefined ? picked : riding
+}
+
+/** The grade Road has the trainer on now: the road's under the dot while a ride records (on foot up a mountain, the trainer's share of it), flat before. */
 function roadGradeNow(): number {
   const { active, plan } = rideStore.getState()
-  return active && plan?.journey && !plan.journey.scenery ? plan.journey.gradePct : 0
+  return active && plan?.journey && !plan.journey.scenery ? (plan.journey.climb?.trainerGradePct ?? plan.journey.gradePct) : 0
 }
 
 export function FreeRidePage() {
@@ -106,6 +117,7 @@ export function FreeRidePage() {
   const offered = useRoadOffered()
   const road = useWantsRoad() && offered
   const shown: Shown = road ? 'road' : mode
+  const climb = useClimbName()
 
   // Push the desired state to the controller whenever it changes, and again when a ride starts or ends. In Road the
   // ride's journey then sets the grade every tick (src/core/journeys/layer.ts); before the ride, the road is flat.
@@ -127,7 +139,9 @@ export function FreeRidePage() {
     if (next === 'road') return chooseRoad(true)
     // another mode on a journey is remembered over Road until the rider picks Road again
     if (offered) chooseRoad(false)
-    setState((s) => ({ ...s, mode: next }))
+    // off a mountain's road onto Slope: from the slope the legs have now, not one left over from another ride
+    const from = next === 'sim' && road && rideStore.getState().plan?.journey?.climb ? Math.round(roadGradeNow() * 10) / 10 : null
+    setState((s) => ({ mode: next, targets: from === null ? s.targets : { ...s.targets, sim: from } }))
   }
 
   // ↑/↓ in Road drops this ride to Slope at the grade the rider is on (Ray's call), then moves it as Slope does; the
@@ -176,8 +190,8 @@ export function FreeRidePage() {
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-10">
       <FinishedRide />
       <PageHeader
-        title="Just ride"
-        subtitle="No plan, just pedals. Switch modes any time."
+        title={climb ?? 'Just ride'}
+        subtitle={climb ? 'Up on foot and back down. Your watts set the pace, and the trainer has a share of the slope.' : 'No plan, just pedals. Switch modes any time.'}
         actions={
           <>
             {!recording && (
@@ -213,9 +227,9 @@ export function FreeRidePage() {
       <div className="mb-4 space-y-3">
         <CueBanner />
         <div className="relative">
-          <RideViews />
+          {!recording && climb ? <AtBaseCamp /> : <RideViews />}
           {/* stuck in the corner of the road before the ride: Operation Hoarfrost */}
-          {!recording && missionsShown() && <IceAxe className="absolute right-1.5 bottom-1.5" />}
+          {!recording && !climb && missionsShown() && <IceAxe className="absolute right-1.5 bottom-1.5" />}
         </div>
         <FriendGhostReadout />
         <RidingWithFriends />
@@ -315,10 +329,10 @@ function ComplianceChip({ state, delta }: { state: 'on' | 'low' | 'high'; delta:
   )
 }
 
-/** Road's grade: the road's under the dot while a ride records; before it, the trainer waits on a flat road. */
+/** Road's grade: the road's under the dot while a ride records (a mountain's as the trainer has it, which ↑ and ↓ go on from); before it, the trainer waits on a flat road. */
 function RoadGrade() {
-  const g = useRide((s) => (s.active && s.plan?.journey?.trainerOnRoad ? s.plan.journey.gradePct : 0))
-  return <>{g.toFixed(1)}</>
+  const g = useRide((s) => (s.active && s.plan?.journey?.trainerOnRoad ? (s.plan.journey.climb?.trainerGradePct ?? s.plan.journey.gradePct) : 0))
+  return <>{formatGrade(g).replace(' %', '')}</>
 }
 
 function SentToTrainer({ mode, road = false }: { mode: Mode; road?: boolean }) {
@@ -331,7 +345,7 @@ function SentToTrainer({ mode, road = false }: { mode: Mode; road?: boolean }) {
   const recording = useRide((s) => s.active)
   let text = ''
   if (road && !recording) text = 'Flat until you start, then the road’s gradient'
-  else if (mode === 'sim' && grade !== null) text = raw !== null && Math.abs(raw - grade) >= 0.05 ? `Trainer feels ${grade.toFixed(1)} % (slope scaling)` : `Trainer at ${grade.toFixed(1)} %`
+  else if (mode === 'sim' && grade !== null) text = raw !== null && Math.abs(raw - grade) >= 0.05 ? `Trainer feels ${formatGrade(grade)} (slope scaling)` : `Trainer at ${formatGrade(grade)}`
   if (mode === 'resistance' && resistance !== null) text = `Resistance ${resistance.toFixed(0)} %`
   if ((mode === 'erg' || mode === 'hr') && target !== null) {
     const pm = powerMatch !== null && Math.abs(powerMatch - 1) >= 0.005 ? `, PowerMatch ${powerMatch > 1 ? '+' : ''}${((powerMatch - 1) * 100).toFixed(1)} %` : ''

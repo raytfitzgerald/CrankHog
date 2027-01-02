@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Minimize2, Pause } from 'lucide-react'
 import { castTopCss, pixelFillLayout } from '@core/pixel-road'
@@ -16,16 +16,18 @@ import { FinishTime } from './FinishTime'
 import { RideButtons } from './RideButtons'
 import { useIdle } from '../../ui/use-idle'
 import { LiveChip } from '../hogbucks/LiveChip'
+import { KeptMap } from '../journeys/KeptMap'
+import { BackOnRoad } from './BackOnRoad'
+import { ClimbCard, ClimbStrip } from './ClimbCard'
+import { ClimbMoment } from './ClimbMoment'
 import { Cockpit, glass, IntervalCard, IntervalChip, RoadAhead } from './ExpandedHud'
 import { useGround } from '../journeys/use-ground'
 import { VIEW_LABELS, type PanelView } from './ride-views'
 import { PixelRoadFill } from '../pixel-road/PixelRoad'
 import { BubbleFloor, liveFloor } from '../pixel-road/use-bubble-place'
-import { FailsQuietly } from '../../ui/FailsQuietly'
 import { MapHostSky, WatchDoor } from '../watch/HostSky'
 import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 
-const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default: m.TileMap })))
 
 // The ride panel blown up to the whole window: the map, or in 3D the rider
 // (and the coach, where Settings → Coach puts them) seen from behind, or the
@@ -74,11 +76,27 @@ export function ExpandedRide({
   const tick = useRide(viewTickOf)
   const { ground, fail } = useGround(course, view === '3d' ? '3d' : 'map')
   const workout = useRide((s) => s.workout !== null)
+  const climb = useRide((s) => s.journeyCourse?.summit !== undefined)
+  // the coach's words go up in the sky where the riders, or the climber, have the bottom of the picture
+  const skyBanner = view === 'road' || climb
   const prefs = useSettings((s) => s.hud.cockpit)
   const idle = useIdle(3_000)
   const [controls, controlsH] = useHeight()
+  // the numbers over the bottom of the picture, which a climber is drawn clear of
+  const [numbers, numbersH] = useHeight()
   const road = view === 'road'
   const paused = usePaused()
+  const stopFirst = useRide((s) => s.snapshot?.stopFirst ?? false)
+  // what comes up over the window (a reminder to drink) goes clear of the numbers, or on a phone under the sky's own words (ToastHost)
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.fullRide = 'on'
+    root.style.setProperty('--ride-numbers', `${numbersH}px`)
+    return () => {
+      delete root.dataset.fullRide
+      root.style.removeProperty('--ride-numbers')
+    }
+  }, [numbersH])
   const { layer, scene, floor, snap, sign, roomy, compact } = useSky(road || (course !== null && tick !== null), road, `${view} ${prefs.roadAhead} ${paused}`)
   const hold = useRide((s) => s.workout !== null && ((s.plan?.segmentRemainingS ?? Infinity) <= HOLD_LAST_S || ergOffEffort(s.plan) !== null))
   // where the 3D view draws the rider, for what friends watching throw from their clouds to land on
@@ -109,6 +127,23 @@ export function ExpandedRide({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // Tab goes round the window's own controls (and whatever is laid over it: a dialog, a toast), never the page under it
+  useEffect(() => {
+    const onTab = (e: KeyboardEvent) => {
+      const box = document.querySelector<HTMLElement>('[data-testid="ride-expanded"]')
+      const at = document.activeElement
+      if (e.key !== 'Tab' || e.defaultPrevented || !box || at?.closest('[role="dialog"]')) return
+      const stops = [...box.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex="0"]')].filter((b) => !b.hasAttribute('disabled') && b.getClientRects().length > 0)
+      const i = stops.indexOf(at as HTMLElement)
+      const next = e.shiftKey ? (i <= 0 ? stops.at(-1) : null) : i === stops.length - 1 || !box.contains(at) ? stops[0] : null
+      if (!next) return
+      e.preventDefault()
+      next.focus()
+    }
+    window.addEventListener('keydown', onTab)
+    return () => window.removeEventListener('keydown', onTab)
+  }, [])
+
   if (!road && (!course || !tick)) return null
   // the real map can't be had: 3D goes on over made-up country, anything else goes back to the ride screen
   const onFail = () => {
@@ -116,8 +151,10 @@ export function ExpandedRide({
   }
   const cockpit = (
     <div className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-col gap-1.5" data-snap={road || undefined}>
-      {!road && <CueBanner solid />}
-      <Cockpit idle={idle} />
+      {!skyBanner && <CueBanner solid />}
+      <div ref={numbers}>
+        <Cockpit idle={idle} />
+      </div>
     </div>
   )
   return createPortal(
@@ -140,11 +177,7 @@ export function ExpandedRide({
           </BubbleFloor.Provider>
         ) : (
           <>
-            <FailsQuietly onFail={onClose}>
-              <Suspense fallback={<div className="size-full bg-panel-2" />}>
-                <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} offline={ground !== 'real'} height={0} fill labels={!idle} onFail={onFail} spot={spot} />
-              </Suspense>
-            </FailsQuietly>
+            <KeptMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} offline={ground !== 'real'} height={0} fill labels={!idle} onFail={onFail} covered={climb ? numbersH + 12 : 0} onCrash={onClose} spot={spot} />
             {/* a ride moment's picture of the map or 3D: everything below the controls and the banner, the cockpit included */}
             <div ref={snap} className="pointer-events-none absolute inset-x-0 bottom-0" data-snap data-testid="expanded-snap" />
             {/* friends watching, on their clouds in the sky (watch-host.ts) */}
@@ -168,7 +201,7 @@ export function ExpandedRide({
               <Pause className="size-5 fill-current" aria-hidden />
               Paused
             </div>
-            <div className="text-sm">Start pedaling to resume</div>
+            <div className="text-sm">{stopFirst ? 'Stop pedaling for a second, then start again' : 'Start pedaling to resume'}</div>
           </div>
         )}
         {/* how many are watching, and the door to anyone new: in the corner, fading with the controls (over the Pixel
@@ -198,8 +231,12 @@ export function ExpandedRide({
           <div className={cn('col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-2 data-[under=banner]:invisible', WINDOW_BUTTONS)} data-band="title">
             <TitleChip compact={compact} />
           </div>
-          <div className="col-span-2 col-start-1 row-start-2 flex justify-center data-[under=banner]:invisible sm:col-span-1 sm:col-start-2 sm:row-start-1" data-band="interval">
+          <div className="col-span-2 col-start-1 row-start-2 flex flex-col items-center gap-2 data-[under=banner]:invisible sm:col-span-1 sm:col-start-2 sm:row-start-1" data-band="interval">
             {workout && prefs.interval && <IntervalCard compact={compact} />}
+            {climb && <ClimbMoment />}
+            {/* a narrow window has no room for the whole climb card on the right */}
+            {climb && prefs.roadAhead && <ClimbStrip className="sm:hidden" />}
+            {climb && <BackOnRoad className="sm:hidden" />}
           </div>
           <div className="col-start-2 row-start-1 flex flex-col items-end gap-2 sm:col-start-3 sm:row-span-2 sm:row-start-1">
             {/* the view switcher and the ride's buttons: they fade when the mouse is still, and the road ahead slides up into the corner */}
@@ -242,9 +279,10 @@ export function ExpandedRide({
                 data-testid="road-ahead-slot"
                 data-clear
               >
-                <RoadAhead />
+                {climb ? <ClimbCard /> : <RoadAhead />}
               </div>
             )}
+            <BackOnRoad className={climb ? 'max-sm:hidden' : undefined} />
             {aside && (
               <div
                 className="pointer-events-none transition-transform duration-500 ease-out motion-reduce:transition-none"
@@ -255,7 +293,7 @@ export function ExpandedRide({
               </div>
             )}
           </div>
-          {road && (
+          {skyBanner && (
             // under the title and the interval, or over them (data-slot="top", set by useSky: on a phone held upright, over
             // the interval only, never the controls), stacked over their glass, and under the bubble's front (FRONT_Z)
             <div
@@ -267,7 +305,7 @@ export function ExpandedRide({
             >
               <CueBanner
                 solid
-                coachLines={!roomy}
+                coachLines={climb || !roomy}
                 holdLines={!roomy && hold}
                 compact={compact}
                 // over the interval card, what can't wait of it
@@ -401,6 +439,7 @@ function useSky(showing: boolean, road: boolean, shape: string) {
       }
       const under = Math.max(0, ...bands.map(reach))
       floor.set(under)
+      document.documentElement.style.setProperty('--ride-sky', `${under}px`)
       if (sign.current) {
         const top = Math.max(h * (wide ? 0.24 : 0.33), under + 8)
         sign.current.style.top = `${Math.max(0, Math.min(top, h - sign.current.offsetHeight - 8))}px`
@@ -421,8 +460,10 @@ function useSky(showing: boolean, road: boolean, shape: string) {
  * held upright keeps the lines: it has no width for one).
  */
 function TitleChip({ compact }: { compact: boolean }) {
-  const name = useRide((s) => s.snapshot?.name ?? s.workout?.plan.name ?? s.journeyCourse?.name ?? '')
-  const elapsed = useRide((s) => s.snapshot?.elapsedS ?? 0)
+  const climb = useRide((s) => s.journeyCourse?.summit !== undefined)
+  const name = useRide((s) => (s.journeyCourse?.summit && s.kind === 'free' ? s.journeyCourse.name : undefined) ?? s.snapshot?.name ?? s.workout?.plan.name ?? s.journeyCourse?.name ?? '')
+  // on a mountain the time that gets you to the top: stops don't count, as in the times it's told in
+  const elapsed = useRide((s) => (s.journeyCourse?.summit ? s.snapshot?.movingS : s.snapshot?.elapsedS) ?? 0)
   const remaining = useRide((s) => s.plan?.remainingS ?? null)
   const active = useRide((s) => s.active)
   const state = useRide((s) => s.snapshot?.state ?? 'idle')
@@ -441,9 +482,10 @@ function TitleChip({ compact }: { compact: boolean }) {
         <span className="truncate font-semibold">{name}</span>
       </div>
       <div className={cn('tabular flex flex-wrap items-baseline gap-x-2', compact && 'sm:shrink-0 sm:flex-nowrap')}>
-        <span className={cn('font-display font-bold leading-none', 'text-2xl', compact ? 'sm:text-xl sm:leading-none' : 'sm:text-3xl sm:leading-none')} title="Ride time" data-testid="expanded-elapsed">
+        <span className={cn('font-display font-bold leading-none', 'text-2xl', compact ? 'sm:text-xl sm:leading-none' : 'sm:text-3xl sm:leading-none')} title={climb ? 'Climbing time, without the stops' : 'Ride time'} data-testid="expanded-elapsed">
           {formatDuration(elapsed)}
         </span>
+        {climb && <span className="text-[11px] text-ink-dim sm:text-xs">moving</span>}
         {remaining !== null && <span className="truncate text-[11px] text-ink-dim sm:text-xs">{formatDuration(remaining)} to go</span>}
       </div>
       <FinishTime short={compact ? 'always' : 'narrow'} className={cn('text-[11px] sm:text-xs', compact && 'sm:shrink-0')} />

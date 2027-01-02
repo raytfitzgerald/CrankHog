@@ -1,11 +1,11 @@
 import {
-  FINEST, lookAt, pathAt, soonest, TILE_CELLS, tileId, tileIndex, tilesFrom, tileSize, toCountry, type Country, type CountryHour, type CountryLook, type RoadPath, type Shade, type Tile, type TileKey,
+  FINEST, lightOn, lookAt, lownessOf, SUN_STEP_DEG, pathAt, soonest, TILE_CELLS, tileId, tileIndex, tileFrom, tilesFrom, tileSize, toCountry, type Country, type CountryHour, type CountryLook, type RoadPath, type Shade, type Tile, type TileKey,
   sunAt,
 } from '@core/nature'
 import * as THREE from 'three'
 import { countryUniforms, sunDirection } from './country-shaders'
 import { groundLook, groundMaterial, MIRROR_REACH, roadMaterial } from './ground-material'
-import { KITS, type CountryKit, type Extras, type Flora, type KitContext } from './kits'
+import { KITS, type CountryKit, type Extras, type Flora, type KitContext, type RopeGrip } from './kits'
 import { openLand, type LandClient } from './land-client'
 import type { LandReply } from './land-server'
 import { CountryPlants } from './plants-scene'
@@ -22,6 +22,10 @@ const MIRRORED = 7
 const IN_FLIGHT = 28
 /** Shown by now, coarse in places, on a device too slow to have it all, ms. */
 const SETTLE_BY_MS = 12_000
+/** On a mountain climbed on foot the ground a few metres off is most of the picture: it's waited for, this long at most, ms. */
+const CLOSE_BY_MS = 45_000
+/** How near, m. */
+const CLOSE_M = 60
 /** Squares kept for the way back, and for the next lap. */
 const KEEP_TILES = 900
 const ROAD_CHUNKS = 40
@@ -58,6 +62,13 @@ interface Square {
   tile: Tile | null
   used: number
 }
+
+/** The light's worked out again this often along the way, m, where it moves. */
+const LIGHT_STEP_M = 20
+/** The land's shadows go over in this many strips, this many times. */
+const SUN_STRIPS = 128
+const SUN_PASSES = 6
+const WHITE = new THREE.Color('#ffffff')
 
 export class CountryScene {
   readonly group = new THREE.Group()
@@ -212,12 +223,17 @@ export class CountryScene {
     else if (r.type === 'light') {
       this.shade = r.shade
       this.hourHere = r.hour
+      const was = lookAt(this.country, r.hour)
+      this.shadedBy = { az: was.sunAz, el: was.sunEl }
+      this.sunTo = null
       this.u.shade.value?.dispose()
       this.u.shade.value = this.picture(r.shade.px as Uint8Array<ArrayBuffer>, r.shade.n, false)
       this.u.hollows.value?.dispose()
       this.u.hollows.value = this.hollows(r.shade)
       this.setLight(this.light)
       this.stale = true
+    } else if (r.type === 'sun') {
+      if (r.hour === this.hourHere) this.sunTo = { lit: r.lit, step: 0 }
     } else if (r.type === 'part') {
       if (r.part) this.extras?.got?.(r.id, r.part, r.hour)
       this.stale = true
@@ -251,8 +267,76 @@ export class CountryScene {
     }
   }
 
+  /** The light as it is this far along, where it moves. */
+  private moved: CountryLook | null = null
+  private movedAt = NaN
+  /** The sun the land's shadows were last asked for with. */
+  private shadedBy = { az: NaN, el: NaN }
+  /** Shadows on their way over, and how far that's got. */
+  private sunTo: { lit: Uint8Array; step: number } | null = null
+
   private get look(): CountryLook {
-    return lookAt(this.country, this.asked)
+    return this.moved ?? lookAt(this.country, this.asked)
+  }
+
+  /** How far along the rider is. True once that's changed the light, so the lights want setting again. */
+  goneTo(m: number): boolean {
+    if (!this.country.moving) return false
+    const at = Math.round(m / LIGHT_STEP_M) * LIGHT_STEP_M
+    if (at === this.movedAt) return false
+    this.movedAt = at
+    return true
+  }
+
+  /** The land's shadows follow the sun, a few degrees at a time. */
+  private followSun(look: CountryLook): void {
+    if (!this.moved || !this.client || !this.shade || this.sunTo || this.hourHere !== this.asked) return
+    const { az, el } = this.shadedBy
+    if (Math.hypot((look.sunAz - az) * Math.cos((look.sunEl * Math.PI) / 180), look.sunEl - el) < SUN_STEP_DEG) return
+    this.shadedBy = { az: look.sunAz, el: look.sunEl }
+    this.client.ask({ type: 'sun', hour: this.asked, az: look.sunAz, el: look.sunEl, softM: Math.max(this.country.softM ?? 0, lownessOf(look) * (look.low?.softM ?? 0)) || undefined })
+  }
+
+  /** A strip of the land's shadows at a time, a little nearer to where they're going each time over: nobody sees them jump. */
+  private moveShadows(): void {
+    const to = this.sunTo
+    const t = this.u.shade.value as THREE.DataTexture | null
+    if (!to || !t || !this.shade || this.strip || this.frames % 2) return
+    const { px, n } = this.shade
+    const rows = Math.ceil(n / SUN_STRIPS)
+    const strip = to.step % SUN_STRIPS
+    const left = SUN_PASSES - Math.floor(to.step / SUN_STRIPS)
+    const [from, end] = [strip * rows * n, Math.min(n, (strip + 1) * rows) * n]
+    for (let k = from; k < end; k++) {
+      const was = px[k * 4]!
+      const d = to.lit[k]! - was
+      if (d) px[k * 4] = was + (left === 1 ? d : Math.trunc(d / left))
+    }
+    this.strip = { from: from / n, rows: (end - from) / n, smaller: strip === SUN_STRIPS - 1 }
+    if (++to.step >= SUN_STRIPS * SUN_PASSES) this.sunTo = null
+  }
+
+  /**
+   * The strip as one piece, and its smaller copies only once a pass is through. Three would send it a row at a time and
+   * make every smaller copy of the whole picture afresh for each strip, which showed as a slow frame every few.
+   */
+  private sendStrip(renderer: THREE.WebGLRenderer): void {
+    const { strip } = this
+    const t = this.u.shade.value
+    this.strip = null
+    if (!strip || !t || !this.shade) return
+    const { px, n } = this.shade
+    const kept = (renderer.properties.get(t) as { __webglTexture?: WebGLTexture }).__webglTexture
+    // not there yet: it goes up whole, as it is by then
+    if (!kept) return
+    const gl = renderer.getContext() as WebGL2RenderingContext
+    renderer.state.bindTexture(gl.TEXTURE_2D, kept)
+    renderer.state.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    renderer.state.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    renderer.state.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, strip.from, n, strip.rows, gl.RGBA, gl.UNSIGNED_BYTE, px.subarray(strip.from * n * 4, (strip.from + strip.rows) * n * 4))
+    if (strip.smaller) gl.generateMipmap(gl.TEXTURE_2D)
+    renderer.state.unbindTexture()
   }
 
   get exposure(): number {
@@ -269,7 +353,9 @@ export class CountryScene {
       this.asked = hour
       this.client?.ask({ type: 'light', hour })
     }
+    this.moved = this.country.moving && !Number.isNaN(this.movedAt) ? lightOn(this.country.moving, this.asked, this.movedAt) : null
     const { look } = this
+    this.followSun(look)
     const w = WEATHER[k]
     const moon = k === 'moon'
     groundLook(this.groundU, k === 'snow' ? { ...look, snowM: 1_250 } : look)
@@ -285,7 +371,8 @@ export class CountryScene {
     skyU.sunCol.value.set(look.sun).multiplyScalar(moon ? 1 : w ? 0 : 1)
     skyU.cirrus.value = moon || w ? 0 : look.cirrus
     const low = w || moon ? undefined : look.low
-    skyU.low.value = low ? 1 : 0
+    const lowness = low ? lownessOf(look) : 0
+    skyU.low.value = lowness
     skyU.far.value.set(low?.far ?? look.horizon)
     skyU.cloud.value.set(low?.cloud ?? '#ffffff')
     skyU.cloudShade.value.set(low?.cloudShade ?? '#ffffff')
@@ -293,7 +380,7 @@ export class CountryScene {
     // as a share of the sun's own colour, so it changes the light and not how much there is up high
     if (low) {
       const d = this.tint.set(low.deep)
-      u.deep.value.setRGB(d.r / u.deep.value.r, d.g / u.deep.value.g, d.b / u.deep.value.b)
+      u.deep.value.setRGB(d.r / u.deep.value.r, d.g / u.deep.value.g, d.b / u.deep.value.b).lerp(WHITE, 1 - lowness)
     } else u.deep.value.set('#ffffff')
     this.plants.group.visible = !moon
     this.extras?.lit(look, !w && !moon)
@@ -316,6 +403,19 @@ export class CountryScene {
   /** How much the houses crowd the road at a place, 0 to 1. */
   narrowAt(x: number, y: number): number {
     return this.country.narrow?.(x, y) ?? 0
+  }
+
+  /** The climber's hand on the rope, in a country that has one. */
+  hold(at: RopeGrip | null): void {
+    this.extras?.hold?.(at)
+  }
+
+  /** The rope between a team, `ties` where each is tied in, in the scene (moved into the country's metres here). Once the frame's been placed (`update`). */
+  team(ties: readonly THREE.Vector3[]): void {
+    if (!this.extras?.team) return
+    const e = this.group.matrix.elements
+    for (const t of ties) t.set((t.x - e[12]!) / e[0]!, t.y - e[13]!, t.z - e[14]!)
+    this.extras.team(ties)
   }
 
   /** How much of the sun gets to a place past the mountains, never quite none. */
@@ -401,6 +501,12 @@ export class CountryScene {
     return missing
   }
 
+  /** Whether all the ground round `x`, `y` is here as fine as it's drawn. */
+  private closeBy(x: number, y: number): boolean {
+    const { boxM } = this.country
+    return tilesFrom(boxM, x, y).every((k) => tileFrom(boxM, k, x, y) > CLOSE_M || !!this.squares.get(tileId(k))?.mesh)
+  }
+
   private letGo(s: Square): void {
     if (!s.mesh) return
     this.group.remove(s.mesh)
@@ -432,6 +538,7 @@ export class CountryScene {
     } else if (this.fogged) this.setLight(this.light)
     this.fogged = o.fog > 0
     if (!this.client || !this.shade) return
+    this.moveShadows()
     const x = eye.x / s + a.x
     const y = a.y - eye.z
     const coming = this.extras?.update({ x, y, z: eye.y + anchor.ele, seconds: o.seconds, amount: o.amount, hour: this.hourHere }) || 0
@@ -449,7 +556,9 @@ export class CountryScene {
       const growing = this.plants.update(x, y, o.amount, this.hourHere)
       const more = missing > 0 || growing > 0 || coming > 0
       if (more) this.stale = true
-      const enough = !more || (performance.now() - this.begun > SETTLE_BY_MS && !!this.squares.get(tileId({ level: 0, i: 0, j: 0 }))?.mesh)
+      const waited = performance.now() - this.begun
+      const shown = !!this.squares.get(tileId({ level: 0, i: 0, j: 0 }))?.mesh
+      const enough = !more || (waited > SETTLE_BY_MS && shown && (!this.country.onFoot || waited > CLOSE_BY_MS || this.closeBy(x, y)))
       if (enough && !this.settled && u.noise.value) {
         this.settled = true
         this.ready()
@@ -458,9 +567,12 @@ export class CountryScene {
   }
 
   private fogged = false
+  /** The rows of the land's shadows that have moved since they were last sent to the graphics card. */
+  private strip: { from: number; rows: number; smaller: boolean } | null = null
 
   /** The tree's picture and the lakes' mirror, taken before the frame itself. `through` is the frame's own projection. */
   takePictures(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, mirrors: boolean): void {
+    this.sendStrip(renderer)
     this.plants.takePictures(renderer)
     this.extras?.takePictures?.(renderer, scene, camera)
     this.water.mirrored.value = 0
