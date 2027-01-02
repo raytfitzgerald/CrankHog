@@ -32,6 +32,11 @@ const input = (records: RideRecord[], extra: Partial<FinalizeInput> = {}): Final
 })
 
 describe('finalizeRide', () => {
+  it('gives a lap a target only when most of it had one', () => {
+    const records = morning().map((r, i) => ({ ...r, targetW: i < 60 || r.lap === 1 ? 180 : null }))
+    expect(finalizeRide(input(records)).summary.laps.map((l) => l.targetW)).toEqual([null, 180])
+  })
+
   it('leaves the pause out: elapsed equals moving in the summary and in the FIT', () => {
     const records = morning()
     const fin = finalizeRide(input(records))

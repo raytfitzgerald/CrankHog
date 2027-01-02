@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { JourneyData } from '../journeys/course'
 import { itemById } from './catalog'
-import { climbingLook, EVEREST_BACK_M, EVEREST_ID, EVEREST_KIT, EVEREST_TOP_M, everestChanges, everestStanding } from './everest-kit'
+import { climbingLook, EVEREST_BACK_M, EVEREST_ID, EVEREST_KIT, EVEREST_TOP_M, everestChanges, everestOff, everestStanding } from './everest-kit'
 import { DEFAULT_OUTFIT, resolveLook, type Outfit } from './outfit'
 import { progressLabel, unlockLabel } from './unlock-label'
 import { computeUnlocks, type UnlockRide } from './unlocks'
@@ -35,6 +35,14 @@ describe('who may climb Everest', () => {
       expect(s).toMatchObject({ open: true, ready: false })
       expect(everestChanges(s)).toEqual({ [k.slot]: k.ids[0] })
     }
+  })
+
+  it('says what’s off in words', () => {
+    const off = (...slots: string[]) => everestOff(everestStanding({ ...kit, ...Object.fromEntries(slots.map((s) => [s, DEFAULT_OUTFIT[s as keyof Outfit]])) }, new Set(OWN)))
+    expect(off()).toBeNull()
+    expect(off(...EVEREST_KIT.map((k) => k.slot))).toBe('Your mountaineer’s outfit is off.')
+    expect(off('helmet')).toMatch(/^Your .+ (is|are) off\.$/)
+    expect(off('helmet', 'jersey')).toMatch(/ and .+ are off\.$/)
   })
 
   it('takes the summit suit in place of the same pieces', () => {

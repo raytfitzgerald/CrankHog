@@ -27,7 +27,7 @@ describe('shownGrade', () => {
   })
 
   it("on a mountain climbed on foot shows the mountain's own slope, whatever share of it the trainer has", () => {
-    const climb = { ...on, gradePct: 42, climb: { trainerGradePct: 6.5, summitS: null, restS: 0, finishS: null } }
+    const climb = { ...on, gradePct: 42, climb: { trainerGradePct: 6.5, toTopS: null, summitS: null, restS: 0, finishS: null } }
     expect(shownGrade(climb, 7)).toEqual({ gradePct: 42, road: true })
     expect(shownGrade(climb, null)).toEqual({ gradePct: 42, road: true })
   })

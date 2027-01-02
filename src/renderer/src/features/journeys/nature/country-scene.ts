@@ -312,7 +312,8 @@ export class CountryScene {
       const d = to.lit[k]! - was
       if (d) px[k * 4] = was + (left === 1 ? d : Math.trunc(d / left))
     }
-    t.addUpdateRange(from * 4, (end - from) * 4)
+    // a row at a time: three sends each range as one line of the picture
+    for (let k = from; k < end; k += n) t.addUpdateRange(k * 4, n * 4)
     t.needsUpdate = true
     if (++to.step >= SUN_STRIPS * SUN_PASSES) this.sunTo = null
   }

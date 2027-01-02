@@ -40,7 +40,10 @@ export function AppShell() {
   // a new page opens at its top, not as far down as the last one was (one with a place to go to scrolls there itself, after)
   const page = useRef<HTMLDivElement>(null)
   const place = useRouterState({ select: (s) => `${s.location.pathname} ${(s.location.search as { choose?: string }).choose ?? ''}` })
-  useLayoutEffect(() => page.current?.scrollTo?.({ top: 0 }), [place])
+  // in braces: a newer browser's scrollTo hands back a promise, which isn't an effect's own clean-up
+  useLayoutEffect(() => {
+    void page.current?.scrollTo?.({ top: 0 })
+  }, [place])
   const playing = useRouterState({ select: (s) => isGamePage(s.location.pathname) })
   const town = useRouterState({ select: (s) => isTownPage(s.location.pathname) })
   // the iPhone app needs an account: with none signed in on this profile, the sign-in stands in place of the app
