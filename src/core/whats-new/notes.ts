@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.34.0',
+    title: 'Google Calendar goes both ways: move a workout there and it moves in CrankHog too.',
+    points: [
+      'Drag a CrankHog event to another day in Google Calendar and the workout follows, plan and all, within a few minutes while the app is open.',
+      'Moved in both places? CrankHog’s day wins. Names, notes and removals still follow CrankHog.',
+      'The calendar has lines between the days, in Month, Week and on phones.',
+      'Send to Garmin in a planned session says where it goes in one line, with the rest behind an i.',
+    ],
+  },
+  {
     version: '2.33.0',
     title: 'Everest, on foot: the real South Col route from Base Camp to the summit and back.',
     points: [
