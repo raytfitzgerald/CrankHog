@@ -58,7 +58,8 @@ test('Everest opens with the mountaineer’s outfit, and is climbed in it from B
   await page.getByTestId('everest-wear').click()
   outside.length = 0
   await page.getByTestId('everest-climb').click()
-  await expect(page.getByRole('heading', { name: 'Just ride' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Everest', exact: true })).toBeVisible()
+  await expect(page.getByTestId('at-base-camp')).toBeVisible()
   await page.getByTestId('start-ride').click()
 
   const views = page.getByRole('radiogroup', { name: 'Ride view' }).getByRole('radio')
