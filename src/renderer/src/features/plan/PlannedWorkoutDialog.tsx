@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, Play, Send, Trash2 } from 'lucide-react'
+import { Check, Info, Play, Send, Trash2 } from 'lucide-react'
 import { formatSportDistance } from '@core/sport/format'
 import { SPORT_GROUP_LABEL, type SportGroup } from '@core/sport/group'
 import { dateKeyToMs, entrySport, isBikeWorkout, isDateKey, type ScheduleStatus, type ScheduledWorkout } from '@core/workout/schedule'
@@ -115,6 +115,9 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
       setGarminId(await sendDayToGarmin(entry.date))
       setSentWith(dayParts.filter((p) => p.id !== entry.id))
     })
+  // what sending does in full, behind an i (Ray, January 2027: too much text); where it goes and Garmin's privacy policy
+  // stay on the page, as Garmin's agreement §4.5 wants them said before anything is sent
+  const [garminInfo, setGarminInfo] = useState(false)
   const together = dayParts.map((p) => SPORT_GROUP_LABEL[entrySport(p)].toLowerCase())
   const [date, setDate] = useState(entry.date)
   const [error, setError] = useState<string | null>(null)
@@ -280,14 +283,26 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
         {garmin && entry.source !== 'intervals' && (
           // Garmin's agreement §4.5: say where it goes, link Garmin's privacy policy, send only when asked
           <Field
-            label="Garmin Connect"
+            label={
+              <span className="flex items-center gap-1">
+                Garmin Connect
+                <Button size="iconSm" variant="ghost" className="-my-1.5" aria-label="What Send to Garmin does" title="What goes to Garmin" aria-expanded={garminInfo} onClick={() => setGarminInfo(!garminInfo)} data-testid="planned-garmin-info">
+                  <Info className="size-4" />
+                </Button>
+              </span>
+            }
             hint={
               <>
-                Puts it on its day in your Garmin Connect calendar, and on your watch or bike computer when it syncs{bike ? ', with the power in watts from your FTP now' : ''}. Its name, day, steps and notes go to Garmin, where{' '}
+                Goes to your Garmin Connect calendar.{' '}
                 <button type="button" className="text-accent underline" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.garmin.com/privacy/connect' })}>
                   Garmin’s privacy policy
                 </button>{' '}
-                applies. Don’t send it if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect.
+                applies.
+                {garminInfo && (
+                  <span className="mt-1.5 block" data-testid="planned-garmin-notice">
+                    It’s on its day there, and on your watch or bike computer when it syncs{bike ? ', with the power in watts from your FTP now' : ''}. Its name, day, steps and notes go to Garmin. Don’t send it if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect.
+                  </span>
+                )}
               </>
             }
           >
