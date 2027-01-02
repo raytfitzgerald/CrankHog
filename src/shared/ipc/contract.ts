@@ -1065,6 +1065,8 @@ export const invoke = {
         .max(3000),
       /** The calendar a restored backup knew for this account. */
       calendarHint: z.string().min(1).max(300).optional(),
+      /** Entries whose move in Google CrankHog couldn't follow: their events go back to their day. */
+      hold: z.array(z.string().min(1).max(200)).max(3000).optional(),
     }),
     res: Ok,
   },
@@ -1224,6 +1226,8 @@ export interface EventMap {
   'uploads.changed': OutboxItemDto
   /** The Google sign-in or calendar sync changed. */
   'google.calendar.changed': GoogleStatus
+  /** Planned entries (by id) moved to another day in Google Calendar, for CrankHog's calendar to follow. */
+  'google.calendar.moved': { moves: { key: string; from: string; to: string }[] }
   /** A tool call from Claude, its input checked by main against the tool's schema; answered with mcp.result. */
   'mcp.call': { callId: string; name: string; args: unknown }
   'mcp.status': McpStatus

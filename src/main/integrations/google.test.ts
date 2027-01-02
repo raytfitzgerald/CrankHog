@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { googleEventId, type MirrorEvent } from '@core/calendar-mirror/mirror'
+import { googleEventId, type MirrorEvent, type MirrorMove } from '@core/calendar-mirror/mirror'
 import { SecretStore, type Cipher } from '../secrets/secret-store'
 import { CALENDAR_SCOPE, FREEBUSY_SCOPE, GoogleAuthError, GoogleClient, type GoogleEndpoints } from './google'
 import { GoogleCalendarSync, googleReason, type SyncTimers } from './google-calendar-sync'
@@ -18,8 +18,9 @@ interface StoredEvent {
   status: 'confirmed' | 'cancelled'
   summary: string
   description: string
-  start: { date: string }
-  end: { date: string }
+  start: { date?: string; dateTime?: string; timeZone?: string }
+  end: { date?: string; dateTime?: string; timeZone?: string }
+  etag?: string
   extendedProperties?: { private?: Record<string, string> }
 }
 
@@ -113,6 +114,7 @@ async function startMock(state: MockState): Promise<{ server: Server; base: stri
     const existing = cal.get(eventId)
     if (req.method === 'PUT') {
       if (!existing) return send(404, {})
+      if (req.headers['if-match'] && req.headers['if-match'] !== existing.etag) return send(412, { error: { message: 'Precondition Failed' } })
       cal.set(eventId, { ...(JSON.parse(body) as StoredEvent), id: eventId })
       return send(200, cal.get(eventId))
     }
@@ -289,6 +291,67 @@ describe('the CrankHog calendar', () => {
     state.calls = []
     await sync.request({ windowStart: '2026-11-01', events: [ev('c', '2026-11-22')] })
     expect(state.calls.filter((c) => !c.startsWith('GET'))).toEqual([])
+  })
+
+  describe('sessions moved in Google', () => {
+    const start = '2026-11-01'
+    const setup = async (events: MirrorEvent[]) => {
+      const moves: MirrorMove[][] = []
+      const sync = new GoogleCalendarSync(await signedIn(), undefined, undefined, (m) => moves.push(m))
+      await sync.request({ windowStart: start, events })
+      const event = (key: string) => [...state.calendars.values()][0]!.get(googleEventId(key))!
+      return { sync, moves, event }
+    }
+
+    it('are handed over, left alone until CrankHog follows, and can be moved again after', async () => {
+      const { sync, moves, event } = await setup([ev('a', '2026-11-18'), ev('b', '2026-11-19')])
+      event('a').start = { date: '2026-11-19' }
+      event('b').start = { date: '2026-11-18' }
+      await sync.request({ windowStart: start, events: [ev('a', '2026-11-18'), ev('b', '2026-11-19')] })
+      expect(moves).toEqual([
+        [
+          { key: 'a', from: '2026-11-18', to: '2026-11-19' },
+          { key: 'b', from: '2026-11-19', to: '2026-11-18' },
+        ],
+      ])
+      expect([event('a').start.date, event('b').start.date]).toEqual(['2026-11-19', '2026-11-18'])
+
+      await sync.request({ windowStart: start, events: [ev('a', '2026-11-19'), ev('b', '2026-11-18')] })
+      event('a').start = { date: '2026-11-22' }
+      await sync.request({ windowStart: start, events: [ev('a', '2026-11-19'), ev('b', '2026-11-18')] })
+      expect(moves.slice(1)).toEqual([[{ key: 'a', from: '2026-11-19', to: '2026-11-22' }]])
+      // CrankHog couldn't follow: back it goes
+      await sync.request({ windowStart: start, events: [ev('a', '2026-11-19'), ev('b', '2026-11-18')], hold: ['a'] })
+      expect(event('a').start.date).toBe('2026-11-19')
+      expect(moves).toHaveLength(2)
+    })
+
+    it('keep a time of day given there when CrankHog moves them on', async () => {
+      const { sync, moves, event } = await setup([ev('a', '2026-11-18')])
+      event('a').start = { dateTime: '2026-11-20T18:00:00-05:00' }
+      event('a').end = { dateTime: '2026-11-20T19:00:00-05:00' }
+      await sync.request({ windowStart: start, events: [ev('a', '2026-11-18')] })
+      expect(moves).toEqual([[{ key: 'a', from: '2026-11-18', to: '2026-11-20' }]])
+      await sync.request({ windowStart: start, events: [ev('a', '2026-11-21')] })
+      expect(event('a').start).toMatchObject({ dateTime: '2026-11-21T18:00:00', timeZone: expect.any(String) })
+      expect(event('a').end).toMatchObject({ dateTime: '2026-11-21T19:00:00' })
+    })
+
+    it('aren’t written over when they move between the list and the write', async () => {
+      const { sync, event } = await setup([ev('a', '2026-11-18')])
+      event('a').etag = '"1"'
+      const google = (sync as unknown as { google: GoogleClient }).google
+      const list = google.listEvents.bind(google)
+      google.listEvents = async (...args) => {
+        const out = await list(...args)
+        event('a').etag = '"2"'
+        event('a').start = { date: '2026-11-25' }
+        return out
+      }
+      await sync.request({ windowStart: start, events: [ev('a', '2026-11-18', 'Renamed')] })
+      expect(event('a')).toMatchObject({ summary: 'Workout a', start: { date: '2026-11-25' } })
+      expect(sync.status().lastError).toBeUndefined()
+    })
   })
 
   it('brings back an entry planned again after its event was removed', async () => {

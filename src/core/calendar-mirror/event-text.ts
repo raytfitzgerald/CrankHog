@@ -30,7 +30,7 @@ export interface MirrorSource {
   notes?: string
 }
 
-export const MIRROR_FOOTER = 'Planned in CrankHog. Move or change it there: this calendar follows CrankHog.'
+export const MIRROR_FOOTER = 'Planned in CrankHog. Move it to another day here or there. Change or remove it in CrankHog.'
 
 const TITLE_MAX = 300
 // Together with the summary and the footer, these keep the description under

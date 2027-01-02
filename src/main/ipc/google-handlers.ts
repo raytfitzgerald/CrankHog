@@ -14,9 +14,16 @@ export function registerGoogleHandlers(deps: {
   onConnected?: () => void
 }): GoogleCalendarSync {
   const google = new GoogleClient(deps.secrets, builtInGoogleApp())
-  const sync = new GoogleCalendarSync(google, (status) => {
-    for (const w of BrowserWindow.getAllWindows()) emit(w.webContents, 'google.calendar.changed', status)
-  })
+  const sync = new GoogleCalendarSync(
+    google,
+    (status) => {
+      for (const w of BrowserWindow.getAllWindows()) emit(w.webContents, 'google.calendar.changed', status)
+    },
+    undefined,
+    (moves) => {
+      for (const w of BrowserWindow.getAllWindows()) emit(w.webContents, 'google.calendar.moved', { moves })
+    },
+  )
 
   handle('google.status', () => sync.status())
   handle('google.setApp', ({ clientId, clientSecret }) => {
@@ -49,9 +56,9 @@ export function registerGoogleHandlers(deps: {
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
     }
   })
-  handle('google.calendar.sync', ({ windowStart, events, calendarHint }) => {
+  handle('google.calendar.sync', ({ windowStart, events, calendarHint, hold }) => {
     if (!deps.syncEnabled() || !google.connected()) return { ok: false }
-    void sync.request({ windowStart, events, ...(calendarHint ? { calendarHint } : {}) })
+    void sync.request({ windowStart, events, ...(calendarHint ? { calendarHint } : {}), ...(hold ? { hold } : {}) })
     return { ok: true }
   })
   return sync

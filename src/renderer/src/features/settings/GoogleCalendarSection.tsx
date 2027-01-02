@@ -88,7 +88,7 @@ export function GoogleCalendarSection() {
   }
 
   return (
-    <Section title={<ServiceTitle icon={googleCalendarIcon} name="Google Calendar" asIs />} description="Your planned workouts and sessions, as all-day events in a calendar named CrankHog. Move or remove one here and Google follows within seconds.">
+    <Section title={<ServiceTitle icon={googleCalendarIcon} name="Google Calendar" asIs />} description="Your planned workouts and sessions, as all-day events in a calendar named CrankHog. Move one to another day here or in Google, and the other follows.">
       {status?.connected ? (
         <Field label="Status">
           <div className="flex flex-wrap items-center gap-3 pt-2 text-sm">
@@ -142,7 +142,7 @@ export function GoogleCalendarSection() {
           </Field>
         </>
       )}
-      <Field label="Send planned training" hint="Planned sessions from 30 days ago onward. Google gets each session's name, day and description, nothing else. An event dragged to another day in Google goes back to its day in CrankHog.">
+      <Field label="Send planned training" hint="Planned sessions from 30 days ago onward. Google gets each session's name, day and description, nothing else. Drag one to another day in Google and it moves here too, within a few minutes while CrankHog is open. Rename or remove sessions here: those changes made in Google don’t carry over.">
         <Switch checked={sync.enabled} disabled={!status?.connected} onChange={(v) => void patchSettings({ googleCalendar: { ...sync, enabled: v } })} label={sync.enabled ? 'On' : 'Off'} />
         {status?.connected && sync.enabled && (
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink-dim" data-testid="google-sync-status">

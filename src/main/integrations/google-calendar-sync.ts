@@ -2,18 +2,22 @@
 // renderer last sent. One sync runs at a time and only the newest snapshot
 // matters: snapshots that arrive mid-sync replace each other, and a failed
 // sync retries with backoff (Retry-After honoured) until a newer snapshot or
-// success. One request to Google is in flight at a time.
-import { diffMirror, type MirrorEvent, type MirroredEvent } from '@core/calendar-mirror/mirror'
+// success. One request to Google is in flight at a time. A session moved to
+// another day in Google is handed to the renderer, whose calendar follows; the
+// snapshot that comes of it settles the event.
+import { diffMirror, type MirrorEvent, type MirrorMove, type MirroredEvent } from '@core/calendar-mirror/mirror'
 import type { DateKey } from '@core/workout/schedule'
 import type { GoogleStatus } from '@shared/ipc/contract'
 import { backoffMs, HttpError } from './http'
-import { isGone, isRetryable, type GoogleClient } from './google'
+import { isChangedSince, isGone, isRetryable, type GoogleClient } from './google'
 
 export interface MirrorSnapshot {
   windowStart: DateKey
   events: MirrorEvent[]
   /** The calendar a restored backup knew for this account, to carry on with instead of making another. */
   calendarHint?: string
+  /** Entries CrankHog couldn't move to their day in Google: their events go back. */
+  hold?: string[]
 }
 
 /** How a sync went: Google refused some changes outright, but the rest went through. */
@@ -46,6 +50,7 @@ export class GoogleCalendarSync {
     private readonly google: GoogleClient,
     private readonly onStatus: (s: GoogleStatus) => void = () => undefined,
     private readonly timers: SyncTimers = realTimers,
+    private readonly onMoved: (moves: MirrorMove[]) => void = () => undefined,
   ) {}
 
   status(): GoogleStatus {
@@ -125,7 +130,8 @@ export class GoogleCalendarSync {
       calendarId = await this.google.ensureCalendar()
       actual = []
     }
-    const diff = diffMirror(snap.events, actual, snap.windowStart)
+    const diff = diffMirror(snap.events, actual, snap.windowStart, new Set(snap.hold))
+    if (diff.moved.length > 0) this.tell(() => this.onMoved(diff.moved))
     // One change Google refuses outright mustn't hold up the others. Anything
     // worth retrying (offline, rate limits, Google down) or a lost sign-in
     // stops the sync, and the retry or the next snapshot picks it all up again.
@@ -143,8 +149,10 @@ export class GoogleCalendarSync {
     for (const u of diff.update) {
       await each(async () => {
         try {
-          await this.google.updateEvent(cid, u.eventId, u.event)
+          await this.google.updateEvent(cid, u.have.eventId, u.event, u.have)
         } catch (e) {
+          // changed in Google since the list: the next sync reads it again
+          if (e instanceof HttpError && isChangedSince(e)) return
           // deleted in Google since the list: put it back
           if (e instanceof HttpError && isGone(e)) await this.google.insertEvent(cid, u.event)
           else throw e
@@ -157,8 +165,12 @@ export class GoogleCalendarSync {
   }
 
   private emit(): void {
+    this.tell(() => this.onStatus(this.status()))
+  }
+
+  private tell(fn: () => void): void {
     try {
-      this.onStatus(this.status())
+      fn()
     } catch {
       // a window closing mid-send
     }

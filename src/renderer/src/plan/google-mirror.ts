@@ -2,10 +2,12 @@
 // calendar here (a workout added, moved, renamed or removed, a plan
 // re-laid, an intervals.icu import, an FTP change that moves TSS) re-runs
 // the snapshot; a couple of seconds after the last change, the whole
-// window goes to main, which makes Google match (core/calendar-mirror).
+// window goes to main, which makes Google match (core/calendar-mirror). A
+// session moved to another day in Google moves here too: main finds it at the
+// next look, every few minutes and on coming back to the app.
 import { liveQuery } from 'dexie'
 import { mirrorEvent, type MirrorSource } from '@core/calendar-mirror/event-text'
-import { mirrorWindowStart, type MirrorEvent } from '@core/calendar-mirror/mirror'
+import { mirrorWindowStart, type MirrorEvent, type MirrorMove } from '@core/calendar-mirror/mirror'
 import type { GoogleStatus } from '@shared/ipc/contract'
 import type { UnitSystem } from '@core/units'
 import { dateKey, entrySport, isBikeWorkout, type DateKey, type PlannedSession, type ScheduledWorkout } from '@core/workout/schedule'
@@ -16,6 +18,7 @@ import { bridge } from '../platform/bridge'
 import { settingsStore } from '../stores/settings'
 import { describeWorkout, getWorkout, plannedStatsOf } from '../workouts/library'
 import { getSessionWorkout } from '../workouts/sessions-repo'
+import { moveScheduled } from './schedule-repo'
 
 export interface MirrorSnapshot {
   windowStart: DateKey
@@ -24,8 +27,10 @@ export interface MirrorSnapshot {
 
 /** Quiet time after the last change before sending: a plan re-lay is many writes, and one sync covers them. */
 export const MIRROR_DEBOUNCE_MS = 2000
-/** Sends again on this beat even with no change here, so the window moves on at midnight and events changed in Google go back. */
-const RESEND_EVERY_MS = 60 * 60_000
+/** Looks at Google on this beat even with no change here, for sessions moved there (and so the window moves on at midnight). */
+export const LOOK_EVERY_MS = 5 * 60_000
+/** Coming back to the app looks too, unless it just has: the rider may have been in Google Calendar. */
+export const FOCUS_LOOK_MS = 15_000
 
 /** Every planned entry from the window on, as the events Google should show. */
 export async function mirrorSnapshot(now: number, units: UnitSystem): Promise<MirrorSnapshot> {
@@ -91,6 +96,23 @@ async function rememberCalendar(email: string, calendarId: string): Promise<void
   if (map[email] !== calendarId) await db().kv.put({ key: CALENDARS_KV, value: { ...map, [email]: calendarId } })
 }
 
+/**
+ * Moves sessions to the days they were given in Google, each as if it had been
+ * dragged here, so its plan, intervals.icu and Garmin follow. One that moved
+ * here meanwhile stays where it is. Returns the ones that wouldn't move (a
+ * plan's session already done, say).
+ */
+export async function followGoogleMoves(moves: readonly MirrorMove[]): Promise<string[]> {
+  const stuck: string[] = []
+  for (const m of moves) {
+    const e = await db().schedule.get(m.key)
+    if (!e || e.date !== m.from) continue
+    await moveScheduled(m.key, m.to).catch(() => undefined)
+    if ((await db().schedule.get(m.key))?.date === m.from) stuck.push(m.key)
+  }
+  return stuck
+}
+
 let resendNow: (() => void) | null = null
 
 /** Sends the calendar to Google now, even if nothing changed since the last send. */
@@ -106,15 +128,18 @@ export function startGoogleMirror(): () => void {
   let timer: number | undefined
   let connected = false
   let email = ''
+  let lastLook = 0
+  let following: Promise<void> = Promise.resolve()
 
-  const send = async (force: boolean) => {
+  const send = async (force: boolean, hold: string[] = []) => {
     timer = undefined
     if (!latest || !connected || !settingsStore.getState().googleCalendar.enabled) return
     const body = JSON.stringify(latest)
     if (!force && body === lastSent) return
+    lastLook = Date.now()
     try {
       const calendarHint = (await knownCalendars())[email]
-      const r = await bridge().invoke('google.calendar.sync', { ...latest, ...(calendarHint ? { calendarHint } : {}) })
+      const r = await bridge().invoke('google.calendar.sync', { ...latest, ...(calendarHint ? { calendarHint } : {}), ...(hold.length > 0 ? { hold } : {}) })
       lastSent = r.ok ? body : null
     } catch {
       lastSent = null
@@ -159,18 +184,35 @@ export function startGoogleMirror(): () => void {
     .invoke('google.status', {})
     .then(onStatus)
     .catch(() => undefined)
-  const beat = window.setInterval(() => {
+  // the moves themselves change the schedule, which sends the calendar again and settles their events
+  const offMoved = bridge().on('google.calendar.moved', ({ moves }) => {
+    following = following
+      .then(() => followGoogleMoves(moves))
+      .then((stuck) => (stuck.length > 0 ? send(true, stuck) : undefined))
+      .catch(() => undefined)
+  })
+  const look = () => {
+    if (!connected || !settingsStore.getState().googleCalendar.enabled) return
     // a new day moves the window: take a fresh snapshot, then send it whatever it holds
-    void mirrorSnapshot(Date.now(), units).then((snap) => {
-      latest = snap
-      return send(true)
-    })
-  }, RESEND_EVERY_MS)
+    void mirrorSnapshot(Date.now(), units)
+      .then((snap) => {
+        latest = snap
+        return send(true)
+      })
+      .catch(() => undefined)
+  }
+  const beat = window.setInterval(look, LOOK_EVERY_MS)
+  const onFocus = () => {
+    if (Date.now() - lastLook > FOCUS_LOOK_MS) look()
+  }
+  window.addEventListener('focus', onFocus)
 
   return () => {
     sub.unsubscribe()
     offSettings()
     offStatus()
+    offMoved()
+    window.removeEventListener('focus', onFocus)
     window.clearTimeout(timer)
     window.clearInterval(beat)
     resendNow = null
